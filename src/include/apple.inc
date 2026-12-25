@@ -440,6 +440,8 @@ drive                   EQU     $12       ; SonyEqu.a:223
 drive1                  EQU     $4A       ; SonyEqu.a:267
 drive2                  EQU     $8C       ; SonyEqu.a:268
 drive3                  EQU     $CE       ; SonyEqu.a:275
+drive4                  EQU     $17E      ; SonyEqu.a:388  SonyVars with a SuperDrive: the variables of the first DCD
+drive5                  EQU     $19A      ; SonyEqu.a:389  SonyVars with a SuperDrive: the variables of the second DCD
 driveChar               EQU     $1A       ; SonyEqu.a:295
 driveErrs               EQU     $14       ; SonyEqu.a:291
 DriverBlks              EQU     -8        ; SCSIBoot.a:208
@@ -463,6 +465,7 @@ drvrOpen                EQU     $8        ; SysEqu.a:1191
 drvrPrime               EQU     $A        ; SysEqu.a:1192
 drvrStatus              EQU     $E        ; SysEqu.a:1194
 drvStsCode              EQU     $8        ; SysEqu.a:420
+drvTblPtr               EQU     $178      ; SonyEqu.a:350  SonyVars: the address of the table with the icons of the drives
 drXTExtRec              EQU     $86       ; FSEqu.a:396
 drXTFlSize              EQU     $82       ; FSEqu.a:395
 dsBadLaunch             EQU     $1A       ; SysErr.a:607
@@ -679,6 +682,7 @@ fmt1Err                 EQU     -$52      ; SysErr.a:161
 fmt2Byte                EQU     $22       ; SonyEqu.a:503
 fmt2Err                 EQU     -$53      ; SysErr.a:162
 fmtByte                 EQU     $2        ; SonyEqu.a:502
+fmtLstCode              EQU     6         ; SonyEqu.a:593  status call: the list of formats for the disk
 fNDescent               EQU     $A        ; ToolEqu.a:517
 fnfErr                  EQU     -$2B      ; SysErr.a:80
 fnOpnErr                EQU     -$26      ; SysErr.a:75
@@ -779,6 +783,8 @@ gbexist                 EQU     $1        ; FSPrivate.a:273
 gbnoRead                EQU     $2        ; FSPrivate.a:272
 gbRead                  EQU     $0        ; FSPrivate.a:274
 gbrelease               EQU     $3        ; FSPrivate.a:271
+gcrModeAdr              EQU     7         ; SonyEqu.a:479  drive command: go to the speeds for GCR disks. As a signal: 1 = the drive is in MFM mode
+gcrOnMFMErr             EQU     -$190     ; SysErr.a:65  a 2 MB disk has the GCR format
 getNetInfo              EQU     1         ; ATalkEqu.a:384  RTMP function: a request
 GetParam                EQU     $1E4      ; SysEqu.a:998
 getParms                EQU     $F9       ; ATalkEqu.a:436
@@ -806,6 +812,7 @@ handle                  EQU     $4        ; SysEqu.a:1097
 handle24                EQU     $4        ; InternalOnlyEqu.a:169
 Handlers                EQU     $2C       ; vardefs2.a:62  .MPP variables: the 8 protocol handlers
 hasDev                  EQU     $14C      ; AppleDeskBusPriv.a:126  ADB variables: one bit for each address that has a device
+hasSuperDrives          EQU     $13F      ; SonyEqu.a:323  SonyVars: $FF if there is a SuperDrive
 hdrSize                 EQU     $10       ; ResourceMgrPriv.a:187
 headSettle              EQU     $34       ; SonyEqu.a:243
 heapData                EQU     $34       ; SysEqu.a:1118
@@ -953,6 +960,7 @@ ioWDProcID              EQU     $1C       ; SysEqu.a:661
 ioWDVRefNum             EQU     $20       ; SysEqu.a:662
 iRST                    EQU     $80       ; HardwareEqu.a:226
 iSEL                    EQU     $4        ; HardwareEqu.a:235
+isSWIM                  EQU     $17C      ; SonyEqu.a:356  SonyVars: $FF = the disk chip is a SWIM, 0 = an IWM
 itemCmd                 EQU     $1        ; ToolEqu.a:228
 itemIcon                EQU     $0        ; ToolEqu.a:227
 itemMark                EQU     $2        ; ToolEqu.a:229
@@ -1017,6 +1025,9 @@ JLocCRec                EQU     $7C8      ; Private.a:314
 jMakeSpdTbl             EQU     $24E      ; SonyEqu.a:623  RAM vector to jtMakeSpdTbl
 JMapFBlock              EQU     $7D0      ; Private.a:316
 JMarkBlock              EQU     $708      ; Private.a:209
+jMRdAddr                EQU     $680      ; SonyEqu.a:632  the vector of mRdAddr
+jMRdData                EQU     $684      ; SonyEqu.a:633  the vector of mRdData
+jMWrData                EQU     $688      ; SonyEqu.a:634  the vector of mWrData
 JNewMap                 EQU     $7EC      ; Private.a:259
 JPermssnChk             EQU     $788      ; Private.a:242
 JPixel2Char             EQU     $798      ; Private.a:301
@@ -1179,6 +1190,7 @@ maxExtOff               EQU     $8        ; FSPrivate.a:210
 maxGCRSectors           EQU     $C        ; SonyEqu.a:220
 maxH                    EQU     $14       ; ColorEqu.a:128
 MAXINT                  EQU     32767     ; Elems68K1.a:116  PACK 5: the largest step for the function Scalb
+maxMFMSectors           EQU     $12       ; SonyEqu.a:217
 maxToGet                EQU     $28       ; ATalkEqu.a:168
 maxTries                EQU     $4        ; SonyEqu.a:549
 MBarEnable              EQU     $A20      ; ToolEqu.a:237
@@ -1217,6 +1229,13 @@ menuoH                  EQU     $0        ; ToolEqu.a:212  entry of the menu lis
 menuPrgErr              EQU     $54       ; SysErr.a:615
 menuWidth               EQU     $2        ; ToolEqu.a:218
 MFHeight                EQU     -$2       ; StandardMDEF.a:348  stack frame of MDEF 0: the height of a menu item. It replaces the leading in the FontInfo record
+mfmDisk                 EQU     $17       ; SonyEqu.a:299  variables of a drive: $FF = an MFM disk
+mfmDrive                EQU     $16       ; SonyEqu.a:298  variables of a drive: $FF = a SuperDrive
+mfmDrvAdr               EQU     5         ; SonyEqu.a:486  drive signal: 1 = a SuperDrive
+mfmMode                 EQU     $17D      ; SonyEqu.a:357  SonyVars: $FF = the SWIM uses its own registers, 0 = it operates as an IWM
+mfmModeAdr              EQU     6         ; SonyEqu.a:478  drive command: go to the constant speed for MFM disks
+mfmSectTime             EQU     $4B       ; SonyEqu.a:216  the time of one MFM sector, 7.5 ms, in units of 0.1 ms
+mfmStsCode              EQU     $A        ; SonyEqu.a:595  status call: SuperDrive, MFM disk, 1440K, SWIM
 MFSVCBLen               EQU     $5E       ; FSEqu.a:280
 minFree                 EQU     $C        ; InternalOnlyEqu.a:172
 minFree24               EQU     $C        ; InternalOnlyEqu.a:173
@@ -1535,6 +1554,7 @@ reqLength               EQU     $22       ; ATalkEqu.a:268
 reqPointer              EQU     $24       ; ATalkEqu.a:269
 ReqstVol                EQU     $3EE      ; FSPrivate.a:145
 reqTID                  EQU     $16       ; ATalkEqu.a:286
+rError                  EQU     $1400     ; HardwareEqu.a:180  SWIM: the error register. A read clears it
 resAttrErr              EQU     -$C6      ; SysErr.a:221
 resChanged              EQU     $1        ; ToolEqu.a:34
 resCtrl                 EQU     $3        ; ToolEqu.a:399
@@ -1567,10 +1587,12 @@ rgnMax                  EQU     -$98      ; QuickEqu.a:261
 rgnProc                 EQU     $1C       ; QuickEqu.a:144
 rgnSave                 EQU     $60       ; QuickEqu.a:177
 rgnSize                 EQU     $0        ; QuickEqu.a:116
+rHandshake              EQU     $1E00     ; HardwareEqu.a:185  SWIM: bit 7 = the FIFO can take or give a byte, 5 = error, 3 = the sense line, 1 = CRC error
 rHndl                   EQU     $8        ; ResourceMgrPriv.a:310
 right                   EQU     $6        ; QuickEqu.a:84
 RIGHTMOSTEDGE           EQU     $26       ; ColorEqu.a:145
 rLocn                   EQU     $4        ; ResourceMgrPriv.a:308
+rMark                   EQU     $1200     ; HardwareEqu.a:179  SWIM: read a mark byte or a data byte from the FIFO
 RMGRPerm                EQU     $BA4      ; ToolEqu.a:708
 rmvRefFailed            EQU     -$C5      ; SysErr.a:220
 rmvResFailed            EQU     -$C4      ; SysErr.a:219
@@ -1585,7 +1607,10 @@ ROMRsrcStart            EQU     $1A       ; ResourceMgrPriv.a:385
 ROMVersion              EQU     $9        ; HardwarePrivateEqu.a:2857
 rowBytes                EQU     $4        ; QuickEqu.a:89
 ROZ                     EQU     $0        ; SysEqu.a:1085
+rParams                 EQU     $1600     ; HardwareEqu.a:181  SWIM: read the next of the 16 parameters
+rPhase                  EQU     $1800     ; HardwareEqu.a:182  SWIM: read the 4 control lines
 rRectProc               EQU     $C        ; QuickEqu.a:140
+rSetup                  EQU     $1A00     ; HardwareEqu.a:183  SWIM: read the setup register
 rspNum                  EQU     $2C       ; ATalkEqu.a:300
 RSQYSQ                  EQU     $6        ; ColorEqu.a:140
 rtmp                    EQU     $1        ; ATalkEqu.a:61
@@ -1902,6 +1927,8 @@ tupleMax                EQU     $F        ; ATalkEqu.a:54
 tupleName               EQU     $5        ; ATalkEqu.a:42
 tupleNet                EQU     $0        ; ATalkEqu.a:38
 tupleNode               EQU     $2        ; ATalkEqu.a:39
+twoMegAdr               EQU     $F        ; SonyEqu.a:495  drive signal: 0 = a 1 MB disk, 1 = a 2 MB disk
+twoMegFmt               EQU     $18       ; SonyEqu.a:300  variables of a drive: $FF = 1440K, 0 = 720K
 twoSided                EQU     $32       ; SonyEqu.a:257
 twoSideErr              EQU     -$4E      ; SysErr.a:157
 twoSideFmt              EQU     $12       ; SonyEqu.a:289
@@ -2042,6 +2069,7 @@ wait                    EQU     $14       ; SonyEqu.a:224
 WAscent                 EQU     -8        ; RoundedWDEF.a:130  frame of the WDEFs: ascent of the title font. A FontInfo record starts here
 WBoxDelta               EQU     -2        ; RoundedWDEF.a:133  frame of the WDEFs: rows from the top of the title bar to the close box, less 1, at the position of FontInfo.leading
 wControlList            EQU     $8C       ; ToolEqu.a:169
+wCRC                    EQU     $400      ; HardwareEqu.a:170  SWIM: a write makes the chip write the 2 CRC bytes
 wDataHandle             EQU     $82       ; ToolEqu.a:166
 WDCatHint               EQU     $8        ; FSEqu.a:427
 WDCBLen                 EQU     $10       ; FSEqu.a:429
@@ -2092,9 +2120,14 @@ wInGrow                 EQU     $3        ; ToolEqu.a:124
 wInitMsg                EQU     $3        ; ToolEqu.a:633
 wInZoomIn               EQU     $5        ; ToolEqu.a:126
 wInZoomOut              EQU     $6        ; ToolEqu.a:127
+wIWMConfig              EQU     $400      ; HardwareEqu.a:171  SWIM, while ACTION = 0: how the chip operates as an IWM
+wMark                   EQU     $200      ; HardwareEqu.a:169  SWIM: write a mark byte into the FIFO
 WMgrPort                EQU     $9DE      ; ToolEqu.a:185
 wmStConst               EQU     $574C5343 ; SysEqu.a:109
+wOnes                   EQU     $E00      ; HardwareEqu.a:176  SWIM: set the bits of the mode register that are 1 here
 WordRedraw              EQU     $BA5      ; ToolEqu.a:385
+wParams                 EQU     $600      ; HardwareEqu.a:172  SWIM: write the next of the 16 parameters
+wPhase                  EQU     $800      ; HardwareEqu.a:173  SWIM: the 4 control lines of the drive, bits 0-3 = the state, bits 4-7 = output
 wPrErr                  EQU     -$2C      ; SysErr.a:81
 wRefCon                 EQU     $98       ; ToolEqu.a:172
 wrgSectCnt              EQU     $2F       ; SonyEqu.a:239
@@ -2111,9 +2144,11 @@ wrtHSHighTO             EQU     $13       ; SonyEqu.a:528
 wrtHsLw                 EQU     $10       ; SonyEqu.a:526
 wrtHSLwTO               EQU     $11       ; SonyEqu.a:527
 wrUnderrun              EQU     -$4A      ; SysErr.a:153
+wSetup                  EQU     $A00      ; HardwareEqu.a:174  SWIM: the setup register
 wTitleHandle            EQU     $86       ; ToolEqu.a:167
 wTitleWidth             EQU     $8A       ; ToolEqu.a:168
 wVisible                EQU     $6E       ; ToolEqu.a:158
+wZeroes                 EQU     $C00      ; HardwareEqu.a:175  SWIM: clear the bits of the mode register that are 1 here
 wZoom                   EQU     $71       ; ToolEqu.a:161
 xdrNumABlks             EQU     $2        ; FSPrivate.a:212
 xdrStABN                EQU     $0        ; FSPrivate.a:211

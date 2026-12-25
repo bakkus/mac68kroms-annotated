@@ -7,13 +7,13 @@ The goal is to cover all the 68k ROMs, one at a time:
 | ROM | Mac released | Checksum | Source | Status |
 |---|---|---|---|---|
 | Macintosh SE | 1987 | `B2E362A8` | [`src/se800k`](src/se800k) | published |
-| Macintosh SE FDHD | 1989 | `B306E171` | | next |
+| Macintosh SE FDHD | 1989 | `B306E171` | [`src/sefdhd`](src/sefdhd) | published |
 | Macintosh Classic | 1990 | `A49F9914` | | next |
 | All other 68k Macs | | | | planned |
 
 The annotation was written with AI (Claude) and checked against the ROM bytes, Apple's documentation and other references. It is not perfect: if you find a mistake, open a PR.
 
-To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and which file covers what.
+To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and which file covers what. The SE FDHD has only the files that differ from the SE, and takes the others from `src/se800k`.
 
 ## Build
 
@@ -22,19 +22,20 @@ Install the m68k binutils:
     sudo dnf install binutils-m68k-linux-gnu      # Fedora
     sudo apt install binutils-m68k-linux-gnu      # Debian, Ubuntu
 
-Then, from the top folder of the repository, for the Macintosh SE:
+Then, from the top folder of the repository, choose a ROM and build it:
 
-    m68k-linux-gnu-as -M -m68020 --register-prefix-optional -I src -o se800k.o src/se800k/rom.s
-    m68k-linux-gnu-ld -e 0 -Ttext 0x400000 --oformat binary -o se800k.rom se800k.o
+    rom=se800k      # or sefdhd
+    m68k-linux-gnu-as -M -m68020 --register-prefix-optional -I src -o $rom.o src/$rom/rom.s
+    m68k-linux-gnu-ld -e 0 -Ttext 0x400000 --oformat binary -o $rom.rom $rom.o
 
-`-m68020` is needed for the SE too: its ROM has three `MOVEC` instructions, to check for a 68020 and to handle traps on one.
+`-m68020` is needed although these Macs have a 68000: the ROMs have three `MOVEC` instructions, to check for a 68020 and to handle traps on one.
 
 ## Verify
 
-    sha256sum -c se800k.sha256
+    sha256sum -c $rom.sha256
 
-This prints `se800k.rom: OK`. If you have a dump of your own ROM, you can also compare directly:
+This prints `se800k.rom: OK` or `sefdhd.rom: OK`. If you have a dump of your own ROM, you can also compare directly:
 
-    cmp se800k.rom your-dump.rom
+    cmp $rom.rom your-dump.rom
 
 No output means that the two are identical.
