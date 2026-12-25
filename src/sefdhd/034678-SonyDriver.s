@@ -77,8 +77,8 @@
 ; address, starts a task of the Time Manager, and returns to the caller of its caller. The first
 ; wait of a read or write thus ends the call of the driver. The timer interrupt then continues the
 ; code after the call of WakeUp. The stack is different there. Thus a routine that waits keeps its
-; return address in a register, A3 to A6. The format and the verify of a floppy disk are different:
-; they wait for the head and the motor in a loop, SyncCall.
+; return address in a register, A3 to A6 or D4. The format and the verify of a floppy disk are
+; different: they wait for the head and the motor in a loop, SyncCall.
 ;
 ; INTERRUPTS. For a floppy disk, they are off from the wait for an address mark to the end of the
 ; sector. During this time the disk routines read the bytes of the modem port from the SCC and put
@@ -479,8 +479,9 @@ ctlSonyVer:
         BNE.W     DiskDone                      ; no drive
         BRA.W     xCtlVerify
 ctlTagBuf:
-        ; Set the tag buffer. Each sector has 12 bytes of tags. With an address here, the driver
-        ; moves them to and from this buffer. With 0, it uses the low-memory variables at BufTgFNum.
+        ; Set the tag buffer. Each sector of a GCR disk has 12 bytes of tags. With an address here,
+        ; the driver moves them to and from this buffer. An MFM disk has no tags: a read gives the
+        ; bytes of the address mark there. With 0, it uses the low-memory variables at BufTgFNum.
         MOVE.L    csParam(A0),tagBufPtr(A1)
         MOVEQ     #0,D0
         BRA.W     DiskDone
@@ -1026,8 +1027,8 @@ PrepNewDisk.setBit:
         LSR.L     D7,D2
         MOVE.W    D2,fBlksDone(A1)              ; blocks before this track
         MOVE.B    recalInit(A1),recalCnt(A1)
-        ; The track cache. It keeps one track. A read can put each sector that goes by the head into
-        ; it.
+        ; The track cache. It keeps one track. A read can put a sector that goes by the head into
+        ; it, if the request does not use that sector.
         CLR.B     tcRdEnable(A1)
         BSR.W     CheckRead
         BEQ.S     PrepNewDisk.readCache         ; a read
@@ -1100,7 +1101,7 @@ PrepNewDisk.skip:
         MOVEQ     #0,D0                         ; all done, and the disk was not necessary
         BRA.W     DskRWOff
 PrepNewDisk.partly:
-        BSR.S     TCRdEnbChk                    ; read the remaining sectors into the cache also
+        BSR.S     TCRdEnbChk                    ; the cache gets the sectors that the request does not use
         BRA.S     ReSeek
 PrepNewDisk.otherTrack:
         BSR.S     TCRdEnbChk
@@ -1495,8 +1496,8 @@ EmptyPD.retry:
         BPL.W     OnTrack
         BRA.S     DoRecal
 WrgSectAdr:
-        ; This sector is not necessary. Wait until most of it went by the head. The other programs
-        ; get this time.
+        ; This sector is not necessary. Wait while it goes by the head. The time for an MFM disk is
+        ; the same with 9 and with 18 sectors on a track. The other programs get this time.
         MOVEA.L   SonyVars,A1
         MOVE.W    sectTime(A1),D0
         TST.B     mfmDisk(A1,D6.W)
@@ -2383,8 +2384,9 @@ FastPower:
 ; speed is correct. This is 400 ms for a 400K drive. The other drives give the /READY signal. If the
 ; motor is on, there is no wait. A SuperDrive also gets the command for the type of its disk: a
 ; constant speed for MFM, or the speeds for GCR. After a change of this type, the routine waits as
-; after a start of the motor. Before a write or a format, it waits 600 ms more after a start. The
-; speed is then correct to 1.5 percent (SonyUtil.a:98).
+; after a start of the motor. After a start, it waits 600 ms more if the last _Read or _Write call
+; was a write. The speed is then correct to 1.5 percent (SonyUtil.a:98). A format does not change
+; the field for this test. Thus a format after a read does not get this wait.
 ;
 ; In:    A1.L  SonyVars
 ; Out:   A0-A2, D1  see GetDrive
@@ -2421,9 +2423,9 @@ RWPowerUp.motor:
         MOVE.L    (SP)+,D4                      ; WaitReady can return to the caller of the caller, thus remove one address
         BSR.W     WaitReady
         MOVE.L    D4,-(SP)
-        CMPI.B    #aRdCmd,command+1(A1)         ; a read
+        CMPI.B    #aRdCmd,command+1(A1)         ; was the last call a read?
         BEQ.S     RWPowerUp.isOn                ; yes: ready
-        MOVE.W    #6000,D0                      ; a write or a format: 600 ms more
+        MOVE.W    #6000,D0                      ; it was a write: 600 ms more
         BRA.W     WakeUp
 RWPowerUp.isOn:
         RTS
@@ -2565,8 +2567,8 @@ SpdLimits:
 ; Makes the table of speed codes for the current drive. The work is in the routine at the RAM vector
 ; jMakeSpdTbl. In this ROM that is jtMakeSpdTbl.
 ;
-; In:    SonyVars  the variables of the driver; drive = the current drive. The drive must turn and
-;        must be at track 0
+; In:    A1.L  SonyVars, with drive = the current drive
+;        D1.W  offset of the variables of the drive. The drive must turn and must be at track 0
 ; Out:   D0.W      0 or an error code. The condition codes agree with it
 ; Uses:  D0-D7, A0-A5
 ; Name:  Apple, SonyUtil.a:808
@@ -2754,7 +2756,7 @@ jtFigTrkSpd:
         BSR.W     xSetUpPoll                    ; prevents interrupts
         MOVEQ     #tachAdr,D0
         BSR.W     AdrDisk                       ; the sense line of the drive gives the pulses
-        MOVEA.L   IWM,A0                        ; AdrDisk can change A0 here
+        MOVEA.L   IWM,A0                        ; the same address as from AdrDisk
         TST.B     q6H(A0)                       ; the IWM shows the sense line
         MOVEQ     #-1,D1                        ; the timer starts at 65535 and counts down: 84 ms
         MOVEQ     #5,D3                         ; the bit of timer 2 in vIFR
@@ -3012,8 +3014,8 @@ Check4Disk.exit:
 ;---------------------------------------------------------------------------------------------------
 ; CkEjSw                                                                                    $035858
 ;
-; Reads the eject signal of the selected drive, and resets it in the drive if it is on. A drive with
-; one head has no such signal.
+; Reads the eject signal of the selected drive, and resets it in the drive if it is on. An HD20 and
+; a drive with one head have no such signal.
 ;
 ; In:    the driver must select the drive before the call
 ;        A1, D1.W  SonyVars and the offset of the drive in it
@@ -3024,7 +3026,7 @@ Check4Disk.exit:
 ;---------------------------------------------------------------------------------------------------
 CkEjSw:
         TST.B     sides(A1,D1.W)
-        BPL.S     CkEjSw.exit                   ; one head: a 400K drive. N = 0
+        BPL.S     CkEjSw.exit                   ; an HD20, or one head: a 400K drive. N = 0
         MOVEQ     #ejectLAdr,D0
         BSR.W     AdrAndSense
         BPL.S     CkEjSw.exit                   ; off
@@ -3036,8 +3038,8 @@ CkEjSw.exit:
 MarkTbl:
         ; The bytes that go before the data: 6 sync bytes and the start of a data mark. The IWM
         ; needs the sync bytes to find the bit position. Together they are 48 bits, and the IWM
-        ; reads them as 5 bytes of value $FF. After each $FF it sees two 0 bits more, thus it moves
-        ; by 2 bits until it is in step.
+        ; reads them as 5 bytes of value $FF. It sees two 0 bits more after each $FF, but not after
+        ; the last one. Thus it moves by 2 bits until it is correct.
         DC.B      $FF,$3F,$CF,$F3,$FC,$FF,$D5,$AA ; the last byte of the mark, $AD, comes from Nibl
 
 ;---------------------------------------------------------------------------------------------------
@@ -3313,6 +3315,7 @@ Check4SWIM.isIWM:
 ; registers. Thus the routine first finds the present state with the same 3 values as Check4SWIM.
 ;
 ; In:    SonyVars: drive, and mfmDisk of that drive
+;        A0.L  the IWM. The routine uses it only if isSWIM is 0
 ; Out:   D0.W  0, or initIWMErr. The condition codes agree with it
 ;        A1.L  SonyVars, with the new mfmMode
 ;        D1.W  offset of the variables of the drive
@@ -3471,10 +3474,10 @@ mParams2:
 ;
 ; Finds the format of a new disk. PrepNewDisk jumps here before the first access. The format can be
 ; MFM only if the machine has a SWIM and a SuperDrive. The routine first tries to read a GCR sector.
-; If this fails, it changes the drive to MFM and tries again. The drive tells if the disk is a 2 MB
-; disk. Such a disk with a GCR format gives the error gcrOnMFMErr. The driver does not accept it.
-; This code is no subroutine. Recal can return to the caller of the caller, thus the stack must be
-; the same as in jtDiskPrime.
+; If there is no such sector, it changes the drive to MFM. For a 1 MB disk, it then tries to read an
+; MFM sector. The drive tells if the disk is a 2 MB disk. Such a disk with a GCR format gives the
+; error gcrOnMFMErr. The driver does not accept it. This code is no subroutine. Recal can return to
+; the caller of the caller, thus the stack must be the same as in jtDiskPrime.
 ;
 ; In:    A1.L  SonyVars
 ;        D1.W  offset of the variables of the drive, with mfmDisk = 0
@@ -3519,7 +3522,7 @@ ChkDiskType.done:
 ; Tries up to 6 times to read the address of a sector on side 0. ChkDiskType uses it to see if a
 ; format is on the disk.
 ;
-; In:    SonyVars: drive
+; In:    A1.L  SonyVars, with drive = the current drive
 ; Out:   D0.W  0 or positive, or the last error
 ;        D3.B  the format byte of the sector
 ;        A1.L  SonyVars
@@ -3778,7 +3781,7 @@ jtMRdAddr:
         LEA       rHandshake(A4),A3
         LEA       rMark(A4),A4
         MOVEQ     #noAdrMkErr,D0
-        MOVE.W    #$4E20,D2                     ; 20000 tests, then there is no mark
+        MOVE.W    #$4E20,D2                     ; 20001 tests, then there is no mark
 jtMRdAddr.start:
         TST.B     rError-rMark(A4)              ; a read clears the error register
         MOVE.B    #$18,wZeroes-rMark(A4)        ; write and ACTION off
@@ -3870,7 +3873,8 @@ mRdData:
 ;
 ; Reads the 512 data bytes of a sector, or compares them with the buffer if DskVerify is on. The
 ; caller must call it immediately after jtMRdAddr, because the data mark comes a short time after
-; the address.
+; the address. There is a fault here. The CRC, the error register and the state go into BufTgDate.
+; GetBlock uses that long as the write count of an HFS block.
 ;
 ; In:    A0.L  the buffer, 512 bytes
 ;        A1.L  the 4 bytes of a data mark
@@ -3947,7 +3951,7 @@ jtMRdData.takeOne:
         BNE.S     jtMRdData.different
 jtMRdData.dataCRC:
         MOVEQ     #badDCksum,D0                 ; the result if the CRC is bad
-        LEA       BufTgDate,A0                  ; the CRC goes behind the 4 address bytes and the CRC of the address
+        LEA       BufTgDate,A0                  ; a fault: this is behind the 8 bytes of jtMRdAddr
 CheckCRC:
         ; The end of an address and of the data: read the 2 CRC bytes. A0 = where they go, D0 = the
         ; error code for a bad CRC.
@@ -4002,7 +4006,7 @@ mWrData:
 ;
 ; Writes a data field: 12 sync bytes, the data mark, 512 bytes, and the CRC. The caller must call it
 ; immediately after it reads the address of the sector. The routine keeps the FIFO of the SWIM full.
-; Bit 7 of the handshake register is 1 when there is space for a byte. Before each byte it looks at
+; Bit 7 of the handshake register is 1 when there is space for a byte. Before most bytes it looks at
 ; the SCC, and puts a serial byte on the stack.
 ;
 ; In:    A0.L  the data, 512 bytes
@@ -4151,13 +4155,13 @@ mFmtTrack.exit:
 ;---------------------------------------------------------------------------------------------------
 ; mDoFormat                                                                                 $03605A
 ;
-; Formats one side of an MFM track. The write starts at the index pulse, which the drive gives one
-; time in each turn. A track has: 80 gap bytes, an index mark, 50 gap bytes, and then the sectors. A
-; sector has: 12 sync bytes, the address mark with track, side, sector, size and CRC, 22 gap bytes,
-; 12 sync bytes, the data mark with 512 bytes $F6 and a CRC, and a gap (80 bytes, or 101 on a 1440K
-; disk). The last sector has no such gap. On side 1, gap bytes fill the track to the next index
-; pulse. On side 0, the write ends 6 gap bytes after the last sector. The routine looks at the SCC
-; and waits for space in the FIFO before most bytes.
+; Formats one side of an MFM track. The track starts at the index pulse, which the drive gives one
+; time in each turn. A track has: 80 gap bytes, 12 sync bytes, an index mark, 50 gap bytes, and then
+; the sectors. A sector has: 12 sync bytes, the address mark with track, side, sector, size and CRC,
+; 22 gap bytes, 12 sync bytes, the data mark with 512 bytes $F6 and a CRC, and a gap (80 bytes, or
+; 101 on a 1440K disk). The last sector has no such gap. On side 1, gap bytes fill the track to the
+; next index pulse. On side 0, the write ends 6 gap bytes after the last sector. The routine looks
+; at the SCC and waits for space in the FIFO before most bytes.
 ;
 ; In:    D2.L  number of sectors less 1. Bit 31 = 1 for a 1440K disk
 ;        D4.B  the track
@@ -4402,7 +4406,7 @@ mDoFormat.crc2Space:
         ; cylinder needs 3 turns and not 4 (SonyMFM.a:1675-1681).
         MOVEQ     #5-1,D0
         MOVEQ     #$4E,D1
-        MOVE.W    #$3E8,D3                      ; a maximum of 1000 bytes
+        MOVE.W    #$3E8,D3                      ; a maximum of 1002 bytes
         TST.W     D5
         BNE.S     mDoFormat.endGap              ; side 1
         MOVEQ     #5-1,D3
@@ -4418,8 +4422,8 @@ mDoFormat.endSpace:
         BPL.S     mDoFormat.endSpace
         MOVE.B    D1,(A3)
         SUBQ.W    #1,D0
-        BGT.S     mDoFormat.more                ; not 5 bytes yet
-        BEQ.S     mDoFormat.indexOn             ; after the 5th byte
+        BGT.S     mDoFormat.more                ; not 4 bytes yet
+        BEQ.S     mDoFormat.indexOn             ; after the 4th byte
         BTST      #3,D2                         ; the index pulse?
         BNE.S     mDoFormat.complete            ; yes: the track is full
 mDoFormat.more:
@@ -4773,7 +4777,8 @@ SendCmd:
 ; The data of a block is 20 bytes of file tags and 512 bytes. The routine calculates how many groups
 ; of 7 bytes the packet and its reply have.
 ;
-; In:    D3.B  number of blocks
+; In:    D1.B  only at DCDNextBlock: the command
+;        D3.B  only at DCDNextBlock: number of blocks that remain
 ;        D6.L  number of data bytes to send
 ;        D7.L  number of data bytes to receive
 ;        A1    SonyVars, with the command from dcdCmd up
@@ -4806,6 +4811,9 @@ jtSendCmd.write:
         ADDI.W    #tagSize,D6                   ; write: the packet has the tags also
         MOVE.L    A5,D0
         BNE.S     jtSendCmd.groups              ; the tags come from the tag buffer
+        ; The tags come from low memory. After an error in the middle of a request, BufTgFFlg has
+        ; the number of the first block again. The tags of the new try thus have a block number that
+        ; is too small.
         ADDA.W    #tagBytes,A1
         MOVE.L    BufTgFNum,(A1)+
         MOVE.L    BufTgFFlg,(A1)+
@@ -4825,8 +4833,9 @@ jtSendCmd.groups:
         MOVEQ     #0,D4                         ; no block is complete
         BRA.S     jtSendCmd.send
 DCDNextBlock:
-        ; DCDGetReply comes here after each good block. For a read, the HD20 sends the next block
-        ; without a command. For a write, the driver sends the next block with bit 6 in the command.
+        ; DCDGetReply comes here after each good block but the last. For a read, the HD20 sends the
+        ; next block without a command. For a write, the driver sends the next block with bit 6 in
+        ; the command.
         TST.B     D1
         BEQ.S     jtSendCmd.exit                ; a read
         ORI.B     #$40,dcdCmd(A1)
@@ -4841,6 +4850,8 @@ jtSendCmd.send:
         BEQ.S     jtSendCmd.go                  ; read
         MOVE.L    A5,D0
         BEQ.S     jtSendCmd.go                  ; no tag buffer
+        ; The tags come from the tag buffer. A5 does not go back after an error. Thus a new try
+        ; sends the tags of the block after this one.
         ADDA.W    #tagBytes,A1
         MOVE.L    (A5)+,(A1)+
         MOVE.L    (A5)+,(A1)+
@@ -4905,6 +4916,8 @@ DCDGetReply.tags:
         BNE.S     DCDGetReply.status            ; write
         MOVE.L    A5,D0
         BEQ.S     DCDGetReply.toLow             ; no tag buffer
+        ; A5 goes on before the test of the status below. If the status shows an error, the new try
+        ; puts the tags 12 bytes too far into the buffer.
         ADDA.W    #tagBytes,A1
         MOVE.L    (A1)+,(A5)+
         MOVE.L    (A1)+,(A5)+
@@ -4926,20 +4939,19 @@ DCDGetReply.status:
         MOVE.L    dcdStatus(A1),D0
         BTST      #opFailed,D0
         BNE.S     DCDGetReply.report            ; the HD20 tells of an error
-        ; $A is an error also: bit 3 = read error, bit 1 = servo error, and bit 0 is not set. The names
-        ; are from Apple's program HD Diag (HD20 Startup disk, 1985), "Decode Last Error". Its other
-        ; names for this byte: bit 2 = header timeout, bit 6 = write buffer overflow.
-        ; We think that the HD20 sends $A for a good block. Its program (342-0343-B.asm) corrects a
-        ; servo error, and then it reads the block (ServoOk and X_ReadErr). This is not sure: the
-        ; routines that set the 2 bits are in the Z8 chip, and we do not have its code. Their names are
-        ; from the program for the Widget disk. It is not sure that each name is at the correct address.
+        ; $A is an error also: bit 3 = read error, bit 1 = servo error, and bit 0 is not set. The
+        ; names are from Apple's program HD Diag (HD20 Startup disk, 1985), "Decode Last Error". Its
+        ; other names for this byte: bit 2 = header timeout, bit 6 = write buffer overflow. We think
+        ; that the HD20 sends $A for a good block. Its program (342-0343-B.asm) corrects a servo
+        ; error, and then it reads the block (ServoOk and X_ReadErr). This is not sure: the routines
+        ; that set the 2 bits are in the Z8 chip, and we do not have its code. Their names are from
+        ; the program for the Widget disk. It is not sure that each name is at the correct address.
         ; If the program cannot correct the error, it goes to Abort, also in the Z8 chip. In Apple's
         ; program for the Widget disk, Abort also sets bit 0 (EXCEPT.ASSEM). The program of the HD20
-        ; comes from that program.
-        ; Bit 3 without bit 0 is no error for this driver. An HD20 did send that: an error list on
-        ; Apple's disk HD-20 Tests 2.0 has the status $08040086 for a read.
-        ; The program HD 20 Test also uses bit 0. With bit 0, it counts a hard error. Without bit 0,
-        ; it counts a soft error.
+        ; comes from that program. Bit 3 alone is no error for this driver. An HD20 did send that:
+        ; an error list on Apple's disk HD-20 Tests 2.0 has the status $08040086 for a read. The
+        ; program HD 20 Test also uses bit 0. With bit 0, it counts a hard error. Without bit 0, it
+        ; counts a soft error.
         CMPI.B    #$A,dcdStatus(A1)
         BEQ.S     DCDGetReply.report
         ADDA.L    bufSize(A1),A4                ; the next block in the buffer
@@ -5002,7 +5014,7 @@ DCDReadPacket:
         TST.B     (A3)                          ; A3 is q6L: the IWM reads data
         MOVEQ     #rdSyncTO,D0
         MOVEQ     #2,D6
-        SWAP      D6                            ; 65536 tries
+        SWAP      D6                            ; 131072 tries
 DCDReadPacket.sync:
         SUBQ.L    #1,D6
         BEQ.W     DCDReadPacket.exit
@@ -5160,7 +5172,7 @@ DCDReadPacket.next8:
         DBNE      D7,DCDReadPacket.group        ; no: go on
         BEQ.S     DCDReadPacket.last            ; all groups are complete
         ; The HD20 stopped. Let the interrupt occur, and then start the HD20 again.
-        TST.B     (A5)                          ; the SCC goes back to register 0
+        TST.B     (A5)                          ; no effect: the SCC is at register 0
         ANDI.W    #$F8FF,SR                     ; the interrupt occurs here
         SUBQ.W    #1,D7                         ; DBNE did not count this group
         MOVEQ     #$10,D0                       ; a short wait
@@ -5350,7 +5362,7 @@ DCDWrite.waitReady:
         ; before its last byte. D7 counts the loops until this point.
         MOVEQ     #2,D7
         CMPI.B    #4,D4
-        BLT.S     DCDWrite.short                ; commands 0 to 3 have tags
+        BLT.S     DCDWrite.short                ; commands 0 to 3. Only a write sends tags
         MOVEQ     #-1,D7                        ; no tags: A1 does not change in the loop
         MOVEA.L   A4,A1
 DCDWrite.short:
@@ -5411,7 +5423,7 @@ DCDWrite.noSerial:
         OR.B      D0,D1
         ROXR.B    #1,D4
         SWAP      D1
-        TST.W     D6                            ; is this the last group?
+        TST.W     D6                            ; does only the last group follow?
         BNE.S     DCDWrite.wait3
         BCLR      #$1F,D6                       ; yes: do not stop
 DCDWrite.wait3:
@@ -5702,7 +5714,7 @@ DCDCommand:
         TST.B     mtrOff(A0)
         TST.B     isSWIM(A1)
         BPL.S     DCDFormatDisk.select          ; an IWM
-        BSR.W     SetChipMode                   ; those of the IWM, if the low byte of the type of the HD20 is less than $80: mfmDisk is the same byte
+        BSR.W     SetChipMode                   ; the registers of the IWM, if the low byte of the type of the HD20 is less than $80: mfmDisk is the same byte
 DCDFormatDisk.select:
         BSR.W     DiskSelect
         TST.B     (A0)                          ; ph0L

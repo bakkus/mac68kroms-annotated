@@ -317,8 +317,8 @@ Mod3Test.filled:
         LSR.L     #2,D3
         MOVE.L    D3,D5                         ; the number of longs less 1, also for step 4
         EOR.L     D1,(A2)                       ; the first long has no long below it: P0 becomes P2
-        ; This instruction has no effect on D2, which the next one loads. Its operand puts ones on
-        ; the data bus. Apple's source says that it helps floating bits to go up.
+        ; The result in D2 has no use, because the next instruction loads D2. Its operand puts ones
+        ; on the data bus. Apple's source says that it helps floating bits to go up.
         ADDI.L    #-1,D2
 Mod3Test.shift1:
         MOVE.L    (A2)+,D2
@@ -369,7 +369,7 @@ Mod3Test.patterns:
 ; Out:   D6.L  a bit mask of the bad data lines, 0 to 15. Zero if the RAM is good
 ;        A0, A1  do not change
 ; Uses:  D0-D6, A3, A4
-; Name:  Apple, STCritTests.a:425
+; Name:  Apple, STCritTests.a:497
 ; Apple: OS/StartMgr/STCritTests.a:423-642
 ;---------------------------------------------------------------------------------------------------
 RevMod3Test:
@@ -419,7 +419,7 @@ RevMod3Test.filled:
         LSR.L     #2,D3
         MOVE.L    D3,D5                         ; the number of longs less 1, also for step 4
         EOR.L     D1,(A3)                       ; P2 becomes P0
-        ADDI.L    #-1,D0                        ; no effect on D0: the operand puts ones on the data bus
+        ADDI.L    #-1,D0                        ; D0 has no use here: the operand puts ones on the data bus
 RevMod3Test.shift1:
         MOVE.L    (A3),D0
         EOR.L     D0,-(A3)

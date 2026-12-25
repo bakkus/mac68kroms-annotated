@@ -274,6 +274,9 @@ _InitFS MACRO
 _InitEvents MACRO
         DC.W    $A06D\1
         ENDM
+_SlotManager MACRO
+        DC.W    $A06E\1
+        ENDM
 _SIntRemove MACRO
         DC.W    $A076\1
         ENDM
@@ -306,6 +309,9 @@ _InternalWait MACRO
         ENDM
 _DTInstall MACRO
         DC.W    $A082\1
+        ENDM
+_SysEnvirons MACRO
+        DC.W    $A090\1
         ENDM
 _PPC MACRO
         DC.W    $A0DD\1
@@ -340,11 +346,17 @@ _PurgeSpace MACRO
 _NewEmptyHandle MACRO
         DC.W    $A166\1
         ENDM
+_HOpen MACRO
+        DC.W    $A200\1
+        ENDM
 _HGetVInfo MACRO
         DC.W    $A207\1
         ENDM
 _AllocContig MACRO
         DC.W    $A210\1
+        ENDM
+_SetOSTrapAddress MACRO
+        DC.W    $A247\1
         ENDM
 _HFSDispatch MACRO
         DC.W    $A260\1
@@ -352,11 +364,17 @@ _HFSDispatch MACRO
 _NewHandleClear MACRO
         DC.W    $A322\1
         ENDM
+_GetOSTrapAddress MACRO
+        DC.W    $A346\1
+        ENDM
 _NewPtrSys MACRO
         DC.W    $A51E\1
         ENDM
 _NewPtrSysClear MACRO
         DC.W    $A71E\1
+        ENDM
+_GetToolTrapAddress MACRO
+        DC.W    $A746\1
         ENDM
 _InitProcMenu MACRO
         DC.W    $A808\1

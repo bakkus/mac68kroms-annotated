@@ -78,6 +78,7 @@ SysZone                 EQU     $02A6     ; SysEqu.a:401
 ApplZone                EQU     $02AA     ; SysEqu.a:402
 ROMBase                 EQU     $02AE     ; SysEqu.a:824
 RAMBase                 EQU     $02B2     ; SysEqu.a:825
+ExpandMem               EQU     $02B6     ; SysEqu.a:36
 DSAlertTab              EQU     $02BA     ; SysEqu.a:1137
 ExtStsDT                EQU     $02BE     ; SysEqu.a:981
 SCCASts                 EQU     $02CE     ; SysEqu.a:1160

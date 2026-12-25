@@ -16,8 +16,8 @@
 ;     -5            a floppy drive
 ;     -2            an HD20
 ;     -33 to -40    a SCSI disk with ID 0 to 7
-;     -50           only in the Classic: a server on the network, .netBOOT
-;     -53           only in the Classic: the ROM disk, .EDisk
+;     -50           only in the Classic: a server on the network, .netBOOT (01D91C-NetBoot.s)
+;     -53           only in the Classic: the ROM disk, .EDisk (03E1BE-EDisk.s)
 ;
 ; PARAMETER RAM. The 4 bytes at $78 are the default startup disk: a drive number and a driver
 ; number. Driver 0 = no default disk. The byte at 1 controls the wait for the internal hard disk

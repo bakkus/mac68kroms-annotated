@@ -8,12 +8,12 @@ The goal is to cover all the 68k ROMs, one at a time:
 |---|---|---|---|---|
 | Macintosh SE | 1987 | `B2E362A8` | [`src/se800k`](src/se800k) | published |
 | Macintosh SE FDHD | 1989 | `B306E171` | [`src/sefdhd`](src/sefdhd) | published |
-| Macintosh Classic | 1990 | `A49F9914` | | next |
+| Macintosh Classic | 1990 | `A49F9914` | [`src/classic`](src/classic) | published |
 | All other 68k Macs | | | | planned |
 
 The annotation was written with AI (Claude) and checked against the ROM bytes, Apple's documentation and other references. It is not perfect: if you find a mistake, open a PR.
 
-To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and which file covers what. The SE FDHD has only the files that differ from the SE, and takes the others from `src/se800k`.
+To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and which file covers what. The SE FDHD and the Classic have only the files that differ from the SE, and take the others from `src/se800k`.
 
 ## Build
 
@@ -24,7 +24,7 @@ Install the m68k binutils:
 
 Then, from the top folder of the repository, choose a ROM and build it:
 
-    rom=se800k      # or sefdhd
+    rom=se800k      # or sefdhd, or classic
     m68k-linux-gnu-as -M -m68020 --register-prefix-optional -I src -o $rom.o src/$rom/rom.s
     m68k-linux-gnu-ld -e 0 -Ttext 0x400000 --oformat binary -o $rom.rom $rom.o
 
@@ -34,7 +34,7 @@ Then, from the top folder of the repository, choose a ROM and build it:
 
     sha256sum -c $rom.sha256
 
-This prints `se800k.rom: OK` or `sefdhd.rom: OK`. If you have a dump of your own ROM, you can also compare directly:
+This prints the name of the ROM and `OK`, for example `se800k.rom: OK`. If you have a dump of your own ROM, you can also compare directly:
 
     cmp $rom.rom your-dump.rom
 

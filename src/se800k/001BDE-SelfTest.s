@@ -48,7 +48,7 @@
 ;
 ; WHERE TO START. Read StartTest1, then the command list at TMRestart.
 ;
-; FAULTS. TMPutNBytes has a fault.
+; FAULTS. TMRestart and TMPutNBytes have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; StartTest1                                                                                $001BDE
@@ -190,9 +190,9 @@ StartTest1.11:
 ;---------------------------------------------------------------------------------------------------
 ; RamTest                                                                                   $001D3E
 ;
-; Tests a part of the RAM. `StartInit1` calls it for the end of the RAM, with the screen, and then
-; for the first 256 KB. `BootRetry` calls it for the other RAM. After an error the Sad Mac comes and
-; the routine does not return.
+; Tests a part of the RAM. `StartInit1` calls it for the end of the RAM, with the screen. At a cold
+; start, it also calls it for the RAM below $40000, and `BootRetry` calls it for the other RAM.
+; After an error the Sad Mac comes and the routine does not return.
 ;
 ; The RAM has the banks A and B. The routine does one test for each bank. Thus the major code gives
 ; the defective bank.
@@ -247,8 +247,8 @@ RamTest.exit:
 ;---------------------------------------------------------------------------------------------------
 ; Error1Handler                                                                             $001DA2
 ;
-; All tests go here after an error. With the test jumper, the Test Manager starts directly. Without
-; it, the Sad Mac comes first.
+; The start-up tests and RamTest go here after an error. With the test jumper, the Test Manager
+; starts directly. Without it, the Sad Mac comes first.
 ;
 ; In:    D7    flags and major code
 ;        D6    minor code
@@ -552,7 +552,7 @@ TMRestart.notStar:
         BCLR      #tmMsgQ,D7
         BCLR      #tmTimer,D7
         BRA.W     TMRestart.reply
-        ; L: load address. If echo is on, each command with an argument sends the argument back.
+        ; L: load address. If echo is on, the commands L, B, 0, 1 and T send their arguments back.
 TMRestart.tryL:
         CMPI.B    #'L',D5
         BNE.S     TMRestart.tryB
@@ -603,7 +603,9 @@ TMRestart.gotByte:
         ADD.L     D0,D3
         DBF       D4,TMRestart.data
         BRA.W     TMRestart.reply
-        ; C: compare the checksum. The reply is G for good, or N for not good, not C.
+        ; C: compare the checksum. The reply is G for good, or N for not good, not C. There is a
+        ; fault here: TMPutNBytes, which sends the reply to D, writes 1 into D3. Thus the code
+        ; compares the argument with 1, and a good checksum gives N.
 TMRestart.tryC:
         CMPI.B    #'C',D5
         BNE.S     TMRestart.tryG

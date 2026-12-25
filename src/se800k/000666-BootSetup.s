@@ -504,8 +504,8 @@ BootMe.devices:
         MOVE.L    A0,AppParmHandle
         _InitApplZone
         _RDrvrInstall
-        ; The code of the INIT resources 0 to 35. An INIT can change each register, thus BootTmp8
-        ; keeps A5 and A6.
+        ; The code of the INIT resources 0 to 35. BootTmp8 keeps A5 and A6, thus an INIT can change
+        ; them. It must not change D6, the counter, and A4, the folder for step 10.
         MOVEQ     #0,D6
 BootMe.nextINIT:
         MOVEM.L   A5-A6,BootTmp8

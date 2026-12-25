@@ -23,8 +23,9 @@
 ;     $78-$7B     the default startup disk (000C8E-StartSearch.s)
 ;     $F0-$FB     the result of a test, if a program asks for it (001BDE-SelfTest.s)
 ;
-; Only the ROM of the Classic uses these addresses too. Its network start and its ROM
-; disk use some addresses for different data. Thus the data of one replaces the data of the other.
+; Only the ROM of the Classic uses these addresses too. Its network start is in 01D91C-NetBoot.s,
+; and its ROM disk is in 03E1BE-EDisk.s. They use some addresses for different data. Thus the data
+; of one replaces the data of the other.
 ;
 ;     $04-$07     network start: system, protocol, last error, flags
 ;     $20-$3F     network start: the end of the hash value, the start of the user name

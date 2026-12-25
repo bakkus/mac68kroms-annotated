@@ -93,7 +93,7 @@ StartInit1:
         MOVEA.L   SP,A0
         MOVEA.L   #$40000,A1
         CMPA.L    A1,A6
-        BCC.S     StartInit1.1                  ; more than 256 KB
+        BCC.S     StartInit1.1                  ; 256 KB or more
         MOVEA.L   A6,A1
 StartInit1.1:
         ; A warm start does not examine this RAM, because the test erases all data in it.
@@ -636,7 +636,7 @@ WhichCPUExit:
 ; millisecond. An interrupt from timer 2 of the VIA stops the loop. The drivers use the results to
 ; wait. The first loop is empty. The other loop reads the SCC.
 ;
-; In:    SR    supervisor state. Only timer 2 can interrupt
+; In:    SR    supervisor state. The VIA has no other interrupt enabled
 ; Out:   TimeDBRA    the count of an empty DBF loop in 1 ms, 785 on an SE (see LAPTimes)
 ;        TimeSCCDB   the count of a loop with an SCC read in 1 ms
 ; Uses:  D0, D1, A0, A1
@@ -656,11 +656,11 @@ SetUpTimeK:
         LEA       TimeDBRADone(PC),A0
         MOVE.L    A0,AutoInt1
         MOVEQ     #-1,D0                        ; the counter starts at $FFFF
-        ; This branch goes to a branch that comes back to the next line. It has no function in the SE.
-        ; The Mac II has the same bytes at $00058C. On its 68020, the 2 branches put the long after
-        ; the loop into the cache of the processor, but not the loop. The Classic II ($000836) does not
-        ; have them. It first operates the loop with a count of 2, for the cache (StartInit.a:2123 of
-        ; 1994). This branch possibly has the same purpose.
+        ; This branch goes to a branch that comes back to the next line. It has no function in the
+        ; SE. The Mac II has the same bytes at $00058E. On its 68020, the 2 branches put the long
+        ; after the loop into the cache of the processor, but not the loop. The Classic II ($000836)
+        ; does not have them. It first operates the loop with a count of 2, for the cache
+        ; (StartInit.a:2123 of 1994). This branch possibly has the same purpose.
         BRA.S     SetUpTimeK.begin
 SetUpTimeK.time:
         MOVE.B    #$F,vT2C(A1)                  ; $030F = 783 clock pulses of the VIA = 1 ms
@@ -1002,14 +1002,14 @@ InitCrsrMgr:
         CLR.L     (A0)+
         MOVE.W    #ScrRows,(A0)+
         MOVE.W    #ScrPixels,(A0)
-        ; The block has 3 parts: 2 words of control data, the last 7 speeds and a remainder, and 8
+        ; The block has 3 parts: 2 words of control data, the last 7 speeds and mckError, and 8
         ; bytes with limits.
         MOVEQ     #28,D0
         _NewPtrSys
         MOVE.L    A0,MickeyBytes
         MOVE.W    #1,(A0)                       ; the number of speeds in the block
         MOVE.W    #8,mckMaxCount(A0)            ; the maximum: the mouse routine uses the average of 8
-        CLR.W     mckError(A0)                  ; the remainder of the division
+        CLR.W     mckError(A0)                  ; half of the difference from the average speed: 0
         LEA       InitCrsrMgr.mouseBytes(PC),A1
         ADDA.W    #mckTable,A0                  ; the limits are the last 8 bytes of the block
         MOVE.L    (A1)+,(A0)+

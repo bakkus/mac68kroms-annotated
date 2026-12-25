@@ -857,8 +857,8 @@ PrepNewDisk.setBit:
         LSR.L     D7,D2
         MOVE.W    D2,fBlksDone(A1)              ; blocks before this track
         MOVE.B    recalInit(A1),recalCnt(A1)
-        ; The track cache. It keeps one track. A read can put each sector that goes by the head into
-        ; it.
+        ; The track cache. It keeps one track. A read can put a sector that goes by the head into
+        ; it, if the request does not use that sector.
         CLR.B     tcRdEnable(A1)
         BSR.W     CheckRead
         BEQ.S     PrepNewDisk.readCache         ; a read
@@ -927,7 +927,7 @@ PrepNewDisk.skip:
         MOVEQ     #0,D0                         ; all done, and the disk was not necessary
         BRA.W     DskRWOff
 PrepNewDisk.partly:
-        BSR.S     TCRdEnbChk                    ; read the remaining sectors into the cache also
+        BSR.S     TCRdEnbChk                    ; the cache gets the sectors that the request does not use
         BRA.S     ReSeek
 PrepNewDisk.otherTrack:
         BSR.S     TCRdEnbChk
@@ -2338,8 +2338,8 @@ SpdLimits:
 ; Makes the table of speed codes for the current drive. The work is in the routine at the RAM vector
 ; jMakeSpdTbl. On the SE that is jtMakeSpdTbl.
 ;
-; In:    SonyVars  the variables of the driver; drive = the current drive. The drive must turn and
-;        must be at track 0
+; In:    A1.L  SonyVars, with drive = the current drive
+;        D1.W  offset of the variables of the drive. The drive must turn and must be at track 0
 ; Out:   D0.W      0 or an error code. The condition codes agree with it
 ; Uses:  D0-D7, A0-A5
 ; Name:  Apple, SonyUtil.a:808
@@ -3599,8 +3599,8 @@ DNib:
 MarkTbl:
         ; The bytes that go before the data: 6 sync bytes and the start of a data mark. The IWM
         ; needs the sync bytes to find the bit position. Together they are 48 bits, and the IWM
-        ; reads them as 5 bytes of value $FF. After each $FF it sees two 0 bits more, thus it moves
-        ; by 2 bits until it is in step.
+        ; reads them as 5 bytes of value $FF. It sees two 0 bits more after each $FF, but not after
+        ; the last one. Thus it moves by 2 bits until it is correct.
         DC.B      $FF,$3F,$CF,$F3,$FC,$FF,$D5,$AA ; the last byte of the mark, $AD, comes from Nibl
 
 ;---------------------------------------------------------------------------------------------------
@@ -3976,13 +3976,13 @@ SpdSeekXit:
 ; Formats a track, on one side or on 2. After the write, it reads the first address mark that comes.
 ; That must be sector 0, and the gap before it must be as long as the others. If there is too little
 ; gap, the last sector can overwrite the first one. The routine then decreases the number of sync
-; groups and writes the track again. If the gap is longer than necessary by 2 sync groups or more
-; for each sector, the next track gets one sync group more before each sector.
+; groups and writes the track again. The gap can also be longer than necessary by 2 sync groups or
+; more for each sector. Then the next side gets one sync group more before each sector.
 ;
 ; In:    A1    SonyVars. sideTrack = side 0 and the track, twoSided, gapSync = sync groups before
 ;        each sector
 ; Out:   D0.W  0 or an error code, also in DskErr. The condition codes agree with it
-;        gapSync  the number for the next track
+;        gapSync  the number for the next side
 ; Uses:  D0-D6, A0-A6
 ; Name:  Apple, SonyFormat.a:241
 ; Apple: Drivers/Sony/SonyFormat.a:241-312
@@ -4186,9 +4186,10 @@ DoFormat.off:
 ;---------------------------------------------------------------------------------------------------
 ; FillInMarks                                                                               $036242
 ;
-; Puts the values for one side of a track into the marks in the buffer. The order of the sectors on
-; the track is 0, 6, 1, 7, 2, 8 and so on. Thus the Macintosh has the time of one sector to process
-; the data before the next sector number comes.
+; Puts the values for one side of a track into the marks in the buffer. The sectors of the second
+; half go between those of the first half: 0, 6, 1, 7, 2, 8 and so on for 12 or 11 sectors. For 10
+; or 9 sectors the sequence is 0, 5, 1, 6, and for 8 it is 0, 4, 1, 5. Thus the Macintosh has the
+; time of one sector to process the data before the next sector number comes.
 ;
 ; In:    D0.W  number of sectors on this track
 ;        D6.W  side and track
@@ -4722,7 +4723,8 @@ SendCmd:
 ; The data of a block is 20 bytes of file tags and 512 bytes. The routine calculates how many groups
 ; of 7 bytes the packet and its reply have.
 ;
-; In:    D3.B  number of blocks
+; In:    D1.B  only at DCDNextBlock: the command
+;        D3.B  only at DCDNextBlock: number of blocks that remain
 ;        D6.L  number of data bytes to send
 ;        D7.L  number of data bytes to receive
 ;        A1    SonyVars, with the command from dcdCmd up
@@ -4777,8 +4779,9 @@ jtSendCmd.groups:
         MOVEQ     #0,D4                         ; no block is complete
         BRA.S     jtSendCmd.send
 DCDNextBlock:
-        ; DCDGetReply comes here after each good block. For a read, the HD20 sends the next block
-        ; without a command. For a write, the driver sends the next block with bit 6 in the command.
+        ; DCDGetReply comes here after each good block but the last. For a read, the HD20 sends the
+        ; next block without a command. For a write, the driver sends the next block with bit 6 in
+        ; the command.
         TST.B     D1
         BEQ.S     jtSendCmd.exit                ; a read
         ORI.B     #$40,dcdCmd(A1)
@@ -4882,20 +4885,19 @@ DCDGetReply.status:
         MOVE.L    dcdStatus(A1),D0
         BTST      #opFailed,D0
         BNE.S     DCDGetReply.report            ; the HD20 tells of an error
-        ; $A is an error also: bit 3 = read error, bit 1 = servo error, and bit 0 is not set. The names
-        ; are from Apple's program HD Diag (HD20 Startup disk, 1985), "Decode Last Error". Its other
-        ; names for this byte: bit 2 = header timeout, bit 6 = write buffer overflow.
-        ; We think that the HD20 sends $A for a good block. Its program (342-0343-B.asm) corrects a
-        ; servo error, and then it reads the block (ServoOk and X_ReadErr). This is not sure: the
-        ; routines that set the 2 bits are in the Z8 chip, and we do not have its code. Their names are
-        ; from the program for the Widget disk. It is not sure that each name is at the correct address.
+        ; $A is an error also: bit 3 = read error, bit 1 = servo error, and bit 0 is not set. The
+        ; names are from Apple's program HD Diag (HD20 Startup disk, 1985), "Decode Last Error". Its
+        ; other names for this byte: bit 2 = header timeout, bit 6 = write buffer overflow. We think
+        ; that the HD20 sends $A for a good block. Its program (342-0343-B.asm) corrects a servo
+        ; error, and then it reads the block (ServoOk and X_ReadErr). This is not sure: the routines
+        ; that set the 2 bits are in the Z8 chip, and we do not have its code. Their names are from
+        ; the program for the Widget disk. It is not sure that each name is at the correct address.
         ; If the program cannot correct the error, it goes to Abort, also in the Z8 chip. In Apple's
         ; program for the Widget disk, Abort also sets bit 0 (EXCEPT.ASSEM). The program of the HD20
-        ; comes from that program.
-        ; Bit 3 without bit 0 is no error for this driver. An HD20 did send that: an error list on
-        ; Apple's disk HD-20 Tests 2.0 has the status $08040086 for a read.
-        ; The program HD 20 Test also uses bit 0. With bit 0, it counts a hard error. Without bit 0,
-        ; it counts a soft error.
+        ; comes from that program. Bit 3 alone is no error for this driver. An HD20 did send that:
+        ; an error list on Apple's disk HD-20 Tests 2.0 has the status $08040086 for a read. The
+        ; program HD 20 Test also uses bit 0. With bit 0, it counts a hard error. Without bit 0, it
+        ; counts a soft error.
         CMPI.B    #$A,dcdStatus(A1)
         BEQ.S     DCDGetReply.report
         ADDA.L    bufSize(A1),A4                ; the next block in the buffer
@@ -5116,7 +5118,7 @@ DCDReadPacket.next8:
         DBNE      D7,DCDReadPacket.group        ; no: go on
         BEQ.S     DCDReadPacket.last            ; all groups are complete
         ; The HD20 stopped. Let the interrupt occur, and then start the HD20 again.
-        TST.B     (A5)                          ; the SCC goes back to register 0
+        TST.B     (A5)                          ; no effect: the SCC is at register 0
         ANDI.W    #$F8FF,SR                     ; the interrupt occurs here
         SUBQ.W    #1,D7                         ; DBNE did not count this group
         MOVEQ     #$10,D0                       ; a short wait
@@ -5306,7 +5308,7 @@ DCDWrite.waitReady:
         ; before its last byte. D7 counts the loops until this point.
         MOVEQ     #2,D7
         CMPI.B    #4,D4
-        BLT.S     DCDWrite.start                ; commands 0 to 3 have tags
+        BLT.S     DCDWrite.start                ; commands 0 to 3. Only a write sends tags
         MOVEQ     #-1,D7                        ; no tags: A1 does not change in the loop
         MOVEA.L   A4,A1
 DCDWrite.start:
@@ -5367,7 +5369,7 @@ DCDWrite.noSerial:
         OR.B      D0,D1
         ROXR.B    #1,D4
         SWAP      D1
-        TST.W     D6                            ; is this the last group?
+        TST.W     D6                            ; does only the last group follow?
         BNE.S     DCDWrite.wait3
         BCLR      #$1F,D6                       ; yes: do not stop
 DCDWrite.wait3:

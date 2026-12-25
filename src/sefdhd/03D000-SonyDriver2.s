@@ -218,8 +218,8 @@ RdAddr:
 ; In:    A1, D1.W  SonyVars and the offset of the drive in it
 ;        A2        AdrMks
 ;        A5, A6    as from jtSetUpPoll. Interrupts are off
-; Out:   D0.W      0 or more: no error. 1500 (1468 for an 800K drive) - D0 is the number of bytes
-;        before the mark
+; Out:   D0.W      0 or more: no error. 1500 - D0 is the number of bytes before the
+;        mark. For an 800K drive and a SuperDrive it is 1468 - D0
 ;                  -66 = no disk data, -67 = no mark, -69 = bad checksum, -70 = bad end of the mark
 ;        D1.W      bit 11 = side, bits 0-10 = track
 ;        D2.W      sector
@@ -721,7 +721,7 @@ CtlFormat.chip:
 CtlFormat.select:
         BSR.W     xDiskSelect                   ; the change of the registers can remove the selection
         TST.B     mfmDisk(A1,D1.W)
-        SMI       command(A1)
+        SMI       twoSided(A1)
         BMI.S     CtlFormat.sides               ; MFM: always 2 sides
         TST.B     sides(A1,D1.W)                ; bit 7 = 1: a drive with 2 heads
         SMI       twoSided(A1)
@@ -743,7 +743,7 @@ CtlFormat.fill:
         MOVEA.L   SonyVars,A1
         MOVEA.L   diskBuffer(A1),A0
         LEA       AdrMkTbl(PC),A1
-        ; Fill the buffer with 12 copies of the empty marks. No track has more sectors.
+        ; Fill the buffer with 12 copies of the empty marks. No GCR track has more sectors.
         MOVEQ     #12-1,D0
 CtlFormat.copy:
         MOVEQ     #27-1,D1
@@ -758,10 +758,10 @@ CtlFormat.byte:
 CtlFormat.track:
         BSR.S     SpdSeek                       ; a seek, with a test of the speed
         BNE.S     FmtVerExit
-        BSR.W     xGetDrv1                      ; all sides
+        BSR.W     xGetDrv1
         TST.B     mfmDisk(A1,D1.W)
         BPL.S     CtlFormat.gcr                 ; a GCR disk
-        BSR.W     xmFmtTrack
+        BSR.W     xmFmtTrack                    ; both sides
         BRA.S     CtlFormat.tested
 CtlFormat.gcr:
         BSR.W     FormatTrack                   ; both sides, if the disk has 2
@@ -866,13 +866,13 @@ SpdSeekXit:
 ; Formats a track, on one side or on 2. After the write, it reads the first address mark that comes.
 ; That must be sector 0, and the gap before it must be as long as the others. If there is too little
 ; gap, the last sector can overwrite the first one. The routine then decreases the number of sync
-; groups and writes the track again. If the gap is longer than necessary by 2 sync groups or more
-; for each sector, the next track gets one sync group more before each sector.
+; groups and writes the track again. The gap can also be longer than necessary by 2 sync groups or
+; more for each sector. Then the next side gets one sync group more before each sector.
 ;
 ; In:    A1    SonyVars. sideTrack = side 0 and the track, twoSided, gapSync = sync groups before
 ;        each sector
 ; Out:   D0.W  0 or an error code, also in DskErr. The condition codes agree with it
-;        gapSync  the number for the next track
+;        gapSync  the number for the next side
 ; Uses:  D0-D6, A0-A6
 ; Name:  Apple, SonyFormat.a:241
 ; Apple: Drivers/Sony/SonyFormat.a:241-312
@@ -1068,9 +1068,10 @@ DoFormat.off:
 ;---------------------------------------------------------------------------------------------------
 ; FillInMarks                                                                               $03D6F0
 ;
-; Puts the values for one side of a track into the marks in the buffer. The order of the sectors on
-; the track is 0, 6, 1, 7, 2, 8 and so on. Thus the Macintosh has the time of one sector to process
-; the data before the next sector number comes.
+; Puts the values for one side of a track into the marks in the buffer. The sectors of the second
+; half go between those of the first half: 0, 6, 1, 7, 2, 8 and so on for 12 or 11 sectors. For 10
+; or 9 sectors the sequence is 0, 5, 1, 6, and for 8 it is 0, 4, 1, 5. Thus the Macintosh has the
+; time of one sector to process the data before the next sector number comes.
 ;
 ; In:    D0.W  number of sectors on this track
 ;        D6.W  side and track
