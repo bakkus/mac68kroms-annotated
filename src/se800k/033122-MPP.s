@@ -92,8 +92,8 @@
 ; WHERE TO START. Read MPPControl, WriteDDPPacket and SendLAPFrame for the output. Read
 ; ReceiveFrame, ShortDDPHandler and ReadRest for the input. Then read NBPControl and NBPTimer.
 ;
-; FAULTS. LAPTimerTask, MPPClose, NBPRegister, NBPStart, NBPComplete, NBPReplySkt and NBPCmpStr have
-; faults.
+; FAULTS. MPPStatus, LAPTimerTask, MPPClose, NBPRegister, NBPStart, NBPComplete, NBPReplySkt and
+; NBPCmpStr have faults.
 
         DC.L      $C0001556,$00000070           ; the heap block header: 5462 bytes, with this header
 _DRVR_9__MPP:
@@ -122,7 +122,7 @@ _DRVR_9__MPP:
 ; Each call of these protocols is a Control call with its own csCode. The NBP code also comes here
 ; directly, to start the next call in the queue of the driver.
 ;
-; The routine accepts codes 242 to 256. The first 8 are in this block, and the others are in
+; The routine accepts codes 242 to 256. The table here has the first 8, and the others are in
 ; NBPControl. It ignores KillIO.
 ;
 ; In:    A0.L  the parameter block
@@ -568,7 +568,7 @@ LongDDPHandler:
 ;
 ; In:    the same as LongDDPHandler
 ; Out:   to the socket listener: D0.B = the destination socket, D1.W = the number of bytes that are
-;        not read, A3.L = the byte after the DDP header, and A0, A1, A2, A4 the same as at the entry
+;        not read, A3.L = the byte after the DDP header, and A0, A1, A2, A4 as ReadPacket left them
 ; Uses:  D0-D3, A0-A5, and what the socket listener and the completion routine of the serial driver
 ;        change
 ; Doc:   Inside Macintosh: Networking, "Using Registers and Packet Headers"
@@ -783,7 +783,7 @@ MPPWriteLAP:
 ; the buffer of the caller, and sets them to 0. The counters start at IntCount.
 ;
 ; In:    A0.L  the parameter block. The long at csParam is the address of the buffer, 60 bytes
-; Out:   the driver completes the call through IODone, with 0 or statusErr
+; Out:   the driver completes the call through IODone, with statusErr, or with -1 for code 400
 ; Uses:  D0, D1, A0-A2, and what the driver and the completion routine change
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
@@ -801,7 +801,7 @@ MPPStatus:
 MPPStatus.next:
         MOVE.L    (A2),(A1)+
         MOVE.L    D1,(A2)+
-        DBF       D0,MPPStatus.next
+        DBF       D0,MPPStatus.next             ; D0.W = -1 after the loop, and IODone gets it as the result
         MOVE.W    (SP)+,SR
 MPPIODone:
         MOVEA.L   ABusDCE,A1
@@ -855,8 +855,8 @@ WriteLAPPacket:
 ;  2  Adjust the backoff mask to the number of collisions and waits in the last 8 packets.
 ;  3  If the line is free, wait a random number of slots, and then 400 microseconds more.
 ;  4  Send a lapRTS. If a lapCTS comes back, send the data. A packet to all nodes gets no lapCTS.
-;  5  If no lapCTS comes, there was a collision. Make the mask larger and try again, 32 times at
-;  most.
+;  5  If no lapCTS comes, there was a collision. Make the mask larger and try again. There are 32
+;  tries at most.
 ;
 ; The routine keeps its return address in LAPWrtRtn, because it can end at 2 different times. If the
 ; line is busy, it returns directly to the caller of its caller, usually the Device Manager, and the
@@ -1281,7 +1281,7 @@ LAPLineFree:
         MOVE.B    #$F,(A1)                      ; register 15
         MOVEQ     #8,D0                         ; only carrier detect, no abort
         MOVE.B    D0,(A1)
-        MOVE.W    vSCCEnable(A2),SR             ; the transmitter starts with interrupts on
+        MOVE.W    vSCCEnable(A2),SR             ; the transmitter starts with the SCC interrupts on
         BRA.W     LAPResume
 
 ;---------------------------------------------------------------------------------------------------
@@ -1922,7 +1922,7 @@ ReadPacketVector:
 ; its last read. If the data is larger than the space, the routine reads all of the frame, but
 ; discards the last bytes.
 ;
-; While it waits for bytes, the routine also reads the modem port and keeps its bytes on the stack.
+; After each byte, the routine also examines the modem port and keeps its bytes on the stack.
 ; At the end it gives them to the serial driver through PollProc.
 ;
 ; In:    A0, A1  the SCC read and write addresses of channel B
@@ -2403,7 +2403,7 @@ SendRTMPRequest:
         SUBQ.W    #4,SP                         ; space for the address of the buffer
         MOVE.W    #lapHdSz+ddphSzShort+1,-(SP)
         MOVEA.L   SP,A1
-        MOVE.W    #rtmpReqType*256+getNetInfo,-(SP) ; the DDP type and the RTMP function
+        MOVE.W    #rtmpPlus*256+getNetInfo,-(SP) ; the DDP type and the RTMP function
         MOVE.W    #rtmpSkt*256+rtmpSkt,-(SP)    ; the destination and the source socket
         MOVE.W    #ddphSzShort+1,-(SP)          ; the DDP length
         MOVE.W    #shortDDP,-(SP)               ; 0 for lapSrcAdr, and the LAP type
@@ -2425,7 +2425,7 @@ SendRTMPRequest.wait:
 ; BSR goes back to the caller of this routine, and the ST operates in a subsequent interrupt.
 ;
 ; In:    the same as WriteLAPPacket
-; Out:   fSendENQ  $FF when the packet is out
+; Out:   fSendENQ  $FF when the packet is out, or after an error
 ; Uses:  D0-D3, A0, A1, A3, and what the protocol handlers, the completion routine of the serial
 ;        driver and the hook in AtalkHk2 change
 ; Name:  ours
@@ -3066,7 +3066,8 @@ NBPTimer.name:
         MOVEA.L   ABusDCE,A1
         BCLR      #drvrActive,dCtlFlags+1(A1)   ; the driver is free again
         BRA.W     NBPNextReq                    ; start a request that came during this time
-        ; No more retries. If the packet of this request is not fully out, wait one more tick.
+        ; No more retries. If the request is in the driver queue, its first packet is
+        ; not fully out. Then wait one more tick.
 NBPTimer.lastTime:
         BTST      #drvrActive,dCtlFlags+1(A3)
         BEQ.S     NBPTimer.timeOut              ; the driver is free
@@ -3611,7 +3612,7 @@ NBPSendReply.ioDone:
 ;---------------------------------------------------------------------------------------------------
 ; NBPWriteReply                                                                             $03464A
 ;
-; Sends one LkUpReply packet and sets the flag lrSent when the packet is out.
+; Sends one LkUpReply packet and sets the flag lrSent when the packet is out, or after an error.
 ;
 ; The write routine removes its return address from the stack. If the line is busy, it goes back one
 ; level higher, to the caller of this routine. It jumps to the instruction after the JSR
@@ -3643,8 +3644,8 @@ NBPCmpTrap:
 ; A bug: the compare routine reads 2 flags from D1, where the trap dispatcher usually puts the trap
 ; word. This code does not set D1. The compare routine also rotates D1, thus the flags can change
 ; from one name to the next. A Control call from the Device Manager starts with D1 = $001A, and the
-; flags then stay 0. If NBPNextReq starts the call, D1 has the value that the packet before it left.
-; After a packet to all nodes, this is $FFFF if the serial driver is not open. The lookup PRINTER
+; flags then stay 0. If NBPNextReq starts the call, the high byte of D1 is from the last packet.
+; After a packet to all nodes without an open serial driver, D1 is $FF21 here. The lookup PRINTER
 ; then finds only each second name Printer, and the lookup Cafe also finds names with a mark on the e.
 ;
 ; In:    A0.L  string 1

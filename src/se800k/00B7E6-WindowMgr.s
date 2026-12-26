@@ -221,7 +221,7 @@ InsertWindow.last:
         BSR.S     PrevWindow
         MOVE.L    D1,nextWindow(A0)
 WTwoParmExit:
-        ; The shared end of all the Window Manager routines that have 8 bytes of arguments
+        ; The shared end of many Window Manager routines that have 8 bytes of arguments
         ; (TwoParmExit in Apple's source).
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP
@@ -368,7 +368,7 @@ CalcVisBehind.exit:
 ; ClipAbove                                                                                 $00B922
 ;
 ; PROCEDURE ClipAbove (window: WindowPeek). Makes the clipRgn of the Window Manager port smaller. It
-; removes all that is not in GrayRgn, and all windows in front of the given window. Thus QuickDraw
+; removes all that is not in GrayRgn, and each visible window in front of this one. Thus QuickDraw
 ; cannot draw on those windows.
 ;
 ; In:    4(SP).L  the window, or 0 to remove all windows
@@ -682,7 +682,7 @@ DrawNew.union:
         _PaintBehind                            ; the windows behind it and the desktop
         MOVE.L    A2,-(SP)
         MOVE.L    D3,-(SP)
-        _CalcVBehind                            ; and their visRgn
+        _CalcVBehind                            ; the visRgn of this window and of the windows behind it
         MOVE.L    D3,-(SP)
         _DisposRgn
         MOVE.L    D4,-(SP)
@@ -791,7 +791,7 @@ GetCWMgrPort:
 ;
 ; FUNCTION CheckUpdate (VAR theEvent: EventRecord): BOOLEAN. Looks for a window for which an update
 ; event is necessary, from the front to the back. GetNextEvent and EventAvail call it when there is
-; no other event.
+; no other event for the program, if its event mask has update events.
 ;
 ; If a window has a picture in windowPic, the routine draws the picture. Such a window thus does not
 ; give an update event.
@@ -1643,7 +1643,7 @@ MoveWindow:
         _HandToHand
         MOVE.L    A0,D6
         MOVE.L    $1E(SP),D0                    ; new top left corner
-        BSR.S     MoveGuts                      ; move all regions of the window, D3 = the distance
+        BSR.S     MoveGuts                      ; move structRgn, contRgn, updateRgn and the port. D3 = the distance
         MOVE.L    D5,-(SP)
         MOVE.L    D3,-(SP)
         _OfsetRgn                               ; D5 = the new position of the pixels
@@ -2566,7 +2566,7 @@ DragGrayRgn:
 ; Apple's source gives the reason: FrameRgn is too slow (WindowMgr.a:3666).
 ;
 ; 2 rectangles limit the movement. Out of limitRect, the outline stays at the edge. Out of slopRect,
-; the outline goes away, and the result is $80008000.
+; the outline goes away. If the button goes up there, the result is $80008000.
 ;
 ; In:    4(SP).L  action routine, 0 = none. The loop calls it each time.
 ;        8(SP).W  axis: 0 = all directions, 1 = only horizontal, 2 = only vertical
@@ -2824,7 +2824,7 @@ GoExit1:
 ; Adds a rectangle to the updateRgn of the window in the current port.
 ;
 ; The MOVEM saves D2 only to get 4 more bytes on the stack. NewRgn puts its result there, and
-; RectRgn and IValCommon then find this region as their argument.
+; RectRgn then finds this region as its argument.
 ;
 ; In:    4(SP).L  pointer to the rectangle, local coordinates
 ; Out:   none
@@ -2883,7 +2883,7 @@ ValidRect:
 ; not change the window. The application calls SizeWindow with the result.
 ;
 ; In:    4(SP).L  pointer to the size limits: top = minimum height, left = minimum width, bottom =
-;        maximum height, right = maximum width
+;        maximum height + 1, right = maximum width + 1
 ;        8(SP).L  mouse position at the click, global coordinates
 ;        $C(SP).L  the window
 ; Out:   $10(SP).L  new height in the high word, new width in the low word. 0 = the size did not

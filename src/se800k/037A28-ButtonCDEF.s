@@ -376,7 +376,7 @@ RoundCalc.square:
 ; HitPBut                                                                                   $037C38
 ;
 ; The hit test: tells the Control Manager if the point is in the control. If the control has the
-; highlight state 254, the result is also 254. The caller can then see a click in a control that is
+; highlight state 254, a point in it gives 254. The caller can then see a click in a control that is
 ; not active.
 ;
 ; In:    A0.L  control record

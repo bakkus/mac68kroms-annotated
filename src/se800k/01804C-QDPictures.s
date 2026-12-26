@@ -257,7 +257,7 @@ PicComment.call:
 ; it. The function hides the pen, thus the operations do not go to the screen.
 ;
 ; A picture has a size word, the frame and then the opcodes. The picSave record in the port keeps
-; the last state that the picture knows: pen, patterns, colors, origin and clip. PutPicVerb and
+; the last state in the picture: pen, patterns, text, colors, origin and clip. PutPicVerb and
 ; CheckPic compare the port with it, and record only the differences.
 ;
 ; There is a fault if the heap does not have 500 bytes. The function gives nil, but the pen stays
@@ -702,7 +702,7 @@ PicOpSpExtra:
         LEA       spExtra(A3),A3
         BRA.S     PicItem.get4
 PicOpPnSize:
-        ; Opcode $07, pen size: scaled, but at least 1.
+        ; Opcode $07, pen size: scaled. A size of more than 0 stays at least 1.
         JSR       GetLong(PC)
         MOVE.L    D0,pnSize(A3)
         PEA       pnSize(A3)
@@ -1969,7 +1969,7 @@ MapRect:
 ;
 ; There is a fault: the routine has no limit for the new numerator. From 32768, the text gets an
 ; incorrect size. Above 65535, DIVU does not divide, and the numerator is the low word of the
-; product. An example is a scale of 11 in a frame of 3000 dots.
+; product. An example is a scale of 22 in a frame of 3000 dots.
 ;
 ; PROCEDURE MapRatio(VAR numer, denom: Point; fromRect: Rect)
 ;

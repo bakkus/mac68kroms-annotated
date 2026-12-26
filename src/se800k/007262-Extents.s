@@ -188,7 +188,7 @@ VBLKALLOC.onVolume:
         BMI.W     VBLKALLOC.exit
         TST.L     D0
         BPL.S     VBLKALLOC.free                ; bit 31 = 0: a free block
-        BSR.W     FrBitScan                     ; D2 = the next free block, or the end
+        BSR.W     FrBitScan                     ; D2 = the next block to examine, or the end
         BRA.S     VBLKALLOC.scan
 VBLKALLOC.free:
         SUBA.W    D2,A1                         ; the blocks from here to the end
@@ -369,15 +369,15 @@ VBLKDEALLOC.exit:
 ; BLKCHK                                                                                    $007422
 ;
 ; Makes sure that the bitmap of an HFS volume shows the blocks of an extent record as used. It sets
-; each bit that is 0. The mount of a volume uses it if the last unmount was not correct: VBLKALLOC
-; can give a block with a bit of 0 to a second file.
+; each bit that is 0. The mount of a volume uses it if the last unmount was not correct and the
+; volume has no lock. VBLKALLOC can give a block with a bit of 0 to a second file.
 ;
 ; In:    A0.L  the extent record: 3 extents
 ;        A2.L  the VCB
 ;        A6.L  the file system stack
 ; Out:   D0.L, Z  0 = all bits were correct, -1 = the routine set one or more bits, or an error of
 ;        the disk
-;        A0.L  the bitmap block in the cache
+;        A0.L  the bitmap block in the cache, or the extent record if it has no blocks
 ; Uses:  D0, A0
 ; Apple: OS/HFS/VSM.a:430-470
 ;---------------------------------------------------------------------------------------------------
@@ -759,7 +759,7 @@ VDEALLOCFILE.forkDone:
         NOT.B     D6
         BNE.W     VDEALLOCFILE.fork             ; now the resource fork (D6 = $FF)
         CLR.W     D0
-        BSR.W     XFFlush                       ; write the changes of the extents tree
+        BSR.W     XFFlush                       ; flush the extents tree (see VFLUSHCACHE)
 VDEALLOCFILE.exit:
         ADDA.W    #lenFXVars,A6
         MOVEM.L   (A6)+,D1-A1/A3-A4
@@ -788,7 +788,7 @@ EXTENDFILE:
 ; Gives a file on an HFS volume more space. It first uses the space that the extents have after the
 ; physical end of the file. Then it allocates new blocks, if possible directly after the last
 ; extent. It tries to get one piece, and takes smaller pieces only if that is not possible.
-; VBLKALLOC gives full clumps, but the physical end goes only as far as the request. The extents
+; VBLKALLOC can give full clumps, but the physical end goes only as far as the request. The extents
 ; keep the remainder for the next call, and FClose frees it.
 ;
 ; In:    D1.W  the refnum
@@ -936,7 +936,7 @@ VEXTENDFILE.added:
         ADD.L     D4,fcbPLen(A3)                ; D4 is 0 or below: do not count the remainder of the clump
 VEXTENDFILE.ok:
         CLR.W     D0
-        BSR.W     XFFlush                       ; write the changes of the extents tree
+        BSR.W     XFFlush                       ; flush the extents tree (see VFLUSHCACHE)
         ; A bug: after XFFlush, A3 can be FCBSPtr and not the FCB (see XFFlush). Then D6 is wrong.
         ;        This occurs when the FCB of the extents tree has fcbModBit set. VEXTBTFILE can keep
         ;        it set: after dskFulErr with less space than fcbClmpSize, no XFFlush follows. The
@@ -1019,7 +1019,7 @@ MapFBlock:
 ;        A1.L  the FCB table
 ;        A2.L  the VCB
 ;        A6.L  the file system stack
-; Out:   D0.W, Z  0, fxRangeErr (the position is after the end), or an error of the disk
+; Out:   D0.W, Z  0, fxRangeErr (no extent has the position), or an error of the disk
 ;        D3.L  the first disk block
 ;        D6.L  the number of adjacent bytes, at most D4
 ; Uses:  D0, D3, D6
@@ -1232,7 +1232,7 @@ VTRUNCATEFILE.more:
         BNE.W     VTRUNCATEFILE.nextRecord      ; the record was full: look for the next one
 VTRUNCATEFILE.ok:
         CLR.W     D0
-        BSR.S     XFFlush                       ; write the changes of the extents tree
+        BSR.S     XFFlush                       ; flush the extents tree (see VFLUSHCACHE)
 VTRUNCATEFILE.exit:
         ADDA.W    #lenFXVars,A6
         MOVEM.L   (A6)+,D1-A4
@@ -1261,7 +1261,7 @@ FXSetUp:
 ;---------------------------------------------------------------------------------------------------
 ; XFFlush                                                                                   $00799A
 ;
-; Writes the changed blocks of the extents tree to the disk. If the tree file itself has a new size,
+; Flushes the extents tree (VFLUSHCACHE can keep the blocks in RAM). If the tree has a new size,
 ; it also writes the master directory block, because that block has the size and the extents of the
 ; tree.
 ;
@@ -1471,7 +1471,7 @@ XRSearch.exit:
 ;        A4.L  variables of the extent manager, with the new record at fxvxdrOff
 ;        D2.L  node to look in first, or 0 (Apple: the hint)
 ; Out:   D0.W  result code, also in the condition codes
-;        D2.L  node that has the record
+;        D2.L  node that has the record. With A0 = 0, D2 does not change
 ; Uses:  D0, D2
 ; Apple: OS/HFS/FXM.a:1062-1112
 ;---------------------------------------------------------------------------------------------------

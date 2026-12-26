@@ -9,15 +9,15 @@
 ;
 ; SCSI CALLS. All calls go through one trap, _SCSIDispatch, with a selector on the stack. SCSIMgr
 ; gets the address of the routine from a table in RAM, at the start of the block at SCSIGlobals. The
-; block also has scgBusy, which is 1 while a program has the bus. One operation has these calls:
+; block also has G_State, which is 1 while a program has the bus. One operation has these calls:
 ;
-;     SCSIGet          reserve the manager with scgBusy, then get the bus from the other devices
+;     SCSIGet          reserve the manager with G_State, then get the bus from the other devices
 ;     SCSISelect       select a device by its ID
 ;     SCSICmd          send the bytes of the command
 ;     SCSIRead, SCSIWrite, SCSIRBlind or SCSIWBlind: move the data, if the command has data
-;     SCSIComplete     get the status byte and the message byte, and set scgBusy to 0
+;     SCSIComplete     get the status byte and the message byte, and set G_State to 0
 ;
-; An error in SCSISelect or SCSICmd also sets scgBusy to 0. An error in SCSIRead or SCSIWrite does
+; An error in SCSISelect or SCSICmd also sets G_State to 0. An error in SCSIRead or SCSIWrite does
 ; not do this.
 ;
 ; PHASES. After the selection, the device controls the sequence. It shows with 3 signals which type
@@ -34,18 +34,18 @@
 ; that, the hardware stops the processor until the chip is ready. If a byte does not come, there is
 ; a bus error. SCSITransfer puts SCSIBusErr into the vector, and this routine makes a result code.
 ;
-; TIME MANAGER. The block at TimeVars has the queue of the tasks (tvQueue), the active task
-; (tvActive) and the time in the timer (tvLoaded). The field tmCount of a task is the time in ms
+; TIME MANAGER. The block at TimeVars has the queue of the tasks (MSQueue), the active task
+; (TTAppoint) and the time in the timer (TTInt). The field tmCount of a task is the time in ms
 ; until its end. The value 0 tells that the task does not wait.
 ;
 ; All tasks use one timer, timer 2 of the VIA. TimeSelectTask finds the task with the shortest time,
 ; and TimeStartTimer starts the timer for it. The timer has 16 bits, thus one start is for a maximum
-; of 83 ms. At its end, TimeTimer2Int subtracts tvLoaded from each task that waits. It starts the
+; of 83 ms. At its end, TimeTimer2Int subtracts TTInt from each task that waits. It starts the
 ; timer again, and then calls the routines of the tasks that are at their end. To operate again, a
 ; task needs a new call of PrimeTime.
 ;
 ; If the time of a new task is shorter than that of the active task, the timer must start again.
-; PrimeTime puts the time since the last start into tvLoaded, and adds it to the new task. Then it
+; PrimeTime puts the time since the last start into TTInt, and adds it to the new task. Then it
 ; calls TimeTimer2Int, as if the timer were at its end.
 ;
 ; FAULTS. DoSCSIGet, SCSISendCmd, DoSCSIRead, SCSITransfer, SCSIBusErr, RmvTime and PrimeTime have
@@ -106,7 +106,7 @@ InitSCSIMgr.haveID:
         MOVEQ     #1,D1
         LSL.B     D0,D1                         ; D1 = the bit for this ID
         MOVEA.L   SCSIGlobals,A0
-        MOVE.B    D1,scgSelfID(A0)
+        MOVE.B    D1,G_ID(A0)
         MOVE.B    D1,SCSIDrvrs
         ; SCSIReset. The 2 bytes of the parameter RAM stay on the stack. They are the space for the
         ; result.
@@ -123,12 +123,12 @@ InitSCSIMgr.exit:
 ; SCSIGet, SCSISelect, SCSICmd, then SCSIRead or SCSIWrite, and at the end SCSIComplete.
 ;
 ; The code from here to SCSIEntry has all the routines that a program can call. Each one starts with
-; the registers from SCSIEntry. Each one puts its result in the frame and goes to SCSIExit with the
-; number of argument bytes in D0.
+; the registers from SCSIEntry. Each one puts its result, if it has one, in the frame and goes to
+; SCSIExit with the number of argument bytes in D0.
 ;
 ; In:    4(SP).W  selector, 0 to 23
 ;        6(SP)    arguments of the routine, then 2 bytes for the result
-; Out:   the result, 0 or an error code of the SCSI Manager. The routine removes the selector and
+; Out:   the result: 0, an error code, or 2 chip registers. The routine removes the selector and
 ;        the arguments.
 ; Uses:  D0, D1, A0, A1
 ; Apple: OS/SCSIMgr/SCSIMgrOld.a:205-693 (a later version)
@@ -191,7 +191,7 @@ DoSCSIReset:
         ; the next program.
         BSR.W     SCSIBusReset
         MOVE.W    D7,srsetResult(A6)            ; the result is always 0
-        MOVE.B    D7,scgBusy(A4)
+        MOVE.B    D7,G_State(A4)
         MOVE.W    D7,scgWord62(A4)
 SCSIMgr.noArgs:
         MOVEQ     #0,D0                         ; no argument bytes
@@ -204,7 +204,7 @@ DoSCSIGet:
         ; This occurred with FileShare (SCSILinkPatch.a:136-152).
         ; There is an error: the test and the MOVE.B at .free are 2 instructions. If an interrupt
         ; routine calls SCSIGet between them, the 2 callers find the bus free. The second one starts
-        ; its operation. The first one then gets scArbNBErr and clears scgBusy, although the bus is
+        ; its operation. The first one then gets scArbNBErr and clears G_State, although the bus is
         ; in use. The patch PMAB466 has one BSET for the test and the change, and it does not wait
         ; (PatchSEROM.a:1306-1318).
         MOVE.W    TimeSCCDB,D1
@@ -212,17 +212,17 @@ DoSCSIGet:
         MOVE.L    D1,D5                         ; D5 = high word of the count
         SWAP      D5
 SCSIMgr.wait:
-        TST.B     scgBusy(A4)
+        TST.B     G_State(A4)
         DBEQ      D1,SCSIMgr.wait
         DBEQ      D5,SCSIMgr.wait
         BEQ.S     SCSIMgr.free                  ; free
         MOVEQ     #scMgrBusyErr,D0
         BRA.S     SCSIMgr.getDone
 SCSIMgr.free:
-        MOVE.B    #1,scgBusy(A4)                ; reserve it
+        MOVE.B    #1,G_State(A4)                ; reserve it
         BSR.W     SCSIArbitrate
         BEQ.S     SCSIMgr.getDone               ; no error
-        MOVE.B    D7,scgBusy(A4)
+        MOVE.B    D7,G_State(A4)
 SCSIMgr.getDone:
         MOVE.W    D0,sgtResult(A6)
         BRA.S     SCSIMgr.noArgs
@@ -238,7 +238,7 @@ SCSIMgr.noAtn:
         MOVE.W    #250,D6                       ; time limit in ms
         BSR.W     SCSISelectDev
         BEQ.S     SCSIMgr.selDone
-        MOVE.B    D7,scgBusy(A4)                ; no device: release the bus
+        MOVE.B    D7,G_State(A4)                ; no device: release the bus
 SCSIMgr.selDone:
         MOVE.W    D0,sslResult(A6)
         MOVEQ     #2,D0                         ; 2 argument bytes
@@ -250,7 +250,7 @@ DoSCSICmd:
         MOVE.W    scdCount(A6),D2               ; number of bytes
         BSR.W     SCSISendCmd
         BEQ.S     SCSIMgr.cmdDone
-        MOVE.B    D7,scgBusy(A4)                ; error: release the bus
+        MOVE.B    D7,G_State(A4)                ; error: release the bus
 SCSIMgr.cmdDone:
         MOVE.W    D0,scdResult(A6)
         MOVEQ     #6,D0                         ; 6 argument bytes
@@ -380,7 +380,7 @@ SCSIMgr.haveMsg:
         MOVE.W    D2,(A1)
 SCSIMgr.complDone:
         MOVE.W    (SP)+,scoResult(A6)
-        MOVE.B    D7,scgBusy(A4)                ; release the bus
+        MOVE.B    D7,G_State(A4)                ; release the bus
         MOVE.L    Ticks,scgLastTime(A4)
         MOVEQ     #12,D0                        ; 12 argument bytes
         BRA.S     SCSIExit
@@ -461,7 +461,7 @@ SCSIExit:
 ;---------------------------------------------------------------------------------------------------
 SCSIArbitrate:
         LEA       sICR(A3),A0
-        MOVE.B    scgSelfID(A4),sODR+1(A3)      ; a write address of the chip is the read address plus 1
+        MOVE.B    G_ID(A4),sODR+1(A3)           ; a write address of the chip is the read address plus 1
 SCSIArbitrate.again:
         MOVEQ     #0,D1
         MOVE.W    TimeSCCDB,D1
@@ -486,7 +486,7 @@ SCSIArbitrate.runs:
         MOVEQ     #0,D0
         MOVEQ     #0,D2
         MOVE.B    sCDR(A3),D0                   ; all IDs
-        MOVE.B    scgSelfID(A4),D2
+        MOVE.B    G_ID(A4),D2
         EOR.B     D2,D0                         ; without the ID of this Macintosh
         CMP.W     D0,D2
         BCS.S     SCSIArbitrate.again           ; there is a higher ID
@@ -516,7 +516,7 @@ SCSISelectDev:
         MOVE.L    D0,D3                         ; keep bit 31
         MOVE.B    #iSEL,(A0)
         BSR.W     SCSIBusDelay
-        MOVE.B    scgSelfID(A4),D2
+        MOVE.B    G_ID(A4),D2
         MOVE.B    D7,sTCR+1(A3)                 ; I/O = 0: this Macintosh controls the bus
         OR.B      D2,D1                         ; the bits of the 2 IDs
         MOVE.B    D1,sODR+1(A3)
@@ -586,7 +586,7 @@ SCSISendCmd.exit:
 ; SCSITransfer                                                                              $01A51C
 ;
 ; Moves the data of one TIB instruction, with the DMA mode of the chip. The processor moves each
-; byte. The chip makes the REQ and ACK signals.
+; byte. The device sets REQ, and the chip answers with ACK.
 ;
 ; Polled: the code looks at the DMA request bit before each byte. Blind: the code does not look.
 ;         Then the hardware of the SE holds the processor until the chip has the next byte. If the
@@ -1244,7 +1244,7 @@ SCSICyclePhase.request:
         BTST      #bPM,sBSR(A3)
         BEQ.S     SCSICyclePhase.otherPhase
         BRA.S     SCSICyclePhase.exit           ; the correct phase
-        ; Set the phase in the chip to that of the device. MSG, C/D and I/O are bits 2 to 4 of sCSR
+        ; Set the phase in the chip to that of the device. I/O, C/D and MSG are bits 2 to 4 of sCSR
         ; and, in the same sequence, bits 0 to 2 of sTCR.
 SCSICyclePhase.otherPhase:
         MOVE.B    sTCR(A3),D3                   ; D3 = the phase that the program wants
@@ -1301,7 +1301,7 @@ SCSICheckPhase.exit:
 ;
 ; The queue has no sequence. tmCount of each task is the time in ms until its end. The value 0 tells
 ; that the task does not wait. VIA timer 2 operates for the task with the shortest time. When the
-; timer ends, TimeTimer2Int subtracts the time of the timer from all tasks. The Time Manager of 1988
+; timer ends, TimeTimer2Int subtracts its time from all tasks that wait. The Time Manager of 1988
 ; and after is a different program (TimeMgr.a:57-60).
 ;
 ; The routine does not set tmCount to 0. If the program did not do this, the task can start without
@@ -1317,7 +1317,7 @@ SCSICheckPhase.exit:
 ;---------------------------------------------------------------------------------------------------
 InsTime:
         MOVEA.L   TimeVars,A1
-        LEA       tvQueue(A1),A1
+        LEA       MSQueue(A1),A1
         _Enqueue
         MOVEQ     #0,D0
         RTS
@@ -1343,10 +1343,10 @@ InsTime:
 ;---------------------------------------------------------------------------------------------------
 RmvTime:
         MOVEA.L   TimeVars,A1
-        LEA       tvQueue(A1),A1
+        LEA       MSQueue(A1),A1
         _Dequeue
         MOVEA.L   TimeVars,A1
-        MOVE.L    tvActive(A1),D0
+        MOVE.L    TTAppoint(A1),D0
         CMP.L     A0,D0
         BNE.S     RmvTime.exit                  ; the timer operates for a different task
         BSR.S     TimeSelectTask
@@ -1370,7 +1370,7 @@ PrimeTime:
         MOVE.L    D0,tmCount(A0)
         MOVE.L    A0,-(SP)                      ; keep the task
         MOVEA.L   TimeVars,A0
-        MOVE.L    tvActive(A0),D1
+        MOVE.L    TTAppoint(A0),D1
         BEQ.S     PrimeTime.start               ; the timer does not operate
         ; The timer operates for a different task. If that task has a shorter time, or the same, do
         ; not change the timer. This has an error. The next interrupt subtracts the full time of the
@@ -1384,8 +1384,8 @@ PrimeTime:
         CMP.L     tmCount(A1),D0
         BGE.S     PrimeTime.taskOK              ; the new task has no shorter time
         ; The new task is the next one to end. Read the timer, high byte and low byte, and calculate
-        ; the time since its start. Put this time into tvLoaded, as if the timer had that value and
-        ; is at its end. Add it to the new task, because TimeTimer2Int subtracts it from all tasks.
+        ; the time since its start. Put this time into TTInt, as if the timer had that value and
+        ; is at its end. Add it to the new task, because TimeTimer2Int subtracts it from that task.
         ; Then TimeTimer2Int starts the timer again.
         ; There is no test for a timer that is after 0. This occurs if the interrupts are off at the end
         ; of the time. Such a timer continues from $FFFF (TimeMgr.a:191-193), and D1 becomes 83 or less.
@@ -1400,8 +1400,8 @@ PrimeTime:
         MOVE.B    vT2C(A1),D1                   ; this read operation also clears the interrupt flag of timer 2
         DIVU.W    #tmPerMs,D1
         EXT.L     D1                            ; D1 = time in ms until the end of the timer
-        SUB.L     D1,tvLoaded(A0)
-        MOVE.L    tvLoaded(A0),D1               ; D1 = time in ms since the start of the timer
+        SUB.L     D1,TTInt(A0)
+        MOVE.L    TTInt(A0),D1                  ; D1 = time in ms since the start of the timer
         MOVEA.L   (SP)+,A0
         ADD.L     D1,tmCount(A0)
         BSR.W     TimeTimer2Int
@@ -1423,7 +1423,7 @@ PrimeTime.exit:
 ; for it.
 ;
 ; In:    none
-; Out:   tvActive  that task, or 0
+; Out:   TTAppoint  that task, or 0
 ; Uses:  D0, D1, A0, A1
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
@@ -1436,7 +1436,7 @@ TimeSelectTask:
         BCLR      #$1F,D2
         MOVEQ     #0,D1                         ; D1 = no task
         MOVEA.L   TimeVars,A1
-        MOVE.L    tvQueue+qHead(A1),D0
+        MOVE.L    MSQueue+qHead(A1),D0
         BEQ.S     TimeSelectTask.store          ; empty queue
 TimeSelectTask.task:
         MOVEA.L   D0,A0
@@ -1450,7 +1450,7 @@ TimeSelectTask.next:
         MOVE.L    qLink(A0),D0
         BNE.S     TimeSelectTask.task
 TimeSelectTask.store:
-        MOVE.L    D1,tvActive(A1)
+        MOVE.L    D1,TTAppoint(A1)
         MOVE.L    (SP)+,D2
         BSR.S     TimeStartTimer                ; a call and a return, where the next routine starts directly after this one
         RTS
@@ -1463,7 +1463,7 @@ TimeSelectTask.store:
 ; ends.
 ;
 ; In:    D1.L  task, or 0 = do not start the timer
-; Out:   tvLoaded  the time in ms
+; Out:   TTInt  the time in ms
 ; Uses:  D0, D1, A0, A1
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
@@ -1478,7 +1478,7 @@ TimeStartTimer:
         MOVE.L    D0,D1
 TimeStartTimer.load:
         MOVEA.L   TimeVars,A1
-        MOVE.L    D1,tvLoaded(A1)
+        MOVE.L    D1,TTInt(A1)
         MULU.W    #tmPerMs,D1                   ; D1 = timer cycles
         MOVEA.L   VIA,A1
         MOVE.B    D1,vT2C(A1)                   ; low byte
@@ -1515,9 +1515,9 @@ TimeTimer2Int:
         MOVE.W    SR,D2                         ; D2 = SR of the caller
         ORI.W     #$300,SR
         MOVEA.L   TimeVars,A1
-        MOVE.L    tvQueue+qHead(A1),D0
+        MOVE.L    MSQueue+qHead(A1),D0
         BEQ.S     TimeTimer2Int.noTasks         ; empty queue
-        MOVE.L    tvLoaded(A1),D1               ; D1 = the time since the start of the timer
+        MOVE.L    TTInt(A1),D1                  ; D1 = the time since the start of the timer
         MOVEA.L   SP,A2                         ; A2 = the end of the list on the stack
 TimeTimer2Int.task:
         MOVEA.L   D0,A0

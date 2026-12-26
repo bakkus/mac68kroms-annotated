@@ -44,7 +44,7 @@
 ; the program gave a buffer in ioOwnBuf, the parts of this file go through that buffer.
 ;
 ; There are 2 special modes of _Read. The newline mode copies each byte through the cache, until
-; it finds the character. Read-verify compares the disk with the buffer of the program. _GetFPos
+; the character or the end. Read-verify compares the disk with the buffer of the program. _GetFPos
 ; and _SetFPos are reads of 0 bytes.
 ;
 ; FROM THE MARK TO THE DISK. Lg2Phys changes a position in the file to a disk block, and tells how
@@ -135,7 +135,7 @@ Seek.fromMark:
 Seek.notRelative:
         BPL.S     Seek.check                    ; fsAtMark: keep the mark
         MOVE.L    D2,D5                         ; fsFromStart: the offset is the position
-        ; In each mode, the sign flag tells here if the new position is negative.
+        ; For a mode with an offset, the sign flag tells here if the new position is negative.
 Seek.check:
         BPL.S     Seek.positive
         MOVEQ     #posErr,D0                    ; before the start: Seek does not store the mark
@@ -155,7 +155,7 @@ Seek.exit:
 ; GetFPos                                                                                   $0069B2
 ;
 ; The _GetFPos trap: gives the mark of an open file. It is a read of no bytes that does not move the
-; mark. FileRead always gives the mark back in ioPosOffset.
+; mark. FileRead gives the mark back in ioPosOffset, but not after an error of RfNCall.
 ;
 ; In:    A0.L  the parameter block: ioRefNum
 ;        D1.W  the trap word
@@ -678,8 +678,9 @@ MFSMapR2:
 ;---------------------------------------------------------------------------------------------------
 ; FlushFile                                                                                 $006BEA
 ;
-; The _FlushFile trap: writes all changed data of an open file to the disk, with its size and date
-; in the directory. It is a close that stops before the routine makes the FCB free.
+; The _FlushFile trap: writes all changed data of an open file to the disk. It also puts the size
+; and the date into the directory, but the cache can keep the directory blocks in memory
+; (VFLUSHCACHE). It is a close that stops before the routine makes the FCB free.
 ;
 ; In:    A0.L  the parameter block: ioRefNum
 ;        D1.W  the trap word
@@ -723,7 +724,7 @@ FILECLOSE.exit:
 ;
 ; Closes a file, or only flushes it. If the file changed, the routine gives back the blocks that the
 ; file does not use. It also writes the size, the extents and the date into the directory. Then it
-; writes the changed blocks in the cache. At the end it clears the FCB, also if an error occurred. A
+; writes the changed blocks in the cache. At the end it clears the FCB, also after most errors. A
 ; resource fork gets a copy of its catalog record in its first block. This copy helps a program that
 ; repairs a damaged disk (Technical Note 74). Thus do not put other data at the start of that fork.
 ;
@@ -882,7 +883,7 @@ FClose.trashSet:
         JSR       FlushCache(PC)
         BSR.W     TFSVCBTst
         BEQ.S     FClose.restore
-        BSR.W     MFSCtlFlush                   ; MFS: write the directory blocks also
+        BSR.W     MFSCtlFlush                   ; MFS: the directory blocks also, if only a small number of buffers is free
 FClose.restore:
         MOVEM.L   (A6)+,D0-D1/A1
         ; Clear the FCB. A file number of 0 makes it free.
@@ -1508,7 +1509,7 @@ Lg2Phys:
 ; In:    A1.L, D1.W  the FCB
 ;        D4.L  the number of bytes wanted, a multiple of 512 and not 0
 ;        D5.L  the position in the file, a multiple of 512
-; Out:   D0.W  0, or fxRangeErr if the blocks are not in the file area of the disk
+; Out:   D0.W  MFS: 0, or fxRangeErr if the blocks are not in the file area. HFS: as VMAPFBLOCK
 ;        D3.L  the first disk block
 ;        D6.L  the number of adjacent bytes, at most D4
 ;        A2.L  the VCB
@@ -1555,8 +1556,8 @@ VLG2PHYS.add:
         MOVE.W    D7,D0
         SUB.W     D2,D0                         ; the blocks from D2 to the end of this allocation block
         ADD.W     D0,D6
-        ; The test is accurate from the second allocation block. In the first one, with D2 not 0,
-        ; it can add one allocation block too many. The limit to D4 at the end corrects D6. The
+        ; The test is accurate only if D2 is 0 at the start. If not, D4 stays too large by D2, and
+        ; the loop can add 1 allocation block too many. The limit to D4 at the end corrects D6. The
         ; source of 1994 has the same code.
         SUB.W     D0,D4
         BMI.S     VLG2PHYS.range                ; the last byte is in this one

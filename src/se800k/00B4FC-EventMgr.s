@@ -356,7 +356,7 @@ GetNextEvent.exit:
 ;
 ;  - It removes the window of the Disk Switch alert from the screen.
 ;  - It processes Command-Shift-digit: it calls an 'FKEY' resource or ejects a disk.
-;  - It gives each event to the Desk Manager, because the event can be for a desk accessory.
+;  - If SEvtEnb is not 0, it gives the event to the Desk Manager: it can be for a desk accessory.
 ; GetNextEvent and EventAvail also look one time, 20 seconds after the start or later, for an
 ; internal hard disk (TryDevice).
 ;

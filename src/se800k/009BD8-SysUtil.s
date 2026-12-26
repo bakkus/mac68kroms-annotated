@@ -619,7 +619,7 @@ InitUtil.exit:
 ; In:    none
 ; Out:   D0.L  0, or clkRdErr if the values were different in the 2 tries
 ;        CCR   agrees with D0
-;        Time  the last time that the routine read, also after an error
+;        Time  the first of the 2 values of the last try, also after an error
 ;        GetParam  8 bytes: the 2 values
 ; Uses:  D0
 ; Doc:   Inside Macintosh III, chapter 2: read the time until you get the same value twice

@@ -52,9 +52,8 @@
 ;
 ; In:    D0.B  one bit for each SCSI ID to try
 ; Out:   D0.W  the bits of the IDs that have a driver, or that did not send data and can be
-;        available after some time. The bit of a
-;              disk without a correct driver is 0. If the routine ignores an ID, its bit does not
-;              change
+;        available after some time. If the driver of a disk did not start, its
+;        bit is 0. If the routine ignores an ID, its bit does not change
 ;        CCR   from D0
 ; Uses:  D0
 ; Apple: OS/SCSIMgr/SCSIBoot.a:146-193, SCSILoad
@@ -106,7 +105,7 @@ SCSIBoots.skip:
 ;
 ; In:    D5.W  the SCSI ID
 ; Out:   D0.L  0 if the driver started, or if the disk did not give block 0. -1 if the disk has no
-;        correct driver
+;        correct driver, or if the routine cannot load it
 ;        CCR   Z = 1 if D0 is 0. It comes from the last instruction before UNLK
 ; Uses:  D0-D4, D6, D7, A0-A3, and what the driver changes
 ; Apple: OS/SCSIMgr/SCSIBoot.a:218-410
@@ -418,8 +417,8 @@ FSTrapTable:
         DC.W      LockRng-FSTrapTable           ; 16  LockRng
         DC.W      LockRng-FSTrapTable           ; 17  UnlockRng, the same code
 FSControl:
-        ; Selector 0. The completion routine of this call has the file system without other file
-        ; calls. A program can thus look at the data of the file system safely.
+        ; Selector 0. The completion routine of this call operates between 2 file calls. A program
+        ; can then look at the data of the file system. But an interrupt can start a new call.
         BSR.S     FSQueue
         MOVE.L    #'1.2A',ioFSVrsn(A0)          ; the version of the file system
         MOVEQ     #0,D0

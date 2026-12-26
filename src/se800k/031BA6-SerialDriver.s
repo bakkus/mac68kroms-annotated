@@ -139,8 +139,8 @@ SerInstall.BOut:
 ;---------------------------------------------------------------------------------------------------
 ; AInOpen                                                                                   $031C48
 ;
-; The open routine of .AIn. It only makes sure that the port is free, and keeps the address of the
-; DCE. AOutOpen does the work, thus a program must open the 2 drivers.
+; The open routine of .AIn. It gets the port and keeps the address of the DCE. AOutOpen does the
+; work, thus a program must open the 2 drivers.
 ;
 ; Name:  Apple, PatchSEROM.a:3198
 ; In:    A1.L  DCE of .AIn
@@ -226,7 +226,7 @@ ChkBConfig.allowed:
         BCLR      #7,D0                         ; bit 7 = 1: the port is free
         BNE.S     ChkBConfig.take
         EORI.B    #useAsync,D0                  ; in use: by the serial driver?
-        BEQ.S     ChkBConfig.exit               ; yes: one of its 2 drivers is open, and this is the other
+        BEQ.S     ChkBConfig.exit               ; yes: one of its 2 drivers got the port before
         MOVEQ     #portInUse,D0
         BRA.S     ChkBConfig.error
 ChkBConfig.take:
@@ -687,7 +687,7 @@ AStatus:
 ; The status routine of .BIn and .BOut, and the code that port A and port B share. It knows 2 calls.
 ;
 ; Call 2 (SerGetBuf): the number of bytes in the input buffer, a long. Call 8 (SerStatus): the
-; record SerStaRec of 6 bytes. The errors go back to 0 after each call.
+; record SerStaRec of 6 bytes. The errors go back to 0 after each call 8.
 ;
 ; Name:  Apple, PatchPlusROM.a:5728
 ; In:    A0.L  parameter block
@@ -794,7 +794,7 @@ BControl.notKill:
         BHI.S     SerCtlErr
         ADD.W     D1,D1
         MOVE.W    0(A1,D1.W),D1                 ; the offset of the routine
-        MOVE.B    svLastWR5(A2),D0              ; no routine of the table reads this value: each one loads D0
+        MOVE.B    svLastWR5(A2),D0              ; no routine of the table reads this value
         JSR       0(A1,D1.W)                    ; A0 = csParam
 SerCtlGood:
         MOVEQ     #0,D0
@@ -1081,7 +1081,7 @@ CtlSet:
 ; CtlSetSpd                                                                                 $0320D6
 ;
 ; Control call 13: sets the speed from a number in baud. It gives back the speed that the chip can
-; make. If the speed constant does not change, the routine does not touch the SCC.
+; make. If svLastSetup has this speed constant, the routine does not touch the SCC.
 ;
 ; Name:  Apple, PatchPlusROM.a:5826
 ; In:    A0.L  csParam: the speed in baud, a word
@@ -1130,7 +1130,7 @@ CtlSetSpd.exit:
 ;---------------------------------------------------------------------------------------------------
 ; CtlHoldOut                                                                                $032122
 ;
-; Control call 21: stops the output, as if an XOff came in. An XOn, or call 22, starts it again.
+; Control call 21: stops the output, but only if fXOn is on. An XOn, or call 22, starts it again.
 ; Apple's book says that call 24 does this also, but CtlForceXOn does not change svXOFFlag.
 ;
 ; Name:  ours
@@ -1166,7 +1166,7 @@ SerSendFlow:
 ; CtlForceXOff                                                                              $03213C
 ;
 ; Control call 26: sends an XOff in all conditions. The automatic flow control stops, thus the
-; driver does not send an XOn until call 24 (or 23).
+; driver does not send an XOn until call 23 or 24, or a new call 10 or 14.
 ;
 ; Name:  ours
 ; In:    A2.L  the variables of the port
@@ -1366,7 +1366,7 @@ TBIntHnd:
 ; TAIntHnd                                                                                  $0321F4
 ;
 ; The interrupt handler for the transmitter of port A, and the code that port A and port B share.
-; The transmitter is empty, thus the handler sends the next byte if there is one.
+; The transmitter is empty, thus the handler sends the next byte if there is one and it can go out.
 ;
 ; Name:  Apple, ROM_TAIntHnd in PatchSEROM.a:3160
 ; In:    A0, A1  the read and write addresses of the SCC channel
@@ -1835,7 +1835,7 @@ SCBIntHnd:
 ; The interrupt handler for a special condition of port A, and the code for port A and port B. An
 ; input byte came in with a parity, framing or overrun error. If the program selected this error,
 ; the handler discards the byte and stops the read request. If not, it keeps the byte, or puts the
-; replacement character in its place.
+; replacement character in its place after a parity error.
 ;
 ; Name:  ours, NewSCAIntHnd in PatchPlusROM.a:6092
 ; In:    A0, A1  the read and write addresses of the SCC channel
@@ -1900,7 +1900,7 @@ ExtBIntHnd:
 ; ExtAIntHnd                                                                                $032432
 ;
 ; The handler for a change of the CTS line, or of the break status, at port A, and the code for port
-; A and port B. A change of CTS stops the output or starts it again. A break stops the read request.
+; A and port B. A change of CTS can stop or start the output. A break stops the read request.
 ; The handler also posts an event if the program asked for it.
 ;
 ; The status call does not show a break. The driver of System 7 puts it into bit 3 of svAsyncErr

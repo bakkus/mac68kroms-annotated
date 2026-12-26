@@ -916,8 +916,9 @@ DisposeRgn:
 ;---------------------------------------------------------------------------------------------------
 ; OpenRgn                                                                                   $0164EA
 ;
-; Starts to record a region. Each line and each framed shape then adds inversion points to a buffer,
-; and CloseRgn makes a region from them. The pen is hidden during this time.
+; Starts to record a region. Each line and each framed shape, but not an arc, then adds
+; inversion points to a buffer, and CloseRgn makes a region from them. The pen is hidden
+; during this time.
 ;
 ; An inversion point is a position (v, h). All pixels below it and to the right of it change their
 ; state between "in the region" and "not in the region".

@@ -298,7 +298,7 @@ SoundVolume:
 ;
 ; Name:  ours
 ; In:    A0.L  parameter block of the Write call
-; Out:   D0.L  0. The request stays in the queue
+; Out:   D0.L  0. The request stays in the queue, but not if the first tone has the duration 0
 ; Uses:  D0-D2, A0, A1, and what the completion routine changes
 ; Doc:   SpInside Macintosh, Sound Driver, "Sound Driver Synthesizers", for the buffers
 ;---------------------------------------------------------------------------------------------------
@@ -411,8 +411,8 @@ SquareWaveVBL:
         ; This is a bug: the next tone ends at ioActCount + 8, but the test uses + 4. If the buffer
         ; ends after 3, 4 or 5 bytes of a tone, the driver starts this tone. Then it reads the
         ; duration, or its last byte, after the end of the buffer. A buffer of full tones has no
-        ; problem. The addition also changes only the low word: after 10922 tones the sum is 0, and
-        ; the sound continues after the end of the buffer.
+        ; problem. The addition also changes only the low word: after 10922 tones the sum is 0. Thus
+        ; the driver starts one more tone, also if the buffer ends there.
         ADDQ.W    #4,D0                         ; is there one more tone?
         CMP.L     ioReqCount(A0),D0
         BLT.W     SWNextTone                    ; yes

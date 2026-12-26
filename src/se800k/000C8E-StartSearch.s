@@ -33,8 +33,8 @@
 ; BootMask can also reject a drive. It has a bit for each of the drives 0 to 15. BootMe clears the
 ; bit when it cannot boot from a disk that stays in its drive.
 ;
-; ONE DRIVE. If the mouse button is down, CheckMouseEject ejects the disk. If not, GetStartupInfo
-; reads the boot blocks and looks for their signature, 'LK'. If they are not good, ReactToFailure
+; ONE DRIVE. If the mouse button is down, CheckMouseEject ejects the disk. If no disk comes out,
+; GetStartupInfo reads the boot blocks and looks for 'LK'. If they are not good, ReactToFailure
 ; ejects the disk. For a floppy drive, the icon then shows an X. An empty drive has no effect,
 ; and the next cycle examines it again.
 ;
@@ -425,7 +425,7 @@ ReactToFailure.exit:
 ; Apple: OS/StartMgr/StartSearch.a:1111-1143
 ;---------------------------------------------------------------------------------------------------
 VisualUpdate:
-        ; The first call draws no icon. Thus the icon does not appear if the first disk is good.
+        ; The first call draws no icon. Thus there is no icon if the first or second drive is good.
         BSET      #8,D6
         BEQ.S     VisualUpdate.exit
         CMPA.L    Ticks,A4

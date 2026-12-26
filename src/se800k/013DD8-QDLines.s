@@ -1072,7 +1072,8 @@ HVSETUP:
 ;
 ; There is a fault in the calculation of the space. It uses signed words, and no code here examines
 ; the limit. If the new size is more than 32767, the number is negative and the block does not
-; become larger. The routine then writes the points after its end. One line with 4095 pixels or more
+; become larger. The routine then writes the points after its end. If the number of bytes in use is
+; more than 32767, it writes them before the block. One line with 4095 pixels or more
 ; in the 2 directions is sufficient. For a polygon, the sum of all its lines counts: 14 edges of 490
 ; by 340 pixels are sufficient.
 ;
@@ -1159,9 +1160,9 @@ PutLine.sorted:
         ASR.L     #1,D0
         ADD.L     D0,D1
         ; Adjust the start for the slope: + slope if the slope is from 0 to 1, + 1 if it is less
-        ; than -1. DrawLine adjusts its left edge with the same values, but it also subtracts the slope
-        ; for the height of the pen. Thus the outline has the left edge of a line that has a pen of
-        ; height 0. No source tells why an outline has this edge.
+        ; than -1. DrawLine adjusts its left edge with the same values. If the slope is not
+        ; negative, it also subtracts pen height * slope. Thus the outline has the left edge of a line
+        ; that has a pen of height 0. No source tells why an outline has this edge.
         MOVE.L    #$10000,D0                    ; 1.0
         TST.L     D7
         BMI.S     PutLine.toLeft                ; the line goes to the left

@@ -25,7 +25,7 @@
 ; The layers are not strict. GetBlock calls Lg2Phys in 006968-TFSRFN.s to find a block of a file,
 ; and MapFBlock can read the extents tree through the B*-tree code.
 ;
-; _OPEN ON AN HFS VOLUME. OPEN finds no driver with that name and goes to VFILEOPEN. FSQueue makes
+; _OPEN ON AN HFS VOLUME. OPEN sees that it is not a driver and goes to VFILEOPEN. FSQueue makes
 ; the call wait for its turn. VFILEOPEN looks for a free FCB. FndFilName finds the volume (DtrmV3)
 ; and gets the record of each name in the path from the catalog (CMGETCN). The catalog is a B*-tree.
 ; BTSearch goes through its nodes, and GetNode gets each node from GetBlock. If the block is not in
@@ -136,7 +136,7 @@ DSHook:
         BPL.S     DSHook.alert                  ; positive: the disk is out of the drive
         NEG.W     D3                            ; negative: the disk is in the drive
         MOVE.W    D3,ioDrvNum(A0)
-        ; MountVol makes a VCB and 2 BTCBs in the system heap. Thus a file call that comes here can
+        ; MountVol makes heap blocks: a VCB, and 2 BTCBs (HFS). Thus a file call that comes here can
         ; move memory, also _Read. The list in Inside Macintosh (SpInside, Appendix B) has MountVol,
         ; but not PBRead or PBWrite. In System 7, a volume that comes back uses its old blocks again,
         ; and this MountVol gets no new memory (FileMgrPatches.a:2059-2066, 2392-2416).
@@ -513,7 +513,7 @@ GetVCBDrv.none:
 ; Finds a working directory and its volume from a working directory reference number.
 ;
 ; In:    D0.W  working directory reference number
-; Out:   D0.W  0, nsvErr, or the error of CkWDRefNum. The condition codes agree with it
+; Out:   D0.W  0, or rfNumErr from CkWDRefNum. The condition codes agree with it
 ;        A2.L  VCB of the volume, if there is no error
 ;        A3.L  WDCB, if there is no error
 ; Uses:  D0, A2, A3
@@ -528,9 +528,9 @@ GetWDCBRfn:
         BNE.S     GetWDCBRfn.done               ; no: D0 = the error
         SUBI.W    #WDRfnMin,D1                  ; the number is this constant plus the offset in the table
         ADDA.W    D1,A3
-        MOVEQ     #nsvErr,D0                    ; if the WDCB is free
+        MOVEQ     #nsvErr,D0                    ; no effect: CkWDRefNum has this test
         MOVE.L    WDVCBPtr(A3),D1
-        BEQ.S     GetWDCBRfn.done               ; no volume: the WDCB is free
+        BEQ.S     GetWDCBRfn.done               ; does not branch: a free WDCB gave rfNumErr before
         MOVEA.L   D1,A2
         MOVEQ     #0,D0
 GetWDCBRfn.done:

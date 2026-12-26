@@ -33,7 +33,7 @@
 XODecoderInfo:
         ; The description of the machine, in the form of Apple's universal ROM for later
         ; Macintoshes. This is the record DecoderInfo: the addresses of the chips. An address that
-        ; is 0 has no chip. The number of a long is the number of its bit in xoBasesValid. Apple's
+        ; is 0 has no chip. The number of a long is the number of its bit in BasesValid. Apple's
         ; source of 1994 has more fields before and after them (UniversalEqu.a:278-310).
         DC.L      $400000                       ; 0: ROM
         DC.L      $F80000                       ; 1: diagnostic ROM
@@ -41,8 +41,8 @@ XODecoderInfo:
         DC.L      SCCRBase                      ; 3: SCC, for reads
         DC.L      SCCWBase                      ; 4: SCC, for writes
         DC.L      DBase                         ; 5: disk chip
-        DC.L      scLowBytes                    ; 6: buffer of the disk speed. In the Classic it is for the brightness
-        DC.L      scLowBytes-1                  ; 7: sound buffer
+        DC.L      PWMBuffer                     ; 6: buffer of the disk speed. In the Classic it is for the brightness
+        DC.L      PWMBuffer-1                   ; 7: sound buffer
         DC.L      MacSCSIBase                   ; 8: SCSI chip
         DC.L      0                             ; 9: SCSI chip, with the signal DACK
         DC.L      MacSCSIBase+$200              ; 10: SCSI chip, with DACK, and with a wait for DREQ
@@ -61,7 +61,7 @@ XOProductInfo:
         DC.W      $7FFF                         ; Rom85Word
         DC.B      1                             ; DefaultRSRCs
         DC.B      0
-        DC.L      $000005FF                     ; xoBasesValid: addresses 0 to 8, and 10
+        DC.L      $000005FF                     ; BasesValid: addresses 0 to 8, and 10
         DC.L      0                             ; xoExtValid
         DC.L      0                             ; VIAIdMask
         DC.L      0                             ; VIAIdMatch
@@ -284,7 +284,7 @@ OpenXODrivers:
 OpenXODrivers.info:
         LEA       XOProductInfo(PC),A2
         MOVE.L    A2,UnivInfoPtr
-        MOVE.L    xoBasesValid(A2),AddrMapFlags
+        MOVE.L    BasesValid(A2),AddrMapFlags
         MOVE.L    xoExtValid(A2),UnivROMFlags
         RTS
 

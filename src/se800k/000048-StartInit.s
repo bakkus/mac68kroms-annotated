@@ -327,7 +327,7 @@ DrawBeepScreen:
         _InitGraf
         PEA       MyPortA6(A6)                 ; the GrafPort of the boot
         _OpenPort
-        MOVEA.L   thePort(A5),A2                ; A2 = the QuickDraw globals
+        MOVEA.L   GrafGlobals(A5),A2            ; A2 = the QuickDraw globals
         PEA       arrow(A2)
         _SetCursor
         LEA       screenBits+bounds(A2),A0

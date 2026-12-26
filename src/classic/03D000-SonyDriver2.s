@@ -1693,7 +1693,7 @@ toDiskDone:
 ;        word
 ; Out:   to DataBusTest: A6 = the end of that word, where the test returns
 ;        D7.W  tmErrData
-; Uses:  D1, D2, D7, A0, A1, A6, and what DataBusTest changes
+; Uses:  D0-D2, D6, D7, A0, A1, A6
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 ReadRAMBanks:

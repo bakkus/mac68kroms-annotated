@@ -423,7 +423,7 @@ ScrnBitMap:
 ;
 ; The distance that the cursor moves is not the distance that the mouse moves. A fast movement goes
 ; farther, by a factor from mckTable. At startup, a resource of type 'mcky' can replace this table.
-; To find the speed, the routine uses the average of the last 8 ticks, because one tick has only
+; To find the speed, the routine uses the average of up to 8 ticks, because one tick has only
 ; some counts. The difference between the distance and the average does not disappear. The routine
 ; keeps one half of it in mckError. It adds this to the movement of this tick and to the calculation
 ; of the next tick.

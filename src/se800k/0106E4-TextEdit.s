@@ -123,6 +123,7 @@
 ;     styles     GetDefStyle, CopyStyle, DelGuts, PasteTextScrap, PasteStyles, DupStyle,
 ;                SetStyleGuts, StyleGuts
 ;
+; GetCurStyle has a fault too.
 
 teDispatchTable:
         ; This table is for TEDispatch. Each word is the offset of a routine from the start of the
@@ -332,7 +333,7 @@ TextBox.removeArgs:
 ; Puts a copy of new text into a TextEdit record. It calculates the lines, but does not draw. The
 ; caret goes to the end of the text. In a TEStylNew record, all the text gets the style of the port.
 ;
-; The record has only a word for the length. The routine uses the low word and does not examine the
+; The record has only a word for the length. The routine saves the low word and does not examine the
 ; high word.
 ;
 ; PROCEDURE TESetText(text: Ptr; length: LONGINT; hTE: TEHandle)
@@ -493,7 +494,7 @@ TEGetFontSize:
 ; Calculates the full teLines table of a record again.
 ;
 ; The procedure in TERecal starts at the selection, and stops when the new entries agree with the
-; initial ones. Thus this routine puts the selection at 0, clears the first 2 entries, and gives a
+; initial ones. Thus this routine puts teSelStart at 0, clears the first 2 entries, and gives a
 ; very large change of length. Then no entry can agree.
 ;
 ; There is a fault for a text of 32767 characters that ends with a carriage return, if teSelEnd is 0.
@@ -660,7 +661,7 @@ TENew:
         MOVE.L    txMode(A2),teMode(A3)         ; mode and size
         MOVE.L    TEWdBreak,teWordBreak(A3)
         LEA       DefClikProc(PC),A0
-        MOVE.L    A0,teClikProc(A3)             ; the usual click procedure: it scrolls
+        MOVE.L    A0,teClikProc(A3)             ; the usual click procedure: it can scroll
         MOVEA.L   A4,A0
         _HUnlock
         MOVE.L    A4,tnwResult(A6)
@@ -736,7 +737,7 @@ TEStylNew:
         MOVE.W    #-1,teLineHite(A3)
         MOVE.L    TEWdBreak,teWordBreak(A3)
         LEA       DefClikProc(PC),A0
-        MOVE.L    A0,teClikProc(A3)             ; the usual click procedure: it scrolls
+        MOVE.L    A0,teClikProc(A3)             ; the usual click procedure: it can scroll
         MOVEA.L   teTextH(A3),A0
         _HUnlock
         MOVEA.L   A4,A0
@@ -982,8 +983,8 @@ TEClick.buttonUp:
 ; Finds the text offset at the point in teSelPoint.
 ;
 ; In:    A3.L  the TextEdit record
-; Out:   D6.W  the text offset. It is 0 above the first line, and the text length below the last
-;        line.
+; Out:   D6.W  the text offset. It is 0 if PtToLine gives a negative number, and the text
+;        length below the last line.
 ; Uses:  D0, D1, D3, D4, D6, D7, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:1693-1714
 ;---------------------------------------------------------------------------------------------------
@@ -1138,7 +1139,7 @@ VPIXEL2CHAR.exit:
 DoSearch:
         ; XDoText goes to the next 3 parts. This one is the find code: which text offset is at
         ; teSelPoint? D3 is an offset in the line. The result is in D0, and teLftClick tells if the
-        ; point is in the left half of a character.
+        ; point is in the left half of a character or to the right of a return.
         BSR.W     Preamble
         MOVE.W    (A2),D3                       ; D3 = start of the line
         MOVE.W    D3,D4                         ; D4 = start of the text to measure
@@ -1307,7 +1308,7 @@ VPIXEL2CHAR.drawPart:
         MOVE.W    D4,-(SP)
         SUB.W     D0,(SP)                       ; number of characters
         _DrawText
-        MOVEA.L   A4,A0                         ; the next StyleRun
+        MOVEA.L   A4,A0                         ; the StyleRun of this part
         MOVE.W    (SP)+,D2
         BSR.W     GetNextStyle                  ; goes 1 StyleRun back for text from right to left
         SUBQ.W    #1,D2
@@ -1336,6 +1337,9 @@ teDoBye:
 ;
 ; This is a bug for the text mode srcXor: DoDraw draws this character again, and the second draw
 ; removes it.
+;
+; If TESysJust is not 0, the routine erases this character too, because DoDraw then puts the left side
+; far to the left.
 ;
 ; In:    A2.L  entry of the line in teLines
 ;        A3.L  the TextEdit record
@@ -1543,7 +1547,7 @@ DoText:
 ;        A3.L  the TextEdit record
 ; Out:   D0.W  find: the text offset
 ;        teSelRect  caret: its rectangle, 1 pixel wide
-;        teLftClick  find: not 0 = the point is in the left side of a character
+;        teLftClick  find: not 0 = in the left half of a character, or to the right of a return
 ; Uses:  D0, D1, D3, D4, A0, A1. A0 is the port at the exit. D3 and D4 change only for the draw and
 ;        the highlight.
 ; Name:  Apple, StyledTextEdit.a:2466
@@ -1687,7 +1691,7 @@ ChkBounds.exit:
 ; NextLineRect                                                                              $011058
 ;
 ; Moves teSelRect down to a line that is below it. This is faster than LineRect, because LineRect
-; adds the heights of all lines from the first one.
+; adds the heights of all lines from the first one, if the record has styles.
 ;
 ; In:    A3.L  the TextEdit record
 ;        D0.W  number of the line
@@ -2205,7 +2209,7 @@ PinDisplay:
 ;        A3.L  the TextEdit record
 ;        D3.W  start of the range
 ;        D4.W  end of the range
-; Out:   D3.W, D4.W  the range in the lines of the rectangle. They are equal if no text is there.
+; Out:   D3.W, D4.W  the range in the lines of the rectangle. Equal without text, but see .bottom.
 ; Uses:  D0, D1, D3, D4
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:3185-3220
 ;---------------------------------------------------------------------------------------------------
@@ -2522,7 +2526,7 @@ SelSort.exit:
 ; TECopy                                                                                    $011446
 ;
 ; Copies the selected text into the TextEdit scrap. For a TEStylNew record, it also clears the desk
-; scrap and puts there the text ('TEXT') and its styles ('styl').
+; scrap and puts 'TEXT' there, and 'styl' with the styles if the selection is not empty.
 ;
 ; A TENew record does not change the desk scrap. The Apple source gives the cause: a program can use
 ; that scrap for its Undo command.
@@ -3135,7 +3139,7 @@ FindLine:
 ; first word is too long, the line ends in the word.
 ;
 ; The routine measures one word at a time, and each result is an integer without its fraction. With
-; a scaled font, a line of many words is thus wider than teDestRect. System 7 corrects this
+; a scaled font, a line of many words can be wider than teDestRect. System 7 corrects this
 ; (TextEditPatchIIciROM.a:236-241).
 ;
 ; There is a fault for a teDestRect that has less width than one character. The result is then D6:
@@ -3567,7 +3571,7 @@ InsertRecal.exit:
 ; height changes. Each entry of the table has the height and the ascent of a line. They come from
 ; the StyleRun with the largest height in the line.
 ;
-; If bit 15 of a height is 1, this routine keeps the entry. The other routines remove the bit from
+; If there is text and bit 15 of a height is 1, this routine keeps the entry. Others remove it from
 ; the height. A program sets this bit to give its own height and ascent for a line.
 ;
 ; There are 2 strange results. Apple's book says that the ascent is the largest one in the line. But
@@ -3941,7 +3945,7 @@ iTEStylPaste:
 ; ReplaceSelText                                                                            $011BD2
 ;
 ; Replaces the selected text with other text, and draws the result. The paste routines use it, and
-; TEKey uses it for each character.
+; TEKey uses it for each character that it puts into the text.
 ;
 ; The routine ignores the result of _Munger. If there is no memory for the text, teLength and the
 ; selection are for the new text, and do not agree with the block.
@@ -4049,7 +4053,7 @@ PasteStyles:
         BSR.W     ExtendStyle                   ; no 'styl' data
         BRA.W     PasteStyles.release
         ; Remove the StyleRuns of the selection. Then make space for the new ones, between the
-        ; StyleRun before the selection and a copy of it for the text after the selection.
+        ; StyleRun before the selection and the next one. If none starts at D3, copy the first one.
 PasteStyles.haveStyles:
         MOVEA.L   A4,A0
         _HLock
@@ -4114,7 +4118,7 @@ PasteStyles.noStyles:
 ; Makes space for more StyleRuns in the block of teStylesH. The block starts with a header of
 ; stBaseSize bytes. Then comes the array of StyleRuns. Each has a start offset (startChar) and the
 ; number of a style (styleIndex). One more StyleRun at the end is not real: its startChar is the end
-; of the text.
+; of the text, or the text length + 1 (see DupStyle).
 ;
 ; In:    D2.W  number of new StyleRuns
 ;        A0  address in the array where the space starts
@@ -4687,7 +4691,7 @@ ActCaret.done:
 ; Scrolls as TEScroll, but stops at the edges of the text. The routine first makes the distances
 ; smaller, if necessary. A scroll up stops when the last line is at the bottom of the view. A scroll
 ; down stops when the first line is at the top. The same rule applies to the left and right edges of
-; the destination rectangle.
+; the destination rectangle. A fault can make a scroll up or to the left go too far (see below).
 ;
 ; In:    4(SP).L  the TextEdit handle
 ;        8(SP).W  vertical distance, positive = down
@@ -4860,7 +4864,7 @@ TEAutoView.set:
 ;
 ; The usual routine in teClikProc. TEClick calls it again and again while the user drags. If the
 ; mouse is outside the view, the routine scrolls the text by one line height, also for a horizontal
-; scroll. TENew and TEStylNew put its address in each record.
+; scroll. The flag of TEAutoView must be 1. TENew and TEStylNew put its address in each record.
 ;
 ; Name:  Apple, StyledTextEdit.a:6250
 ; In:    A3  the TextEdit record
@@ -4886,8 +4890,8 @@ DefClikProc:
         MOVEQ     #0,D4                         ; D4 = horizontal distance
         MOVE.W    teLineHite(A3),D1             ; D1 = vertical distance
         BPL.S     DefClikProc.compare           ; all lines have this height
-        ; A negative teLineHite: each line has its own height. Use the height of the line at the
-        ; mouse. If the mouse is below the last line, there is no scroll.
+        ; A negative teLineHite: each line has its own height. Use the height of the line at
+        ; the mouse, but not below teDestRect. If that is below the last line, there is no scroll.
         MOVE.W    D6,D0
         CMP.W     teDestRect+bottom(A3),D0
         BLE.S     DefClikProc.find
@@ -4962,7 +4966,7 @@ GetCurStyle.search:
         ADD.W     D0,D3
         LSR.W     #1,D3                         ; D3 = the middle
         MOVEQ     #0,D4
-        MOVE.W    D3,D4                         ; D4 is a long: 4 * D3 can be more than a word
+        MOVE.W    D3,D4                         ; the long has no use: the CMP below uses only D4.W
         LSL.L     #2,D4
         CMP.W     0(A0,D4.W),D2                 ; startChar
         BEQ.S     GetCurStyle.equal
@@ -5044,7 +5048,7 @@ GetStyle:
 ; RecalStStarts                                                                             $0121F6
 ;
 ; Moves the start of all StyleRuns after a given StyleRun, because the length of the text changed.
-; This includes the StyleRun at the end of the array, thus its start stays the end of the text.
+; This includes the StyleRun at the end of the array, thus its start moves with the end of the text.
 ;
 ; In:    D0.W  number of the given StyleRun
 ;        A0  its address
@@ -5450,7 +5454,7 @@ ConcatStyles.done:
 ; In:    A0  the STElement
 ;        A6  the TextStyle to look for, or 0 = all
 ;        D7.W  the mode
-; Out:   D0.W  1 = equal, 0 = different. The condition codes do not agree with it.
+; Out:   D0.W  1 = equal, 0 = different. Z is 1 for each result.
 ; Uses:  D0, D1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7234-7279
 ;---------------------------------------------------------------------------------------------------
@@ -5550,7 +5554,7 @@ ReplaceGuts.done:
 ;---------------------------------------------------------------------------------------------------
 ; TEGetOffset                                                                               $01254E
 ;
-; Gives the text offset of the character at a point.
+; Gives the text offset at a point. In the right half of a character, it is the offset after it.
 ;
 ; FUNCTION TEGetOffset(pt: Point; hTE: TEHandle): INTEGER
 ;

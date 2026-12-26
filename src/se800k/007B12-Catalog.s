@@ -87,7 +87,7 @@
 ;        D1.L  low byte: cdrDirRec or cdrFilRec. Low byte of the high word: file type for filTyp
 ;        A2.L  VCB
 ; Out:   D0.W  result code, also in the condition codes: cmexists($31), cmnotfound($30) if there is
-;        no such ParID, or a disk error
+;        no such ParID, or a different error
 ;        D1.L  DirID of the new directory. For a file the value has no use
 ;        D2.L  node that has the new record
 ; Uses:  D0-D2
@@ -347,8 +347,8 @@ CMGETCN:
 ; In:    D0.L  DirID of the directory
 ;        D1.W  number of the item, from 1
 ;        A2.L  VCB
-; Out:   D0.W  result code, also in the condition codes: cmnotfound($30) if the directory has no
-;        such item, or a disk error
+; Out:   D0.W  result code, also in the condition codes: cmnotfound($30) if there is no such
+;        directory or item, or a disk error
 ;        A0.L  key of the record
 ;        A1.L  data of the record
 ;        D2.L  node that has the record
@@ -409,7 +409,7 @@ CMGETOFF.exit:
 ;        D1.L, A1.L  the new directory, also as ParID and name, or DirID and 0
 ;        A2.L  VCB
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30), cmexists($31) if the name
-;        is in use there, badMovErr, or a disk error
+;        is in use there, badMovErr, or a different error
 ;        D2.L  node that has the moved record
 ; Uses:  D0, D2
 ; Apple: OS/HFS/CMSVCS.a:554-794, without the file threads of that version
@@ -592,8 +592,8 @@ CMMOVECN.exit:
 ;        A1.L  new name
 ;        D2.L  node to look in first, or 0
 ;        A2.L  VCB
-; Out:   D0.W  result code, also in the condition codes: cmnotfound($30), cmexists($31), or a disk
-;        error
+; Out:   D0.W  result code, also in the condition codes: cmnotfound($30), cmexists($31), or a
+;        different error
 ;        D2.L  node that has the record
 ; Uses:  D0, D2
 ; Apple: OS/HFS/CMSVCS.a:800-967, without the file threads of that version

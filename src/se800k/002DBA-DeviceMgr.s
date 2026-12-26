@@ -180,7 +180,7 @@ DeActDrvr:
 DeActImed:
         BTST      #dNeedLock,dCtlFlags(A1)
         BNE.S     DeActDrvr.done                ; it must stay locked
-        MOVEA.L   (A1),A0                       ; dCtlDriver, the handle of the driver
+        MOVEA.L   (A1),A0                       ; dCtlDriver: the handle, or the address of a driver in ROM
         BCLR      #lock,(A0)                    ; the lock bit is in the high byte of the master pointer
         ; Find the handle of the DCE from its address. The long before a block on the heap is the
         ; offset of its master pointer from the start of the zone. All DCEs are in the system heap.

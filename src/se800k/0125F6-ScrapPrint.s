@@ -526,7 +526,7 @@ ScrapAppend.inFile:
 ;
 ; In:    4(SP).L  the long
 ;        8(SP)  the arguments
-; Out:   the function result, after the arguments. PrintErr has an error from PrGlue itself.
+; Out:   the function result, after the arguments. PrintErr gets an error of PrGlue or the driver.
 ; Uses:  D0-D2, A0, A1, A3, A4, and what the routine in the 'PDEF' and ResErrProc change. A3 and A4
 ;        change only for selectors 27 to 31
 ; Apple: Libs/InterfaceSrcs/PrGlue.a:264-543. The later version looks for the 'PDEF' in the printer

@@ -1719,7 +1719,7 @@ InsMenuItem:
 ; item and marks the size of the menu as not known.
 ;
 ; The routine has a bug for an empty string. The counter starts at -1, thus the loop gives 65536
-; characters to AppendChar, and the text goes past the end of the buffer. The source of 1994 has a
+; characters to AppendChar, and the text can go after the end of the buffer. The 1994 source has a
 ; different loop without this bug.
 ;
 ; Name:  Apple, MenuMgr.a:4091
@@ -1918,7 +1918,7 @@ InsertTheItem:
         BEQ.S     InsertTheItem.build           ; no such item: put the new one at the end
         MOVE.L    A0,D1                         ; the new record goes before this one
         MOVEA.L   (A3),A0
-        BSR.S     InsertEnableBit               ; only here: after the last item, the enable bits are all the same
+        BSR.S     InsertEnableBit               ; only here: at the end, no subsequent item has a bit that must move
         ; An item record is a length byte, the text, and the bytes for icon, key, mark and style.
         ; The text is in the frame: copy the 4 bytes to its end.
 InsertTheItem.build:

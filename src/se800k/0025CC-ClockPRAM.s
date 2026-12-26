@@ -131,9 +131,9 @@ ProbeRAM.nextPattern:
         MOVE.L    D2,(A1)                       ; write the pattern
         TST.L     (A4)                          ; does it show at the lower address too?
         BNE.S     ProbeRAM.done                 ; yes: only an image, no RAM
-        ; Put ones on the data bus. If there is no RAM, the bus can continue to hold the last value,
-        ; and a read gets that value. Without these writes, the read can thus give the correct
-        ; pattern from an empty address.
+        ; Write ones to a different address. If there is no RAM, the lines of the data bus can keep
+        ; the last value for a short time. The source of 1994 writes ones for the same cause
+        ; (SizeMem.a:216-218, 1063). Here the TST also reads zeros after the pattern.
         MOVE.L    D3,$0004
         MOVE.L    D3,$0004
         MOVE.L    (A1),D1                       ; read the pattern back

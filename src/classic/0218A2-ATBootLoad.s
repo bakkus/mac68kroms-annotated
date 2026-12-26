@@ -540,7 +540,7 @@ DoOpenLap.exit:
 ; In:    D1.L  the value from the parameter RAM
 ;        A3.L  the variables of the LAP Manager
 ; Out:   lapPRAM of the port has the value, or 0 after an error
-; Uses:  D0-D3, A0-A3, and what the 'atlk' code changes
+; Uses:  D0-D3, A0, A1, A3, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:163
 ; Apple: OS/NetBoot/NetBootlmgr.a:163-175
 ;---------------------------------------------------------------------------------------------------
@@ -564,7 +564,7 @@ ATlkInit.installed:
 ;
 ; In:    none
 ; Out:   none
-; Uses:  D0-D2, D4, A0-A3, and what the 'atlk' code changes
+; Uses:  D0, D1, D4, A0, A1, A3, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:186
 ; Apple: OS/NetBoot/NetBootlmgr.a:186-194
 ;---------------------------------------------------------------------------------------------------
@@ -586,7 +586,7 @@ InstallE:
 ;
 ; In:    A3.L  the variables of the LAP Manager
 ; Out:   none
-; Uses:  D0, D1, D4, A0-A2, and what the 'atlk' code changes
+; Uses:  D0, D1, D4, A0, A1, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:214
 ; Apple: OS/NetBoot/NetBootlmgr.a:214-225
 ;---------------------------------------------------------------------------------------------------

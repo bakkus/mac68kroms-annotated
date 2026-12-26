@@ -30,7 +30,7 @@
 ; does not return to its caller, but goes to the end of the scan. If the last characters are not a
 ; part of the number, BackUp goes back to the last correct position.
 ;
-; FAULTS. Pack7Select has a fault.
+; FAULTS. Pack7Select and ScanChar have faults.
 
 ; The header of the resource, the same as that of a memory block: a tag and the size ($54E). Then comes the offset of the master pointer.
 ; DoRomEntry in the Resource Manager reads this offset and makes the handle in the heap zone for the ROM resources.
@@ -249,7 +249,7 @@ BD1DIGOUT.toCstr:
         ; The scan is a machine with states. Each state is a piece of code, and the next character
         ; selects the jump to the next state. D4 bit 31 = 1 for a C string. D6 = a position to go
         ; back to if the characters after it are not correct, or -1 if there is no such position.
-        ; D1 = a correction for the exponent: +1 for each digit that has no space in the record, -1
+        ; D1 = a correction for the exponent: +1 for each digit after the first 19, -1
         ; for each digit after the decimal point. D2.B = number of digits in the record. D5 = the
         ; exponent in the text. A0 = next character, A1 = the record, A2 = the last digit in the
         ; record, A3 = the last character of a Pascal string.
@@ -463,8 +463,8 @@ ScanChar.expDigit:
         ANDI.W    #$F,D0
         MULU.W    #10,D5
         ADD.W     D0,D5
-        ; A larger exponent stops at 8192. It is sufficient for an overflow of the extended format
-        ; in all cases, and it keeps the word from an overflow.
+        ; An exponent from 8192 stops at 8192, above the range of the extended format. But the
+        ; test sees only the low word: 65536 to 73727 become 0 to 8191.
         CMPI.W    #scMaxExp,D5
         BCS.S     ScanChar.expOK
         MOVE.W    #scMaxExp,D5

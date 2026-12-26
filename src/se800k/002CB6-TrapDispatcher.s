@@ -51,7 +51,7 @@
 ; Map:   DSPATCH
 ;---------------------------------------------------------------------------------------------------
 ATrap68020:
-        MOVE.L    2(SP),4(SP)                   ; move the address above the format word. The status register is not necessary
+        MOVE.L    2(SP),4(SP)                   ; put the address in the position of the format word. The status register is not necessary
         MOVEM.L   D1-D2/A2,-(SP)
         ; Each trap clears the cache. A program or the system can change code in RAM, and the cache
         ; does not know that.
@@ -71,7 +71,7 @@ ATrap68020:
 ; Map:   ATRAP68010
 ;---------------------------------------------------------------------------------------------------
 ATRAP68010:
-        MOVE.L    2(SP),4(SP)                   ; move the address above the format word
+        MOVE.L    2(SP),4(SP)                   ; put the address in the position of the format word
         BRA.S     EMT1010Save
 
 ;---------------------------------------------------------------------------------------------------
@@ -94,7 +94,7 @@ ATRAP68010:
 ; Map:   EMT1010
 ;---------------------------------------------------------------------------------------------------
 EMT1010:
-        SUBQ.L    #2,SP                         ; 4 bytes free above the return address: space for an address
+        SUBQ.L    #2,SP                         ; 4 bytes free below the return address: space for an address
 EMT1010Save:
         MOVEM.L   D1-D2/A2,-(SP)
 EMT1010Fetch:

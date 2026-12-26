@@ -92,7 +92,7 @@
 ;---------------------------------------------------------------------------------------------------
 ; VBTCLOSE                                                                                  $0081AC
 ;
-; Closes a B-tree file. It flushes the file, removes its blocks from the cache and releases its
+; Closes a B-tree file. It flushes the file, tells the cache to remove its blocks and releases its
 ; BTCB, the control block of the B-tree code. It does not close the FCB.
 ;
 ; In:    D0.W  refnum of the file
@@ -111,7 +111,7 @@ VBTCLOSE:
         ; the BTCB stays in memory.
         BNE.S     VBTCLOSE.exit                 ; error: the file stays open
         MOVE.W    D3,D0
-        MOVEQ     #kFCtrash,D1                  ; flush again, and mark the blocks of the file as empty
+        MOVEQ     #kFCtrash,D1                  ; flush again. VFLUSHCACHE can go to its exit before it makes the blocks empty
         MOVEA.L   btcCQPtr(A4),A1
         JSR       FlushCache(PC)
         BNE.S     VBTCLOSE.exit
@@ -151,7 +151,7 @@ BTDelete:
 ;
 ; In:    D0.W  refnum of the B-tree file
 ;        A0.L  key
-; Out:   D0.W  result code, also in the condition codes: btnotfound($20) or a disk error
+; Out:   D0.W  result code, also in the condition codes: btnotfound($20) or an error of GetNode
 ; Uses:  D0
 ; Apple: OS/HFS/BTSVCS.a:203-439. That version also counts the writes
 ;---------------------------------------------------------------------------------------------------
@@ -308,7 +308,7 @@ VBTDELETE.shrink:
         MOVEQ     #kRBdirty,D1
         JSR       RelNode(PC)
         SUBA.L    A3,A3
-        MOVE.L    D3,D1                         ; D3 = the number of the node, with the incorrect high word
+        MOVE.L    D3,D1                         ; D3 = the number of the node, the high word can be incorrect
         MOVE.W    btcRefNum(A4),D0
         JSR       FREENODE(PC)                  ; the code does not test the result
         MOVE.L    btcRoot(A4),D3
@@ -427,7 +427,7 @@ BTGetRecord:
 ;        D1.W  how many records to move: 1 = the next record, 0 = the same record, -1 = the previous
 ;        record
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) if there is no marker or no
-;        such record, or a disk error
+;        such record, or an error of GetNode
 ;        A0.L  key of the record, in the cache
 ;        A1.L  data of the record, in the cache
 ;        D1.W  length of the data
@@ -914,8 +914,8 @@ VBTOPEN:
         MOVE.L    fcbPLen(A3,D3.W),D2           ; the size of the file
         ; A bug: DIVU overflows if the file has 65536 nodes (32 MB) or more. D2 then keeps the size
         ;        of the file, and the number of nodes is the low word of that size. VEXTBTFILE makes
-        ;        the same error, thus this number agrees with the header. But the last leaf has a
-        ;        higher node number. Thus the header is bad, and the disk does not mount.
+        ;        the same error, thus this number agrees with the header. But the free count can be
+        ;        higher than this number. Then the header is bad, and the disk does not mount.
         DIVU.W    D0,D2                         ; D2 = the number of nodes
         SWAP      D2                            ; clear the remainder
         CLR.W     D2
@@ -986,7 +986,7 @@ BTSearch:
 ; In:    D0.W  refnum of the B-tree file
 ;        A0.L  key
 ;        D2.L  node to look in first, or 0 (Apple: the hint)
-; Out:   D0.W  result code, also in the condition codes: btnotfound($20) or a disk error
+; Out:   D0.W  result code, also in the condition codes: btnotfound($20) or an error of GetNode
 ;        A0.L  key of the record, in the cache. Only if the key is found
 ;        A1.L  data of the record, in the cache. Only if the key is found
 ;        D1.W  length of the data. After btnotfound: the index where a record with this key must go
@@ -1187,7 +1187,7 @@ AllocNode:
 ; parts are in map nodes, which are a chain.
 ;
 ; In:    A4.L  BTCB
-; Out:   D0.W  result code, also in the condition codes: btnospace($22) or a disk error
+; Out:   D0.W  result code, also in the condition codes: btnospace($22) or an error of GetNode
 ;        D1.L  number of the node
 ; Uses:  D0, D1, A0, A1
 ; Apple: OS/HFS/BTALLOC.a:131-221
@@ -1415,7 +1415,7 @@ FREENODE:
 ; In:    D1.L  number of the node
 ;        A4.L  BTCB
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) if the map has no bit for
-;        this node, or a disk error
+;        this node, or an error of GetNode
 ; Uses:  D0, D1, A0, A1
 ; Apple: OS/HFS/BTALLOC.a:398-444
 ;---------------------------------------------------------------------------------------------------
@@ -1460,8 +1460,8 @@ VFREENODE.exit:
 ;
 ; In:    A2.L  node of the last part, or 0 = get the first part
 ;        A4.L  BTCB
-; Out:   D0.W  result code, also in the condition codes: btnotfound($20) after the last part, or a
-;        disk error
+; Out:   D0.W  result code, also in the condition codes: btnotfound($20) after the last part, or an
+;        error of GetNode
 ;        A1.L  the part of the map
 ;        D1.W  its size in bytes
 ;        A2.L  its node, or 0 if there is no node
@@ -1576,8 +1576,8 @@ UpdAltMDB.notSony:
         ;        change. The source of 1994 has SUBQ.L (BTALLOC.a:702), but the patch for the SE has
         ;        the same error (PatchSEROM.a:4216). This is possible only on a
         ;        hard disk. The driver of the HD20 sends the number to the disk without a test. But
-        ;        an HD20 has only 38965 blocks, thus it does not get this bug. The SCSI standard
-        ;        (X3T9.2/82-2 Rev. 17B, 8.1.4) gives an error for a read after the end of the drive.
+        ;        an HD20 has only 38965 blocks, thus it does not get this bug. The SCSI protocol
+        ;        of Apple's drives (062-2075) gives an error for a read after the end of the drive.
         ;        The status is CHECK CONDITION and the sense key is ILLEGAL REQUEST. A drive
         ;        has this block only if there are 65535 or more blocks after the end of the volume.
         ;        The SCSI driver of Apple HD SC Setup 1.5 (1987) does not compare the block with the
@@ -2028,7 +2028,7 @@ BuildIRec:
 ;---------------------------------------------------------------------------------------------------
 ; ChkNode                                                                                   $008E22
 ;
-; Examines a node that comes from the disk. It finds most types of damage before the damage can
+; Examines each node that VGETNODE gets. It finds most types of damage before the damage can
 ; cause a bad memory access.
 ; In:    A1.L  the buffer of the node
 ;        A4.L  the BTCB
@@ -2038,7 +2038,7 @@ BuildIRec:
 ;---------------------------------------------------------------------------------------------------
 ChkNode:
         ; Test 1: the 2 links must be smaller than the number of nodes in the file. 0 is "no link"
-        ;         and is always good. DIVU gives a quotient of 16 bits only. If the file has 65536
+        ;         and is good for a limit above 0. DIVU gives a quotient of 16 bits. If the file has 65536
         ;         nodes or more, the division overflows and D0 keeps the size of the file. The limit
         ;         is then the low word of that size, and is incorrect.
         MOVEM.L   D1-D2/A0-A2,-(SP)

@@ -1485,7 +1485,7 @@ SetStdProcs:
 ;---------------------------------------------------------------------------------------------------
 ; LocalToGlobal                                                                             $01308C
 ;
-; Changes a point from the coordinates of the current port to the coordinates of the screen.
+; Changes a point from the coordinates of the current port to global coordinates.
 ;
 ; In:    4(SP).L  the address of the point
 ; Out:   the point. The routine removes the argument
@@ -1500,7 +1500,7 @@ LocalToGlobal:
 ;---------------------------------------------------------------------------------------------------
 ; GlobalToLocal                                                                             $013094
 ;
-; Changes a point from the coordinates of the screen to the coordinates of the current port.
+; Changes a point from global coordinates to the coordinates of the current port.
 ;
 ; In:    4(SP).L  the address of the point
 ; Out:   the point. The routine removes the argument

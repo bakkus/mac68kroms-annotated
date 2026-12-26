@@ -196,7 +196,7 @@ DlgDefaultFilter.defaultKey:
         ; dialog also when it has itemDisable. Inside Macintosh gives only an
         ; enabled item.
         MOVE.B    itmType(A2),D0
-        BMI.S     DlgDefaultFilter.done         ; itemDisable: the key has no effect
+        BMI.S     DlgDefaultFilter.done         ; itemDisable: the filter does not use the key
         ; The code pushes the arguments of 2 HiliteControl calls together. The first call removes
         ; its set, and the button becomes dark. The other set stays on the stack for the last call:
         ; the same control, part 0.
@@ -333,7 +333,7 @@ CmnAlert.stageReady:
         MOVE.W    MinusOne,ABResult(A6)         ; no box: the result is -1
         BRA.W     CmnAlert.unlock
         ; Remove the clicks and keys that the user made before the alert. The mask has events 0 to
-        ; 8, which includes disk events.
+        ; 8, but FlEvtMask in _FlushEvents does not let it remove disk events.
 CmnAlert.box:
         MOVE.L    #FEMask,D0
         _FlushEvents
@@ -555,8 +555,8 @@ NewDialog.haveMemory:
         MOVEA.L   teTextH(A2),A0
         _DisposHandle
         _SetPort                                ; the port of the caller
-        ; Prepare the items: read the pictures and icons, make the controls, find the first editText
-        ; item.
+        ; Prepare the items: read the pictures and icons, make the controls and the text handles. A
+        ; new editText item has no handle in BeginInWind. Thus only a subsequent call can make it active.
         BSR.W     BeginInWind
         MOVEQ     #InitSw,D4
         BSR.W     DlgScanItems
@@ -610,7 +610,7 @@ IsDialogEvent:
         ; Fault: there is no test for "no window". Then A4 is 0, and the code compares the word at
         ; address $6C, the high word of the vector of interrupt level 3. The vector of this ROM has
         ; $0040 there, and the result is 0. If a program puts a routine at $0002xxxx in
-        ; the vector, the result is 1. The 1994 source has the test (DialogMgr.a:988-989).
+        ; the vector, the result is 1, but not for a click. The 1994 source has the test (DialogMgr.a:988-989).
         ; This occurs frequently: with System 4.1 or 4.3, the code reads address $6C here about
         ; 6200 times in the first 90 seconds. With System 6.0.8 it does not.
         CMPI.W    #dialogKind,windowKind(A4)
@@ -753,7 +753,7 @@ ModalDialog.notDialog:
 ;---------------------------------------------------------------------------------------------------
 ; DlgStdEntry                                                                               $00F272
 ;
-; Starts each trap routine of the Dialog Manager. It makes the stack frame and saves the registers
+; Starts almost all trap routines here. It makes the stack frame and saves the registers
 ; that a Toolbox routine must keep. After it, 8(A6) is the last argument. The names dmOldPort,
 ; dmCurRect and so on are fields in the frame.
 ;
@@ -1630,7 +1630,7 @@ ShowHideCmn.type:
 ;
 ; In:    4(SP).L  the point, in the coordinates of the window
 ;        8(SP).L  the dialog
-; Out:   $C(SP).W  the item, from 0, or -1. All other routines count items from 1
+; Out:   $C(SP).W  the item, from 0, or -1. All other traps count items from 1
 ; Uses:  D0, D1, A0, A1, and what ResErrProc changes, but not D3-D7 and A2-A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2129-2151
 ;---------------------------------------------------------------------------------------------------
@@ -1955,8 +1955,8 @@ DlgDrawItem.exit:
         ; source does not change editText (DialogMgr.a:2490-2491). The code also uses a ^ that is
         ; byte 2 of a character with 2 bytes (DialogMgrPatches.a:701-728).
         ; Fault: the call of TextBox always has left alignment. If TESysJust is negative, the text
-        ; goes from right to left. The active editText is then at the right side, but all other text
-        ; of the dialog is at the left side. The 1994 source gives TextBox the
+        ; goes from right to left. The active editText is then at the right side, but text of only
+        ; one line is at the left side. The 1994 source gives TextBox the
         ; teJust of the dialog (DialogMgr.a:2512-2518).
 DlgDrawItem.copyText:
         MOVEM.L   D2-D6/A2-A4,-(SP)
@@ -2031,7 +2031,7 @@ DlgDrawItem.replace:
         BRA.S     DlgDrawItem.rescan
 DlgDisposeItem:
         ; Operation DispSw: release the text handle of an item. Icons and pictures stay in memory
-        ; for the Resource Manager. The handle in the list becomes 0.
+        ; for the Resource Manager. The handle in the list becomes 0, if it is no control.
         ROR.W     #3,D0                         ; bit 2, ctrlItem, goes to the carry
         BCS.W     DlgDrawItem.control           ; a control: CloseWindow releases it
         ROXR.W    #2,D0
@@ -2217,7 +2217,7 @@ DlgHandleEvent.hit:
 ; record. Thus the routine first puts the record back to its initial state.
 ;
 ; Name:  ours, ChangeField in DialogMgr.a:2818
-; In:    A2  the new item, or an unrelated item if D3 is -1
+; In:    A2  the new item, or the item that was active if D3 is -1. Its handle must not be 0
 ;        D3.W  its number, from 0, or -1 for no active item
 ;        D2.L  the selection: start in the high word, end in the low word
 ;        A4  the dialog
@@ -2299,7 +2299,8 @@ DlgSetItNew.rects:
         MOVE.L    -dmCurRect(A6),(A0)+          ; teViewRect
         MOVE.L    -dmCurRect+4(A6),(A0)+
         ST        teClikLoc(A1)                 ; no point is there: the next click cannot be a double click
-        ; If only one text row fits in the item, make the destRect 2 times as wide as the item. Long
+        ; If the item is at most 2 pixels higher than a text row, make the destRect 2 times as wide.
+        ; Long
         ; text then scrolls to the left. It does not continue on a row that the user cannot see.
         ; Fault: if TESysJust is negative, the text is at the right side of this wide destRect, thus
         ; out of the viewRect. The user does not see it. The 1994 source keeps the width of the item
@@ -2310,7 +2311,7 @@ DlgSetItNew.rects:
         ADD.W     teLineHite(A1),D0             ; the bottom of the first text row
         MOVE.W    (A0)+,D1                      ; left
         CMP.W     (A0)+,D0                      ; bottom
-        BLT.S     DlgSetItNew.autoScroll        ; there is space for more rows
+        BLT.S     DlgSetItNew.autoScroll        ; the item is higher: keep the width
         SUB.W     (A0),D1                       ; left - right, which is minus the width
         SUB.W     D1,(A0)                       ; right side + width
 DlgSetItNew.autoScroll:

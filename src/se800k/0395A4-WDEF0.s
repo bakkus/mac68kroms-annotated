@@ -365,7 +365,7 @@ DrawDoc:
         BSR.W     DocTitleString                ; the title. D3 and D4 = the left and right end of the space for it
         TST.B     wHilited(A3)
         BEQ.W     DrawDoc.frame
-        ; The lines. The pattern starts at the corner of the title bar, because patAlign moves it
+        ; The lines. The pattern starts at the corner of the lines, because patAlign moves it
         ; there.
         PEA       TempRect
         MOVE.W    #1,-(SP)

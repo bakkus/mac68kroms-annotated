@@ -168,7 +168,7 @@ xoAdrAndSense:
 ; A jump to the disk driver.
 ;
 ; Out:   see SonySeek
-; Uses:  D0-D2, D5-D7, A0-A2, A4-A6
+; Uses:  D0-D2, D4-D7, A0-A2, A4-A6
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 xoSonySeek:
@@ -434,7 +434,7 @@ ScreenPutBright:
         LSR.W     #8,D0                         ; 0 to 43
         LEA       ScreenPutBright.values(PC),A3 ; the value for the step
         MOVE.B    0(A3,D0.W),D0
-        LEA       scLowBytes,A3
+        LEA       PWMBuffer,A3
         MOVE.W    #370-1,D1
 ScreenPutBright.fill:
         MOVE.B    D0,(A3)

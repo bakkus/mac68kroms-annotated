@@ -33,7 +33,7 @@
 ;
 ; WHERE TO START. Read TestHV and CalcIBox first, and then DrawSBar.
 ;
-; FAULTS. CalcIBox, MoveSBar and ThumbSBar have faults.
+; FAULTS. DrawSBar, CalcIBox, MoveSBar and ThumbSBar have faults.
 
         ; The header of a heap block: $C0 = the tag, $04FA = the length with this header. The long
         ; after it is the relative handle.
@@ -277,7 +277,7 @@ DrawSBar:
         BEQ.W     StubSBar                      ; hidden
         CMPI.B    #$FF,D3
         BNE.S     DrawSBar.1                    ; a part
-        MOVEQ     #0,D3                         ; after a change to or from "not active", draw all
+        MOVEQ     #0,D3                         ; after a change to or from the state 255, draw all
 DrawSBar.1:
         MOVE.B    contrlHilite(A0),D4           ; nothing uses this value
         ; The first arrow: a square at the top or at the left. The number in D0 selects the
@@ -775,7 +775,7 @@ GetOldStyleLtGray:
 ;
 ; Sets the value of the control after the user drags the indicator to a new position. This is the
 ; calculation of CalcIBox in the opposite direction: value = minimum + distance * (maximum -
-; minimum) / free length. _SetCtlValue draws the indicator at its new position.
+; minimum) / free length. _SetCtlValue draws the indicator again if this value is new.
 ;
 ; The free length has no test. It is 0 if the length of the bar is 3 times its width. The division
 ; then causes an exception. The mouse cannot cause this. The limits of ThumbSBar are then only 1

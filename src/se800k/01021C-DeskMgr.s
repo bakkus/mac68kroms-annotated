@@ -304,7 +304,7 @@ SystemClick:
         BEQ.S     SystemClick.drag              ; 2: in the title bar
         SUBQ.W    #2,D0
         BEQ.S     SystemClick.closeBox          ; 4: in the close box
-        ; In the content or the size box: for the DA, if its window is in front.
+        ; In the content, the size box or the zoom box: for the DA, if its window is in front.
         CLR.L     -(SP)
         _FrontWindow
         MOVE.L    (SP)+,D0

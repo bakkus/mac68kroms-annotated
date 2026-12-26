@@ -36,7 +36,7 @@
 ;     A2   the VCB
 ;     A4   the last name in the path, and D2 its length
 ;     A5   HFS: the record in the catalog. MFS: the directory entry
-;     D6   HFS: the ID of the folder that contains the item
+;     D6   HFS: the ID of the folder in which the code looks for the last name.
 ;     D7   HFS: the number of the catalog node with the record
 ;
 ; A5 points into a buffer of the cache. A call that sets data changes it there, and then marks the
@@ -495,7 +495,7 @@ CreateDir:
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioFileType (the version byte)
 ;        D1.W  the trap word
 ; Out:   D0.W  the error: dupFNErr, dirNFErr, wrgVolTypErr, bdNamErr, vLckdErr, wPrErr, or an error of
-;        FndFilName or MFSCreate
+;        FndFilName, MFSCreate or CMSVCS
 ; Uses:  D0-D2, A0, A1, and what the routines in FSQueueHook and DskSwtchHook change
 ; Apple: OS/HFS/TFSDIR1.a:656-711
 ;---------------------------------------------------------------------------------------------------
@@ -698,7 +698,7 @@ PopCName.counted:
 ; buffers are free or have no changes.
 ;
 ; In:    A2  the VCB
-; Out:   D0.W  the error from FlushCache. Most callers do not look at it.
+; Out:   D0.W  0, because FlushCache gives no error of the disk
 ; Uses:  D0, D1, A1
 ; Name:  Apple, MFSDIR1.a:174
 ; Apple: OS/HFS/MFSDIR1.a:174-178
@@ -996,12 +996,12 @@ FILEDELETE.exit:
 ;
 ; The trap _Rename. It gives a new name to a file, a directory or a volume. The 2 names must be in
 ; the same directory. The name of the root directory is also the name of the volume, thus the
-; routine keeps the 2 names equal.
+; routine keeps the 2 names equal, up to 27 characters.
 ;
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioDirID, ioNewName. To rename a volume,
 ;        ioNewName is the new volume name with a colon after it.
 ;        D1.W  the trap word
-; Out:   D0.W  the error: bdNamErr, dupFNErr, fLckdErr, or an error of FndFilName
+; Out:   D0.W  the error: bdNamErr, dupFNErr, fLckdErr, or an error of FndFilName or CVFlgs
 ; Uses:  D0-D2, A0, A1, and what the routines in FSQueueHook and DskSwtchHook change
 ; Apple: OS/HFS/TFSDIR2.a:333-556
 ;---------------------------------------------------------------------------------------------------
@@ -1025,7 +1025,7 @@ RENAME:
 RENAME.badName:
         MOVEQ     #bdNamErr,D0                  ; a file cannot go to a different volume or directory
 RENAME.fail:
-        CMPI.W    #btexists,D0                  ; the catalog has this name
+        CMPI.W    #btexists,D0                  ; a code of the B*-tree. CMRENAMECN gives cmexists ($31), not btexists ($21)
         BNE.S     RENAME.exit
         MOVEQ     #dupFNErr,D0
 RENAME.exit:
@@ -1162,10 +1162,10 @@ RENAME.newVolume:
         CMPI.W    #nsvErr,D0
         BNE.S     RENAME.out
         TST.W     D2
-        BNE.W     RENAME.badName                ; there is a file name after the colon
+        BNE.W     RENAME.badName                ; there is a file name after the colon, or no colon
 RENAME.volume:
         TST.W     D3                            ; length of the volume name
-        BEQ.S     RENAME.out                    ; the name is only a colon: no change, and D0 is 0
+        BEQ.S     RENAME.out                    ; the name is only a colon: no change. D0 is 0, or nsvErr for an incorrect ioVRefNum
         BSR.W     DtrmV3                        ; the volume that gets the name
         BNE.S     RENAME.out
         BSR.W     CVFlgs                        ; can we write on it?
@@ -1205,7 +1205,7 @@ RENAME.setName:
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioDirID, ioNewName, ioNewDirID
 ;        D1.W  the trap word
 ; Out:   D0.W  the error: bdNamErr (a different volume, or the target is not a directory), paramErr
-;        (an MFS volume), dupFNErr, or an error of FndFilName
+;        (an MFS volume), dupFNErr, badMovErr, or an error of FndFilName or CVFlgs
 ; Uses:  D0-D2, A0, A1, and what the routines in FSQueueHook and DskSwtchHook change
 ; Apple: OS/HFS/TFSDIR2.a:577-682
 ;---------------------------------------------------------------------------------------------------
@@ -1260,8 +1260,8 @@ TFMOVE.source:
         MOVE.L    (A6)+,ioFileName(A0)
         TST.W     D0
         BEQ.S     TFMOVE.found                  ; found
-        ; FndFilName gives bdNamErr for an empty name. Here an empty name is correct: D6 is then the
-        ; directory from ioNewDirID.
+        ; FndFilName gives bdNamErr here only for a name of more than 31 characters. An empty name
+        ; gives the record of the directory. Thus D2 is not 0 here, and the BRA has no use.
         CMPI.W    #bdNamErr,D0
         BNE.S     TFMOVE.exit
         TST.W     D2                            ; length of the name
@@ -1422,7 +1422,7 @@ RemovEntry.push:
         BSR.S     RemovEntry
         MOVE.L    FSTemp8,D2                    ; length of the new name
         BSR.W     FndFilSpc
-        BNE.S     RemovEntry.noSpace            ; the directory is full
+        BNE.S     RemovEntry.noSpace            ; the directory is full, or a disk error
         MOVEA.L   A5,A3                         ; for AdjFlPos
         MOVEQ     #flNTLen/2-1,D0               ; all fields, but not the name
 RemovEntry.copyFields:
@@ -1463,7 +1463,7 @@ RemovEntry.copyOld:
 ;---------------------------------------------------------------------------------------------------
 ; AdjFlPos                                                                                  $0062DE
 ;
-; Tells each FCB of an MFS file that the directory entry is now in a different block. The close of
+; Tells each FCB of an MFS file which block has the directory entry. The close of
 ; the file uses this number to find the entry.
 ;
 ; In:    A2  the VCB
@@ -1570,7 +1570,7 @@ RSTFILLOCK.unlock:
         BEQ.S     RSTFILLOCK.noChange           ; it had no lock before
 SRFLXit1:
         ; SetFileInfo and SetCatInfo also end here: write the changed record in the catalog.
-        MOVE.L    D7,D2                         ; position in the catalog
+        MOVE.L    D7,D2                         ; position in the catalog, but 0 if the last name is a request for a parent
         JSR       CMUpdateCN(PC)
         BRA.S     SRFLXit3
 RSTFILLOCK.noChange:
@@ -1705,8 +1705,8 @@ FndFilName:
 ;        A2  the VCB
 ;        A4  the first character of the last name
 ;        A5  HFS: the catalog record. MFS: the directory entry.
-;        D6.L  HFS: the directory with the record
-;        D7.L  HFS: the position in the catalog
+;        D6.L  HFS: the directory in which the routine looks for the last name
+;        D7.L  HFS: the position in the catalog, or 0 if the last name is a request for a parent
 ; Uses:  D0, D2-D4, D6, D7, A1-A5, and what PMSPHook changes
 ; Apple: OS/HFS/TFSDIR3.a:373-402
 ;---------------------------------------------------------------------------------------------------
@@ -1769,7 +1769,7 @@ FndFN2:
         BNE.W     FndMFSFile                    ; MFS volume
         MOVE.L    (SP)+,-(A6)                   ; the A7 stack changes during an asynchronous read
         MOVEM.L   D1/A0-A1,-(A6)
-        MOVE.L    D2,D1                         ; for the error exit
+        MOVE.L    D2,D1                         ; no use: FndFN2.nextName clears D1
         MOVE.L    D2,D4                         ; D4 = length of the path that remains
         ; Find the end of the next name. D0 is the error if the catalog does not have that name.
 FndFN2.nextName:
@@ -1866,7 +1866,7 @@ FndFN2.haveRecord:
 FndFN2.found:
         MOVEQ     #0,D0
         MOVEA.L   A1,A5
-        MOVE.L    D2,4(A6)                      ; D7 at the exit = position of the record
+        MOVE.L    D2,4(A6)                      ; D7 at the exit = position of the record, or 0 for a parent
         BRA.S     FndFN2.exit
 FndFN2.missing:
         CMPI.W    #cmnotfound,D0
@@ -1938,7 +1938,7 @@ GetCatInfo:
 ; Out:   D0.W  the error: fnfErr, dirNFErr, or an error of FndFilName
 ;        ioFlAttrib  bit 0 = lock, bit 2 = resource fork is open, bit 3 = data fork is open, bit 4 =
 ;        directory, bit 7 = one of the 2 forks is open
-;        ioRefNum  the FCB of the first open fork, or 0
+;        ioRefNum  for a file: the FCB of the first open fork, or 0
 ;        the other fields from ioFlUsrWds
 ; Uses:  D0-D2, A0, A1, and what the routines in FSQueueHook and DskSwtchHook change
 ; Apple: OS/HFS/TFSDIR3.a:594-876
@@ -1963,7 +1963,7 @@ FndCatEntry:
 GETFILEINFO.byName:
         BSR.W     TFSVCBTst
         BNE.W     GETFILEINFO.mfsInfo           ; MFS volume
-        MOVE.L    D6,D1                         ; the parent directory
+        MOVE.L    D6,D1                         ; the parent directory. If the last name is empty, it is not the parent
         BRA.W     GETFILEINFO.haveRecord
 GetDirInfo:
         ; By index, or the directory itself. First find the volume and the directory.

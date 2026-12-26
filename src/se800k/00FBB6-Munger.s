@@ -49,7 +49,7 @@
 ; overflow, most of the routines give the largest value with the correct sign, $7FFFFFFF or
 ; $80000000.
 ;
-; FAULTS. Munger, MethodDispatch, FracMul, FixRatio and FixATan2 have faults.
+; FAULTS. MethodDispatch, Munger, FracMul, FixDiv, FixRatio and FixATan2 have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; Munger                                                                                    $00FBB6
@@ -65,8 +65,8 @@
 ;        20(SP).L  the offset where the routine starts to look
 ;        16(SP).L  address of the pattern, or 0: do not look for it
 ;        12(SP).L  length of the pattern, 0: only put bytes in, negative: all bytes to the end
-;        8(SP).L  address of the new bytes, or 0: only find. With no pattern address, 0 does not
-;        stop the change: the range at the offset gets the new bytes or goes away
+;        8(SP).L  address of the new bytes, or 0: only find. With no pattern address or length 0,
+;        0 does not stop the change: the range at the offset gets the new bytes or goes away
 ;        4(SP).L  length of the new bytes, 0: remove the pattern
 ; Out:   28(SP).L  the offset after the new bytes, or of the pattern if ptr2 is 0. It is -1 if the
 ;        routine does not find the pattern.
@@ -315,7 +315,7 @@ mungeInsert:
         MOVE.L    D5,D0
         SUB.L     D2,D0                         ; number of bytes after the offset
         BSR.S     bm
-        ; Copy the new bytes into the space. Parts 2 and 3 come here.
+        ; Copy the new bytes into the space. A replacement also comes here.
 MungeTryDelete.putNew:
         MOVEA.L   (A2),A1
         ADDA.L    D2,A1
@@ -916,7 +916,7 @@ FracDiv:
 ;
 ; Divides 2 Fixed numbers, 1 bit at a time. First it shifts the 2 numbers to the left until bit 31
 ; of each is 1. This removes the steps that can only give 0 bits, and it shows most overflows before
-; the division starts.
+; the division starts. If x / y is less than the last bit, 0 can replace the nearest value.
 ;
 ; FUNCTION FixDiv(x, y: Fixed): Fixed
 ;
@@ -952,7 +952,7 @@ FixDiv.testX:
         BPL.S     FixDiv.shiftX
         ; D3 + 1 is the number of quotient bits. One of them is the bit after the result.
         TST.W     D3
-        BLE.S     twoParmExit                   ; no bits: the result is 0
+        BLE.S     twoParmExit                   ; no bit, or only the bit after the result: 0
         CMPI.W    #$20,D3
         BLT.S     FixDiv.compare                ; 32 bits or less: they fit in D0
         BGT.S     fixOver                       ; more than 33 bits: overflow

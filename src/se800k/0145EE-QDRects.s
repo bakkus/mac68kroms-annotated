@@ -29,7 +29,7 @@
 ; not the same effect in all of them. SectRect gives 4 zeros if the 2 rectangles do not intersect.
 ; UnionRect also uses the coordinates of an empty rectangle. EqualRect compares only coordinates.
 ;
-; FAULTS. PutRect has a fault.
+; FAULTS. PushVerb and PutRect have a fault. That of PutRect is the one of PutLine.
 
 ;---------------------------------------------------------------------------------------------------
 ; StdRect                                                                                   $0145EE
@@ -51,7 +51,7 @@ StdRect:
         MOVEM.L   D7/A3-A4,-(SP)
         MOVE.B    strVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = the QuickDraw globals, A3 = the port, GT = write the picture
-        BLE.S     StdRect.draw                  ; no picture
+        BLE.S     StdRect.draw                  ; no picture, or a program hid the pen one more time: only draw
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; writes the pen or pattern data that changed
         MOVEQ     #picOpRect,D0
@@ -87,6 +87,14 @@ StdRect.exit:
 ; PushVerb                                                                                  $014650
 ;
 ; Pushes the transfer mode and the pattern for a verb. The standard routines for all shapes use it.
+; It does not test the mode of the pen. With a source mode in the pen (0 to 7), RgnBlt uses the
+; bitmap also as the source, and not the pattern. In a rectangle this has 4 effects:
+;     0, 1, 7       no pixel changes
+;     2, 3          the pixels become white
+;     4             the pixels change to the opposite color
+;     5, 6          the pixels become black
+;
+; These modes must not draw (Inside Macintosh I-169).
 ;
 ; In:    D7.B  the verb: 0 = frame, 1 = paint, 2 = erase, 3 = invert, 4 = fill
 ;        A3.L  the port
@@ -129,7 +137,7 @@ PushVerb.exit:
 ;
 ; In:    8(SP).L  address of the rectangle
 ;        4(SP).L  address of the pattern
-; Out:   none
+; Out:   fillPat of the port
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:121-136
 ;---------------------------------------------------------------------------------------------------
@@ -354,7 +362,8 @@ FrRect.last:
 ;---------------------------------------------------------------------------------------------------
 ; DORECT                                                                                    $0147C0
 ;
-; Draws one part of the outline for FrRect, with the mode and pattern of the pen.
+; Draws one part of the outline for FrRect, with the mode and pattern of the pen. A source mode in
+; the pen has the same effect as in PushVerb.
 ;
 ; In:    A6    the frame of FrRect, with the rectangle in frmPart
 ; Out:   none

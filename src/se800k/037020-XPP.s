@@ -81,7 +81,7 @@
 ; WHERE TO START. Read XPPControl, XPPCallATP and XPPNextReq first. Then follow ASPOpenByUser to
 ; ASPOpenGood, and ASPUserCmd to ASPEndRequest.
 ;
-; FAULTS. XPPNextReq, XPPClose and AFPPartDone have faults.
+; FAULTS. XPPOpen, XPPNextReq, XPPClose, ASPCmdReply and AFPPartDone have faults.
 
         DC.L      $C0000A08,$0000007C           ; header of a heap block: its length with this header, then the relative handle
 _DRVR_40__XPP:
@@ -746,8 +746,8 @@ ASPUserCmd:
         CMPI.B    #userWrite,csCode+1(A0)
         BNE.S     XPPIgnore.send
         ; A write. Prepare a second ATP parameter block and a BDS for the data, after the BDS of the
-        ; answer. This block keeps the size of the data and the address of the request until
-        ; ASPSendData uses them.
+        ; answer. This block keeps the size of the data for ASPSendData, and the address of the
+        ; request for ASPDataSent.
         MOVE.W    (A3),D3                       ; wdSize
         MOVE.W    D3,reqLength(A4)
         CLR.W     (A3)+                         ; wdSize gives the number of bytes sent
@@ -796,7 +796,7 @@ ASPCmdReply:
         MOVE.L    bdsUserData(A1),cmdResult(A0) ; from the first packet
         MOVE.W    sessRefnum(A0),D1
         MOVE.W    D0,D2                         ; keep the result
-        BSR.W     ASPFindSess                   ; A2 = the SCB, for all states but ssOpening
+        BSR.W     ASPFindSess                   ; A2 = the SCB, for each session in the table
         MOVE.W    D2,D0
         CMPI.W    #reqAborted,D0                ; ASPKillReqs stopped it
         BNE.S     ASPCmdReply.answer
@@ -872,7 +872,7 @@ ASPBuildBDS.done:
 ; be the head. This is not so if AFPPartDone starts the next part of an AFP call. That request was
 ; in the queue of its SCB, and its link points to the next request there. If there is one, the
 ; driver starts that other request a second time, while ATP uses its memory. If the SCB has only one
-; request at a time, there is no problem.
+; request at a time, and the queue of the driver is empty, there is no problem.
 ;
 ; Name:  ours
 ; In:    A0.L  the request
@@ -962,7 +962,7 @@ ASPStatusDone:
 ; In:    D0.W  result of ATP
 ;        A0.L  ATP parameter block, at ccbStart of the request
 ; Out:   D0.W  result: 0, aspBufTooSmall, aspNoServers for no answer, or a different error
-;        A0.L  the request. Its rbSize is the size of the answer
+;        A0.L  the request. Its rbSize is the size of the answer, if ATP gave no error
 ;        A1.L  the BDS of the answer
 ; Uses:  D0-D3, A0, A1
 ;---------------------------------------------------------------------------------------------------
@@ -1155,7 +1155,7 @@ AFPPartDone.total:
 ; The server sends 4 types: a tickle, a close, an attention, and a request for write data. The
 ; routine ignores a packet with an incorrect session number, network or node.
 ;
-; At the end, the listener starts again with the same parameter block.
+; At the end, the listener starts again with the same parameter block, but not after a close.
 ;
 ; Name:  ours
 ; In:    A0.L  scbListener in the SCB
@@ -1403,12 +1403,12 @@ GetXPPVars:
 ;
 ; Finds a session by its number. The low byte of the number is the offset in the table. The high
 ; byte comes from a counter. Thus an old number of a closed session does not agree with a new
-; session in the same entry.
+; session in the same entry. The counter has 8 bits, thus a number can occur again.
 ;
 ; Name:  ours
 ; In:    D1.W  number of the session
-; Out:   D0.W  0, aspParamErr = no such session, or aspSessClosed = it is not open, with the
-;        condition codes
+; Out:   D0.W  0, aspParamErr = no such session or the state ssOpening, aspSessClosed =
+;        aborted, closing or lost, with the condition codes
 ;        A2.L  SCB, also for aspSessClosed
 ; Uses:  D0, A2
 ;---------------------------------------------------------------------------------------------------

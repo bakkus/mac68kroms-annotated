@@ -53,7 +53,7 @@
 ;---------------------------------------------------------------------------------------------------
 ; StartTest1                                                                                $001BDE
 ;
-; The power-on tests, the first code after a reset. The order is: VIA, ROM checksum, SCSI chip, IWM,
+; The power-on tests, the code after StartBoot. The order is: VIA, ROM checksum, SCSI chip, IWM,
 ; data bus, first 1024 bytes of RAM, size of RAM, address lines. `RamTest` does the test of the
 ; other RAM.
 ;

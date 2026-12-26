@@ -285,7 +285,7 @@ EraseControl:
 DisposeControl:
         MOVE.L    A3,-(SP)
         MOVEA.L   8(SP),A3
-        ; A bug: this also erases a hidden control. The area of the control becomes white, and
+        ; A bug: this also erases a hidden control. Its area gets the background pattern, and
         ;        the program must draw it again. A patch of Apple does not make this call for a
         ;        hidden control (ControlMgrPatches.a:81-94).
         BSR.S     EraseControl                  ; also if the control is hidden
@@ -933,7 +933,7 @@ OwnerPort:
 ; In:    4(SP).L  actionProc: NIL = none, an odd number = use the one of the control
 ;        8(SP).L  start point, in window coordinates
 ;        $C(SP).L  control handle
-; Out:   $10(SP).W  part code, or 0 if the mouse was not in the part at the end
+; Out:   $10(SP).W  part code. 0 = the mouse is not in the part, or the indicator did not move
 ; Uses:  D0-D2, A0, A1, and what the control definition, the actionProc, the routines in DragHook
 ;        and DeskHook, an FKEY resource, ResErrProc, EjectNotify, the window definition functions,
 ;        the grafProcs of the port and the JGNEFilter procedure change
@@ -1049,7 +1049,7 @@ TrackControl.notmoved:
 ;---------------------------------------------------------------------------------------------------
 ; UpdtControls                                                                              $00D852
 ;
-; _UpdtControl: draws the controls of a window whose rectangle is fully or partly in a given region.
+; _UpdtControl: draws the visible controls whose rectangle is fully or partly in a given region.
 ; D7 tells the common code in DrawControls which routine it is, and is also the number of bytes of
 ; the arguments.
 ;

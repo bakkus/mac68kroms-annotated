@@ -17,11 +17,12 @@
 ;     5.  Look for an offline volume that is the same disk.
 ;     6.  HFS: write the MDB with the bit vcbAtVOK at 0, if the disk is not locked.
 ;
-; For HFS, _Eject, _OffLine and _UnmountVol set vcbAtVOK to 1 on the disk. If the computer stops
-; before that, the bit is 0, and the next mount does step 4. In step 5, the signature, the name, the
-; date when the volume was made, and the open files must agree. Then the VCB of the offline volume
-; gets the new data and stays, because FCBs and WDCBs point to it. The routine releases the new VCB.
-; If there is no memory or no FCB, MOUNTVOL sets a different volume offline and tries again.
+; For HFS, _Eject, _OffLine and _UnmountVol set vcbAtVOK to 1 on the disk, if the volume has no
+; lock. If the computer stops before that, the bit is 0, and the next mount does step 4. In step 5,
+; the signature, the name, the date when the volume was made, and the open files must agree. Then
+; the VCB of the offline volume gets the new data and stays, because FCBs and WDCBs point to it. The
+; routine releases the new VCB. If there is no memory for it or no FCB, MOUNTVOL sets a different
+; volume offline and tries again.
 ;
 ; ONLINE, OFFLINE, EJECTED. These fields of the VCB tell where the disk is:
 ;
@@ -63,8 +64,8 @@
 ;
 ; WHERE TO START. Read MountVolOnce, then Eject1 and FLUSHVOL with FlushBuffers, and then VDTRMV3.
 ;
-; FAULTS. MOUNTVOL, MountVolOnce, DsposFCBs, OFFLINE, FlushBuffers, Eject1, UnMountVol, VDTRMV3 and
-; SetVolInfo have faults.
+; FAULTS. MOUNTVOL, MountVolOnce, DsposFCBs, OFFLINE, FlushBuffers, Eject1, UnMountVol, VDTRMV3,
+; SetVolInfo and CkFilLen have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; MakeStkPB                                                                                 $004838
@@ -91,8 +92,8 @@ MakeStkPB.clear:
 ;---------------------------------------------------------------------------------------------------
 ; MOUNTVOL                                                                                  $00484A
 ;
-; The MountVol trap. If there is no memory or no free FCB for the volume, the routine sets a
-; different volume offline and tries again. It stops when all volumes are offline.
+; The MountVol trap. If there is no memory for the VCB or the MFS map, or no free FCB, it sets a
+; different volume offline and tries again. It stops when all volumes of this system are offline.
 ;
 ; In:    A0.L  parameter block: ioDrvNum = the drive
 ; Out:   D0.W  result code
@@ -118,7 +119,7 @@ MOUNTVOL.makeSpace:
 MOUNTVOL.search:
         MOVE.L    VCBQHdr+qHead,D0
 MOUNTVOL.check:
-        BEQ.S     MOUNTVOL.noMemory             ; all volumes are offline: no more space
+        BEQ.S     MOUNTVOL.noMemory             ; no volume that it can set offline: no more space
         MOVEA.L   D0,A1
         TST.W     vcbFSID(A1)
         BNE.S     MOUNTVOL.next                 ; a volume of an external file system: not this one
@@ -298,14 +299,14 @@ MountVolOnce.known:
         MOVEA.L   vcbCtlBuf(A2),A1
         LEA       FXMKeyCmp(PC),A3              ; the routine that compares 2 keys of this tree
         BSR.W     AccessBT
-        BNE.W     MountVolOnce.damaged          ; damaged
+        BNE.W     MountVolOnce.damaged          ; damaged, no memory or a disk error: all give badMDBErr
         MOVE.W    vcbCTRef(A2),D0
         MOVEQ     #fsCTCNID,D1
         MOVE.L    vcbCTClpSiz(A2),D2
         MOVEA.L   vcbCtlBuf(A2),A1
         LEA       CMKeyCmp(PC),A3
         BSR.W     AccessBT
-        BNE.W     MountVolOnce.damaged          ; damaged
+        BNE.W     MountVolOnce.damaged          ; damaged, no memory or a disk error: all give badMDBErr
         ; The bit vcbAtVOK in the MDB is 1 only after a correct unmount. If it is 0, the computer
         ; stopped with the volume in use: examine it.
         BCLR      #vcbAtVOK,vcbAtrb(A2)
@@ -931,7 +932,7 @@ DumpCaches:
 ; FlushBuffers                                                                              $004ED4
 ;
 ; Writes the MDB and the 3 caches of a volume to the disk. The nodes of the B*-trees are in a cache.
-; If FlushOnly is 0, it also marks the volume as correct, frees the FCBs of the B*-trees and
+; If FlushOnly is 0, it also marks an unlocked volume as correct, frees the FCBs of the B*-trees and
 ; discards the cache blocks. FClose does not close or write a B*-tree in this ROM. An MFS volume has
 ; only the last step: it writes the caches, and discards the cache blocks if FlushOnly is 0.
 ;
@@ -1041,7 +1042,7 @@ Eject1.noVolume:
         MOVE.W    ioDrvNum(A0),D2
 Eject1.drive:
         BSR.W     FindDrive                     ; D1 = reference number of the driver
-        BNE.S     Eject1.done                   ; no such drive
+        BNE.S     Eject1.done                   ; no such drive, or an external file system
         TST.B     NoEject
         BEQ.W     Eject1.eject
 Eject1.done:
@@ -1063,7 +1064,7 @@ Eject1.volume:
         ; The volume is online. Find out if its drive can eject.
 Eject1.online:
         BSR.W     FindDrive                     ; A3 = the element in the drive queue
-        BNE.S     Eject1.done                   ; no such drive
+        BNE.S     Eject1.done                   ; no such drive, or an external file system
         TST.B     NoEject
         BNE.S     Eject1.flush                  ; OffLine: do not eject
         CMPI.B    #8,dqDIP(A3)                  ; signed: 8 to 127 = the disk cannot come out
@@ -1210,7 +1211,7 @@ FlushOrUnMount:
         BRA.S     FLUSHVOL.done
 FLUSHVOL.hfs:
         TST.W     vcbDrvNum(A2)
-        BEQ.S     FLUSHVOL.release              ; offline: OffLine wrote all data
+        BEQ.S     FLUSHVOL.release              ; offline: _OffLine or _Eject wrote the data
         BSR.W     FlushBuffers                  ; the MDB, the B*-trees and the caches
         BNE.S     FLUSHVOL.done
 FLUSHVOL.release:
@@ -1327,7 +1328,7 @@ DtrmV1:
 ; Out:   D0.W  0 or nsvErr. The condition codes agree with it
 ;        D3.L  0 = no volume name
 ;        A2.L  VCB
-;        A3.L  WDCB, or 0 if the call gives no working directory
+;        A3.L  WDCB 2 if the search path is in use. If not, the WDCB of the call, or 0
 ;        ReqstVol  VCB
 ; Uses:  D0, D3, A2, A3, and what PMSPHook changes, but not D2, D4, A1 and A4
 ; Apple: OS/HFS/TFSVOL.a:1704-1847
@@ -2272,7 +2273,7 @@ GetWDCBInfo.byNumber:
         MOVEQ     #nsvErr,D0
         SUBI.W    #WDRfnMin,D1                  ; D1 = the offset of the WDCB
         TST.L     WDVCBPtr(A1,D1.W)
-        BEQ.S     GetWDCBInfo.done              ; free: not open
+        BEQ.S     GetWDCBInfo.done              ; does not branch: a free WDCB is an error of CkWDRefNum
         BRA.S     GetWDCBInfo.copy
         ; By position. D2 = the VCB to select, or 0. D3 = the process to select, or 0.
 GetWDCBInfo.byIndex:
@@ -2321,7 +2322,7 @@ ReadWDCB:
         ; then. The routine puts A6 at the start of the File Manager stack. This is safe there,
         ; because the busy call does not use its stack after CmdDone. It is not safe in an
         ; interrupt routine.
-        MOVEM.L   D3-D7/A1-A6,-(SP)             ; the queue code saves these registers usually
+        MOVEM.L   D3-D7/A1-A6,-(SP)             ; FSAsync saves these registers usually, but not A1
         MOVEA.L   HFSStkTop,A6
         BSR.W     GetWDCBInfo
         MOVEM.L   (SP)+,D3-D7/A1-A6
@@ -2344,7 +2345,7 @@ ReadWDCB:
 ; Apple: OS/HFS/TFSVOL.a:2812-2813
 ;---------------------------------------------------------------------------------------------------
 RetWDInfo:
-        MOVE.L    WDProcID(A1,D1.W),ioWDProcID(A0) ; only for GetWDInfo, not for GetDir
+        MOVE.L    WDProcID(A1,D1.W),ioWDProcID(A0) ; for GetWDInfo and ReadWDCB, not for GetDir
 
 ;---------------------------------------------------------------------------------------------------
 ; RetDefInfo                                                                                $0057AE
@@ -2603,7 +2604,7 @@ CkMFSMap.mounted:
 ;
 ; Corrects the lengths of one fork of an MFS file. It follows the chain of the fork in the block map
 ; and counts the blocks. If the physical length in the directory is different, the routine writes
-; the correct one. Then it makes sure that the logical length is not more than that.
+; the correct one. Only then does it also decrease a logical length above that.
 ;
 ; In:    A2  the VCB
 ;        A3  the fork in the directory entry: first block (word), logical length (long), physical
@@ -2611,7 +2612,7 @@ CkMFSMap.mounted:
 ;        A5  the cache buffer with the directory block
 ;        D7  problem bits of the mount
 ; Out:   Z clear  the chain is too long (a loop), or the length is incorrect and the disk has a lock
-;        D7  bit 2 set if the routine changed the entry
+;        D7  bit 2 set if it changed the entry and the volume has no lock
 ; Uses:  D7, A3
 ; Apple: OS/HFS/MFSVOL.a:245-286
 ;---------------------------------------------------------------------------------------------------
@@ -2723,7 +2724,7 @@ MFSFlush.fill:
         BRA.S     MFSFlush.fill
 MFSFlush.caches:
         BSR.W     FlushBuffers                  ; write the cache buffers of this volume
-        BNE.S     MFSFlush.exit                 ; disk error
+        BNE.S     MFSFlush.exit                 ; does not branch: for MFS, FlushBuffers always gives 0
 MFSFlush.clean:
         CLR.B     vcbFlags(A2)                  ; no more changes
         TST.B     FlushOnly

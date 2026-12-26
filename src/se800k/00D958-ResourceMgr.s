@@ -284,7 +284,7 @@ ReDoMap.entry:
 ;---------------------------------------------------------------------------------------------------
 ; Preload                                                                                   $00DA98
 ;
-; Loads all resources of the current map that have resPreload. This entry sets ResLoad first, for
+; Loads the resPreload resources of a file, as Preload2 does. This entry sets ResLoad first, for
 ; the System file at startup.
 ;
 ; In:    D6.W  reference number of the file
@@ -300,9 +300,9 @@ Preload:
 ; Preload2                                                                                  $00DA9C
 ;
 ; Prepares a new map: it clears the handle in each entry, because the values from the file are not
-; correct in memory. If ResLoad is not 0, the routine then loads all resPreload resources. SuperLoad
+; correct in memory. If ResLoad is not 0, the routine then loads the resPreload resources. SuperLoad
 ; tries to do this with one read. If it cannot, the routine loads the resources one at a time, in
-; the sequence of their position in the file.
+; the sequence of their file positions. With little memory, SuperLoad loads only the locked ones.
 ;
 ; In:    D6.W  reference number of the file
 ; Out:   none
@@ -321,7 +321,7 @@ Preload2.clear:
         TST.B     ResLoad
         BEQ.S     Preload2.done                 ; do not load
         BSR.S     SuperLoad
-        BEQ.S     Preload2.done                 ; SuperLoad did all the work
+        BEQ.S     Preload2.done                 ; SuperLoad loaded its resources: end
         MOVEQ     #resPreload,D1
         BSR.W     FirstRes                      ; first resPreload resource in the file
         BMI.S     Preload2.done                 ; none
@@ -359,8 +359,8 @@ SuperLoad:
 ;
 ; In:    A4.L  map handle
 ;        D6.W  reference number of the file
-; Out:   D0.L  0 = all is in memory, -1 = the caller must load one resource at a time. The condition
-;        codes agree with D0
+; Out:   D0.L  0 = the resources of the buffer are in memory, -1 = the caller must load one
+;        resource at a time. The condition codes agree with D0
 ; Uses:  D0-D5, D7, A0-A3
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:1555-1616
 ;---------------------------------------------------------------------------------------------------
@@ -487,7 +487,7 @@ OddSize:
 ; In:    A4.L  map handle
 ;        D6.W  reference number of the file
 ;        HSCache  0 if the file does not have the SuperLoad format
-; Out:   D0.L  0 or -1 for an error, and the condition codes
+; Out:   D0.L  size of the data and EQ, or -1 and MI for an error
 ;        D7.L  handle of the buffer
 ;        HSCache  size of the data in the buffer
 ; Uses:  D0-D2, D7, A0, A2, A3. A2 and A3 change only if the map moves
@@ -516,7 +516,7 @@ GetMaxLoad.block:
         CMP.L     D7,D0
         BLE.S     GetMaxLoad.trysizes
         MOVE.L    D0,D7
-        ; Is there space for all the data, or for all the resPreload resources, or only for the
+        ; Is there space for all 3 parts, or for all the resPreload resources, or only for the
         ; locked ones?
 GetMaxLoad.trysizes:
         MOVE.L    preExtraEnd,D0
@@ -597,8 +597,8 @@ NewMap:
 ;---------------------------------------------------------------------------------------------------
 ; VNEWMAP                                                                                   $00DC18
 ;
-; Opens a resource file and reads its map into memory. If the file is open and has a map in memory,
-; the routine gives the number of that file. The routine also finds if the file is in the SuperLoad
+; Opens a resource file and reads its map into memory. If _OpenRF gives opWrErr and the list
+; has the map, the routine gives the number of that file. It also finds if the file is in SuperLoad
 ; format. Such a file has preKey in 2 positions: directly after the file header, and in the map at
 ; mapSize. In the file, the header at the start of the map is only a copy, thus there is space for a
 ; key.
@@ -626,7 +626,7 @@ VNEWMAP:
         BSR.W     SetFileIO                     ; A0 = parameter block
         BSR.W     ORFCommon                     ; open the resource fork, D6 = number
         BEQ.S     VNEWMAP.open                  ; no error
-        CMPI.W    #opWrErr,D0                   ; is the file open for this application?
+        CMPI.W    #opWrErr,D0                   ; is the fork open for write?
         BNE.W     VNEWMAP.nofile                ; no, a different error
         MOVEM.L   D6/A2-A4,-(SP)
         BSR.W     RMGetMap                      ; look for its map
@@ -872,8 +872,8 @@ CreateResFile.done:
 ;---------------------------------------------------------------------------------------------------
 ; OpenResFile                                                                               $00DDEC
 ;
-; _OpenResFile: opens a resource file and makes it the current one. If the file is open, the routine
-; only makes it the current one and gives its number.
+; _OpenResFile: opens a resource file and makes it current. If the file is open for write, the
+; routine only makes it the current one and gives its number.
 ;
 ; In:    4(SP).L  pointer to the file name
 ; Out:   8(SP).W  reference number of the file, or -1
@@ -1251,9 +1251,9 @@ UpdateResFile.start:
 ; VCMPFRM                                                                                   $00DFE6
 ;
 ; Removes the empty spaces from a resource file, and then writes the map. It puts one resource after
-; the other into the buffer, without space between them. PartWrite writes the buffer to the file
-; when it is full. A changed resource comes from memory, the others from the file. It is the last
-; part of UpdateResFile. The vector JCmpFrm lets a patch replace it.
+; the other into the buffer, without space between them. PartWrite writes the full blocks of 512
+; bytes to the file. A changed resource that is in memory comes from there, the others from the
+; file. This is the last part of UpdateResFile. A patch can replace it through the vector JCmpFrm.
 ;
 ; There is a fault here. A3 is the handle of the buffer, not a pointer into the map. But RMRestRegs
 ; adds the movement of the map to A3 after each read and write. If the map moves in a call, A3 is
@@ -1507,8 +1507,8 @@ WriteSize.byte:
 ;---------------------------------------------------------------------------------------------------
 ; CmpFrmDsk                                                                                 $00E0D8
 ;
-; Copies a resource that did not change from its position in the file into the data to write in the
-; buffer. The routine reads more of the file when the buffer does not have all of the resource.
+; Copies a resource from its position in the file into the data to write in the buffer. This is for
+; a resource without changes, or a purged one. The routine reads more if the buffer has only a part.
 ;
 ; There is a bug. If the file ends in the resource, the routine sets ResErr to mapReadErr. But each
 ; write after that sets ResErr again, to the result of the write. Thus UpdateResFile gives no error, and the
@@ -2015,8 +2015,8 @@ Get1IndType:
 ;---------------------------------------------------------------------------------------------------
 ; GetIndType                                                                                $00E394
 ;
-; Gives a resource type by its index. The list is in opposite order: index 1 is the last type in the
-; maps. Each call makes the full list again. If the index is not correct, the type is 0 and ResErr
+; Gives a resource type by its index. The list is in opposite order: index 1 is the last new type in
+; the maps. Each call makes the list again. If the index is not correct, the type is 0 and ResErr
 ; stays 0.
 ;
 ; In:    4(SP).W  index, 1 to the result of CountTypes
@@ -2992,7 +2992,7 @@ CheckLoad:
 ;        ResLoad  not 0 = load the data
 ; Out:   A0.L  handle, or 0 after an error
 ;        ResErr  the error
-;        A2, A3  correct, also if the map moved
+;        A2  correct, also if the map moved. If it moved in a read, A3 is not correct
 ; Uses:  D0-D2, A0, A2, A3. A2 and A3 change only if the map moves
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:4991-5062, where the name is PlainOldCheckLoad
 ;---------------------------------------------------------------------------------------------------
@@ -3710,7 +3710,7 @@ ReleaseResource:
         MOVEA.L   A1,A0
         _DisposHandle
 RelExit:
-        ; DetachResource also ends here. If the resource is a font, LastSPExtra = -1 makes the Font
+        ; DetachResource also ends here. If the type is 'FONT', LastSPExtra = -1 makes the Font
         ; Manager find its font again.
         CMPI.L    #'FONT',D3
         BNE.S     ReleaseResource.notFont
@@ -3749,8 +3749,8 @@ DetachResource.changed:
 ;
 ; Tells the Resource Manager that the program changed the data of a resource. UpdateResFile or
 ; WriteResource writes it to the file. The routine also makes sure that there is space in the file.
-; Thus a program knows about a full disk before UpdateResFile. If the data became larger, the
-; resource gets a new position in the file.
+; Thus a program knows about a full disk before UpdateResFile. If the data is larger than its
+; space in the file, the resource gets a new position.
 ;
 ; In:    4(SP).L  handle of the resource
 ; Out:   ResErr  resNotFound, resAttrErr if the resource is protected, or an error if there is not
@@ -3821,7 +3821,7 @@ Std2ResEntry:
 ;---------------------------------------------------------------------------------------------------
 ; StdResEntry                                                                               $00EAC2
 ;
-; The start of each trap that has a resource handle as its only argument. It does RMStd1Entry and
+; The start of 8 traps that have a resource handle as their only argument. It does RMStd1Entry and
 ; finds the resource entry. If the handle is not a resource, the trap ends here with resNotFound,
 ; and the trap routine does not continue.
 ;
@@ -3928,8 +3928,8 @@ RsClrEx:
 ;---------------------------------------------------------------------------------------------------
 ; SetResLoad                                                                                $00EB28
 ;
-; Sets ResLoad. If it is off, GetResource and the traps of that type give an empty handle and do not
-; read the data.
+; Sets ResLoad. If it is off, GetResource and the traps of that type do not read data. If the data
+; is not in memory, they give an empty handle.
 ;
 ; In:    4(SP).B  TRUE = load the data
 ; Out:   ResLoad  the argument
@@ -4280,7 +4280,7 @@ AddNewRef.haveType:
         MOVEA.L   (A4),A1
         ADDA.W    mNames(A1),A1
         SUBA.W    D0,A1
-        BSR.W     TypeScan                      ; again, because the map can move
+        BSR.W     TypeScan                      ; the same result as before: MoveNames keeps A2 and A3 correct
         MOVE.L    A2,-(SP)
         ADDQ.W    #1,tCount(A2)                 ; one more resource
         ; The new entry goes after the last entry of the type. The offset has a sign here, but not
@@ -4555,7 +4555,7 @@ RmveName:
         BSR.W     GetRsrcCnt                    ; A2 = first entry, D4 = number of entries - 1
 RmveName.nextRes:
         CMP.W     rNameOff(A2),D2
-        BGE.S     RmveName.skip                 ; this name is before the removed one, or there is no name
+        BGE.S     RmveName.skip                 ; this name is not after the removed one, or there is no name
         ADD.W     D1,rNameOff(A2)
 RmveName.skip:
         ADDA.W    #reSize,A2

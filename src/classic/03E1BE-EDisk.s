@@ -146,7 +146,7 @@ EDiskOpen.search:
         BSR.S     CreateEDrive
         LEA       EDiskInit2(PC),A6             ; all other ROM disks are secondary
 EDiskOpen.nextStart:
-        ADDA.L    #edAlign,A2
+        ADDA.L    #RomDiskAlign,A2
         CMPA.L    #edSearchEnd,A2
         BCS.S     EDiskOpen.search
         ; Is there a drive with the reference number of this driver? If not, the driver has no work.
@@ -266,7 +266,7 @@ CheckForRomDisk:
         MOVE.L    A0,BusErrVct
         MOVEA.L   SP,A4
         LEA       EDiskHdrTemplate(PC),A3
-        LEA       edhBlockSize(A2),A0
+        LEA       HdrBlockSize(A2),A0
         MOVEQ     #3,D0                         ; the first 16 bytes
 CheckForRomDisk.compare:
         CMPM.L    (A0)+,(A3)+
@@ -1164,8 +1164,8 @@ EDiskPollTask.newDisk:
         MOVE.B    edInPlaceInit(A3),edInPlace(A3)
         MOVE.L    edHeader(A3),D0
         MOVEA.L   D0,A0
-        MOVE.L    edhFmtTime(A0),edFmtTime(A3)
-        MOVE.L    edhFmtTicks(A0),edFmtTicks(A3)
+        MOVE.L    HdrFormatTime(A0),edFmtTime(A3)
+        MOVE.L    HdrFormatTicks(A0),edFmtTicks(A3)
         CLR.B     edWrProtect(A3)               ; no write protection, for AppleShare Prep. Apple's later driver writes $FF for a ROM disk
         BRA.S     EDiskPollTask.readHeader
         ; A disk without a good header becomes an empty disk.
@@ -1183,7 +1183,7 @@ EDiskPollTask.sizeOK:
 EDiskPollTask.readHeader:
         MOVE.L    A0,D0                         ; the header
         LEA       EDiskHdrTemplate(PC),A1
-        LEA       edhBlockSize(A0),A0
+        LEA       HdrBlockSize(A0),A0
         MOVEQ     #3,D2
 EDiskPollTask.compare:
         CMPM.L    (A0)+,(A1)+                   ; the first 16 bytes
@@ -1197,7 +1197,7 @@ EDiskPollTask.goodHeader:
         ADDQ.W    #8,A0                         ; now at edhBlockTbl
         LEA       edBlockTbl(A3),A1
         MOVEQ     #5,D2                         ; the 6 offsets, for edBlockTbl to edWhere
-        MOVE.L    edhDriveInfo-edhBlockTbl(A0),D1
+        MOVE.L    HdrDriveInfo-edhBlockTbl(A0),D1
         BEQ.S     EDiskPollTask.nextOffset      ; 0: the value of EDiskInit1 stays
         MOVE.L    D1,edDriveInfo(A3)
         ; Change each offset to an address. An offset that is 0, or past the end of the disk, does
@@ -1238,19 +1238,19 @@ CreateEDiskHeader.clear:
         CLR.L     (A0)+
         DBF       D3,CreateEDiskHeader.clear
         LEA       EDiskHdrTemplate(PC),A1
-        LEA       edhBlockSize-edhSize(A0),A0
+        LEA       HdrBlockSize-edhSize(A0),A0
         MOVEQ     #3,D3                         ; the first 16 bytes
 CreateEDiskHeader.copy:
         MOVE.L    (A1)+,(A0)+
         DBF       D3,CreateEDiskHeader.copy
         MOVE.L    edDataEnd(A3),D2
         SUB.L     D0,D2                         ; the size of the disk, with the header
-        MOVE.L    D2,(A0)+                      ; edhDevSize
+        MOVE.L    D2,(A0)+                      ; HdrDeviceSize
         LEA       edFmtTime(A3),A1
         MOVE.L    Time,(A1)
-        MOVE.L    (A1)+,(A0)+                   ; edhFmtTime
+        MOVE.L    (A1)+,(A0)+                   ; HdrFormatTime
         MOVE.L    Ticks,(A1)
-        MOVE.L    (A1)+,(A0)+                   ; edhFmtTicks
+        MOVE.L    (A1)+,(A0)+                   ; HdrFormatTicks
         MOVEQ     #5,D3                         ; the 6 addresses from edBlockTbl to edWhere
 CreateEDiskHeader.nextAddress:
         ADDQ.L    #4,A0                         ; if the address is not on the disk, the offset stays 0
@@ -1264,7 +1264,7 @@ CreateEDiskHeader.notOnDisk:
 CreateEDiskHeader.done:
         RTS
 EDiskHdrTemplate:
-        ; The first 16 bytes of the header of a disk, from edhBlockSize.
+        ; The first 16 bytes of the header of a disk, from HdrBlockSize.
         DC.W      edhSize                       ; the size of the header
         DC.W      1                             ; its version
         DC.B      'EDisk Gary D'                ; Gary Davidian wrote the driver

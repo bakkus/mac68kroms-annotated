@@ -244,7 +244,7 @@ InitIOMgr:
         SUBQ.W    #4,SP
         MOVE.L    #'SERD',-(SP)
         CLR.W     -(SP)
-        MOVE.W    #-1,RomMapInsert              ; look only in the ROM
+        MOVE.W    #-1,RomMapInsert              ; look also in the resources of the ROM
         _GetResource
         MOVE.L    (SP)+,D0
         BEQ.S     InitIOMgr.exit                ; not found
@@ -304,7 +304,7 @@ InitTimerMgr:
         MOVEQ     #18,D0
         _NewPtrSysClear
         MOVE.L    A0,TimeVars
-        LEA       tvQueue(A0),A1                ; the queue
+        LEA       MSQueue(A0),A1                ; the queue
         JSR       InitQueue(PC)
         RTS
 
@@ -578,7 +578,8 @@ BootMe.noFinder:
         _Debugger
         ; The boot is not possible. Eject the disk, and look for a different one. If the code comes
         ; from .noFinder, BootDrive is a volume or a folder and not a drive. Then the eject and the
-        ; bit in BootMask are not for the startup drive.
+        ; bit in BootMask are not for the startup drive. This occurs only if _SysError and _Debugger
+        ; return.
 BootMe.tryAgain:
         LEA       MyIOPBA6(A6),A0
         MOVE.W    BtDskRfn,ioRefNum(A0)         ; the driver of the startup disk

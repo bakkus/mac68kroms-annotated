@@ -722,7 +722,7 @@ jtDiskPrime.hasDisk:
 ; Apple: Drivers/Sony/SonyRWT.a:217-530
 ;---------------------------------------------------------------------------------------------------
 PrepNewDisk:
-        BSR.W     FastPower                     ; motor on, without the usual wait. MakeSpdTbl waits
+        BSR.W     FastPower                     ; motor on. Only a 400K drive does not wait here: MakeSpdTbl waits
         BSR.W     Recal                         ; the head to track 0
         BMI.S     PrepNewDisk.immOff
         BSR.W     MakeSpdTbl                    ; the speed table, or 0.8 s of delay for an 800K drive
@@ -873,7 +873,7 @@ PrepNewDisk.readCache:
         TST.B     DskVerify                     ; read-verify must read the disk
         BNE.S     PrepNewDisk.toReSeek
         BSR.W     CacheValid
-        BNE.W     PrepNewDisk.otherTrack        ; the cache has a different track
+        BNE.W     PrepNewDisk.otherTrack        ; the cache does not have this track
         MOVE.L    D5,D2
         AND.L     tcSectMap(A1),D2              ; D2 = the necessary sectors that are in the cache
         BEQ.S     PrepNewDisk.partly            ; none
@@ -1324,7 +1324,7 @@ DoRecal:
         BLE.S     GiveUpRW
         BSR.W     Recal
         BMI.S     GiveUpRW
-        BSR.W     MakeSpdTbl                    ; make the speed table again
+        BSR.W     MakeSpdTbl                    ; a 400K drive: make the speed table again. An 800K drive: wait 0.8 s
         BPL.W     ReSeek
 GiveUpRW:
         BRA.W     ToDskRWOff
@@ -2120,7 +2120,7 @@ SetIWMMode.exit:
 ;---------------------------------------------------------------------------------------------------
 ; PowerDown                                                                                 $0352BA
 ;
-; Stops the motor of the current drive, immediately or after some time. For a delay, it only writes
+; Stops the motor of the selected drive, immediately or after some time. For a delay, it only writes
 ; the time in SonyVars. The VBL task counts it down.
 ;
 ; In:    D0.W  the time in VBL calls of 0.5 seconds, 0 = no delay
@@ -2523,7 +2523,7 @@ FigTrkSpeed:
 jtFigTrkSpd:
         MOVE.W    SR,-(SP)
         MOVEM.L   D1-A6,-(SP)
-        MOVEQ     #4,D0                         ; only the return address of SetUpPoll is above the data that the stack collects
+        MOVEQ     #4,D0                         ; the return address of SetUpPoll comes off the stack before the serial data
         BSR.W     SetUpPoll                     ; prevents interrupts
         MOVEQ     #tachAdr,D0
         BSR.W     AdrDisk                       ; the sense line of the drive gives the pulses
@@ -3114,7 +3114,7 @@ jtSetUpPoll:
 ; Apple: Drivers/Sony/SonyRead.a:160-167
 ;---------------------------------------------------------------------------------------------------
 RdAddrSetup:
-        MOVEQ     #8,D0                         ; 2 return addresses are above the data that the stack collects
+        MOVEQ     #8,D0                         ; 2 return addresses are on the stack. The two come off before the serial data
         BSR.S     SetUpPoll
         MOVEQ     #rdDtaAdr,D0                  ; the data of side 0
         BTST      #3,sideTrack(A1)              ; bit 11 of the word is the side
@@ -4287,7 +4287,7 @@ CtlVerify.exit:
 ;
 ; Reads each sector of a track, on one side or on 2. It reads the sectors in the order in which they
 ; come, and marks each one in a bit map. The sector is good if it has no error. The routine does not
-; examine the data.
+; compare the data, but RdData examines the checksum.
 ;
 ; The number of tries is 4 times the number of sectors, as one count for each side. Each sector that
 ; the routine finds uses one try, also a good one. A read error ends the routine immediately.
@@ -5634,7 +5634,7 @@ DCDReadStatus:
 ; Uses:  D0-D7, A0-A5, and what the driver and the completion routine change
 ;---------------------------------------------------------------------------------------------------
 DCDVerifyDisk:
-        MOVEQ     #dcdVerify,D3
+        MOVEQ     #dcScan,D3
         BRA.S     DCDCommand
 
 ;---------------------------------------------------------------------------------------------------
@@ -5652,7 +5652,7 @@ DCDVerifyDisk:
 ; Uses:  D0-D7, A0-A5, and what the driver and the completion routine change
 ;---------------------------------------------------------------------------------------------------
 DCDFormatDisk:
-        MOVEQ     #dcdFormat,D3
+        MOVEQ     #dcInit,D3
 DCDCommand:
         MOVEA.L   IWM,A0
         TST.B     mtrOff(A0)

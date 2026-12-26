@@ -1163,8 +1163,8 @@ INITONE_DrawArc.nomask:
         CMP.W     -daInner+OVALBOT(A6),D7
         BGE.W     SOVAL_DrawArc                 ; below the hole: solid
         BRA.W     HOVAL_DrawArc
-        ; An arc. The limits of the wedge on this row are the edges of the oval, or line1 and line2
-        ; if they are nearer to the center.
+        ; An arc. The left limit on this row is the left edge of the oval, or line1 if it is more to
+        ; the right. The right limit is the right edge, or line2 if it is more to the left.
 INITONE_DrawArc.arc:
         MOVE.W    -daOuter+LEFTMOSTEDGE(A6),D1
         TST.W     -daFlag1(A6)
@@ -1344,8 +1344,8 @@ GOHOME_DrawArc:
 ; SEEKMASK_DrawArc                                                                          $015DC4
 ;
 ; Makes the mask for the current row: the intersection of clipRgn and visRgn, as far as they are not
-; rectangles. A local routine of DrawArc. The same routine of RgnBlt is faster. This one makes the
-; mask again on each row, also if no region changed.
+; rectangles. A local routine of DrawArc. The same routine of RgnBlt is faster. For 2 regions, this
+; one makes the mask again on each row, also if no region changed.
 ;
 ; In:    D7.W  the row
 ;        A6.L  frame of DrawArc, with daRectFlag and the state records
@@ -1564,7 +1564,7 @@ AngleFromSlope:
         NEG.L     D0
         ; 500 / 65536 is a tolerance: it is less than 1/2 degree. If the slope is larger than that
         ; of a full degree by more than the tolerance, the result is the next degree. Thus most
-        ; results are the next higher integer.
+        ; results are the next higher integer, or the next lower one if the slope is positive.
 AngleFromSlope.absolute:
         SUBI.L    #500,D0
         MOVE.L    D0,4(SP)

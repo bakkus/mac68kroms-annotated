@@ -256,7 +256,7 @@ IRQEXCEPTION:
 ; If the error handler returns, the program continues after the trap.
 ;
 ; In:    D0.W  number of the system error
-; Out:   all registers as before
+; Out:   all registers as before. If bit 7 of MacJmp is 1, SP is 4 bytes lower
 ; Uses:  none
 ; Apple: OS/StartMgr/StartErr.a:386-401
 ;---------------------------------------------------------------------------------------------------
@@ -378,7 +378,7 @@ ClipBox:
         _BlockMove
         MOVE.L    A1,-(SP)                      ; for OffsetRect
         BCLR      #7,(A1)                       ; remove the flag
-        MOVEA.L   (A5),A0                       ; A0 = the current port
+        MOVEA.L   (A5),A0                       ; A0 = the address of thePort
         MOVEA.L   (A0),A0
         MOVE.L    portBounds(A0),-(SP)          ; its corner: screen to port coordinates
         _OffsetRect
@@ -1057,7 +1057,7 @@ PUTHEX.draw:
 ; are 4 bytes.
 ;
 ; In:    A4, A6  start and end of the text after the command: an address, then values
-; Out:   mbugDot, mbugNext  the address
+; Out:   mbugDot  the address, even. mbugNext  the address 96 bytes after it
 ; Uses:  D0-D7, A0-A4, and what the grafProcs of the port change
 ; Apple: OS/StartMgr/StartAlert.a:819-838
 ;---------------------------------------------------------------------------------------------------
@@ -1333,8 +1333,8 @@ ReadToken.return:
         MOVE.L    D4,D0
         MOVE.L    D6,D1                         ; also sets Z
         RTS
-        ; Not `$`: a name or a number. D2 = number of letters to read: the name, and one more for
-        ; the next letter.
+        ; Not `$`: a name or a number. D2 = number of letters to read: the letters of the
+        ; name after the first one, and one more for the next letter.
 ReadToken.name:
         CMPI.B    #'.',D0
         BNE.S     ReadToken.notDot

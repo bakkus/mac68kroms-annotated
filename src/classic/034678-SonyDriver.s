@@ -896,7 +896,7 @@ jtDiskPrime.hasDisk:
 ; Apple: Drivers/Sony/SonyRWT.a:217-530
 ;---------------------------------------------------------------------------------------------------
 PrepNewDisk:
-        BSR.W     FastPower                     ; motor on, without the usual wait. MakeSpdTbl waits
+        BSR.W     FastPower                     ; motor on. Only a 400K drive does not wait here: MakeSpdTbl waits
         BSR.W     Recal                         ; the head to track 0
         BMI.S     PrepNewDisk.immOff
         BSR.W     MakeSpdTbl                    ; the speed table, or 0.8 s of delay for an 800K drive
@@ -1054,7 +1054,7 @@ PrepNewDisk.readCache:
         TST.B     DskVerify                     ; read-verify must read the disk
         BNE.S     PrepNewDisk.toReSeek
         BSR.W     CacheValid
-        BNE.W     PrepNewDisk.otherTrack        ; the cache has a different track
+        BNE.W     PrepNewDisk.otherTrack        ; the cache does not have this track
         MOVE.L    D5,D2
         AND.L     tcSectMap(A1),D2              ; D2 = the necessary sectors that are in the cache
         BEQ.W     PrepNewDisk.partly            ; none
@@ -1920,7 +1920,7 @@ SetASpeed.patLow:
 ;
 ; In:    D6.W  the track. The routine clears bit 11, the side
 ; Out:   see jtSeek. D6 is the track without the side
-; Uses:  D0-D2, D5-D7, A0-A2, A4-A6
+; Uses:  D0-D2, D4-D7, A0-A2, A4-A6
 ; Name:  ours. Apple calls it Seek (SonyUtil.a:328), as the routine of the file system
 ; Apple: Drivers/Sony/SonyUtil.a:328-331
 ;---------------------------------------------------------------------------------------------------
@@ -1945,7 +1945,7 @@ SonySeek:
 ; Out:   D0.W, N flag  the track, or a negative error code
 ;        A1.L  SonyVars
 ;        D1.W  offset of the variables of the drive
-; Uses:  D0-D2, D5, D7, A0-A2, A4-A6
+; Uses:  D0-D2, D4, D5, D7, A0-A2, A4-A6
 ; Name:  Apple, SonyUtil.a:333
 ; Apple: Drivers/Sony/SonyUtil.a:333-389
 ;---------------------------------------------------------------------------------------------------
@@ -2333,7 +2333,7 @@ SetIWMMode.exit:
 ;---------------------------------------------------------------------------------------------------
 ; PowerDown                                                                                 $0354A6
 ;
-; Stops the motor of the current drive, immediately or after some time. For a delay, it only writes
+; Stops the motor of the selected drive, immediately or after some time. For a delay, it only writes
 ; the time in SonyVars. The VBL task counts it down.
 ;
 ; In:    D0.W  the time in VBL calls of 0.5 seconds, 0 = no delay
@@ -2767,7 +2767,7 @@ FigTrkSpeed:
 jtFigTrkSpd:
         MOVE.W    SR,-(SP)
         MOVEM.L   D1-A6,-(SP)
-        MOVEQ     #4,D0                         ; only the return address of SetUpPoll is above the data that the stack collects
+        MOVEQ     #4,D0                         ; the return address of SetUpPoll comes off the stack before the serial data
         BSR.W     xSetUpPoll                    ; prevents interrupts
         MOVEQ     #tachAdr,D0
         BSR.W     AdrDisk                       ; the sense line of the drive gives the pulses
@@ -5709,7 +5709,7 @@ DCDReadStatus:
 ; Uses:  D0-D4, D6, D7, A0-A5, and what the driver and the completion routine change
 ;---------------------------------------------------------------------------------------------------
 DCDVerifyDisk:
-        MOVEQ     #dcdVerify,D3
+        MOVEQ     #dcScan,D3
         BRA.S     DCDCommand
 
 ;---------------------------------------------------------------------------------------------------
@@ -5727,7 +5727,7 @@ DCDVerifyDisk:
 ; Uses:  D0-D4, D6, D7, A0-A5, and what the driver and the completion routine change
 ;---------------------------------------------------------------------------------------------------
 DCDFormatDisk:
-        MOVEQ     #dcdFormat,D3
+        MOVEQ     #dcInit,D3
 DCDCommand:
         MOVEA.L   IWM,A0
         TST.B     mtrOff(A0)

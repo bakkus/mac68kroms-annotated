@@ -83,7 +83,7 @@
 InitADB:
         CLR.B     KbdType                       ; no keyboard at this time
         BSR.W     RSetKMap
-        MOVEA.L   ADBBase,A3                    ; A3 = the ADB variables, in all of this module
+        MOVEA.L   ADBBase,A3                    ; A3 = the ADB variables, in most of this module
         LEA       FDBTask(PC),A0                ; a hook for a VBL task: it only returns
         MOVE.L    A0,JKybdTask
         MOVEA.L   VIA,A1                        ; A1 = the VIA
@@ -160,7 +160,7 @@ ADBPollAddr:
 ;---------------------------------------------------------------------------------------------------
 ; ADBPollDone                                                                               $0033AA
 ;
-; The completion routine for each Talk register 3 of the start-up scan. A device that sent data gets
+; The completion routine for each Talk register 3 of ADBPollAddr. A device that sent data gets
 ; an entry in the device table. After address 15 the routine starts to look for devices that have
 ; the same address. To find them, it moves each device to a free address.
 ;
@@ -620,7 +620,7 @@ FDBShiftInt.storeOdd:
 FDBShiftInt.toState1b:
         BSR.W     ADBState1
         RTS
-        ; State 3: the poll found data, and the processor stopped the poll. Read the data as for a
+        ; State 3: the poll found data, or its time is at an end. Read the data as for a
         ;          Talk command.
 FDBShiftInt.polled:
         BSET      #adbBusy,fDBFlag(A3)
@@ -779,8 +779,8 @@ ADBNextByte:
         MOVE.B    D0,adbIndex(A3)
         BRA.S     ADBNextByte.test8
         ; The compare is one too high. After the last data byte, the code sends one more byte from
-        ; memory, and finds the end only at the next interrupt. But for 8 bytes, the code below
-        ; finds the end when it writes the last byte, before that byte is out.
+        ; memory, and finds the end only at the next interrupt. But for 7 or 8 bytes, the code below
+        ; finds the end when it writes byte 8, before that byte is out.
 ADBNextByte.send:
         CMP.B     fDBCnt(A3),D0
         BGT.S     ADBNextByte.sendEnd           ; all bytes are out
@@ -801,7 +801,7 @@ ADBNextByte.sendEnd:
 ;
 ; The trap _ADBOp. It sends a command to an ADB device and returns before the command is complete.
 ; Then the interrupt handler calls the completion routine of the caller, but not if a Talk command
-; found no device. If the ADB is busy, the command goes into a queue with space for 8 commands. The
+; gets no data. If the ADB is busy, the command goes into a queue with space for 8 commands. The
 ; routine does not examine the pointers. If dataBuffPtr is 0, the length of the data goes to memory
 ; address 0. If no device answers a Talk command, the buffer gets 2 bytes of $FF. Its length byte
 ; does not change (Technical Note 206).
@@ -955,7 +955,7 @@ ADBState2:
 ; ADBState3                                                                                 $003940
 ;
 ; Puts the ADB processor in state 3: send the last command again and again, until the device has
-; data.
+; data. The time of the poll can also end this state.
 ;
 ; In:    A3.L  the ADB variables
 ; Uses:  none

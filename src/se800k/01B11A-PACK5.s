@@ -959,7 +959,7 @@ SPLIT2:
 ; Divides a number t for base e: t = k * ln(2) + f. The operation Remainder gives f without an
 ; error. A simple division by ln(2) first loses accuracy for a large t.
 ;
-; The code after it has 2 more operations: e^x - 1 and 2^x - 1, and then x^i.
+; The code after it has 2 more operations: e^x - 1 and 2^x - 1.
 ;
 ; In:    A4.L  t
 ; Out:   cell W  k
@@ -1172,7 +1172,7 @@ EXPAPPROX.done:
 ; usual number.
 ;
 ; In:    A4.L  x, and the result
-;        D0.W  |i|, not 0
+;        D0.W  |i|
 ;        D2.W  i
 ; Out:   (A4)  x^i
 ; Uses:  D0, A0, A1, cells W and X
@@ -1219,7 +1219,7 @@ XPWRK.size:
 ;---------------------------------------------------------------------------------------------------
 ; XPWRKLOOP                                                                                 $01B786
 ;
-; Calculates x^n for a positive integer n. It looks at the bits of n, the low bit first. For each
+; Calculates x^n for an integer n, 0 or more. It looks at the bits of n, the low bit first. For each
 ; bit, x becomes its square. If the bit is 1, the routine multiplies the result by that x. Thus
 ; x^255 uses 15 multiplications, not 254.
 ;
@@ -1338,7 +1338,7 @@ XPWRY.done:
 ;
 ; Calculates x^y for x that is not negative, with all special values. 0^0, infinity^0 and 1^infinity
 ; are errors: the code goes to XPWRY9ERR and does not return. An integer y from -255 to 255 goes to
-; the routine that multiplies. All other values go to XPWRY.
+; the routine that multiplies, and -32768 too. All other values go to XPWRY.
 ;
 ; The comment in Apple's source (Elems68K2.a:591) tells you that 0^infinity is also an error. The
 ; code does not do that: it gives 0 for +infinity, and infinity with a division by zero for

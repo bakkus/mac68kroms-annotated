@@ -35,10 +35,11 @@
 ; A BLOCK GOES TO THE DISK. MarkBlock only sets the dirty flag. These events cause the write:
 ;
 ;     - GetBlock must use a dirty buffer for a new block.
-;     - A file closes, or a call flushes, ejects or unmounts the volume (FlushCache).
-;     - A routine changes the catalog or the extents tree (FlushCache).
+;     - A file closes, or a call flushes it, or flushes, ejects or unmounts a volume (FlushCache).
+;     - A routine changes the catalog, the extents tree or the MFS directory (FlushCache).
 ;     - CacheRdIP reads a part of the file directly from the disk (FlushCache).
-;     - RelBlock gets the flag rbwrite. FlushMDB does this for the MDB.
+;     - A read with verify compares the file with the disk (FlushCache).
+;     - RelBlock gets the flag rbwrite. FlushMDB does this for the MDB, UpdAltMDB for its copy.
 ;
 ; But FlushCache writes nothing from the cache of the B*-trees while more than 25 % of its buffers
 ; are free to use. Thus the catalog record of a new file can stay in RAM after the file closes. If
@@ -128,7 +129,7 @@ FlushCache:
 ; blocks. Thus the head of the disk moves in one direction. For each block, the routine examines the
 ; full queue again and finds the lowest block above the last one.
 ;
-; The routine does not write the control cache (the B-trees) if more than 25 % of its buffers are
+; The routine does not write or empty the control cache (B-trees) if over 25 % of its buffers are
 ; free to use. The B-trees change frequently, and this makes the File Manager faster. The caller
 ; sets CacheFlag if the data must go to the disk.
 ;
@@ -136,7 +137,7 @@ FlushCache:
 ; each write, and always returns 0.
 ; In:    D0.W  > 0: the reference number of a file, < 0: a volume reference number. 0 is not
 ;        permitted, because D3 and D6 have no value then
-;        D1.B  flags: bit fCtrash = also make the buffers empty
+;        D1.B  flags: bit fCtrash = also make the buffers empty that are not in use
 ;        A1.L  the cache queue header
 ;        A2.L  the VCB, if D0.W is for a volume
 ;        CacheFlag  not 0 = always write. The exit of each File Manager call clears it ($0043A0)
@@ -332,8 +333,8 @@ VGETBLOCK.map:
         MOVE.L    D2,D6                         ; D6 = the block in the file
         MOVE.L    D3,D2                         ; D2 = the block on the disk
         MOVEM.L   (A6)+,D3-D4
-        TST.W     D0                            ; a MOVEM does not change the flags, but it did put back D3 and D4
-        BNE.W     VGETBLOCK.exit                ; the file has no such block
+        TST.W     D0                            ; the 2 MOVE.L changed the flags of Lg2Phys
+        BNE.W     VGETBLOCK.exit                ; no such block in the file, or a disk error
         ; A file with a private buffer does not use the cache: write the old block, then read the
         ; new one into the private buffer.
         MOVE.L    fcbBfAdr(A1,D1.W),D0
@@ -402,7 +403,7 @@ VGETBLOCK.selectFree:
         BNE.S     VGETBLOCK.writeDirty
         MOVEQ     #chNoBuf,D0                   ; all buffers are in use
         BRA.W     VGETBLOCK.exit
-        ; Only dirty buffers are free. Write all dirty blocks of the same file, not only this one.
+        ; Only dirty buffers are free. Write all dirty blocks of the file or volume, not only one.
         ; The source of Apple gives the cause (Cache.a:556-557): the disk must not get one changed
         ; block of a B-tree without the others. CacheFlag makes FlushCache write the
         ; control cache also.
@@ -1066,7 +1067,7 @@ VBASICIO.asyncWrite:
 VBASICIO.started:
         BEQ.S     VBASICIO.wait                 ; no error from the driver
         TST.W     ioResult(A0)
-        BLE.S     RWCont                        ; an error: the completion routine does not come
+        BLE.S     RWCont                        ; an error: do not wait, continue the file call here
 VBASICIO.wait:
         BSET      #hfsContd,HFSFlags
         BNE.S     RWGetStack                    ; the driver is ready: continue here

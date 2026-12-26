@@ -489,13 +489,13 @@ FMTryAgain:
 DifFont.familyOK:
         TST.B     (A4)
         BPL.S     DifFont.search
-        ; The font is the same as the last one, but it did not load, or no table is valid. Do the
+        ; FontFlag is negative only if FMSwapFont found -1 in LastSPExtra: no table is correct. Do the
         ; full work.
         BSR.W     InvalWidthTab
         CLR.B     (A4)
 DifFont.search:
         MOVE.L    WidthListHand,D0
-        BEQ.S     DifFont.noCache               ; a small machine: only one table
+        BEQ.S     DifFont.noCache               ; a small machine, or no memory for the list: only one table
         MOVEQ     #-1,D2
         CMP.L     LastSPExtra,D2
         BEQ.S     DifFont.invalAll
@@ -1000,8 +1000,8 @@ AddD6ScaleD0.haveExtra:
         SUB.L     (A1),D7                       ; D7 = the difference
         BEQ.S     AddD6ScaleD0.device           ; none
         ADD.L     D7,(A1)                       ; the table has the new value
-        ; spExtra is in pixels on the screen, but the table is for the font before QuickDraw scales
-        ; it. Thus divide by the scale: multiply by (request: numerator / denominator) * (output:
+        ; spExtra is a width before the scale of the request. The table is for the font before
+        ; QuickDraw scales it. Thus multiply by (request: numerator / denominator) * (output:
         ; denominator / numerator).
         SUBA.W    #$C,SP
         MOVE.W    fmInNumer+2(A3),-(SP)         ; horizontal
@@ -1010,7 +1010,7 @@ AddD6ScaleD0.haveExtra:
         SUBQ.W    #4,SP
         MOVE.W    FOutDenom+2,-(SP)
         MOVE.W    FOutNumer+2,-(SP)
-        _FixRatio                               ; only the last argument changes for each call: the results stay on the stack
+        _FixRatio                               ; the 2 results stay on the stack for _FixMul
         _FixMul
         MOVE.L    D7,-(SP)
         _FixMul
@@ -1351,7 +1351,7 @@ MapScale.subTable:
         DC.W      TryNeighborhoodBase-MapScale.subTable ; 2  the first family of the script
         DC.W      TrySysFontFam-MapScale.subTable ; 4  the system font
         DC.W      TryChicago-MapScale.subTable  ; 6  Chicago, from the system file or from the ROM
-        DC.W      TryChicago-MapScale.subTable  ; 8  Chicago, after an alert
+        DC.W      TryChicago-MapScale.subTable  ; 8  Chicago again, or after an alert
 
 ;---------------------------------------------------------------------------------------------------
 ; tryApFontID                                                                               $019A3C
@@ -1499,7 +1499,7 @@ SetScreenDevice:
 GoLoadStrike:
         ; FindSize comes here with the address of the style and the ID of a font in the FOND.
         MOVE.L    (A0),D0
-        MOVE.L    D0,-fmStyleID(A6)             ; GotTheFont compares the ID subsequently
+        MOVE.L    D0,-fmStyleID(A6)             ; FindSize.bestStyle compares the ID later
 
 ;---------------------------------------------------------------------------------------------------
 ; LoadNewStrike                                                                             $019AD8
@@ -1821,10 +1821,10 @@ ScreenStyleTab:
         ; A hidden picture: "STOLEN!!" above an apple with a copyright sign in it. Its name in Apple's source is Theft
         ; (FontMgr.a:4641). It has the same compressed format as the icons that PutIcon draws, 32 by 32 pixels. The
         ; first byte of each row below has the 8 flags for PutIcon.
-        ; Its purpose is to prove that a ROM is a copy of Apple's. Andy Hertzfeld tells of such a picture in the ROM
+        ; Its purpose is possibly to show that a ROM is a copy of Apple's. Andy Hertzfeld tells of such a picture in the ROM
         ; of the first Macintosh, compressed with the method of Steve Capps and hidden between data tables: "Stolen
         ; From Apple", August 1983, https://folklore.org/Stolen_From_Apple.html. His picture has prison bars, so it is
-        ; possibly not this one. The 9 ROMs that we have, from the Plus to the Classic II, all have these 76 bytes. We
+        ; possibly not this one. The 9 ROMs that we have, from the Plus to the Classic II, all have these 77 bytes. We
         ; found no code in them that refers to the picture. Less than 512 bytes from it, code of the SE uses only 2
         ; addresses: FPOINTONE and the table above. The code at $019AC8 copies 28 bytes of that table, up to the picture.
         ; A person can show the picture with a debugger and the trap _PutIcon.
@@ -2095,7 +2095,7 @@ GetFNum.exit:
 ; SetFontLock                                                                               $019E0C
 ;
 ; Keeps the font of the last FMSwapFont in memory, or lets the Memory Manager purge it again. It
-; does not lock the block. It only clears or sets the purge bit.
+; does not lock the block. It sets the purge bit, or clears it and loads a purged font.
 ;
 ; PROCEDURE SetFontLock(lockFlag: BOOLEAN)
 ;
@@ -2147,7 +2147,7 @@ SetFScaleTail:
 ;---------------------------------------------------------------------------------------------------
 ; SetFractEnable                                                                            $019E42
 ;
-; Sets FractEnable. If it is on, the widths of the characters have fractions.
+; Sets FractEnable. If it is on, the widths of the characters can have fractions.
 ;
 ; A bug: the trap table has no routine for $A814, thus no program can call this code through its
 ; trap. The trap gives system error 12. In the manual, the ROM of the SE has the routine. The patch in
@@ -2425,8 +2425,8 @@ BuildCharTable.haveTop:
         BCC.S     BuildCharTable.findBottom
         MOVE.B    D4,(A4)                       ; this one is higher
         ; Find the last row with a pixel, from the bottom. A bug: the table has only the low byte of the
-        ; row number. The first row is 0. If a character ends at row 255 or lower, its number of rows is
-        ; too small.
+        ; row number. The first row is 0. If a character ends at row 255 or lower, its number of rows can
+        ; be too small.
 BuildCharTable.findBottom:
         MOVEA.L   (SP)+,A1
         MOVE.W    D3,D2

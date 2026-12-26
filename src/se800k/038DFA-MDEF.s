@@ -34,7 +34,7 @@
 ;
 ; WHERE TO START. Read GetSizes, GetMDItem and InvertItem first, then MenuDefProc and DrawMenu.
 ;
-; FAULTS. EnableTest, InvertItem, DrawMenu and DoCalcMsg have faults.
+; FAULTS. EnableTest, InvertItem, DrawMenu, GetMDItem and DoCalcMsg have faults.
 
         ; The header of a heap block: $C0 = the tag, $0410 = the length with this header. The long
         ; after it is the relative handle.

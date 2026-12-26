@@ -7,7 +7,7 @@
 ; calls BlockMove through the vector JBlockMove.
 ;
 ; HEAPS. A heap zone is a part of the RAM with a header of 52 bytes. After the header, the blocks
-; follow each other without a space, up to a last block that has only a header. The system heap
+; follow each other without a space, up to a last block of 12 bytes without data. The system heap
 ; (SysZone) is the first zone, and the application heap (ApplZone) starts directly after it. In the
 ; first part of the start-up, the two are one zone (SetUpSysAppZone). A trap that makes a block uses
 ; TheZone, if the caller does not select the system heap. The application heap starts with 6K bytes
@@ -47,7 +47,7 @@
 ; zone, the block and the handle in use. Then read NewPtr with MakePtrSpc and MakeSpace, and then
 ; SetSize. MoveHHi, with the 3 routines after it, and BlockMove are separate parts.
 ;
-; FAULTS. IAZ, ResrvMem, MaxApplZone, MoveHHi, ActualS and SafeReloc have faults.
+; FAULTS. IAZ, ResrvMem, MaxApplZone, MoveHHi, ActualS, SetSize and SafeReloc have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; SetApplBase                                                                               $00A352
@@ -109,8 +109,8 @@ IAZ:
         JSR       ToMaxLimit(PC)                ; D2 = BufPtr - DefltStack, D1 = the limit below the stack
         MOVE.L    D2,ApplLimit
         MOVE.L    D2,HiHeapMark                 ; so that the mark is not below the limit
-        ; The new zone starts after the last block of the system heap. That block has only a header
-        ; of 12 bytes.
+        ; The new zone starts after the last block of the system heap. That block has
+        ; 12 bytes.
         MOVEA.L   SysZone,A6
         MOVEA.L   bkLim(A6),A0
         LEA       minFree24(A0),A0
@@ -140,7 +140,7 @@ IAZ.makeZone:
 ; InitApplZone                                                                              $00A3CA
 ;
 ; Prepares the memory for a new application. It tells the system, clears some variables of the
-; application before, writes all volumes to their disks, and makes the application heap empty.
+; application before, flushes the volumes in the drives, and makes the application heap empty.
 ;
 ; LAUNCH also clears DragHook, DeskHook and other hooks and removes the VBL tasks of the application.
 ; This routine does not do that. If a different caller uses it, these can point into the heap from
@@ -189,8 +189,8 @@ InitApplZone.flushed:
 ; InitZone                                                                                  $00A41A
 ;
 ; Makes a heap zone in a given part of the memory and makes it the current zone. The zone has a
-; header of 52 bytes, then one large free block, and at the end a last block that contains only a
-; header. Then the routine allocates the first block of master pointers.
+; header of 52 bytes, then one large free block, and at the end a last block of 12 bytes.
+; Then the routine allocates the first block of master pointers.
 ;
 ; In:    A0.L  a record: startPtr.L, limitPtr.L, cMoreMasters.W (the number of master pointers in a
 ;        block), pGrowZone.L
@@ -315,7 +315,7 @@ SetZone:
 ; Apple: OS/MemoryMgr/MemoryMgr.a:1514-1551
 ;---------------------------------------------------------------------------------------------------
 MaxBlock:
-        MOVE.L    #maxHeapAsk,D0
+        MOVE.L    #maxSize,D0
         JSR       MMPrologue(PC)
         MOVEQ     #1,D1                         ; only look
         BRA.S     CMGuts
@@ -460,7 +460,7 @@ ResrvMem.makeSpace:
 ;---------------------------------------------------------------------------------------------------
 MaxMem:
         JSR       MMPrologue(PC)
-        MOVE.L    #maxHeapAsk,D0                ; no block is so large, thus all purgeable blocks go
+        MOVE.L    #maxSize,D0                   ; no block is so large, thus all purgeable blocks go
         MOVEQ     #0,D2                         ; do not make the heap larger
         JSR       BkCompactS(PC)                ; D1 = the largest size
         MOVE.L    D1,D0
@@ -835,7 +835,7 @@ SHSExit:
 ;
 ; Gives the heap zone of a handle. If the handle has no block, there is no header that tells the
 ; zone. The result is then the heap that contains the handle, but only if TheZone is the application
-; heap or the system heap. If TheZone is a different zone, the result is TheZone.
+; heap or the system heap. For a different zone, or the handle NIL, the result is TheZone.
 ;
 ; In:    A0.L  the handle
 ; Out:   A0.L  the zone
@@ -858,7 +858,7 @@ HandleZone:
 ; MemErr. A0 then has an incorrect address, and D0 does not change. memAZErr also goes to D0.
 ;
 ; In:    A0.L  the block
-;        D1.W  the trap word. Bit 10 = 1: the system heap.
+;        D1.W  the trap word. Bit 10 = 1: the system heap or the application heap, not TheZone.
 ; Out:   A0.L  the handle
 ;        MemErr  0, memBCErr if the master pointer is a different one, or memAZErr from ZoneCheck
 ; Uses:  D0-D2, A0, A1
@@ -1162,7 +1162,7 @@ StripAddress:
 ; routine does not purge blocks.
 ;
 ; In:    A0.L  the handle
-; Out:   D0.L  0, nilHandleErr, memLockedErr, or -1 if less than 1K bytes of stack are free
+; Out:   D0.L  0, nilHandleErr, memLockedErr, an address error, or -1 for less than 1K of stack
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/MemoryMgr/MemoryMgr.a:3193-3428. That source of 1994 does nothing for a block in the
 ;        system zone. There, the low 4 bits of the buffer size are always 0.
@@ -1454,7 +1454,7 @@ FillStkBuf.shorten:
 ; Apple: OS/MemoryMgr/MemoryMgr.a:3845-3848
 ;---------------------------------------------------------------------------------------------------
 DoCompact:
-        MOVE.L    #maxHeapAsk,D0
+        MOVE.L    #maxSize,D0
         _CompactMem
         RTS
 
@@ -1852,7 +1852,7 @@ PurgeBlock:
 ;---------------------------------------------------------------------------------------------------
 PurgeHeap:
         MOVEM.L   D2/A1-A4,-(SP)
-        ; Step 1: look for the space. A0 = its start, A2 = the next block, D2 = the sum of its free
+        ; Step 1: look for space. A0 = start of the purge, A2 = next block, D2 = the sum of its free
         ;         and purgeable blocks.
 PurgeHeap.search:
         MOVEA.L   bkLim(A6),A3
@@ -2609,7 +2609,7 @@ ClearGZStuff:
 ;        A6.L  the zone
 ;        D0.L  the new size, without the header
 ; Out:   D0.L  0, memFullErr, or memROZWarn if the zone is read-only and the block must become
-;        smaller
+;        smaller by 12 bytes or more
 ; Uses:  D0
 ; Apple: OS/MemoryMgr/MemoryMgrInternal.a:2927-3206. That source of 1994 also has a part for the
 ;        68040, and it corrects allocPtr at .gotSpace.
@@ -3251,7 +3251,7 @@ FreeBk.exit:
 ;
 ; A request is critical if no handle moves, or if the handle that moves is the one that the caller
 ; wants to make larger. For a critical request the routine first tries _ResrvMem. If that gives no
-; space, it goes to the procedure of the user. For other requests it returns 0.
+; space, it goes to the procedure of the user. For others it returns 0, if FGZAlways is 0.
 ;
 ; In:    4(SP).L  the number of bytes that the zone needs
 ;        A6.L  the zone

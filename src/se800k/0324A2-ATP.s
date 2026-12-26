@@ -86,7 +86,7 @@
 _DRVR_10__ATP:
         ; The driver .ATP: the AppleTalk Transaction Protocol. A requester sends one packet, and a
         ; responder sends 1 to 8 packets back. ATP sends the request again and again until all of
-        ; them are here. It uses .MPP to send and to receive.
+        ; them are here or the tries end. It uses .MPP to send and to receive.
         DC.W      1<<14+1<<10                   ; locked, does control calls
         DC.W      0,0,0                         ; no timer calls, no events, no menu
         DC.W      ATPOpen-_DRVR_10__ATP         ; open
@@ -102,7 +102,7 @@ _DRVR_10__ATP:
 ; ATPOpen                                                                                   $0324C4
 ;
 ; The open routine of .ATP. It makes the variables and starts the timer task. The task sends a
-; request again if no response came. If .MPP is not open, or if .ATP is open before the call, there
+; request again that is not complete. If .MPP is not open, or if .ATP is open before the call, there
 ; is no work.
 ;
 ; Name:  Apple, PatchPlusROM.a:1368
@@ -241,8 +241,8 @@ ATPDoControl.calls:
 ;---------------------------------------------------------------------------------------------------
 ; ATPClose                                                                                  $0325E4
 ;
-; The close routine of .ATP. It closes all its sockets, stops the timer task and releases the
-; variables. It waits for .MPP in loops, thus the interrupts must be on.
+; The close routine of .ATP. If MPPClose did not call it, it closes all its sockets. It stops the
+; timer task and releases the variables. It waits for .MPP in loops, thus the interrupts must be on.
 ;
 ; Name:  Apple, PatchPlusROM.a:1369
 ; In:    none
@@ -427,7 +427,7 @@ QueueATPCall.more:
         MOVE.W    (SP)+,SR
         MOVEM.L   D1-D3/A0/A2-A3,-(SP)
         MOVEA.L   D0,A0
-        MOVEQ     #0,D0                         ; no error, for the call that the program made
+        MOVEQ     #0,D0                         ; 0, as GoDriver gives it to a driver
         BSR.W     ATPDoControl                  ; start the next call
         MOVEM.L   (SP)+,D1-D3/A0/A2-A3
         MOVEQ     #0,D0
@@ -761,7 +761,7 @@ SndRqInit.exit:
 ;---------------------------------------------------------------------------------------------------
 SetATPBitmap:
         LEA       atpFlags(A0),A1
-        BCLR      #atpEOMBit,(A1)               ; the listener sets it when a message has less packets than buffers
+        BCLR      #atpEOMBit,(A1)               ; the listener sets it when a response has this bit
         CLR.B     -(A1)                         ; currBitmap. It is the same byte as atpSocket, which is not necessary after this
         MOVE.B    numOfBuffs(A0),D0
         BEQ.S     SetATPBitmap.exit
@@ -937,7 +937,7 @@ FirstNSend:
 ;---------------------------------------------------------------------------------------------------
 ; ATPReqFailed                                                                              $032AAC
 ;
-; Ends a request that got no response after all its tries.
+; Ends a request that is not complete after all its tries.
 ;
 ; Name:  ours
 ; In:    A0.L  parameter block of the request
@@ -1005,7 +1005,7 @@ UnlinkNSend.notThere:
 ;---------------------------------------------------------------------------------------------------
 ; ATPCheckTime                                                                              $032AF0
 ;
-; The timer task of .ATP, each 60 ticks. It sends requests again that got no response, and ends a
+; The timer task of .ATP, each 60 ticks. It sends requests again that are not complete, and ends a
 ; request with reqFailed after its last try. It also releases a response control block when rcAge is
 ; 30.
 ;
@@ -1038,7 +1038,7 @@ ATPCheckTime.countTCB:
         BEQ.S     ATPCheckTime.countTCB
         LEA       avReplyTimers(A2,D2.W),A1
         TST.B     (A1)
-        BEQ.S     ATPCheckTime.countTCB         ; stopped: the packet is not out
+        BEQ.S     ATPCheckTime.countTCB         ; stopped: the packet is not out, or timeoutVal is 0
         SUBQ.B    #1,(A1)
         BNE.S     ATPCheckTime.countTCB         ; not the time for a new try
         MOVE.W    D2,D3
@@ -1500,7 +1500,7 @@ ATPListenRTS:
 ;---------------------------------------------------------------------------------------------------
 ; ATPReplyListener                                                                          $032E32
 ;
-; The socket listener for the socket that SendRequest opens. Only responses come to this socket. The
+; The socket listener for the socket that SendRequest opens. It accepts only responses. The
 ; routine finds the request that waits for the packet, and continues in the code that all ATP
 ; listeners share. That code puts the data into the correct response buffer.
 ;
