@@ -52,5 +52,3 @@ The bytes of the ROM decide what is true. The sources below are leads.
 | `Name: Apple, TFS.a:123` | The name comes from Apple's source |
 | `Name: ours` | No official name known - a name was inferred from the code and created for this project |
 | `Doc: ...` | The book or data sheet that is named there |
-
-**Names.** The official ROM maps come first: every name in the maps of the SE and the Classic is a label at its address. When a map has several names for one address, all of them are there. The SE FDHD has no map of its own. Of the 2,262 routines described in the SE, 983 have their name from the ROM map, 852 from Apple's source, and 427 have a name created for this project.
