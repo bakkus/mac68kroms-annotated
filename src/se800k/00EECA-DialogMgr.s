@@ -84,7 +84,9 @@
 ; FAULTS. IsDialogEvent, DialogSelect, CouldDialog, CouldAlert, DlgScanAndWDEF, ParamText, SetIText,
 ; DlgDrawItem and DlgSetItNew have faults.
 
+IAPPEND:
 AlertIconBox:
+DMGR:
         ; The rectangle of the icon in an alert box, 32 by 32 points. The Dialog Manager starts here:
         ; only its alert routine uses this rectangle and the string after it. Apple's map of the ROM
         ; names this address DMGR and IAPPEND.
@@ -143,7 +145,7 @@ Zounds:
 Zounds.beep:
         BEQ.S     Zounds.done                   ; no more beeps
         ; The loop keeps its count in D2 and its return address in A1. A trap can change these
-        ; registers, but SysBeep in this ROM saves them. A new SysBeep must save them too. The
+        ; registers, but SystemBeep in this ROM saves them. A new SystemBeep must save them too. The
         ; Zounds of 1994 keeps the 2 values on the stack (DialogMgrPatches.a:89-128).
         MOVE.W    #3,-(SP)                      ; duration of the beep
         _SysBeep
@@ -364,7 +366,7 @@ CmnAlert.box:
         _GetIcon
         MOVE.L    (SP)+,D0
         BEQ.S     CmnAlert.makeDefault          ; no such icon: continue without it
-        PEA       AlertIconBox(PC)              ; the icon rectangle: top 10, left 20, bottom 42, right 52
+        PEA       DMGR(PC)                      ; the icon rectangle: top 10, left 20, bottom 42, right 52
         MOVE.L    D0,-(SP)
         _PlotIcon
         ; Find the default button and draw a thick frame around it. DialogSelect does not draw this

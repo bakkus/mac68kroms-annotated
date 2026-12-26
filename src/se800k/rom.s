@@ -31,9 +31,14 @@
 ;     Name.exit:       a label inside the routine Name. A comment calls it `.exit`
 ;     $004664          in a comment: an offset in the ROM. The ROM is at $400000 when the SE runs
 ;     _Name            a trap. The macros are in include/traps.inc
-;     Name:  ours      in a description: Apple's name for the routine is not known
+;     Name:  ours      in a description: no official name known - a name was inferred from the code
+;                      and created for this project
+;     Name:  Apple     the name comes from Apple's source: the file and line
+;     Map:             the names of this address in Apple's ROM map (MPW 3.5), from
+;                      github.com/cy384/68k-mac-rom-maps. Each one is a label
 ;     In: Out: Uses:   the arguments, the results, and the registers that the routine changes
-;     Apple:           the same routine in Apple's source of 1994: file and lines
+;     Apple:           the same routine in Apple's source of 1994: file and lines, below
+;                      base/SuperMarioProj.1994-02-09/ in github.com/elliotnunn/supermario
 ;     Doc:             the chapter of Apple's documents
 ;
 ; The constants are in include/. apple.inc has Apple's names, lowmem.inc has the low-memory

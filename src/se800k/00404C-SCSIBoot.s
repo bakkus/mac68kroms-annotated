@@ -50,6 +50,7 @@
 ; 25 ms in System 6.0.8. The call is for CD-ROM drives (PMAB295, PatchSEROM.a:5144-5180,
 ; SCSIMgrOld.a:92-94).
 ;
+; Map:   SCSIBOOTS and SCSILOAD
 ; In:    D0.B  one bit for each SCSI ID to try
 ; Out:   D0.W  the bits of the IDs that have a driver, or that did not send data and can be
 ;        available after some time. If the driver of a disk did not start, its
@@ -59,6 +60,7 @@
 ; Apple: OS/SCSIMgr/SCSIBoot.a:146-193, SCSILoad
 ;---------------------------------------------------------------------------------------------------
 SCSIBoots:
+SCSILOAD:
         BTST      #hwCbSCSI-8,HWCfgFlags
         BNE.S     SCSIBoots.scsi                ; this machine has a SCSI chip
         MOVEQ     #0,D0                         ; no chip: no IDs to try again
@@ -374,6 +376,7 @@ DoCksum.done:
 ; The trap _HFSDispatch ($A060). It goes to the routine for the selector in D0. These are the calls
 ; that HFS added.
 ;
+; Map:   TURBOFS and TFSDISPATCH
 ; In:    D0.W  the selector, 0 to 17
 ;        D1.W  the trap word
 ;        A0.L  the parameter block
@@ -382,6 +385,7 @@ DoCksum.done:
 ; Apple: OS/HFS/TFS.a:219-260, TFSDispatch, which has more selectors
 ;---------------------------------------------------------------------------------------------------
 TURBOFS:
+TFSDISPATCH:
         TST.W     D0
         BLT.S     TURBOFS.bad
         CMPI.W    #$11,D0

@@ -28,6 +28,8 @@
 ; at $000009. StartUpROMTest compares the ROM with the checksum at each start. The 2 sums in
 ; ROMByteSums are for RomTest, a test of the Test Manager.
 
+BASEOFROM:
+MYROM:
 MYFIRSTPROC:
         DC.L      $A49F9914                     ; the sum of the 16-bit words from $000004 to $03FFFE. RESET loads it into SP
         DC.L      ROMResetEntry                 ; RESET loads this into PC

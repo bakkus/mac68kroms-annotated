@@ -81,6 +81,7 @@
 ; Map:   KBDMNGR and INITADB
 ;---------------------------------------------------------------------------------------------------
 InitADB:
+KBDMNGR:
         CLR.B     KbdType                       ; no keyboard at this time
         BSR.W     RSetKMap
         MOVEA.L   ADBBase,A3                    ; A3 = the ADB variables, in most of this module

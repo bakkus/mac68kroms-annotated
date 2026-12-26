@@ -57,6 +57,8 @@
 ; Map:   TE68KEND, SCRAPMGR and INFOSCRAP
 ;---------------------------------------------------------------------------------------------------
 InfoScrap:
+TE68KEND:
+SCRAPMGR:
         ; ScrapState: negative = no scrap, 0 = in the file, positive = in memory.
         TST.W     ScrapState
         BGE.S     InfoScrap.exists              ; there is a scrap

@@ -87,6 +87,7 @@ InitQueue:
 ; Map:   INTHND and LVL1INT
 ;---------------------------------------------------------------------------------------------------
 IntHnd:
+LVL1INT:
         MOVEM.L   D0-D3/A0-A3,-(SP)
         LEA       Lvl1DT-4,A0                   ; the loop adds 4 before it looks at a bit
         MOVEA.L   VIA,A1
@@ -242,6 +243,7 @@ OneSecInt:
 ; Map:   LVL1RTS and LVL2RTS
 ;---------------------------------------------------------------------------------------------------
 LVL1RTS:
+LVL2RTS:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -316,10 +318,11 @@ VBLInt.done:
 ; Out:   D0.L  noErr, or vTypErr if qType is not vType
 ; Uses:  D0-D2, A1
 ; Name:  Apple, VerticalRetraceMgr.a:118
+; Map:   VINSTALL and VBLCORE
 ; Apple: OS/VerticalRetraceMgr.a:87-157
-; Map:   VBLCORE
 ;---------------------------------------------------------------------------------------------------
 VInstall:
+VBLCORE:
         CMPI.W    #vType,qType(A0)
         BEQ.S     VInstall.typeOK
 VTypeError:

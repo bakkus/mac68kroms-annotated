@@ -43,14 +43,15 @@
 ; exception frame the same as that of a 68000, clears the instruction cache, and continues in
 ; EMT1010.
 ;
+; Map:   ATRAP68020 and DSPATCH
 ; In:    (SP).W   the status register
 ;        2(SP).L  the address of the trap word
 ;        6(SP).W  the format word that a 68000 does not have
 ; Out:   as EMT1010
 ; Uses:  none, and what the handler of the trap changes
-; Map:   DSPATCH
 ;---------------------------------------------------------------------------------------------------
 ATrap68020:
+DSPATCH:
         MOVE.L    2(SP),4(SP)                   ; put the address in the position of the format word. The status register is not necessary
         MOVEM.L   D1-D2/A2,-(SP)
         ; Each trap clears the cache. A program or the system can change code in RAM, and the cache
@@ -236,6 +237,7 @@ GetTrapEntry:
         MOVEA.L   0(A1,D0.W),A0
         MOVEQ     #noErr,D0
         RTS
+IOCORE:
 FSIODneTbl:
         ; The start-up code makes JFetch, JStash and JIODone in low memory from these 3 offsets.
         ; Each points to a routine of the Device Manager.

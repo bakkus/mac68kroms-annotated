@@ -84,14 +84,14 @@
 ; FAULTS. XPPOpen, XPPNextReq, XPPClose, ASPCmdReply and AFPPartDone have faults.
 
         DC.L      $C0000A08,$0000007C           ; header of a heap block: its length with this header, then the relative handle
-_DRVR_40__XPP:
+_DRVR_40_.XPP:
         DC.W      $4400                         ; drvrFlags: lock in memory, and accept Control calls
         DC.W      0,0,0                         ; no drvrDelay, no events, no menu
-        DC.W      XPPOpen-_DRVR_40__XPP
-        DC.W      XPPIgnore-_DRVR_40__XPP       ; Read and Write: not used
-        DC.W      XPPControl-_DRVR_40__XPP
-        DC.W      XPPIgnore-_DRVR_40__XPP       ; Status: not used
-        DC.W      XPPClose-_DRVR_40__XPP
+        DC.W      XPPOpen-_DRVR_40_.XPP
+        DC.W      XPPIgnore-_DRVR_40_.XPP       ; Read and Write: not used
+        DC.W      XPPControl-_DRVR_40_.XPP
+        DC.W      XPPIgnore-_DRVR_40_.XPP       ; Status: not used
+        DC.W      XPPClose-_DRVR_40_.XPP
         DC.B      4,'.XPP'
         DC.B      0,5,0                         ; 5 = the version. XPPOpen puts the same number into the DCE
 
@@ -180,20 +180,20 @@ XPPControl.call:
         LEA       XPPControl.calls(PC),A3
         ADDA.W    D2,A3
         MOVEA.W   (A3),A3
-        LEA       _DRVR_40__XPP(PC),A2
+        LEA       _DRVR_40_.XPP(PC),A2
         ADDA.L    A2,A3
 XPPJump:
         JMP       (A3)                          ; A0 = the parameter block
 XPPControl.calls:
-        DC.W      ASPCloseAll-_DRVR_40__XPP     ; 247 closeAll
-        DC.W      ASPAbortOS-_DRVR_40__XPP      ; 248 abortOS
-        DC.W      ASPGetParms-_DRVR_40__XPP     ; 249 getParms
-        DC.W      AFPStart-_DRVR_40__XPP        ; 250 afpCall
-        DC.W      ASPGetStatus-_DRVR_40__XPP    ; 251 getStatus
-        DC.W      ASPUserCmd-_DRVR_40__XPP      ; 252 userWrite
-        DC.W      ASPUserCmd-_DRVR_40__XPP      ; 253 userCommand
-        DC.W      ASPCloseByUser-_DRVR_40__XPP  ; 254 closeSess
-        DC.W      ASPOpenByUser-_DRVR_40__XPP   ; 255 openSess
+        DC.W      ASPCloseAll-_DRVR_40_.XPP     ; 247 closeAll
+        DC.W      ASPAbortOS-_DRVR_40_.XPP      ; 248 abortOS
+        DC.W      ASPGetParms-_DRVR_40_.XPP     ; 249 getParms
+        DC.W      AFPStart-_DRVR_40_.XPP        ; 250 afpCall
+        DC.W      ASPGetStatus-_DRVR_40_.XPP    ; 251 getStatus
+        DC.W      ASPUserCmd-_DRVR_40_.XPP      ; 252 userWrite
+        DC.W      ASPUserCmd-_DRVR_40_.XPP      ; 253 userCommand
+        DC.W      ASPCloseByUser-_DRVR_40_.XPP  ; 254 closeSess
+        DC.W      ASPOpenByUser-_DRVR_40_.XPP   ; 255 openSess
 
 ;---------------------------------------------------------------------------------------------------
 ; CallXPPHook                                                                               $0370D2

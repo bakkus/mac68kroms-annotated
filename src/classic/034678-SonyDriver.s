@@ -120,16 +120,16 @@
 
         DC.L      $C0002610                     ; the header of a heap block: a tag byte and the size, with this header
         DC.L      $00000074                     ; the offset of the master pointer in the zone for ROM resources
-_DRVR_4__Sony:
+_DRVR_4_.Sony:
         DC.W      $4F00                         ; drvrFlags: lock the driver. It can read, write, and do control and status calls
         DC.W      0                             ; drvrDelay: no periodic calls
         DC.W      0                             ; drvrEMask
         DC.W      0                             ; drvrMenu
-        DC.W      DiskOpen-_DRVR_4__Sony        ; open
-        DC.W      DiskPrime-_DRVR_4__Sony       ; prime: read and write
-        DC.W      DiskControl-_DRVR_4__Sony     ; control
-        DC.W      DiskStatus-_DRVR_4__Sony      ; status
-        DC.W      DiskClose-_DRVR_4__Sony       ; close
+        DC.W      DiskOpen-_DRVR_4_.Sony        ; open
+        DC.W      DiskPrime-_DRVR_4_.Sony       ; prime: read and write
+        DC.W      DiskControl-_DRVR_4_.Sony     ; control
+        DC.W      DiskStatus-_DRVR_4_.Sony      ; status
+        DC.W      DiskClose-_DRVR_4_.Sony       ; close
         DC.B      5,'.Sony'
 
 ;---------------------------------------------------------------------------------------------------

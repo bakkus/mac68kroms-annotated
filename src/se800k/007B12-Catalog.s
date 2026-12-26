@@ -92,9 +92,11 @@
 ;        D2.L  node that has the new record
 ; Uses:  D0-D2
 ; Name:  Apple, CMSVCS.a:127, and the map
+; Map:   CMCREATECN and CMSVCS
 ; Apple: OS/HFS/CMSVCS.a:102-287
 ;---------------------------------------------------------------------------------------------------
 CMCreateCN:
+CMSVCS:
         ; The routine does not change D6 when it makes a file. Thus D1 is then equal to the D6 of
         ; the caller.
         MOVE.L    (SP)+,-(A6)
@@ -836,9 +838,11 @@ UpdRtCnts.exit:
 ; Out:   none
 ; Uses:  none
 ; Name:  Apple, CMMAINT.a:88, and the map
+; Map:   BUILDKEY and CMMAINT
 ; Apple: OS/HFS/CMMAINT.a:75-108
 ;---------------------------------------------------------------------------------------------------
 BuildKey:
+CMMAINT:
         MOVEM.L   D0/A0-A1,-(SP)
         MOVE.B    #6,(A1)                       ; ckrKeyLen: the zero byte, the ParID and the length byte of the name
         CLR.B     ckrResrv1(A1)
@@ -1059,8 +1063,10 @@ UpdCName.copy:
 ; Out:   as from VBTCLOSE
 ; Uses:  D0
 ; Name:  Apple, BTSVCS.a:143, and the map
+; Map:   BTCLOSE and BTSVCS
 ; Apple: OS/HFS/BTSVCS.a:129-145
 ;---------------------------------------------------------------------------------------------------
 BTClose:
+BTSVCS:
         MOVE.L    JBTClose,-(SP)                ; push the address of the routine
         RTS                                     ; and jump to it: no register changes

@@ -329,6 +329,7 @@ InitTimerMgr:
 ; Map:   MYBOOT and BOOTME
 ;---------------------------------------------------------------------------------------------------
 BootMe:
+MYBOOT:
         BSR.W     FindStartupDevice             ; waits for a disk with boot blocks, and reads them
         ; Step 1: the boot blocks can contain code. The first mark for this is version $44. The
         ;         newer mark is bits 7 and 6 of the version.

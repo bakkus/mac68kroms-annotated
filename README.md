@@ -11,7 +11,7 @@ The goal is to cover all the 68k ROMs, one at a time:
 | Macintosh Classic | 1990 | `A49F9914` | [`src/classic`](src/classic) | published |
 | All other 68k Macs | | | | planned |
 
-The annotation was written with AI (Claude) and checked against the ROM bytes, Apple's documentation and other references. It is not perfect: if you find a mistake, open a PR.
+The annotation was written with AI (Claude) and checked against the ROM bytes, Apple's documentation and [other references](#references). It is not perfect: if you find a mistake, open a PR.
 
 To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and which file covers what. The SE FDHD and the Classic have only the files that differ from the SE, and take the others from `src/se800k`.
 
@@ -39,3 +39,18 @@ This prints the name of the ROM and `OK`, for example `se800k.rom: OK`. If you h
     cmp $rom.rom your-dump.rom
 
 No output means that the two are identical.
+
+## References
+
+The bytes of the ROM decide what is true. The sources below are leads.
+
+| In a comment | Where it comes from |
+|---|---|
+| `Apple: OS/HFS/TFS.a:1256-1295` | Apple's source of 1994: the file and lines, below `base/SuperMarioProj.1994-02-09/` in [elliotnunn/supermario](https://github.com/elliotnunn/supermario). It is later than these ROMs, so the code can differ. |
+| `Apple: QuickDraw 1984, ...` | Apple's original QuickDraw source, [published by the Computer History Museum](https://computerhistory.org/blog/macpaint-and-quickdraw-source-code/) |
+| `Map: ...` | Apple's ROM maps from MPW 3.5, in [cy384/68k-mac-rom-maps](https://github.com/cy384/68k-mac-rom-maps) |
+| `Name: Apple, TFS.a:123` | The name comes from Apple's source |
+| `Name: ours` | No official name known - a name was inferred from the code and created for this project |
+| `Doc: ...` | The book or data sheet that is named there |
+
+**Names.** The official ROM maps come first: every name in the maps of the SE and the Classic is a label at its address. When a map has several names for one address, all of them are there. The SE FDHD has no map of its own. Of the 2,262 routines described in the SE, 983 have their name from the ROM map, 852 from Apple's source, and 427 have a name created for this project.

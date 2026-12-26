@@ -96,13 +96,13 @@
 ; NBPCmpStr have faults.
 
         DC.L      $C0001556,$00000070           ; the heap block header: 5462 bytes, with this header
-_DRVR_9__MPP:
+_DRVR_9_.MPP:
         DC.W      $5C00,$0000,$0000,$0000       ; drvrFlags: lock in memory, and accept goodBye, Status and Control calls
-        DC.W      MPPOpen-_DRVR_9__MPP
-        DC.W      MPPPrime-_DRVR_9__MPP         ; Read and Write: not used
-        DC.W      MPPControl-_DRVR_9__MPP
-        DC.W      MPPStatus-_DRVR_9__MPP
-        DC.W      MPPClose-_DRVR_9__MPP
+        DC.W      MPPOpen-_DRVR_9_.MPP
+        DC.W      MPPPrime-_DRVR_9_.MPP         ; Read and Write: not used
+        DC.W      MPPControl-_DRVR_9_.MPP
+        DC.W      MPPStatus-_DRVR_9_.MPP
+        DC.W      MPPClose-_DRVR_9_.MPP
         DC.B      4,'.MPP'
         ; The version of AppleTalk in this ROM: .MPP has version 48, and .ATP has version 46 (see
         ; Technical Note NW 13, "AppleTalk Version Information"). MPPOpen writes the number of
@@ -164,19 +164,19 @@ MPPControl.known:
         ADDA.W    D3,A3
         ADDA.W    D3,A3
         MOVEA.W   (A3),A3
-        PEA       _DRVR_9__MPP(PC)              ; the table has offsets from the start of the driver
+        PEA       _DRVR_9_.MPP(PC)              ; the table has offsets from the start of the driver
         ADDA.L    (SP)+,A3
 MPPJump:
         JMP       (A3)
 MPPControl.4:
-        DC.W      MPPLookupReply-_DRVR_9__MPP   ; 242: NBP sends this call to itself
-        DC.W      MPPWriteLAP-_DRVR_9__MPP      ; 243: writeLAP
-        DC.W      MPPDetachPH-_DRVR_9__MPP      ; 244: detachPH
-        DC.W      MPPAttachPH-_DRVR_9__MPP      ; 245: attachPH
-        DC.W      MPPWriteDDP-_DRVR_9__MPP      ; 246: writeDDP
-        DC.W      MPPCloseSkt-_DRVR_9__MPP      ; 247: closeSkt
-        DC.W      MPPOpenSkt-_DRVR_9__MPP       ; 248: openSkt
-        DC.W      MPPLoadNBP-_DRVR_9__MPP       ; 249: loadNBP
+        DC.W      MPPLookupReply-_DRVR_9_.MPP   ; 242: NBP sends this call to itself
+        DC.W      MPPWriteLAP-_DRVR_9_.MPP      ; 243: writeLAP
+        DC.W      MPPDetachPH-_DRVR_9_.MPP      ; 244: detachPH
+        DC.W      MPPAttachPH-_DRVR_9_.MPP      ; 245: attachPH
+        DC.W      MPPWriteDDP-_DRVR_9_.MPP      ; 246: writeDDP
+        DC.W      MPPCloseSkt-_DRVR_9_.MPP      ; 247: closeSkt
+        DC.W      MPPOpenSkt-_DRVR_9_.MPP       ; 248: openSkt
+        DC.W      MPPLoadNBP-_DRVR_9_.MPP       ; 249: loadNBP
 MPPControl.goodBye:
         MOVE.L    LookupPtr(A2),D1
         BPL.S     MPPControl.exit               ; no names information socket: no names

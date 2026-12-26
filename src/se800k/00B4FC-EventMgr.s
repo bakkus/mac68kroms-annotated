@@ -118,9 +118,11 @@
 ; Out:   the key map in the memory of the caller. The routine removes the argument.
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/ToolboxEventMgr/ToolboxEventMgr.a:79-93
-; Name:  Apple, ToolboxEventMgr.a:79. The map also has MISCMGR here, the name of the module.
+; Name:  Apple, ToolboxEventMgr.a:79.
+; Map:   GETKEYS and MISCMGR
 ;---------------------------------------------------------------------------------------------------
 GetKeys:
+MISCMGR:
         MOVEA.L   4(SP),A1
         LEA       KeyMap,A0
         MOVE.L    (A0)+,(A1)+                   ; 16 bytes

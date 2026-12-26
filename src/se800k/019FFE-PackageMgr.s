@@ -38,6 +38,8 @@
 ; Map:   FMGREND, PACKDISPATCHER and INITPACK
 ;---------------------------------------------------------------------------------------------------
 InitPack:
+FMGREND:
+PACKDISPATCHER:
         ; The stack after these steps: ID, type, space for the handle, return address, number.
         SUBQ.L    #4,SP                         ; space for the handle
         MOVE.L    #'PACK',-(SP)
@@ -403,6 +405,8 @@ Pack15:
 ; Map:   PACKMGREND, SEXYDATE and SECS2DATE
 ;---------------------------------------------------------------------------------------------------
 Secs2Date:
+PACKMGREND:
+SEXYDATE:
         MOVEM.L   D0-D4/A0,-(SP)
         ; Divide by the 86400 seconds of a day. That number is too large for DIVU. Thus the code
         ; divides half of the seconds by 43200, and adds the low bit to the remainder after that.

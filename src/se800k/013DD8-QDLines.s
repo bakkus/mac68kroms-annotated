@@ -205,6 +205,7 @@ MoveTo:
 ; Map:   MOVE and MOOV
 ;---------------------------------------------------------------------------------------------------
 MOVE:
+MOOV:
         MOVEA.L   (SP)+,A0
         MOVE.W    (SP)+,D0                      ; vertical
         MOVE.W    (SP)+,D1                      ; horizontal

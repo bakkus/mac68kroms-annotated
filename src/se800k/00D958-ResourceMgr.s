@@ -82,6 +82,7 @@
 ; GetIndResource, VCHECKLOAD, CheckGrow, RmveName and MaxSizeRsrc have faults.
 
 CMGREND:
+RMGR:
 ; The ROM map of Apple names this address CMGREND, the end label of the Control Manager,
 ; and RMGR, the start of the Resource Manager. Only the Resource Manager uses these bytes.
 ; The start of an empty resource file. The 16 bytes of the file header are also the first 16 bytes
@@ -857,7 +858,7 @@ CreateResFile.open:
         TST.L     ioLEOF(A0)
         BNE.S     CreateResFile.close           ; not empty
         MOVEQ     #hdrSize,D0
-        LEA       CMGREND(PC),A1                ; the constant empty resource file before InitResources
+        LEA       RMGR(PC),A1                   ; the constant empty resource file before InitResources
         MOVE.L    A1,D1
         BSR.W     WrDataSt                      ; write the header at 0
         MOVEQ     #$1E,D0                       ; length of the empty map. Its first 16 bytes are the same header again
@@ -2889,7 +2890,7 @@ NameResource:
         ADDA.W    D0,A0
         BRA.W     RsrcFound
 NameResource.noName:
-        LEA       CMGREND(PC),A0                ; its first byte is 0: an empty name
+        LEA       RMGR(PC),A0                   ; its first byte is 0: an empty name
         BRA.W     RsrcNotFound
 
 ;---------------------------------------------------------------------------------------------------

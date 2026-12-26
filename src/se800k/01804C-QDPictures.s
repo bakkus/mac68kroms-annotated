@@ -2007,6 +2007,7 @@ MapRatio:
         MOVEA.L   (SP)+,A0
         ADDA.W    #$C,SP                        ; remove the arguments
         JMP       (A0)
+CRSRCORE:
 InitCrTable:
         ; The offsets of the cursor routines. At the start of the system, InitCrsrMgr changes them
         ; to addresses and puts them in low memory, from $0800.

@@ -525,6 +525,7 @@ TMSerial:
 ; Map:   TMRESTART and TMENTRY1
 ;---------------------------------------------------------------------------------------------------
 TMRestart:
+TMENTRY1:
         MOVE.W    #$2700,SR
         MOVEQ     #0,D5
         LEA       TMRestart.main(PC),A6

@@ -95,12 +95,14 @@
 ; tables. A FOND stays in memory while it is LastFOND. This routine clears LastFOND, but it does not
 ; let the Memory Manager purge the previous FOND again.
 ;
+; Map:   FONTMANAGER and INITFONTS
 ; In:    A5    the globals of the caller, for FMSwapFont
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what ResErrProc changes
 ; Apple: Toolbox/FontMgr/FontMgrPatch.a:202-278
 ;---------------------------------------------------------------------------------------------------
 FontManager:
+INITFONTS:
         CLR.W     FOutError
         CLR.L     FOutFontHandle
         MOVEQ     #-1,D2

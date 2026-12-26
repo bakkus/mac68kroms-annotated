@@ -78,6 +78,8 @@
 ; Map:   ASYNCPATCH, SYSUTIL, the name of the module, and SGLDREND, the end label of the module before
 ;---------------------------------------------------------------------------------------------------
 AsyncPatch:
+SGLDREND:
+SYSUTIL:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -781,6 +783,7 @@ WritePRAMRun:
 ; Map:   CLKRW, and CLOCK, the name of the module
 ;---------------------------------------------------------------------------------------------------
 ClkRW:
+CLOCK:
         MOVE.W    SR,-(SP)                      ; ClkNoMem changes the interrupt mask
         MOVEM.L   D1/D3-D6/A0-A1/A5-A6,-(SP)
         ; JClkNoMem is the entry of the trap $A053 in the trap table. ClkNoMem returns through A5,

@@ -83,15 +83,15 @@ rom.SERD:
         DC.L      _SERD_0_+romResAttr,0
 rom.DRVR:
         DC.W      10,rom.nATP-rom.names         ; DRVR 10: the AppleTalk driver .ATP
-        DC.L      _DRVR_10__ATP+romResAttr,0
+        DC.L      _DRVR_10_.ATP+romResAttr,0
         DC.W      9,rom.nMPP-rom.names          ; DRVR 9: the AppleTalk driver .MPP
-        DC.L      _DRVR_9__MPP+romResAttr,0
+        DC.L      _DRVR_9_.MPP+romResAttr,0
         DC.W      4,rom.nSony-rom.names         ; DRVR 4: the disk driver .Sony
-        DC.L      _DRVR_4__Sony+romResAttr,0
+        DC.L      _DRVR_4_.Sony+romResAttr,0
         DC.W      3,rom.nSound-rom.names        ; DRVR 3: the sound driver .Sound
-        DC.L      _DRVR_3__Sound+romResAttr,0
+        DC.L      _DRVR_3_.Sound+romResAttr,0
         DC.W      40,rom.nXPP-rom.names         ; DRVR 40: the AppleTalk driver .XPP
-        DC.L      _DRVR_40__XPP+romResAttr,0
+        DC.L      _DRVR_40_.XPP+romResAttr,0
 rom.CDEF:
         DC.W      0,-1                          ; CDEF 0: buttons and check boxes
         DC.L      _CDEF_0_+romResAttr,0

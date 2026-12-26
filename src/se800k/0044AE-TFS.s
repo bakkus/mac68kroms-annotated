@@ -330,6 +330,7 @@ DSHook.hfs:
 ; Map:   DOEJECT and VDOEJECT
 ;---------------------------------------------------------------------------------------------------
 DoEject:
+VDOEJECT:
         BSR.W     MakeStkPB                     ; A0 = a parameter block on the stack, all zero
         MOVE.W    D1,ioVRefNum(A0)              ; the drive
         MOVE.L    EjectNotify,D0                ; is there a routine to ask?

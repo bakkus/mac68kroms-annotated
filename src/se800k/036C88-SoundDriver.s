@@ -48,14 +48,14 @@
 ; FAULTS. SoundControl, SndInstallVBL, SquareWaveVBL, FourToneVBL and FreeFormVBL have faults.
 
         DC.L      $C0000398,$00000078           ; header of a heap block: its length with this header, then the relative handle
-_DRVR_3__Sound:
+_DRVR_3_.Sound:
         DC.W      $4E00                         ; drvrFlags: lock in memory, and accept Status, Control and Write calls
         DC.W      0,0,0                         ; no drvrDelay, no events, no menu
-        DC.W      SoundOpen-_DRVR_3__Sound
-        DC.W      SoundPrime-_DRVR_3__Sound
-        DC.W      SoundControl-_DRVR_3__Sound
-        DC.W      SoundStatus-_DRVR_3__Sound
-        DC.W      SoundClose-_DRVR_3__Sound
+        DC.W      SoundOpen-_DRVR_3_.Sound
+        DC.W      SoundPrime-_DRVR_3_.Sound
+        DC.W      SoundControl-_DRVR_3_.Sound
+        DC.W      SoundStatus-_DRVR_3_.Sound
+        DC.W      SoundClose-_DRVR_3_.Sound
         DC.B      6,'.Sound'
         DC.B      $20                           ; makes the length even
 

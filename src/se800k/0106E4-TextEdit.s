@@ -54,7 +54,7 @@
 ; The call ends at teStdExit, which puts back the locks, the clip region and the current port.
 ;
 ; The trap TEDispatch has 6 more calls, for styles. teStdEntry2 finds the routine in
-; teDispatchTable, and the call ends at StdExit2. The labels of these routines start with iTE, iGet
+; TEXTEDIT, and the call ends at StdExit2. The labels of these routines start with iTE, iGet
 ; or iSet. They are at the end of other routines, and the description is below the label.
 ;
 ; MyNewHandle and MySetHandleSize unlock the text, because the Memory Manager can then move it. If
@@ -125,15 +125,17 @@
 ;
 ; GetCurStyle has a fault too.
 
+GETMGREND:
 teDispatchTable:
+TEXTEDIT:
         ; This table is for TEDispatch. Each word is the offset of a routine from the start of the
         ; table. The selector of the call is the index (names: ToolEqu.a:947-955).
-        DC.W      iTEStylPaste-teDispatchTable  ; 0: TEStylPaste
-        DC.W      iTESetStyle-teDispatchTable   ; 1: TESetStyle
-        DC.W      iTEReplaceStyle-teDispatchTable; 2: TEReplaceStyle
-        DC.W      iTEGetStyle-teDispatchTable   ; 3: TEGetStyle
-        DC.W      iGetStylHandle-teDispatchTable; 4: GetStylHandle
-        DC.W      iSetStylHandle-teDispatchTable; 5: SetStylHandle
+        DC.W      iTEStylPaste-TEXTEDIT         ; 0: TEStylPaste
+        DC.W      iTESetStyle-TEXTEDIT          ; 1: TESetStyle
+        DC.W      iTEReplaceStyle-TEXTEDIT      ; 2: TEReplaceStyle
+        DC.W      iTEGetStyle-TEXTEDIT          ; 3: TEGetStyle
+        DC.W      iGetStylHandle-TEXTEDIT       ; 4: GetStylHandle
+        DC.W      iSetStylHandle-TEXTEDIT       ; 5: SetStylHandle
 
 ;---------------------------------------------------------------------------------------------------
 ; TEGetText                                                                                 $0106F0
@@ -2388,7 +2390,7 @@ teStdEntry2:
         ; A call through TEDispatch. Entry n of the table is the offset of routine n from the start
         ; of the table.
         MOVE.W    inHandle(A6),D0               ; the selector
-        LEA       teDispatchTable(PC),A0
+        LEA       TEXTEDIT(PC),A0
         ADD.W     D0,D0                         ; 2 bytes for each entry
         MOVE.W    0(A0,D0.W),D0
         LEA       0(A0,D0.W),A0
@@ -2485,7 +2487,7 @@ CleanUpSel.exit:
 ; TEDISPATCH                                                                                $01142E
 ;
 ; Starts the newer TextEdit routines, most of them for styles. They use one trap with a selector
-; word. teStdEntry2 finds the routine in teDispatchTable, and this routine jumps to it.
+; word. teStdEntry2 finds the routine in TEXTEDIT, and this routine jumps to it.
 ;
 ; PROCEDURE TEDispatch(...; hTE: TEHandle; selector: INTEGER)
 ;

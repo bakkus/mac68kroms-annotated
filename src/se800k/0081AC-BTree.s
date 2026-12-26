@@ -1173,9 +1173,11 @@ CalBTVars:
 ; Out:   as from VALLOCNODE
 ; Uses:  D0, D1, A0, A1
 ; Name:  Apple, BTALLOC.a:128, and the map
+; Map:   ALLOCNODE and BTALLOC
 ; Apple: OS/HFS/BTALLOC.a:116-130
 ;---------------------------------------------------------------------------------------------------
 AllocNode:
+BTALLOC:
         MOVE.L    JAllocNode,-(SP)              ; push the address of the routine
         RTS                                     ; and jump to it: no register changes
 
@@ -1640,9 +1642,11 @@ UpdAltMDB.exit:
 ;        D1.W  the index of the new record in that node
 ; Uses:  D0, D1, A0, A1
 ; Name:  Apple, BTMAINT1.a:104, and the map
+; Map:   ROTATELT and BTMAINT1
 ; Apple: OS/HFS/BTMAINT1.a:104-255
 ;---------------------------------------------------------------------------------------------------
 RotateLt:
+BTMAINT1:
         ; Step 1: D6 = 50 % of all the data in bytes. This is the data of the left node, the right
         ;         node, and the new record with its 2-byte offset.
         MOVEM.L   D2-D7/A2-A5,-(SP)
@@ -2010,9 +2014,11 @@ RotRecLt.exit:
 ; Out:   A1.L  the new index record
 ; Uses:  D0, A0, A1
 ; Name:  Apple, BTMAINT2.a:136, and the map
+; Map:   BUILDIREC and BTMAINT2
 ; Apple: OS/HFS/BTMAINT2.a:136-150
 ;---------------------------------------------------------------------------------------------------
 BuildIRec:
+BTMAINT2:
         MOVE.L    D2,-(SP)
         MOVE.L    D0,D2                         ; D2 = the number of the node
         CLR.W     D0

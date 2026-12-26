@@ -59,9 +59,11 @@
 ; Out:   8(SP).B  1: the system used the event, 0: it is for the application
 ; Uses:  D0-D2, A0, A1, and what the routine in EjectNotify changes, but not A3
 ; Name:  Apple, DeskMgr.a:148
+; Map:   SYSTEMEVENT and DESKMGR
 ; Apple: Toolbox/DeskMgr/DeskMgr.a:148-193
 ;---------------------------------------------------------------------------------------------------
 SystemEvent:
+DESKMGR:
         MOVE.L    A3,-(SP)
         MOVEA.L   8(SP),A3                      ; A3 = the event, for all parts below
         CLR.W     $C(SP)                        ; result: not for the system
@@ -589,6 +591,7 @@ twoByteExit:
 ; Map:   GMGR and GETPATTERN
 ;---------------------------------------------------------------------------------------------------
 GetPattern:
+GMGR:
         MOVE.L    #'PAT ',D0
 getResCommon:
         SUBQ.W    #4,SP                         ; D0 = the type

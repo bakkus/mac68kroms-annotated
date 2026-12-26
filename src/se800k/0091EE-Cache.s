@@ -60,7 +60,7 @@
 ; FAULTS. VFLUSHCACHE has faults.
 
 ;---------------------------------------------------------------------------------------------------
-; GetOwnBuf                                                                                 $0091EE
+; CACHE                                                                                     $0091EE
 ;
 ; Finds the private buffer of an open file. A program can give a buffer of its own to a file when it
 ; opens the file (ioOwnBuf). The cache routines see it as one more cache buffer. The address in A4
@@ -71,16 +71,16 @@
 ;        D0.L  the address of the data in the private buffer, 0 = none
 ;        A4.L  that address - lenCBH, if there is a buffer
 ; Uses:  D0, A4
-; Name:  Apple, Cache.a:187. Apple's map has only the name of the module here, CACHE
+; Name:  Apple, map: the name of the module. The routine is GetOwnBuf in Cache.a:187
 ; Apple: OS/HFS/Cache.a:187-193. The source of 1994 does not support private buffers: there the
 ;        routine always finds none
 ;---------------------------------------------------------------------------------------------------
-GetOwnBuf:
+CACHE:
         MOVE.L    fcbBfAdr(A1,D1.W),D0
-        BEQ.S     GetOwnBuf.exit
+        BEQ.S     CACHE.exit
         MOVEA.L   D0,A4
         SUBA.W    #lenCBH,A4                    ; a SUBA does not change the Z flag
-GetOwnBuf.exit:
+CACHE.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -90,12 +90,12 @@ GetOwnBuf.exit:
 ; In:    A1.L  the FCB table
 ;        D1.W  the reference number of the file
 ;        A2.L  the volume control block (VCB)
-; Out:   A4.L  as GetOwnBuf
+; Out:   A4.L  as CACHE
 ; Uses:  D0, A4
 ; Apple: OS/HFS/Cache.a:195-205
 ;---------------------------------------------------------------------------------------------------
 FlushOwnBuf:
-        BSR.S     GetOwnBuf
+        BSR.S     CACHE
         BEQ.S     FlushOwnBuf.exit              ; no private buffer
         BTST      #cbhempty,cobFlags(A4)
         BNE.S     FlushOwnBuf.exit              ; it contains no block
@@ -315,7 +315,7 @@ VGETBLOCK.nextFile:
         BRA.S     VGETBLOCK.nextFile
         ; The block can also be in the private buffer of the file.
 VGETBLOCK.ownBuffer:
-        BSR.W     GetOwnBuf
+        BSR.W     CACHE
         BEQ.S     VGETBLOCK.map                 ; the file has none
         BTST      #cbhempty,cobFlags(A4)
         BNE.S     VGETBLOCK.map
@@ -740,7 +740,7 @@ TrashBlocks.lastBlock:
         BTST      #fcbRscBit,fcbMdRByt(A1,D1.W)
         SNE       D6                            ; D6 = fork
         ; The private buffer is not in the queue, so examine it here.
-        BSR.W     GetOwnBuf
+        BSR.W     CACHE
         BEQ.S     TrashStart
         BTST      #cbhempty,cobFlags(A4)
         BNE.S     TrashStart
@@ -946,11 +946,14 @@ NQCBuf:
 ; Out:   D0.W  0 = no error, offLinErr = the disk is not in the drive, ioErr = all other errors. The
 ;        flags agree with D0.W
 ; Uses:  D0
-; Name:  Apple's map has 3 names here: CACHEIO, the name of the module, READOWNBUF and READBLOCK. The
-;        last 2 are in CacheIO.a:108-109. TFSRFN1.a has a different routine with the name ReadBlock
+; Name:  Apple, map: the name of the module
+; Map:   CACHEIO, READOWNBUF and READBLOCK. The last 2 are in CacheIO.a:108-109. TFSRFN1.a has a
+;        different routine, ReadBlock. The assembler reads READBLOCK and ReadBlock as 2 names
 ; Apple: OS/HFS/CacheIO.a:108-114 and 157-176
 ;---------------------------------------------------------------------------------------------------
 CacheIO:
+READOWNBUF:
+READBLOCK:
         MOVE.L    (SP)+,-(A6)                   ; VBASICIO gets the return address and D1-A5 from the stack at A6
         MOVEM.L   D1-A5,-(A6)
         MOVEQ     #0,D1                         ; 0 = read

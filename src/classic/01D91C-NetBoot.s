@@ -84,8 +84,8 @@
 ; Name:  Apple, forXO.a:22
 ; Apple: OS/NetBoot/forXO.a:22-74
 ;---------------------------------------------------------------------------------------------------
-_bbmc_0_:
 InstallNetBoot:
+_bbmc_0_:
         MOVEM.L   D1-SP,-(SP)                   ; restores all registers but D0
         CLR.W     -(SP)                         ; space for the byte. It goes into the high half of the word
         MOVEA.L   SP,A0

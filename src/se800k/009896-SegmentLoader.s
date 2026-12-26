@@ -67,9 +67,11 @@
 ;        call of the entry
 ; Uses:  none, and what ResErrProc changes
 ; Name:  Apple, SegmentLoader.a:228
+; Map:   LOADSEG and LOADER
 ; Apple: Toolbox/SegmentLoader/SegmentLoader.a:228-305, without the cache flush
 ;---------------------------------------------------------------------------------------------------
 LoadSeg:
+LOADER:
         MOVEM.L   D0-D2/A0-A1,-(SP)             ; the program does not know that a trap comes before its routine
         MOVE.W    $18(SP),D0                    ; the segment: after 20 bytes of registers and the return address
         BSR.S     LoadCode

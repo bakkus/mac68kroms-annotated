@@ -60,7 +60,8 @@
 ; does not write the volumes to their disks and does not start the packages again. A patch of Apple
 ; calls InitApplZone before and after this routine (MemoryMgrPatches.a:158-165).
 ;
-; Name:  Apple, OS/MemoryMgr/MemoryMgr.a:739. The label Heap of Apple's map has the same address.
+; Name:  Apple, OS/MemoryMgr/MemoryMgr.a:739.
+; Map:   SETAPPLBASE and HEAP
 ; In:    A0.L  the new start of the application heap
 ; Out:   D0.L  0, always
 ;        ApplZone, TheZone, HeapEnd, ApplLimit, HiHeapMark  the values for the new heap
@@ -68,6 +69,7 @@
 ; Apple: OS/MemoryMgr/MemoryMgr.a:739-761
 ;---------------------------------------------------------------------------------------------------
 SetApplBase:
+HEAP:
         MOVEM.L   D3/A2-A6,-(SP)
         MOVEA.L   SysZone,A6
         MOVE.L    A0,D0
@@ -1459,11 +1461,12 @@ DoCompact:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DerefHandle                                                                               $00A9B8
+; HEAPGUTS                                                                                  $00A9B8
 ;
 ; Gets the master pointer of a handle. The internal routines of the Memory Manager start here.
 ;
-; Name:  Apple, MemoryMgrInternal.a:513. The map has only HEAPGUTS here, the name of the module
+; Name:  Apple, map: the name of the module. The routine is DerefHandle in
+;        MemoryMgrInternal.a:513
 ; In:    A0.L  the handle
 ; Out:   A0.L  the master pointer, with its flags, or NIL
 ;        A1.L  the handle without its high byte, or NIL
@@ -1471,15 +1474,15 @@ DoCompact:
 ; Uses:  D0, A0, A1
 ; Apple: OS/MemoryMgr/MemoryMgrInternal.a:513-536, without the bus error handler
 ;---------------------------------------------------------------------------------------------------
-DerefHandle:
+HEAPGUTS:
         MOVE.L    A0,D0
         AND.L     Lo3Bytes,D0
         MOVEA.L   D0,A0
         MOVEA.L   D0,A1
-        BEQ.S     DerefHandle.done              ; a NIL handle is not read
+        BEQ.S     HEAPGUTS.done                 ; a NIL handle is not read
         MOVEA.L   (A1),A0
         MOVE.L    A0,D0                         ; only for the flags
-DerefHandle.done:
+HEAPGUTS.done:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1602,7 +1605,7 @@ MMHPrologue:
         MOVE.L    A1,-(SP)
         MOVE.L    D0,D2
         MOVEA.L   TheZone,A6
-        BSR.S     DerefHandle
+        BSR.S     HEAPGUTS
         BEQ.S     MMHPrologue.noBlock           ; no block
         BSR.S     WhichZone
 MMHPrologue.common:
@@ -3329,6 +3332,8 @@ StdGZ.user:
 ; Map:   BLOCKMOVE and BLOCK2, and MEMMGREND, the end label of the module before
 ;---------------------------------------------------------------------------------------------------
 BlockMove:
+MEMMGREND:
+BLOCK2:
         TST.L     D0
         BLE.S     BMDone                        ; no bytes to copy
         ; The high byte of an address can hold flags, for example from a master pointer. The compare

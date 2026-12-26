@@ -37,6 +37,7 @@
 ; it cannot allocate memory, and it uses the fixed buffers that start at SysEvtBuf. If all buffers
 ; are in use, the routine discards the first event of the queue and uses its buffer.
 ;
+; Map:   EVENTS and POSTEVENT
 ; In:    A0.W  the event number
 ;        D0.L  the event message
 ; Out:   D0.L  0, or 1 (evtNotEnb) if SysEvtMask does not permit this event
@@ -46,6 +47,7 @@
 ; Apple: OS/OSEventMgr.a:239-290, PostEvent
 ;---------------------------------------------------------------------------------------------------
 Events:
+POSTEVENT:
         MOVE.W    SysEvtMask,D2
         MOVE.W    A0,D1
         BTST      D1,D2                         ; one bit of the mask for each event number

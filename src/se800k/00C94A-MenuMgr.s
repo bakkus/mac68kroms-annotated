@@ -100,6 +100,8 @@
 ; Map:   WMGREND, MMGR and INITPROCMENU
 ;---------------------------------------------------------------------------------------------------
 InitProcMenu:
+WMGREND:
+MMGR:
         SUBQ.W    #4,SP                         ; space for the handle
         MOVE.L    #'MBDF',-(SP)
         MOVE.W    $E(SP),-(SP)                  ; the resource number
@@ -1108,8 +1110,8 @@ DisposeMenu.done:
 ;---------------------------------------------------------------------------------------------------
 ; FlashMenuBar                                                                              $00CDCE
 ;
-; Inverts the title of a menu or the full menu bar. One more call puts it back. SysBeep calls it 2
-; times with 0 if it makes no sound.
+; Inverts the title of a menu or the full menu bar. One more call puts it back. SystemBeep calls it
+; 2 times with 0 if it makes no sound.
 ;
 ; If the menu number is not in the menu list, the menu bar does not change. This is different from
 ; Inside Macintosh, which tells of a change of the full menu bar.

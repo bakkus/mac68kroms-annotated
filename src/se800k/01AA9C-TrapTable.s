@@ -17,6 +17,8 @@
 ; $A0C1 is also the variable JGetBlock ($0704). The Cache routines jump through this address
 ; without a trap, and a patch can replace the routine.
 
+DSPTABLE:
+DISPTABLE:
 RESTOP:
 ; The packed table of the trap routines. The first 512 entries are the Toolbox
 ; traps $A800-$A9FF, for ToolTable at $0E00. The next 256 entries are the OS traps $A000-$A0FF, for OSTable at $0400.
@@ -506,8 +508,8 @@ RESTOP:
         DC.B      $FF                           ; $A9C6 _Secs2Date: Secs2Date
         DC.B      0,(Secs2Date-MYFIRSTPROC)>>16,(Secs2Date-MYFIRSTPROC)>>8&$FF,(Secs2Date-MYFIRSTPROC)&$FF
         DC.B      $BC                           ; $A9C7 _Date2Secs: Date2Secs
-        DC.B      $FF                           ; $A9C8 _SysBeep: SysBeep
-        DC.B      0,(SysBeep-MYFIRSTPROC)>>16,(SysBeep-MYFIRSTPROC)>>8&$FF,(SysBeep-MYFIRSTPROC)&$FF
+        DC.B      $FF                           ; $A9C8 _SysBeep: SystemBeep
+        DC.B      0,(SystemBeep-MYFIRSTPROC)>>16,(SystemBeep-MYFIRSTPROC)>>8&$FF,(SystemBeep-MYFIRSTPROC)&$FF
         DC.B      $74,$E9                       ; $A9C9 _SysError: SystemError
         DC.B      $7F,$1A                       ; $A9CA _PutIcon: PutIcon
         DC.B      $FF                           ; $A9CB _TEGetText: TEGetText

@@ -69,6 +69,7 @@
 ; Map:   SCSISTUFF and INITSCSIMGR
 ;---------------------------------------------------------------------------------------------------
 InitSCSIMgr:
+SCSISTUFF:
         MOVEQ     #scgSize,D0
         _NewPtrSysClear
         BNE.S     InitSCSIMgr.exit              ; no memory: there is no SCSI Manager
@@ -1316,6 +1317,7 @@ SCSICheckPhase.exit:
 ; Doc:   Inside Macintosh: Processes, Time Manager: "you should set the tmCount field to 0"
 ;---------------------------------------------------------------------------------------------------
 InsTime:
+TIMEMGR:
         MOVEA.L   TimeVars,A1
         LEA       MSQueue(A1),A1
         _Enqueue

@@ -137,12 +137,14 @@ BootBeep.silent:
 ; The sound for an error, but the SE makes no sound. No code in this ROM calls it. Apple's map gives
 ; ErrorBeep1, ErrorBeep2 and ErrorBeep3 this same address.
 ;
+; Map:   ERRORBEEP3, ERRORBEEP2 and ERRORBEEP1
 ; In:    A6  the return address. The code uses no stack
 ; Out:   none
 ; Uses:  none
-; Map:   ERRORBEEP3
 ;---------------------------------------------------------------------------------------------------
 ErrorBeep3:
+ERRORBEEP2:
+ERRORBEEP1:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
@@ -158,6 +160,7 @@ ErrorBeep3:
 ; Map:   ENQUEUE and QSTUFF. VectorTable.a:462 puts QSTUFF in queue.a, without a routine
 ;---------------------------------------------------------------------------------------------------
 Enqueue:
+QSTUFF:
         MOVE.W    SR,-(SP)
         ADDQ.W    #2,A1                         ; A1 = the address of qHead
         ORI.W     #hiIntMask,SR                 ; no interrupts: an interrupt handler can use the same queue

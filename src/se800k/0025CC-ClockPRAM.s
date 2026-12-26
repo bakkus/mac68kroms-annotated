@@ -715,7 +715,7 @@ TJump:
         DC.W      NoTest-TJump                  ; test 7: no test
 
 ;---------------------------------------------------------------------------------------------------
-; SysBeep                                                                                   $0029B4
+; SystemBeep                                                                                $0029B4
 ;
 ; The trap _SysBeep: gets the attention of the user. If the Sound Driver plays a sound or the volume
 ; is 0, the menu bar flashes. If not, the speaker beeps.
@@ -723,19 +723,18 @@ TJump:
 ; In:    4(SP).W  the length of the beep, in ticks. BootBeep plays 2 ticks more
 ; Out:   none. The routine removes its argument from the stack
 ; Uses:  A0
-; Name:  Apple, VectorTable.a:251
+; Name:  Apple, map. VectorTable.a:251 has SYSBEEP, the name of the trap
 ; Apple: Patches/SysBeepPatch.a:81-108 is a later form of the same routine
-; Map:   SYSTEMBEEP
 ;---------------------------------------------------------------------------------------------------
-SysBeep:
+SystemBeep:
         MOVEM.L   D0-D7/A1-A6,-(SP)
         TST.B     SoundActive                   ; does the Sound Driver play a sound?
-        BNE.S     SysBeep.flash                 ; yes: no beep
+        BNE.S     SystemBeep.flash              ; yes: no beep
         TST.B     SdVolume
-        BNE.S     SysBeep.beep                  ; volume above 0: beep
-SysBeep.flash:
+        BNE.S     SystemBeep.beep               ; volume above 0: beep
+SystemBeep.flash:
         TST.B     WWExist                       ; 0 = the Window Manager is ready
-        BNE.S     SysBeep.done                  ; not ready, thus no menu bar: do nothing
+        BNE.S     SystemBeep.done               ; not ready, thus no menu bar: do nothing
         CLR.L     -(SP)                         ; 2 arguments, one for each _FlashMenuBar: 0 = all of the menu bar
         _FlashMenuBar
         SUBA.L    A0,A0                         ; a wait of 8 ticks
@@ -744,11 +743,11 @@ SysBeep.flash:
         ; if the caller had them off. The path with the beep keeps the mask.
         _Delay
         _FlashMenuBar                           ; back to normal, with the second 0
-        BRA.S     SysBeep.done
-SysBeep.beep:
+        BRA.S     SystemBeep.done
+SystemBeep.beep:
         MOVE.W    14*4+4(SP),D0                 ; the length, above 14 registers and the return address
         BSR.W     BootBeep
-SysBeep.done:
+SystemBeep.done:
         MOVEM.L   (SP)+,D0-D7/A1-A6
         MOVEA.L   (SP)+,A0
         ADDQ.W    #2,SP                         ; remove the argument

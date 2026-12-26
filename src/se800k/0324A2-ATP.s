@@ -83,17 +83,17 @@
         ; The header of a heap block: $C0 = the tag, $0C80 = the length with this header. The long
         ; after it is the relative handle.
         DC.L      $C0000C80,$0000006C
-_DRVR_10__ATP:
+_DRVR_10_.ATP:
         ; The driver .ATP: the AppleTalk Transaction Protocol. A requester sends one packet, and a
         ; responder sends 1 to 8 packets back. ATP sends the request again and again until all of
         ; them are here or the tries end. It uses .MPP to send and to receive.
         DC.W      1<<14+1<<10                   ; locked, does control calls
         DC.W      0,0,0                         ; no timer calls, no events, no menu
-        DC.W      ATPOpen-_DRVR_10__ATP         ; open
-        DC.W      ATPStatus-_DRVR_10__ATP       ; prime
-        DC.W      ATPDoControl-_DRVR_10__ATP    ; control
-        DC.W      ATPStatus-_DRVR_10__ATP       ; status
-        DC.W      ATPClose-_DRVR_10__ATP        ; close
+        DC.W      ATPOpen-_DRVR_10_.ATP         ; open
+        DC.W      ATPStatus-_DRVR_10_.ATP       ; prime
+        DC.W      ATPDoControl-_DRVR_10_.ATP    ; control
+        DC.W      ATPStatus-_DRVR_10_.ATP       ; status
+        DC.W      ATPClose-_DRVR_10_.ATP        ; close
         DC.B      4,'.ATP'
         DC.B      ' '
         DC.B      $2E,0                         ; version 46
@@ -205,7 +205,7 @@ ATPDoControl.notKill:
         LEA       ATPDoControl.calls(PC),A3
         ADDA.W    D2,A3
         MOVEA.W   (A3),A3
-        LEA       _DRVR_10__ATP(PC),A2          ; the offsets start at the driver
+        LEA       _DRVR_10_.ATP(PC),A2          ; the offsets start at the driver
         ADDA.L    A2,A3                         ; A3 = the routine
         MOVEA.L   ABusVars,A2
         MOVEA.L   atpVars(A2),A2                ; A2 = the ATP variables
@@ -226,17 +226,17 @@ ATPDoControl.go:
 ATPDispatch:
         JMP       (A3)
 ATPDoControl.calls:
-        DC.W      DoNSendRequest-_DRVR_10__ATP  ; 248: send a request from an open socket
-        DC.W      DoRelRspCB-_DRVR_10__ATP      ; 249: stop a SendResponse
-        DC.W      DoCloseATPSkt-_DRVR_10__ATP   ; 250: close a socket
-        DC.W      DoAddResponse-_DRVR_10__ATP   ; 251: send one more packet of a response
-        DC.W      DoSendResponse-_DRVR_10__ATP  ; 252: send the response to a request
-        DC.W      DoGetRequest-_DRVR_10__ATP    ; 253: wait for a request
-        DC.W      DoOpenATPSkt-_DRVR_10__ATP    ; 254: open a socket
-        DC.W      DoSendRequest-_DRVR_10__ATP   ; 255: send a request from a new socket
-        DC.W      DoRelTCB-_DRVR_10__ATP        ; 256: stop a SendRequest, by its transaction ID
-        DC.W      DoKillGetReq-_DRVR_10__ATP    ; 257: stop a GetRequest
-        DC.W      DoKillSendReq-_DRVR_10__ATP   ; 258: stop a SendRequest or NSendRequest
+        DC.W      DoNSendRequest-_DRVR_10_.ATP  ; 248: send a request from an open socket
+        DC.W      DoRelRspCB-_DRVR_10_.ATP      ; 249: stop a SendResponse
+        DC.W      DoCloseATPSkt-_DRVR_10_.ATP   ; 250: close a socket
+        DC.W      DoAddResponse-_DRVR_10_.ATP   ; 251: send one more packet of a response
+        DC.W      DoSendResponse-_DRVR_10_.ATP  ; 252: send the response to a request
+        DC.W      DoGetRequest-_DRVR_10_.ATP    ; 253: wait for a request
+        DC.W      DoOpenATPSkt-_DRVR_10_.ATP    ; 254: open a socket
+        DC.W      DoSendRequest-_DRVR_10_.ATP   ; 255: send a request from a new socket
+        DC.W      DoRelTCB-_DRVR_10_.ATP        ; 256: stop a SendRequest, by its transaction ID
+        DC.W      DoKillGetReq-_DRVR_10_.ATP    ; 257: stop a GetRequest
+        DC.W      DoKillSendReq-_DRVR_10_.ATP   ; 258: stop a SendRequest or NSendRequest
 
 ;---------------------------------------------------------------------------------------------------
 ; ATPClose                                                                                  $0325E4

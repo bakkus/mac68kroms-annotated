@@ -114,12 +114,14 @@ DAlBlks.exit:
 ; entry BlkAlloc. VSM is the name of the source file. In the ROM, the vector has the address of
 ; VBLKALLOC.
 ;
+; Map:   VSM and BLKALLOC
 ; In:    as VBLKALLOC
 ; Out:   as VBLKALLOC
 ; Uses:  D0, D2, D3
 ; Apple: OS/HFS/VSM.a:129-131
 ;---------------------------------------------------------------------------------------------------
 VSM:
+BLKALLOC:
         MOVE.L    JBlkAlloc,-(SP)
         RTS                                     ; jump to the routine
 
@@ -653,12 +655,14 @@ GetBMBlk:
 ; calls this entry DeallocFile. FXM is the name of the source file. In the ROM, the vector has the
 ; address of VDEALLOCFILE.
 ;
+; Map:   FXM and DEALLOCFILE
 ; In:    as VDEALLOCFILE
 ; Out:   as VDEALLOCFILE
 ; Uses:  D0
 ; Apple: OS/HFS/FXM.a:135-137
 ;---------------------------------------------------------------------------------------------------
 FXM:
+DEALLOCFILE:
         MOVE.L    JDeallocFile,-(SP)
         RTS                                     ; jump to the routine
 

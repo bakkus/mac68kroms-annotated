@@ -76,6 +76,8 @@
 ; Map:   DMGREND, BYTES and MUNGER
 ;---------------------------------------------------------------------------------------------------
 Munger:
+DMGREND:
+BYTES:
         LINK.W    A6,#-mungPhysical
         MOVEM.L   D2-D7/A2-A4,-(SP)
         MOVEA.L   mungHandle(A6),A2             ; A2 = the handle, for all routines below

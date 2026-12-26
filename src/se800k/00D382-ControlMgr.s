@@ -91,6 +91,8 @@
 ; Map:   MMGREND, CMGR and NEWCONTROL
 ;---------------------------------------------------------------------------------------------------
 NewControl:
+MMGREND:
+CMGR:
         LINK.W    A6,#0
         MOVEM.L   A2-A4,-(SP)
         ; A4 goes down through the arguments from the result on. This is their sequence on the

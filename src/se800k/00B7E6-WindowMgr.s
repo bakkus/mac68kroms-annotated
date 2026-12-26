@@ -73,7 +73,7 @@
 ;
 ; COLOR. GetCWMgrPort, SetWinColor, SetCtlColor, GetAuxWin and GetAuxCtl are for Color QuickDraw,
 ; which this ROM does not have. No trap goes to them, and no code in this ROM calls them. The same
-; is true for StoreColorPair. PortToBitMap and CallWCalc have a test for a color port.
+; is true for StoreColorPair. WMGR and CallWCalc have a test for a color port.
 ;
 ; WHERE TO START. Read NewWindow, PaintOne, PaintBehind and DrawNew first, and then ShowHide. After
 ; these, read SelWin1 with BTF1, and then MoveWindow. Many routines jump to a common end, such as
@@ -83,7 +83,7 @@
 ; faults.
 
 ;---------------------------------------------------------------------------------------------------
-; PortToBitMap                                                                              $00B7E6
+; WMGR                                                                                      $00B7E6
 ;
 ; Gives the address of the bit map of a port. In a standard GrafPort the BitMap is a part of the
 ; record. In a color port the same position has a handle to a PixMap. The SE has no Color QuickDraw,
@@ -93,16 +93,15 @@
 ; Out:   A0.L  its BitMap or PixMap. The field `bounds` is at the same offset in each record.
 ; Uses:  A0
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:560-570
-; Name:  Apple, WindowMgr.a:560. The map has only WMGR here: the Window Manager starts with this
-;        routine.
+; Name:  Apple, map: the name of the module. The routine is PortToBitMap in WindowMgr.a:560
 ;---------------------------------------------------------------------------------------------------
-PortToBitMap:
+WMGR:
         ADDQ.W    #portBits,A0
         TST.W     rowBytes(A0)                  ; bit 15 = 1: a color port
-        BPL.S     PortToBitMap.exit             ; a standard port
+        BPL.S     WMGR.exit                     ; a standard port
         MOVEA.L   (A0),A0                       ; the handle to the PixMap
         MOVEA.L   (A0),A0                       ; its address
-PortToBitMap.exit:
+WMGR.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -286,7 +285,7 @@ CalcVis.visible:
         BSR.S     SubStructLoop                 ; subtract the windows in front
         MOVE.L    D4,-(SP)
         MOVEA.L   A2,A0
-        BSR.W     PortToBitMap                  ; A0 = the bit map of the window
+        BSR.W     WMGR                          ; A0 = the bit map of the window
         MOVE.L    bounds(A0),-(SP)              ; its top left makes global coordinates local
         _OfsetRgn                               ; OffsetRgn in Inside Macintosh
         BRA.S     CalcVis.exit
@@ -1588,7 +1587,7 @@ MoveGuts:
         SUBQ.W    #4,SP                         ; space for the current position
         MOVE.L    portRect(A3),-(SP)            ; top left, local
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap                  ; A0 = the bit map
+        BSR.W     WMGR                          ; A0 = the bit map
         MOVE.L    bounds(A0),-(SP)
         BSR.S     DeltaPoint                    ; portRect - bounds = the current position, global
         BSR.S     DeltaPoint                    ; new position - current position
@@ -1601,7 +1600,7 @@ MoveGuts:
         MOVE.L    D3,-(SP)
         _OfsetRgn
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap                  ; the bit map again, because _OfsetRgn changed A0
+        BSR.W     WMGR                          ; the bit map again, because _OfsetRgn changed A0
         PEA       bounds(A0)
         MOVE.L    D3,-(SP)
         BSR.W     NegWords                      ; change the sign of the distance on the stack
@@ -2210,7 +2209,7 @@ BTF1.nextAbove:
         TST.B     wVisible(A4)
         BEQ.S     BTF1.skip                     ; a hidden window hides nothing
         MOVEA.L   A4,A0
-        BSR.W     PortToBitMap                  ; A0 = the bitmap of the port
+        BSR.W     WMGR                          ; A0 = the bitmap of the port
         MOVE.L    bounds(A0),D6                 ; top left corner of the bounds
         MOVE.L    visRgn(A4),D5
         ; The visRgn has local coordinates and the structRgn has global ones. The region goes to
@@ -2350,7 +2349,7 @@ BeginUpdate:
         MOVEM.L   D3-D4/A3,-(SP)
         MOVEA.L   $10(SP),A3                    ; the window
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap                  ; A0 = the bitmap of the port
+        BSR.W     WMGR                          ; A0 = the bitmap of the port
         MOVE.L    bounds(A0),D3
         MOVE.L    visRgn(A3),D4
         ; The saved copy has global coordinates. Thus it stays correct if the application calls
@@ -2393,7 +2392,7 @@ EndUpdate:
         MOVE.L    (SP),-(SP)                    ; for CopyRgn: the source
         MOVE.L    (SP),-(SP)                    ; for OfsetRgn
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap                  ; A0 = the bitmap of the port
+        BSR.W     WMGR                          ; A0 = the bitmap of the port
         MOVE.L    bounds(A0),-(SP)
         _OfsetRgn                               ; from global to local, with the current origin
         MOVE.L    visRgn(A3),-(SP)
@@ -2505,7 +2504,7 @@ DragWindow.outline:
         MOVE.L    A3,-(SP)
         MOVE.L    portRect(A3),D0
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap
+        BSR.W     WMGR
         SUB.W     bounds+left(A0),D0            ; horizontal, global
         ADD.W     D5,D0                         ; + movement
         MOVE.W    D0,-(SP)
@@ -2794,7 +2793,7 @@ IValCommon:
         MOVEA.L   (A0),A3                       ; A3 = thePort. It must be a window.
         MOVE.L    $14(SP),D4                    ; D4 = the region
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap                  ; A0 = the bitmap of the port
+        BSR.W     WMGR                          ; A0 = the bitmap of the port
         MOVE.L    bounds(A0),D3
         MOVE.L    D4,-(SP)
         MOVE.L    D3,-(SP)
@@ -2915,7 +2914,7 @@ GrowWindow:
         MOVE.L    portRect+botRight(A3),botRight(A4)
         MOVE.L    A4,-(SP)
         MOVEA.L   A3,A0
-        BSR.W     PortToBitMap
+        BSR.W     WMGR
         MOVE.L    bounds(A0),-(SP)
         BSR.W     NegWords                      ; from local to global
         _OffsetRect
