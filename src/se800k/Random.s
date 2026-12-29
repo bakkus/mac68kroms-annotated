@@ -14,6 +14,7 @@
 ; bits below them, and no division is necessary.
 ;
 ; In:    randSeed  the seed, from 1 to 2^31 - 2
+;        (A5).L  address of the QuickDraw globals
 ; Out:   4(SP).W  the result, in the space that the caller made
 ;        randSeed  the new seed
 ; Uses:  D0-D2, A0

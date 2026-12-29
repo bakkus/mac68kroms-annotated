@@ -51,6 +51,8 @@
 ;     Hardware   Steve Smith, Earl Edwards, H.L. Cheung, John Neil, Peter Krause, S.L. Chok
 ;     Software   Amy Rapport, Dave Wong, John Cary, K.C. Chin, Paul Mercer
 ;
+; This file does not show the content of the files.
+;
 ; INITIALS IN OTHER ROMS. The ROM of the Portable has lists of initials in its last bytes. The ROM
 ; of the Classic II has them from $04D22E. The line numbers here are those of the source of Apple.
 ;
@@ -73,8 +75,6 @@
 ; wrote OS/StartMgr/USTNonCritTsts.a (line 12). Changes of 1989 and 1990 in this file have the
 ; initials SES (lines 172-181). But a note of 1993 has SES for Steven Swenson
 ; (Internal/Asm/SysPrivateEqu.a:41).
-;
-; This file does not show the content of the files.
 
 ROMDiskScratch:
         ; Technical Note HW 13 tells to put the name of the version here. This ROM has no name.
@@ -15210,8 +15210,8 @@ rom.b590:
         DC.B      $C0,$D2,$B8,$F4,$9B,$8B,$43,$4C,$35,$23
         ; The first 98 bytes of block 590 again. The full block is above. No code reads these.
 ROMDiskEnd:
-        DC.B      $00,$FF,$67,$6E,$42,$2E,$FD,$4A,$FE,$66,$4E,$80,$60,$40,$16,$10,$84,$4D,$46,$18
-        DC.B      $02,$9F,$44,$83,$D0,$10,$88,$48,$9C,$76,$A9,$48,$8C,$2B,$1D,$83,$3B,$00,$44,$82
-        DC.B      $80,$CE,$C0,$0F,$91,$95,$E7,$64,$F6,$41,$03,$D3,$E4,$0C,$91,$DF,$0B,$94,$95,$14
-        DC.B      $E2,$F0,$7A,$A4,$E4,$3F,$AD,$91,$C2,$FA,$D9,$14,$2F,$AD,$92,$06,$18,$04,$54,$9F
-        DC.B      $0F,$C9,$C4,$70,$00,$8F,$7B,$1D,$F0,$48,$0C,$EF,$C3,$C6,$D0,$C0,$22,$B0
+        DC.B      $00,$FF,$67,$6E,$42,$2E,$FD,$4A,$FE,$66,$4E,$80,$60,$40,$16,$10,$84,$4D,$46,$18 ; bytes 0 to 19
+        DC.B      $02,$9F,$44,$83,$D0,$10,$88,$48,$9C,$76,$A9,$48,$8C,$2B,$1D,$83,$3B,$00,$44,$82 ; bytes 20 to 39
+        DC.B      $80,$CE,$C0,$0F,$91,$95,$E7,$64,$F6,$41,$03,$D3,$E4,$0C,$91,$DF,$0B,$94,$95,$14 ; bytes 40 to 59
+        DC.B      $E2,$F0,$7A,$A4,$E4,$3F,$AD,$91,$C2,$FA,$D9,$14,$2F,$AD,$92,$06,$18,$04,$54,$9F ; bytes 60 to 79
+        DC.B      $0F,$C9,$C4,$70,$00,$8F,$7B,$1D,$F0,$48,$0C,$EF,$C3,$C6,$D0,$C0,$22,$B0 ; bytes 80 to 97

@@ -16,8 +16,8 @@
 ; 512 entries). The dispatcher uses only the tables in RAM. Thus a program or a System file can
 ; replace the routine of each trap.
 ;
-; BOOT BLOCKS. BootMe starts the system from a disk. FindStartupDevice finds
-; the disk and puts its first 1024 bytes at A6. They start with a record that controls the boot:
+; BOOT BLOCKS. BootMe starts the system from a disk. FindStartupDevice finds the disk and puts its
+; first 1024 bytes at A6. They start with a record that controls the boot:
 ;
 ;     0    the signature 'LK'
 ;     2    bbEntry        code, which BootMe calls only if bbVersion tells it

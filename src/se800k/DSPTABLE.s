@@ -3,9 +3,9 @@
 ; $01AA9C-$01AF1C
 ;
 ; This table gives the routine in the ROM for each A-trap. The header of the ROM has its offset at
-; DISPOFF. At startup, InitDispatcher unpacks it to ToolTable and OSTable in
-; RAM. The dispatcher (DSPATCH.s) uses only these 2 tables. Thus a patch can change
-; an entry there. Of the 768 traps, 108 have no routine here, and go to BadTrap.
+; DISPOFF. At startup, InitDispatcher unpacks it to ToolTable and OSTable in RAM. The dispatcher
+; (DSPATCH.s) uses only these 2 tables. Thus a patch can change an entry there. Of the 768 traps,
+; 108 have no routine here, and go to BadTrap.
 ;
 ; AN EXAMPLE. The routine of $A8FF, GetFontName, is at $019D02. The entry of the next trap is $E3.
 ; The low 7 bits are $63, thus GetFNum is $63 * 2 = $C6 bytes after it, at $019DC8. The next entry
@@ -20,16 +20,20 @@
 DSPTABLE:
 DISPTABLE:
 RESTOP:
-; The packed table of the trap routines. The first 512 entries are the Toolbox
-; traps $A800-$A9FF, for ToolTable at $0E00. The next 256 entries are the OS traps $A000-$A0FF, for OSTable at $0400.
+; The packed table of the trap routines. The first 512 entries are the Toolbox traps $A800-$A9FF,
+; for ToolTable at $0E00. The next 256 entries are the OS traps $A000-$A0FF, for OSTable at $0400.
 ;
-; An entry gives the address of the routine, usually as the distance from the routine of the entry before it. An entry without
-; a routine does not change that address. The first byte shows the type of the entry:
+; An entry gives the address of the routine, usually as the distance from the routine of the entry
+; before it. An entry without a routine does not change that address. The first byte shows the type
+; of the entry:
 ;
-;   $80         the trap has no routine. InitDispatcher keeps the address of the error routine in the table in RAM.
+;   $80         the trap has no routine. InitDispatcher keeps the address of the error routine in
+;               the table in RAM.
 ;   $81-$FE     1 byte. The low 7 bits * 2 = the distance, only forward: 2 to 252 bytes.
-;   $FF         5 bytes. The next 4 bytes are the offset of the routine in the ROM. The code uses this for large distances.
-;   $00-$7F     2 bytes. This is a number of 15 bits with a sign. The number * 2 = the distance: -32768 to 32766 bytes.
+;   $FF         5 bytes. The next 4 bytes are the offset of the routine in the ROM. The code uses
+;               this for large distances.
+;   $00-$7F     2 bytes. This is a number of 15 bits with a sign. The number * 2 = the distance:
+;               -32768 to 32766 bytes.
 ;   $00,$00     the end of the table. Thus the distance 0 is not possible.
 ;
 ; This makes the 768 addresses (3072 bytes) fit into 1152 bytes. But if one routine moves,
@@ -37,13 +41,15 @@ RESTOP:
 ;
 ; The 4 bytes of an offset are DC.B here: DC.L starts at an even address, and most offsets do not.
 ;
-; Each row below has the trap, its name, and the name of its routine. Some traps have no name in Apple's files.
+; Each row below has the trap, its name, and the name of its routine. Some traps have no name in
+; Apple's files.
 ;
-; 13 Toolbox traps from $A81A to $A854 go to a routine of the operating system, for example $A81A to GetZone. The trap with the same low byte
-; from $A000 goes to the same routine: $A01A also goes to GetZone. The names in these rows are from later ROMs, which use the numbers for other
-; routines. The source of 1994 gives the reason for them: some applications, such as OverVue, used the incorrect number, thus the Macintosh
-; Plus kept these traps (Patches/ToolboxCastration.a:19-40). A patch of 1988 removes 12 of them from the table in RAM. It keeps $A832,
-; because OverVue uses it.
+; 13 Toolbox traps from $A81A to $A854 go to a routine of the operating system, for example $A81A to
+; GetZone. The trap with the same low byte from $A000 goes to the same routine: $A01A also goes to
+; GetZone. The names in these rows are from later ROMs, which use the numbers for other routines.
+; The source of 1994 gives the reason for them: some applications, such as OverVue, used the
+; incorrect number, thus the Macintosh Plus kept these traps (Patches/ToolboxCastration.a:19-40). A
+; patch of 1988 removes 12 of them from the table in RAM. It keeps $A832, because OverVue uses it.
 ;
 ; Apple: OS/TrapDispatcher/Dispatch.a:507-521 (the form of the table)
 
@@ -70,14 +76,14 @@ RESTOP:
         DC.B      $83                           ; $A81B _HCreateResFile: SetZone
         DC.B      $1F,$46                       ; $A81C _Count1Types: Count1Types
         DC.B      $61,$03                       ; $A81D _InvalMenuBar: MaxMem
-        DC.B      $D1                           ; $A81E: NewPtr
+        DC.B      $D1                           ; $A81E _SaveRestoreBits: NewPtr
         DC.B      $1F,$03                       ; $A81F _Get1Resource: Get1Resource
         DC.B      $A2                           ; $A820 _Get1NamedResource: Get1NamedResource
         DC.B      $05,$38                       ; $A821 _MaxSizeRsrc: MaxSizeRsrc
         DC.B      $5B,$DF                       ; $A822 _ResourceDispatch: NwHandle
         DC.B      $91                           ; $A823 _AliasDispatch: DsposeHandle
         DC.B      $96                           ; $A824: SetHandleSize
-        DC.B      $7F,$FA                       ; $A825: GetHandleSize
+        DC.B      $7F,$FA                       ; $A825 _MenuDispatch: GetHandleSize
         DC.B      $14,$D3                       ; $A826 _InsMenuItem: InsMenuItem
         DC.B      $12,$BA                       ; $A827 _HideDItem: HideDItem
         DC.B      $AF                           ; $A828 _ShowDItem: ShowDItem
@@ -115,13 +121,13 @@ RESTOP:
         DC.B      $99                           ; $A844 _X2Fix: X2Fix
         DC.B      $7F,$EA                       ; $A845 _Frac2X: Frac2X
         DC.B      $99                           ; $A846 _X2Frac: X2Frac
-        DC.B      $7F,$2E                       ; $A847: FracCos
-        DC.B      $84                           ; $A848: FracSin
-        DC.B      $7F,$AC                       ; $A849: FracSqrt
-        DC.B      $7F,$6C                       ; $A84A: FracMul
-        DC.B      $E9                           ; $A84B: FracDiv
+        DC.B      $7F,$2E                       ; $A847 _FracCos: FracCos
+        DC.B      $84                           ; $A848 _FracSin: FracSin
+        DC.B      $7F,$AC                       ; $A849 _FracSqrt: FracSqrt
+        DC.B      $7F,$6C                       ; $A84A _FracMul: FracMul
+        DC.B      $E9                           ; $A84B _FracDiv: FracDiv
         DC.B      $52,$EE                       ; $A84C _UserDelay: CompactMem
-        DC.B      $2D,$15                       ; $A84D: FixDiv
+        DC.B      $2D,$15                       ; $A84D _FixDiv: FixDiv
         DC.B      $80,$80                       ; $A84E to $A84F: no routine
         DC.B      $15,$82                       ; $A850 _InitCursor: InitCursor
         DC.B      $88                           ; $A851 _SetCursor: SetCursor
@@ -677,7 +683,7 @@ RESTOP:
         DC.B      $85                           ; $A068 _HClrRBit: HNoRSRC
         DC.B      $8E                           ; $A069 _HGetState: HGetFlags
         DC.B      $87                           ; $A06A _HSetState: HSetFlags
-        DC.B      $FF                           ; $A06B: TestManager
+        DC.B      $FF                           ; $A06B _TestManager: TestManager
         DC.B      0,(TestManager-MYFIRSTPROC)>>16,(TestManager-MYFIRSTPROC)>>8&$FF,(TestManager-MYFIRSTPROC)&$FF
         DC.B      $76,$E5                       ; $A06C _InitFS: InitFS
         DC.B      $F5                           ; $A06D _InitEvents: InitEvents

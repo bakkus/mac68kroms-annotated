@@ -15,6 +15,7 @@
 ;        6(SP).W  width of the corner ovals
 ;        8(SP).L  address of the rectangle
 ;        $C(SP).B verb: 0 frame, 1 paint, 2 erase, 3 invert, 4 fill
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: RRects.a:19-87

@@ -14,7 +14,7 @@
 ; In:    12(SP).L  srcRgnA
 ;        8(SP).L   srcRgnB
 ;        4(SP).L   dstRgn, the region that gets the result. It can be one of the sources.
-; Out:   none
+; Out:   none. If memory is full, NewHandle or SetHSize stops with system error 25.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Regions.m.a:664-674
 ;---------------------------------------------------------------------------------------------------
@@ -30,7 +30,7 @@ SectRgn:
 ; PROCEDURE UnionRgn(srcRgnA, srcRgnB, dstRgn: RgnHandle)
 ;
 ; In:    the same as SectRgn
-; Out:   none
+; Out:   none. If memory is full, NewHandle or SetHSize stops with system error 25.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Regions.m.a:678-685
 ;---------------------------------------------------------------------------------------------------
@@ -46,7 +46,7 @@ UnionRgn:
 ; PROCEDURE DiffRgn(srcRgnA, srcRgnB, dstRgn: RgnHandle)
 ;
 ; In:    the same as SectRgn
-; Out:   none
+; Out:   none. If memory is full, NewHandle or SetHSize stops with system error 25.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Regions.m.a:689-695
 ;---------------------------------------------------------------------------------------------------
@@ -62,7 +62,7 @@ DiffRgn:
 ; PROCEDURE XorRgn(srcRgnA, srcRgnB, dstRgn: RgnHandle)
 ;
 ; In:    the same as SectRgn
-; Out:   none
+; Out:   none. If memory is full, NewHandle or SetHSize stops with system error 25.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Regions.m.a:699-706
 ;---------------------------------------------------------------------------------------------------

@@ -27,7 +27,8 @@
 ;        12(SP).L  the handle of the points
 ;        8(SP).L  address of a word: the number of bytes in use
 ;        4(SP).L  address of a word: the size of the block
-; Out:   the points in the block, and the 2 words
+; Out:   the points in the block, and the 2 words. If the block cannot grow, the system stops
+;        with error 25
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/PutLine.m.a:45-236
 ;---------------------------------------------------------------------------------------------------
@@ -104,8 +105,8 @@ PutLine.sorted:
         ADD.L     D0,D1
         ; Adjust the start for the slope: + slope if it is from 0 to less than 1, + 1 if it is less
         ; than -1. DrawLine adjusts its left edge with the same values. If the slope is not
-        ; negative, it also subtracts pen height * slope. Thus the outline has the left edge of a line
-        ; that has a pen of height 0. No source tells why an outline has this edge.
+        ; negative, it also subtracts pen height * slope. Thus the outline has the left edge of a
+        ; line that has a pen of height 0. No source tells why an outline has this edge.
         MOVE.L    #$10000,D0                    ; 1.0
         TST.L     D7
         BMI.S     PutLine.toLeft                ; the line goes to the left

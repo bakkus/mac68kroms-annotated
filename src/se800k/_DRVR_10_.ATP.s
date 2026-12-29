@@ -1097,8 +1097,8 @@ ATPCheckTime.retry:
         BSR.W     CountATPRetry
         BCS.S     ATPCheckTime.failed
         ; If timeoutVal is 0, the timer first goes from 0 to 255, thus the first new try comes after
-; 256 seconds. After that, the timer stays at 0, and the code uses all tries with
-        ; no time between them. If retryCount is 255, this continues until the call is complete.
+        ; 256 seconds. After that, the timer stays at 0, and the code uses all tries with no time
+        ; between them. If retryCount is 255, this continues until the call is complete.
         MOVE.B    timeoutVal(A0),nsTimer(A0)
         MOVEA.W   D2,A1                         ; BuildATPRequest changes D2. CallMPPAsync keeps A1
         BSR.W     BuildATPRequest
@@ -1482,9 +1482,9 @@ ATPListener.found:
 ATPReadResp:
         ; A bug: for a SendRequest, the code did not examine the transaction ID before this point.
         ; .MPP always opens the free dynamic socket with the highest number. Thus a response to the
-        ; last request can come to the socket of this request. Its data then replaces the correct data
-        ; in the buffer. ATPGotResponse discards the packet, but only after that. A patch for the SE
-        ; examines the ID first (PatchSEROM.a:2914-2999).
+        ; last request can come to the socket of this request. Its data then replaces the correct
+        ; data in the buffer. ATPGotResponse discards the packet, but only after that. A patch for
+        ; the SE examines the ID first (PatchSEROM.a:2914-2999).
         MOVE.B    atpRespNo-atpHdSz(A3),D3
         CMP.B     numOfBuffs(A5),D3
         BCC.S     ATPIgnore                     ; no buffer for this response
@@ -1620,8 +1620,8 @@ ATPReplyListener.status:
         BSR.W     GetATPSendBlock
         BEQ.S     ATPReplyListener.complete     ; a send block is free
         ; No send block is free. Set the bit of this response again, as if the packet did not come.
-        ; The next try of the request then requests it again, and this code does its work at that time.
-        ; A bug: numOfResps counts this response again at each such try.
+        ; The next try of the request then requests it again, and this code does its work at that
+        ; time. A bug: numOfResps counts this response again at each such try.
         SWAP      D2                            ; D2 = the response number
         BSET      D2,currBitmap(A0)
         BRA.S     ATPReplyRTS
@@ -1811,7 +1811,8 @@ ATPIntsOn.byteOK:
 ; a checksum, but not one without a checksum.
 ;
 ; A request that comes when no GetRequest waits has a buffer of 0 bytes. If it has data and a
-; checksum, this routine also refuses it. Then ATP does not send the responses of an exactly-once request again.
+; checksum, this routine also refuses it. Then ATP does not send the responses of an exactly-once
+; request again.
 ;
 ; In:    Z     the result of ReadRest. If Z is 0, the routine returns immediately
 ;        A2.L  the .MPP variables, with the LAP, DDP and ATP headers in the read header area

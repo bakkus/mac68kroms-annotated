@@ -9,6 +9,7 @@
 ; Sets the width that the Font Manager adds to each space character in the current port.
 ;
 ; In:    4(SP).L  the width in pixels, a Fixed number
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0
 ; Apple: QuickDraw 1984: Text.a:318-328

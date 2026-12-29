@@ -3,8 +3,8 @@
 ; $003EE6-$00404C
 ;
 ; This module keeps the event queue. Interrupt handlers put events into it with _PostEvent, for
-; example for a key, the mouse button or a disk. The Toolbox Event Manager in MISCMGR.s
-; gets them with _GetOSEvent, and adds the activate and update events.
+; example for a key, the mouse button or a disk. The Toolbox Event Manager in MISCMGR.s gets them
+; with _GetOSEvent, and adds the activate and update events.
 ;
 ; THE QUEUE. An element has 22 bytes.
 ;

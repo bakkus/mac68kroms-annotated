@@ -11,6 +11,7 @@
 ; PROCEDURE GetPen(VAR pt: Point)
 ;
 ; In:    4(SP).L  address of the result
+;        (A5).L   address of the QuickDraw globals
 ; Out:   the point at that address
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/Lines.m.a:328-339

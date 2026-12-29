@@ -18,6 +18,7 @@
 ; the block.
 ;
 ; In:    4(SP).L  the new point
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Lines.m.a:216-270

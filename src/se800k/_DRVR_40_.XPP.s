@@ -253,7 +253,8 @@ ASPCloseAll:
 ASPAbortOS:
         ; Control call 248: stop an open call that waits for the server. This is possible only after
         ; ATP opens the socket, while the request to the server waits. The open call then ends with
-        ; reqAborted.
+        ; reqAborted. While ATP closes the socket after an error of the open call, the abort call
+        ; also gives 0, but the open call keeps its error.
         MOVEA.L   abortSCBPtr(A0),A2
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
@@ -1318,7 +1319,9 @@ ASPListen.sizeOK:
         ; Find the last part, and put its size into the BDS. The calculation with size - 1 gives a
         ; part of 1 to 578 bytes. It is also correct for a size of 0: the result is one part of 0
         ; bytes. A fault: there is no limit of 4624 bytes here, and the BDS has 8 entries at most.
-        ; For a larger size, the code writes after the BDS, and .ATP gives badBuffNum.
+        ; For a larger size up to 32768, the code writes after the BDS, and .ATP gives badBuffNum.
+        ; Above 32768, the size becomes negative, and the code writes before the BDS. From 64960, it
+        ; writes a negative size into the first entry, and numOfBuffs is 1.
         SUBQ.W    #1,D1
         EXT.L     D1
         DIVS.W    #atpMaxData,D1

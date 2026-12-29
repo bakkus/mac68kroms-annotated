@@ -1,5 +1,6 @@
 ; MEMTEST.s
-; The power-on tests, the Test Manager, and the tests of the RAM and the ROM (OS/StartMgr/USTStartUp.a, USTTestMgr.a, STCritTests.a)
+; The power-on tests, the Test Manager, and the tests of the RAM and the ROM
+; (OS/StartMgr/USTStartUp.a, USTTestMgr.a, STCritTests.a)
 ; $0019E8-$0029B4
 ;
 ; THE FIRST PART, from MEMTEST, is for StartTest1: a table of exception vectors and their handlers.
@@ -56,8 +57,6 @@
 ;     TestManager   The trap $A06B, for a program. It returns no result. With the flag tmPram it
 ;                   writes D7, D6, a mark and a sum to bytes 240-251 of the parameter RAM.
 ;
-; WHERE TO START. Read StartTest1, then the command list at TMRestart.
-;
 ; THE LAST PART, from ClkWpOff, has the tests for StartTest1, the Test Manager and the burn-in
 ; (BurnIn.s). Only ClkWpOff is for the clock chip. The Test Manager and the burn-in use it to write
 ; their results. The routines of the traps for the clock and the parameter RAM are in SYSUTIL.s and
@@ -79,6 +78,8 @@
 ; patterns again and again, and the exclusive OR of 2 of them gives the other one. Then each long
 ; changes the next long, 2 times. A bad bit moves with it to the end of the RAM, thus the test
 ; compares only the last 3 longs. RevMod3Test does the same from the top down.
+;
+; WHERE TO START. Read StartTest1, then the command list at TMRestart.
 ;
 ; FAULTS. TstBusError, StartTest1, TestManager, TMRestart, TMPutNBytes and ExtRAMTest have faults.
 
@@ -1027,11 +1028,11 @@ TMMaskTest.checkStop:
         BTST      #tmStop,D7
         BNE.W     TMTestsDone
 TMMaskNext:
-        ; After an error without tmStop and tmLoop, the next cycle starts, and D6 keeps the bad bits.
-        ; Tests 1, 2, 4, 5 and 6 only set bits in D6. If one of them is the first test of the mask, it
-        ; thus gives an error again, also if its result is good. The tests after it do not start.
-        ; An exception: tests 2 and 5 clear the high word of D6. Test 3 can have its bad bits only
-        ; there.
+        ; After an error without tmStop and tmLoop, the next cycle starts, and D6 keeps the bad
+        ; bits. Tests 1, 2, 4, 5 and 6 only set bits in D6. If one of them is the first test of the
+        ; mask, it thus gives an error again, also if its result is good. The tests after it do not
+        ; start. An exception: tests 2 and 5 clear the high word of D6. Test 3 can have its bad bits
+        ; only there.
         ; Next cycle. The bit of test 7 gives 256 more cycles. Test 7 itself has no function. Its
         ; bit stays 1 until the counter is 0 for the first time.
         SUBQ.B    #1,D7
@@ -1488,7 +1489,7 @@ TMRestart.tailText:
 ; In:    D7    flags
 ;        A6    return address
 ; Out:   D5.W  $8000 = no input. If not, the high byte has the error bits of the SCC, and the low
-;        byte is the input
+;              byte is the input
 ;        D5    after a `*`, the input is also in the high word, as the command
 ; Uses:  D0, D5, A2
 ; Name:  ours. Apple: GetChar, USTTestMgr.a:2428
@@ -2320,7 +2321,7 @@ RevMod3Test.patterns:
 ; In:    D6.L  0 from the caller
 ;        A6    the return address. The code uses no stack
 ; Out:   D6.L  bit 0 = the sum of the even bytes is bad, bit 1 = the sum of the odd bytes is bad.
-;        Bits 2 and 3 are for more chips
+;              Bits 2 and 3 are for more chips
 ; Uses:  D0-D6, A0-A2
 ; Name:  Apple, STCritTests.a:663
 ; Apple: OS/StartMgr/STCritTests.a:663-767

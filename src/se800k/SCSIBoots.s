@@ -5,10 +5,10 @@
 ; This module loads the drivers of the SCSI disks at the start.
 ;
 ; SCSI DRIVERS. The ROM has no driver for SCSI disks. The driver is on each disk, and SCSIBoots
-; loads it. FindStartupDevice causes a call of SCSIBoots before each cycle
-; through the drives, because a disk can start slowly. SCSIDrvrs has a bit for each SCSI ID that
-; SCSIBoots must ignore. These are the ID of the Macintosh, and each ID for which OpenIt found a
-; driver in block 0, also if this driver did not start.
+; loads it. FindStartupDevice causes a call of SCSIBoots before each cycle through the drives,
+; because a disk can start slowly. SCSIDrvrs has a bit for each SCSI ID that SCSIBoots must ignore.
+; These are the ID of the Macintosh, and each ID for which OpenIt found a driver in block 0, also if
+; this driver did not start.
 ;
 ; ON THE DISK. OpenIt reads block 0 first. It has the signature 'ER', the block size, and a list of
 ; drivers with the first block and the length of each one. The partition map starts at block 1, with
@@ -78,8 +78,8 @@ SCSIBoots.skip:
 ; OpenIt                                                                                    $004080
 ;
 ; Loads and starts the driver of one SCSI disk. Block 0 of the disk tells where the driver is. If
-; the disk has a partition map, the routine also makes sure that the checksum of the driver is
-; correct. Then it gives the map entry of the HFS partition to the driver.
+; the disk has a partition map with an entry for the driver, the checksum of the driver must be
+; correct. Then it gives the map entry of the HFS partition to the driver, if there is a map.
 ;
 ; The driver gets D5 = the SCSI ID, A0 = the map entry, and D7 = sbData of block 0. If block 1 has
 ; no signature PM, A0 points to block 1. If DoCksum examined the driver, D7 has the last byte of the
@@ -87,13 +87,13 @@ SCSIBoots.skip:
 ; driver that agrees with it does not use D7.
 ;
 ; The SCSI driver in the program Apple HD SC Setup 1.1 to 1.5 (1987) gives D7 to its start routine
-; as an argument. That routine loads the argument into D0, but it does not use it. Then it puts a different
-; value into D0. Thus D7 has no effect. The SCSI driver 7.3.5 (1988-1995) does not read the D7 of its
-; caller.
+; as an argument. That routine loads the argument into D0, but it does not use it. Then it puts a
+; different value into D0. Thus D7 has no effect. The SCSI driver 7.3.5 (1988-1995) does not read
+; the D7 of its caller.
 ;
-; The SCSI driver of Storage Dimensions, on 4 Developer CDs of 1992, does not read this D7. It uses D5 and A0.
-; The start code of the other drivers of Apple does not use this D7. The drivers of FWB, La Cie, Surf City
-; and Transoft also do not use it.
+; The SCSI driver of Storage Dimensions, on 4 Developer CDs of 1992, does not read this D7. It uses
+; D5 and A0. The start code of the other drivers of Apple does not use this D7. The drivers of FWB,
+; La Cie, Surf City and Transoft also do not use it.
 ;
 ; In:    D5.W  the SCSI ID
 ; Out:   D0.L  0 if the driver started, or if the disk did not give block 0. -1 if the disk has no

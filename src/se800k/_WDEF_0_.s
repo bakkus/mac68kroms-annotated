@@ -4,8 +4,7 @@
 ;
 ; This resource draws the frames of the standard windows. It calculates the regions of a window, and
 ; finds the part of the window at a point. The Window Manager calls it. The window record and the
-; use of the 2 regions are in WMGR.s. The windows with round corners are in
-; _WDEF_1_.s.
+; use of the 2 regions are in WMGR.s. The windows with round corners are in _WDEF_1_.s.
 ;
 ; MESSAGES. WDef0Main gets a message from 0 to 6 and calls its routine from the table docProcs. It
 ; makes the Window Manager port the current port. Only DrawGIcon draws in the port of the window.
@@ -160,6 +159,7 @@ WDef0Main.docProcs:
 ; In:    D6.W  varCode
 ;        D7.W  height of the title bar
 ;        A3  the window
+;        (A5).L  address of the QuickDraw globals
 ; Out:   wZoom(A3).B  1 = the window has a zoom box
 ;        wDataHandle(A3).L  handle of the block
 ; Uses:  D0, D1, A0, A1, A4
@@ -340,6 +340,7 @@ DisposeDoc.exit:
 ;        D7.W  height of the title bar
 ;        A3  the window
 ;        A6  frame of WDef0Main
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. It changes TempRect.
 ; Uses:  D0-D4, A0, A1, A4, and what the grafProcs of the port change
 ; Name:  Apple, StandardWDEF.a:691
@@ -588,6 +589,7 @@ DocDialogFrame:
 ;        D6.W  varCode
 ;        TempRect  the white part of the title bar
 ;        A6  frame of WDef0Main
+;        (A5).L  address of the QuickDraw globals
 ; Out:   D3.W  left end of the space for the title: 6 pixels before the text
 ;        D4.W  right end: 6 pixels after the text, or after the limit for a text that is too long
 ; Uses:  D0-D4, A0, A1, and what the grafProcs of the port change
@@ -653,8 +655,8 @@ DocTitleString.atEnd:
         ADDQ.W    #6,D4
         RTS
 DocZoomBits:
-; The pictures for the boxes in the title bar. The pixels in the columns 0, 14 and 15 continue the lines of the title bar.
-; The zoom box:
+; The pictures for the boxes in the title bar. The pixels in the columns 0, 14 and 15 continue the
+; lines of the title bar. The zoom box:
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
         DC.W      $BFFB                         ; #.###########.##
@@ -1017,6 +1019,7 @@ DocDrawShadow:
 ;        D1.L  height and width of the picture
 ;        A1  the picture: 2 bytes for each row
 ;        TempRect  the destination
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. It writes a BitMap to IconBitmap.
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change
 ; Name:  ours (Apple: PlotSymbol, StandardWDEF.a:1927)
@@ -1052,6 +1055,7 @@ DocPlotSymbol:
 ; smaller each time.
 ;
 ; In:    A3  the window
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. It changes TempRect.
 ; Uses:  D0-D2, A0, A1, A4, and what the grafProcs of the port change
 ; Name:  Apple, StandardWDEF.a:1534

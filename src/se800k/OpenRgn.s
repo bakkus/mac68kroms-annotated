@@ -7,9 +7,9 @@
 ; OpenRgn
 ;
 ; Starts to record a region. Each line and each framed shape, but not an arc, then adds
-; inversion points to a buffer, and CloseRgn makes a region from them. The routine hides
-; the pen during this time, if pnVis was not more than 0. If a polygon is also open, each line goes
-; only into the polygon.
+; inversion points to a buffer, and CloseRgn makes a region from them. The routine hides the pen
+; during this time, if pnVis was not more than 0. If a polygon is also open, each line goes only
+; into the polygon.
 ;
 ; An inversion point is a position (v, h). All pixels below it and to the right of it change their
 ; state between "in the region" and "not in the region".

@@ -243,7 +243,7 @@ PostCompletion.done:
 ;
 ; In:    A0    the parameter block
 ;        A1    the DCE
-; Out:   D0.L  noErr if the request waits in the queue, or the result of the driver
+; Out:   D0.W  noErr if the request waits in the queue, or the result of the driver
 ; Uses:  D0, D1, A0, and what the driver and the completion routine change, but not A1
 ; Name:  Apple, DeviceMgr.a:480
 ; Apple: OS/DeviceMgr.a:465-526
@@ -394,8 +394,8 @@ MapUnit.badUnit:
         MOVE.W    D0,ioResult(A0)
         RTS
 ToFSOpen:
-        ; This is a part of OPEN. The name has no period or no driver has it, thus the
-        ; File Manager opens a file.
+        ; This is a part of OPEN. The name has no period or no driver has it, thus the File Manager
+        ; opens a file.
         MOVEA.L   D5,A0
         MOVE.W    ioTrap(A0),D1                 ; the File Manager must have the trap word again
         MOVEM.L   (SP)+,D3-D5/A2-A4
@@ -570,7 +570,7 @@ OPEN.callOpen:
         BPL.S     OPEN.opened                   ; no error
         MOVEA.L   D5,A0
         CLR.W     ioRefNum(A0)
-        BCLR      #dOpened,dCtlFlags+1(A1)      ; the driver stays closed
+        BCLR      #dOpened,dCtlFlags+1(A1)      ; the driver is closed after this, also a desk accessory that was open before
         BRA.S     UnLkStuff
 OPEN.opened:
         NOP                                     ; no effect. In Apple's source, the code for slots comes after this
@@ -661,7 +661,7 @@ CLOSE.wait:
 ;
 ; In:    A0    the parameter block
 ;        D1.W  the trap word: bit 9 = immediate, bit 10 = asynchronous
-; Out:   D0.L  the result. For an asynchronous call, the result comes later in ioResult, which is 1
+; Out:   D0.W  the result. For an asynchronous call, the result comes later in ioResult, which is 1
 ;        until then. After an immediate call it stays 1, if no driver or error changes it
 ; Uses:  D0-D2, A0, A1, and what the completion routine changes
 ; Apple: OS/DeviceMgr.a:1281-1350
@@ -786,8 +786,8 @@ Status.getDCE:
 ; The trap _KillIO: stops all requests of a driver. The driver gets control call 1 and must stop its
 ; work. Then the routine removes each request from the queue with the result abortErr.
 ;
-; A driver must return from this call with an RTS, and not through IODone. The .Sony driver does not do
-; this. See ctlKillIO.
+; A driver must return from this call with an RTS, and not through IODone. The .Sony driver does not
+; do this. See ctlKillIO.
 ;
 ; In:    A0    the parameter block: ioRefNum. The routine writes csCode
 ; Out:   D0.L  the result, also in ioResult
@@ -905,8 +905,9 @@ MpUnitNum.badUnit:
 ;---------------------------------------------------------------------------------------------------
 ; DrvrRemove                                                                                $0032C6
 ;
-; The trap _DrvrRemove: removes a driver that is not open. It releases the driver and its DCE, and
-; clears the entry in the unit table. It does not call the close routine of the driver.
+; The trap _DrvrRemove: removes a driver that is not open. It releases the DCE and, if the
+; driver is a resource, also the driver. It clears the entry in the unit table. It does not call
+; the close routine of the driver.
 ;
 ; In:    D0.W  the reference number
 ; Out:   D0.L  noErr, badUnitErr, or dRemovErr if the driver is open. An empty unit is no error

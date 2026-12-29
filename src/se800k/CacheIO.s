@@ -12,6 +12,7 @@
 ; no file has a private buffer.
 ; In:    A4.L  the cache buffer header, with the disk block in cbhDBlk
 ;        A2.L  the VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, offLinErr = the disk is not in the drive, ioErr = all other errors. The
 ;        flags agree with D0.W
 ; Uses:  D0
@@ -36,6 +37,7 @@ READBLOCK:
 ; In:    A4.L  the address of the data - lenCBH
 ;        D1.W  the reference number of the file
 ;        A2.L  the VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  as CacheIO
 ; Uses:  D0
 ; Apple: OS/HFS/CacheIO.a:132-135
@@ -51,6 +53,7 @@ WriteOwnBuf:
 ;
 ; Writes a cache buffer to its disk block. It does not change the dirty flag: the callers do that.
 ; In:    A4.L  the cache buffer header
+;        A6.L  the file system stack
 ; Out:   D0.W  as CacheIO
 ; Uses:  D0
 ; Apple: OS/HFS/CacheIO.a:137-176
@@ -206,6 +209,7 @@ RdBlocks:
 ; code for a write.
 ; In:    A0.L  the parameter block of the program. The data goes to ioBuffer + ioActCount
 ;        A2.L  the VCB
+;        A6.L  the file system stack
 ;        D3.L  the first disk block
 ;        D6.L  the number of bytes
 ; Out:   D0.W  as VBASICIO
@@ -260,6 +264,7 @@ WrBlocks:
 ;        D3.L  the first disk block
 ;        D5.L  the byte position in the file, for the tag
 ;        D6.L  the number of bytes
+;        A6.L  the file system stack
 ; Out:   D0.W  as VBASICIO
 ; Uses:  D0
 ; Apple: OS/HFS/CacheIO.a:380-388

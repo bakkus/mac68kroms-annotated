@@ -86,8 +86,8 @@ DrawPicture.savePort:
         CLR.L     (A0)+                         ; playOvalSize
         ; The clip of the caller stays in playUserClip. The port gets a temporary region. PicItem
         ; puts the intersection of the picture's clip and the caller's clip there. The new region is
-        ; empty, thus a picture without a clip opcode does not show on the screen. CheckPic writes this
-        ; opcode when a program records a picture.
+        ; empty, thus a picture without a clip opcode does not show on the screen. CheckPic writes
+        ; this opcode when a program records a picture.
         MOVE.L    clipRgn(A3),-dpPlayState+playUserClip(A6)
         CLR.L     -(SP)
         JSR       NewRgn(PC)

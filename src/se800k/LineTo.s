@@ -13,6 +13,7 @@
 ;
 ; In:    6(SP).W  horizontal coordinate
 ;        4(SP).W  vertical coordinate
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Lines.m.a:143-158

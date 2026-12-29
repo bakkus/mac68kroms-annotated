@@ -97,7 +97,8 @@ PatExpand.done:
         MOVEA.L   (SP)+,A4
         UNLK      A6
         RTS
-PatExpand.doubleTab:                            ; 4 pixels become 8: each bit 2 times
+PatExpand.doubleTab:
+        ; 4 pixels become 8: each bit 2 times
         DC.B      $00,$03,$0C,$0F,$30,$33,$3C,$3F,$C0,$C3,$CC,$CF,$F0,$F3,$FC,$FF
 PatExpand.thinTab:
         ; 4 pixels become 8: each bit with a 0 before it

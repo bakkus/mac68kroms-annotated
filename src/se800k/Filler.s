@@ -17,7 +17,8 @@
 ; Names that Apple's source gives:
 ;     EHB  Ernie Beernink         Toolbox/TextEdit/TextEdit.a:7.
 ;     MBK  Margie Kaptanoglu      Toolbox/TextEdit/TextEdit.a:8.
-;     JTC  Jerome Coonen          Toolbox/ScriptMgr/InternationalPACK.a:14. OS/StartMgr/StartInit.a:11 has Jerome T. Coonen.
+;     JTC  Jerome Coonen          Toolbox/ScriptMgr/InternationalPACK.a:14.
+;                                 OS/StartMgr/StartInit.a:11 has Jerome T. Coonen.
 ;     ABO  Alan Oppenheimer       Libs/InterfaceSrcs/piMAIN.a:8, the Pascal interface of AppleTalk.
 ; Persons who wrote code, with names that agree with the initials. The source does not put a name
 ; beside its initials:
@@ -44,8 +45,8 @@
 ; A page on 68kmla.org has the same names for all 16 groups. Its title is "The cast of characters in
 ; the Mac SE Easter Egg", and the list is of 2020-03-23. It gives no source for the names. It adds
 ; the middle letters:
-;     Steven H Flowers, Frank J Leahy, Rich D Castro, Dave A Holzer, Cary R Clark, Ed M Tecot, Marjorie B Kaptanoglu,
-;     Larry A Kenyon, Ernie H Beernink, C.S. "Tony" Leung.
+;     Steven H Flowers, Frank J Leahy, Rich D Castro, Dave A Holzer, Cary R Clark, Ed M Tecot,
+;     Marjorie B Kaptanoglu, Larry A Kenyon, Ernie H Beernink, C.S. "Tony" Leung.
 ; The comments below 'Ghosts in the ROM' on nycresistor.com have the same names. One comment is from
 ; Ernie Beernink. Some of these persons are in the pictures of resource 'bbmc' ($01D91C). TJ and TAJ
 ; can be the same person, because no ROM that we have contains T J and TAJ in the text at its end. A

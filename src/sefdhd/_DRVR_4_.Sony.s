@@ -3,9 +3,9 @@
 ; $034678-$036C88
 ;
 ; .Sony reads and writes the floppy disks, and the HD20, a hard disk on the floppy disk port. This
-; is the version of the SE FDHD, with the SWIM chip and SuperDrives. InitIOMgr in
-; InitIOMgr.s opens the driver at the start. The Device Manager in IOCORE.s calls
-; it, for the File Manager and for programs.
+; is the version of the SE FDHD, with the SWIM chip and SuperDrives. InitIOMgr in InitIOMgr.s opens
+; the driver at the start. The Device Manager in IOCORE.s calls it, for the File Manager and for
+; programs.
 ;
 ; THE 2 PARTS. SonyDriver2.s has the read of GCR sectors, the format, the verify, and the
 ; control calls 21 to 23. All other code of the driver is here, also the write of GCR sectors, the
@@ -110,10 +110,10 @@
 ;
 ; WHERE TO START. Read jtDiskPrime, GetTrack, OnTrack and jtWakeUp first.
 ;
-; FAULTS. ctlKillIO, AdrDtaErr, jtWakeUp, Wait15Pulses and jtMRdData have faults. The code for the
-; HD20 has faults in DCDGotStatus, DCDReadWrite, jtSendCmd, DCDGetReply and DCDFormatDisk. mFmtTrack
-; has a fault too. jtSeek has a fault too. PrepNewDisk has a fault for a new disk.
-; DiskOpen and jtReSeek have faults too.
+; FAULTS. ctlKillIO, ctlTrkCache, AdrDtaErr, jtWakeUp, Wait15Pulses and jtMRdData have faults. The
+; code for the HD20 has faults in DCDGotStatus, DCDReadWrite, jtSendCmd, DCDGetReply and
+; DCDFormatDisk. mFmtTrack, jtSeek, DiskOpen and jtReSeek have faults too. PrepNewDisk has a fault
+; for a new disk.
 
         DC.L      $C0002610                     ; the header of a heap block: a tag byte and the size, with this header
         DC.L      $00000074                     ; the offset of the master pointer in the zone for ROM resources
@@ -471,10 +471,10 @@ ctlKillIO:
         ; and IODone completes the first request of the queue with -1 and starts the next one. But
         ; the timer continues the work of the first request. If the queue is then empty, OnTrack adds
         ; 512 to the long at $28, the vector of the A-line traps. With a second request, the counts
-        ; of that request can become incorrect. The vector changes
-        ; one time for each sector that the driver reads or writes after that.
-        ; The .Sony drivers of 1985 and 1986 return with an RTS here,
-        ; as the other drivers of this ROM do. The 1994 version has the same fault (Sony.a:553).
+        ; of that request can become incorrect. The vector changes one time for each sector that the
+        ; driver reads or writes after that.
+        ; The .Sony drivers of 1985 and 1986 return with an RTS here, as the other drivers of this
+        ; ROM do. The 1994 version has the same fault (Sony.a:553).
         MOVEQ     #-1,D0
         BRA.W     DiskDone
 ctlSonyFmt:
@@ -517,6 +517,8 @@ jtControl.size:
         BNE.S     jtControl.enable              ; no memory: no cache and no error
         MOVE.L    A0,tcBuffer(A1)
         CLR.W     tcDrive(A1)                   ; the cache is empty
+        ; A fault: the data of the cache stays while it is off, and a write then does not remove its
+        ; sectors. If the cache is on again, the next read of them gets the old data.
 jtControl.enable:
         TST.L     tcBuffer(A1)
         SNE       tcInstalled(A1)
@@ -555,8 +557,8 @@ ctlSonyEjc:
         ; The control call eject for a floppy disk (Sony.a:623-719). It first stops the motor and
         ; waits. Then it sets the strobe line LSTRB while the address of the eject signal is on the
         ; control lines.
-        ; Before that, it moves the head to track 79, away from the important tracks. The driver of the
-        ; first SE does not do this. The 1994 version uses track 40 (Sony.a:635-636).
+        ; Before that, it moves the head to track 79, away from the important tracks. The driver of
+        ; the first SE does not do this. The 1994 version uses track 40 (Sony.a:635-636).
         ; Most of the 800K drives that came back for repair had damage to the head. There is less
         ; damage if the head moves to the inner tracks (SonyPatches.a:6-8).
         BNE.W     DiskDone                      ; no drive
@@ -662,9 +664,8 @@ StatusTbl:
 ; codes.
 ;
 ; In:    A0.L  the parameter block
-; Out:   none. The call ends in DiskDone, with nsDrvErr for a bad drive
-;              number, or statusErr for other calls. Call 6 also gives noDriveErr,
-;              offLinErr or paramErr
+; Out:   none. The call ends in DiskDone, with nsDrvErr for a bad drive number, or statusErr for
+;              other calls. Call 6 also gives noDriveErr, offLinErr or paramErr
 ; Uses:  D0-D3, A0-A4, and what the driver and the completion routine change
 ; Name:  Apple, Sony.a:768
 ; Apple: Drivers/Sony/Sony.a:768-890
@@ -920,8 +921,8 @@ CkWrProt:
         MOVEQ     #wPrErr,D0
 DskRWOff:
         ; The ends of a request. After a usual request, the motor stops after 2.5 seconds. Thus the
-        ; next request does not have to wait for it. After an error of Recal or
-        ; MakeSpdTbl for a new disk, it stops immediately.
+        ; next request does not have to wait for it. After an error of Recal or MakeSpdTbl for a new
+        ; disk, it stops immediately.
         MOVE.W    pwrOffTime(A1),D2
         BRA.S     POffExit
 PrepNewDisk.immOff:
@@ -1115,7 +1116,7 @@ PrepNewDisk.skip:
         MOVEQ     #0,D0                         ; all done, and this track did not use the disk
         BRA.W     DskRWOff
 PrepNewDisk.partly:
-        BSR.S     TCRdEnbChk                    ; the cache gets the sectors that the request does not use
+        BSR.S     TCRdEnbChk                    ; on the last track of a synchronous read, the cache gets the other sectors
         BRA.S     ReSeek
 PrepNewDisk.otherTrack:
         BSR.S     TCRdEnbChk
@@ -1498,8 +1499,8 @@ AdrDtaErr:
         ; distance from the track can be the cause.
         ; There is a fault here. The test of recalCnt is there to give a write 8 more tries after
         ; the last move to track 0 (SonyRWT.a:890). But recalCnt is 2 at the start of a track and 1
-        ; after DoRecal, and at 0 the request ends. Thus this test never finds 0. A write ends with an
-        ; error at the second bad sector, and a read ends at bad sector 18. The test came with the
+        ; after DoRecal, and at 0 the request ends. Thus this test never finds 0. A write ends with
+        ; an error at the second bad sector, and a read ends at bad sector 18. The test came with the
         ; driver of 1986. In that of 1985, a write has as many tries as a read.
         BSR.S     EmptyPD
         ANDI.W    #$F8FF,SR
@@ -1757,11 +1758,11 @@ Pulse:
 ; DCD, the addresses 13 and 9 read 1 and the address 5 reads 0. A floppy drive reads 0 at address
 ; 13. If there is no drive, all 3 read 1.
 ;
-; Doc:   Apple, Directly Connected Disks Specification 1.2a (May 1985), section II, states 5 to 7
 ; In:    SonyVars: drive. The drive must be selected
 ; Out:   D0.B, N flag  N = 0: there is a DCD. N = 1: there is none
 ;        A0-A2, D1  see GetDrive
 ; Uses:  D0, D1, A0-A2
+; Doc:   Apple, Directly Connected Disks Specification 1.2a (May 1985), section II, states 5 to 7
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 CkDCDExist:
@@ -1917,7 +1918,7 @@ SetASpeed.patHigh:
         DC.B      $00                           ; the first 8 bits of the pattern, for a remainder of 0 to 9
 SetASpeed.patLow:
         DC.B      $20,$21,$24,$94,$AA,$B5,$B7,$7B,$FF,$40 ; the last 2 bits of the pattern, in bits 7 and 6
-        DC.B      $00
+        DC.B      $00                           ; makes the length even
 
 ;---------------------------------------------------------------------------------------------------
 ; SonySeek                                                                                  $0352C0
@@ -2094,6 +2095,7 @@ WaitReady.ready:
 ; (SonyUtil.a:89-93). A new patch can start with a NOP, and then the driver uses it.
 ;
 ; In:    D0.W  the time, in units of 100 microseconds
+;        A1.L  SonyVars
 ; Uses:  D0-D2, A0-A2
 ; Name:  Apple, SonyUtil.a:453
 ; Apple: Drivers/Sony/SonyUtil.a:453-455, without the test for the NOP
@@ -2125,18 +2127,18 @@ WakeUp:
 ; prevents a second entry into the driver through _PrimeTime. Without the patch, a file server with
 ; an HD20 stops after some weeks. This driver does not use the patch, because it does not start
 ; with a NOP (see WakeUp). WakeRet turns the interrupts on before its RTS, thus the timer
-; interrupt can occur before that RTS. _PrimeTime cannot call GoWakeIt: the time of
-; the new task is always more than 0 there. The shortest wait is 1 ms, but this code is much
-; shorter. Thus the timer interrupt can occur here only if a different interrupt routine uses the
-; processor for the rest of the time.
+; interrupt can occur before that RTS. _PrimeTime cannot call GoWakeIt: the time of the new task is
+; always more than 0 there. The shortest wait is 1 ms, but this code is much shorter. Thus the timer
+; interrupt can occur here only if a different interrupt routine uses the processor for the rest of
+; the time.
 ;
 ; The driver continues correctly after such an interrupt. If it occurs at each wait through jWakeUp,
 ; the read and write calls for a floppy disk give no error. For an HD20 the code shows the
 ; same. The driver writes saveRegs and DskRtnAdr before the timer interrupt can occur. GoWakeIt
 ; gives back all registers, and the stack of the callers does not change. Thus an interrupt here has
-; the same effect as one directly after the RTS. The
-; sequence that stops the machine is not known. An error in PrimeTime can also prevent the start of
-; GoWakeIt (see PrimeTime). Then the request does not end. It is not known if this is the cause.
+; the same effect as one directly after the RTS. The sequence that stops the machine is not known.
+; An error in PrimeTime can also prevent the start of GoWakeIt (see PrimeTime). Then the request
+; does not end. It is not known if this is the cause.
 ;
 ; In:    D0.W  the time, in units of 100 microseconds
 ;        A1.L  SonyVars
@@ -2219,7 +2221,6 @@ WakeSetUp.convert:
 ; Uses:  none. It keeps all registers
 ; Name:  Apple, SonyUtil.a:490
 ; Apple: Drivers/Sony/SonyUtil.a:490-496
-;
 ;---------------------------------------------------------------------------------------------------
 GoWakeIt:
         MOVEM.L   D0-A6,-(SP)
@@ -2611,7 +2612,8 @@ MakeSpdTbl:
 ; Finds which speed code makes the disk turn at which speed, and makes a table for the 5 speed
 ; classes of the tracks. Only the old 400K drive needs this. It gets its speed from the Macintosh,
 ; through the pulse width in the sound buffer (but see SetSpeed for the SE FDHD). An 800K drive
-; controls its own speed, and the routine only waits 0.8 seconds until the disk sits correctly (SonyUtil.a:814).
+; controls its own speed, and the routine only waits 0.8 seconds until the disk sits correctly
+; (SonyUtil.a:814).
 ;
 ; The routine measures the speed for the codes $80 and $100 and puts a straight line through the 2
 ; points. For a speed value f, with f1 and f2 for the two codes, the code is 128 * (f - f1) / (f2 -
@@ -3100,9 +3102,9 @@ SonyWrData:
 ; BufTgFNum. The other 512 come from the buffer. See jtRdData for the form of the data and for the
 ; checksum.
 ;
-; While one disk byte goes to the disk, the routine prepares the next
-; one. Thus the instructions for the bytes A, B and C of a group are mixed. The sector number goes
-; through the loop as byte C of a group before the data.
+; While one disk byte goes to the disk, the routine prepares the next one. Thus the instructions for
+; the bytes A, B and C of a group are mixed. The sector number goes through the loop as byte C of a
+; group before the data.
 ;
 ; In:    A0         buffer with 512 bytes
 ;        A2         MarkTbl
@@ -3276,7 +3278,7 @@ jtWrData.off:
         TST.B     q7L-q6H(A3)                   ; the write stops
         BRA.W     DskRtn
 jtWrData.endBytes:
-        DC.B      $DE,$AA,$FF,$FF
+        DC.B      $DE,$AA,$FF,$FF               ; the 2 end bytes, and 2 bytes more
 Nibl:
         DC.B      $96,$97,$9A,$9B,$9D,$9E,$9F,$A6,$A7,$AB,$AC,$AD,$AE,$AF,$B2,$B3 ; $00-$0F
         DC.B      $B4,$B5,$B6,$B7,$B9,$BA,$BB,$BC,$BD,$BE,$BF,$CB,$CD,$CE,$CF,$D3 ; $10-$1F
@@ -4533,8 +4535,8 @@ DCDPrime:
         ; DCDPrime: reads and writes of an HD20. jtDiskPrime jumps here for the drives 4 and 5.
         ;           A1 = SonyVars, and D1 = the offset of the drive. A0 is the IWM, not the request.
         ; The HD20 is a hard disk on the floppy disk port. Apple calls this type of drive a DCD, a
-        ; "direct-connect" drive (MPW SonyEqu.a:517). Its controller speaks with the driver in packets,
-        ; through the data register of the IWM. Each packet has groups of 7 bytes.
+        ; "direct-connect" drive (MPW SonyEqu.a:517). Its controller speaks with the driver in
+        ; packets, through the data register of the IWM. Each packet has groups of 7 bytes.
         ;
         ; The lines ph2, ph1 and ph0 tell the HD20 the state of the driver. Only one line can change
         ; at a time:
@@ -4618,8 +4620,8 @@ DCDReadWrite:
         BNE.W     DCDDone                       ; the number of bytes is not a multiple of 512
         MOVE.L    ioByteCount(A0),D3
         ; The driver does not do a read with verify on an HD20. The driver tells its caller that all
-        ; bytes agree, but it did not compare them. The HD20 driver of 1985 (HD20 Startup disk) has no
-        ; test for a read here. If DskVerify is not 0, it also ignores a write and gives no error.
+        ; bytes agree, but it did not compare them. The HD20 driver of 1985 (HD20 Startup disk) has
+        ; no test for a read here. If DskVerify is not 0, it also ignores a write and gives no error.
         TST.B     DskVerify
         BEQ.S     DCDGotStatus.start            ; a usual read or write
         BSR.W     CheckRead
@@ -4787,8 +4789,8 @@ DCDSetRW.exit:
 ;---------------------------------------------------------------------------------------------------
 ; SendCmd                                                                                   $0364BE
 ;
-; Sends a command to the HD20. The work is in the routine at the RAM vector jSendCmd. In this ROM that
-; is jtSendCmd.
+; Sends a command to the HD20. The work is in the routine at the RAM vector jSendCmd. In this ROM
+; that is jtSendCmd.
 ;
 ; In:    see jtSendCmd
 ; Out:   see jtSendCmd
@@ -4921,9 +4923,10 @@ DCDGetReply:
         BNE.W     DCDError                      ; an error, the code is in D0
         MOVE.L    dcdCmd(A1),D0
         MOVE.B    #invalidResp,D0
-        ; A bug: the response is now in the position of the command. If the response is not correct, the
-        ; driver does not write the command again. The HD20 sends $7F if the checksum of the command
-        ; is not correct. Then this subtraction gives $FF, and all other tries send the command $3F.
+        ; A bug: the response is now in the position of the command. If the response is not correct,
+        ; the driver does not write the command again. The HD20 sends $7F if the checksum of the
+        ; command is not correct. Then this subtraction gives $FF, and all other tries send the
+        ; command $3F.
         ; The drivers of 1985 and 1986 have the same code.
         SUBI.B    #$80,dcdCmd(A1)               ; the response is the command + $80
         CMP.B     dcdCmd(A1),D1
@@ -4962,8 +4965,8 @@ DCDGetReply.toLow:
         MOVE.L    (A1)+,HFSTagData+4
         MOVEA.L   SonyVars,A1
         ; The first status byte has one bit for each type of error. The driver uses bit 0, opFailed
-        ; (MPW SonyEqu.a:542). The specification of May 1985 has that error in bit 7. It also tells that
-        ; the Macintosh does a new try only for that error, and not for the other bits.
+        ; (MPW SonyEqu.a:542). The specification of May 1985 has that error in bit 7. It also tells
+        ; that the Macintosh does a new try only for that error, and not for the other bits.
 DCDGetReply.status:
         MOVEQ     #nonZerStat,D2
         MOVE.L    dcdStatus(A1),D0
@@ -5050,8 +5053,8 @@ DCDReadPacket.sync:
         BEQ.W     DCDReadPacket.exit
         CMPI.B    #syncByte,(A3)
         BNE.S     DCDReadPacket.sync
-        ; Read the first group. The 81st read without a byte ends it. The 8 bytes have
-        ; one count together.
+        ; Read the first group. The 81st read without a byte ends it. The 8 bytes have one count
+        ; together.
         MOVE.W    #80,D6
 DCDReadPacket.byte1:
         MOVE.B    (A3),D1
@@ -5305,7 +5308,6 @@ DCDReadPacket.exit:
 ; byte in a loop with interrupts off. If a serial interrupt waits, the routine stops after a group
 ; and tells the disk to wait. Then it enables the interrupts for a short time.
 ;
-; Name:  ours
 ; In:    D1.B  command. For a write, the 20 tag bytes follow the command bytes, and then the data
 ;        comes from A4
 ;        D6.W  number of full groups after the first group
@@ -5316,6 +5318,7 @@ DCDReadPacket.exit:
 ;        A4.L  data for the disk
 ; Out:   D0.B  0, or an error: wrtHsLw, wrtHSLwTO or wrtHSHighTO. The condition codes agree
 ; Uses:  D0, A0
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 DCDWrite:
         MOVE.W    SR,-(SP)
@@ -5610,13 +5613,14 @@ DCDWrite.exit:
 ;---------------------------------------------------------------------------------------------------
 ; ResetDCD                                                                                  $036A76
 ;
-; Resets the controller of the HD20, through the RAM vector jDCDReset. In this ROM that is jtResetDCD.
+; Resets the controller of the HD20, through the RAM vector jDCDReset. In this ROM that is
+; jtResetDCD.
 ; The RTS is the jump: it removes the address of the routine from the stack.
 ;
-; Name:  ours
 ; In:    A0.L  base address of the IWM
 ; Out:   see jtResetDCD
 ; Uses:  D0-D2, A0-A3
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 ResetDCD:
         MOVE.L    jDCDReset,-(SP)
@@ -5633,12 +5637,12 @@ ResetDCD:
 ; the driver again. The stack does not keep its contents during this time. Thus the return address
 ; goes into A3, which WakeUp keeps.
 ;
-; Name:  ours
 ; In:    A0.L  base address of the IWM
 ; Out:   D0.L  0, or -1 = the controller does not answer. The condition codes agree
 ;        A0    base address of the IWM
 ;        A1    SonyVars
 ; Uses:  D0-D2, A0-A3
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 jtResetDCD:
         MOVEA.L   (SP)+,A3
@@ -5682,11 +5686,11 @@ jtResetDCD.timeOut:
 ; The start of the call is below, at ctlDCDIcon. The Control codes 21 and 22 (iconCC and iconLogCC)
 ; go there for this disk.
 ;
-; Name:  ours
 ; In:    D0.W  result of the status command, with its condition codes
 ;        A1.L  SonyVars
 ; Out:   csParam of the request: the address of the icon. The driver completes the call
 ; Uses:  D0, D1, A0-A2, and what the driver and the completion routine change
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 DCDIconReady:
         BNE.S     DCDIconReady.done             ; error
@@ -5715,10 +5719,10 @@ DCDReadStatus:
 ; The verify command for the HD20, from Control call 5. The disk does the work, and this routine
 ; sends only the command.
 ;
-; Name:  ours
 ; In:    A1.L  SonyVars
 ; Out:   the driver completes the call
 ; Uses:  D0-D4, D6, D7, A0-A5, and what the driver and the completion routine change
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 DCDVerifyDisk:
         MOVEQ     #dcScan,D3
@@ -5731,12 +5735,12 @@ DCDVerifyDisk:
 ; data for the disk: status, format and `verify`. After an error, it resets the controller one time
 ; and tries the command again. The code for a try without a reset is not correct, see $036B72.
 ;
-; Name:  ours
 ; In:    A1.L  SonyVars
 ;        D3.B  DCDCommand: the command
 ; Out:   D0.W  0, or controlErr after the last try. The driver completes the call, but for the
 ;        status command the code at stsRtnAddr gets control
 ; Uses:  D0-D4, D6, D7, A0-A5, and what the driver and the completion routine change
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 DCDFormatDisk:
         MOVEQ     #dcInit,D3
@@ -5764,9 +5768,9 @@ DCDFormatDisk.try:
         MOVE.W    #18000,maxTime(A1)            ; 3 minutes, the time for a format
         CMPI.B    #dcStatus,dcdCmd(A1)
         BNE.S     DCDFormatDisk.send
-        ; The status command: the answer has 332 bytes, and it must come in 10 seconds. The HD20 sends
-        ; 336 bytes in the same number of groups, 49, and the driver ignores the last 4. They are
-        ; the end of a string of 16 bytes: the location that the Finder shows for the disk.
+        ; The status command: the answer has 332 bytes, and it must come in 10 seconds. The HD20
+        ; sends 336 bytes in the same number of groups, 49, and the driver ignores the last 4. They
+        ; are the end of a string of 16 bytes: the location that the Finder shows for the disk.
         MOVE.L    #332,D7
         MOVE.W    #10,chkTime(A1)               ; 1 ms
         MOVE.W    #10000,maxTime(A1)
@@ -5779,19 +5783,18 @@ DCDFormatDisk.send:
         ; The first test reads lastStatus. The type of the error is in lastResult, 4 bytes after it,
         ; and the read and write code at $0363FA looks there. This has no effect: if the byte is 2,
         ; its bit 6 is 0, and the next test goes to the same label.
-        ; The test of bChksum does not find the checksum error, because rdChksumErr ($26) does not have
-        ; that bit. See DCDReadWrite. Thus a checksum error gets one reset and one more try.
-        ; The branch after BSET has the opposite condition. At the first error with bit 6 the code does
-        ; a reset. At each one after that, it tries again without a limit.
+        ; The test of bChksum does not find the checksum error, because rdChksumErr ($26) does not
+        ; have that bit. See DCDReadWrite. Thus a checksum error gets one reset and one more try.
+        ; The branch after BSET has the opposite condition. At the first error with bit 6 the code
+        ; does a reset. At each one after that, it tries again without a limit.
         ; The loop does not end in 2 conditions:
         ; 1. The HD20 sends a status with the bits 0 and 6 each time.
         ; 2. A read or write before this command got no reply, and the HD20 does not reply to this
         ; command, but it answers the reset. The timeout at $036B9E does not write lastStatus. Thus
-        ; it keeps the code noResp
-        ; ($40) of the read or write.
+        ; it keeps the code noResp ($40) of the read or write.
         ; The HD20 driver of 1986 has the same code and the same error codes. It is in the file Hard
-        ; Disk 20 of System 3.2. In the driver of 1985, the loop does not end
-        ; if each try has a checksum error.
+        ; Disk 20 of System 3.2. In the driver of 1985, the loop does not end if each try has a
+        ; checksum error.
 DCDFormatDisk.error:
         CMPI.B    #comErr,lastStatus(A1)
         BEQ.S     DCDFormatDisk.reset
@@ -5854,7 +5857,7 @@ xInitIcon:
         ; The initials of Steve Christensen, Gary Davidian, Larry Kenyon, and a person JSP, who is
         ; not known.
         DC.B      'SWC GGD LAK JSP '
-        DC.L      0,0,0,0,0
+        DC.L      0,0,0,0,0                     ; zeros up to the table of entries, which starts at the same address in the Classic
 eAdrDisk:
         ; The entries for the second part.
         BRA.W     AdrDisk
@@ -5888,4 +5891,4 @@ eDiskDone:
         BRA.W     DiskDone
 eGetFreq1:
         BRA.W     GetFreq1
-        DC.L      0,0,0,0
+        DC.L      0,0,0,0                       ; zeros up to the next resource

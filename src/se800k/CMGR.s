@@ -67,7 +67,8 @@
 ; WHERE TO START. Read NewControl, CallControl and EraseControl first, and then TrackControl with
 ; DragControlOrThumb.
 ;
-; FAULTS. NewControl, CallControl, DisposeControl and SetCTitle have faults.
+; FAULTS. NewControl, CallControl, DragControlOrThumb, TrackControl, DisposeControl and SetCTitle
+; have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; NewControl                                                                                $00D382
@@ -98,7 +99,8 @@ CMGR:
         ; stack.
         LEA       ncResult(A6),A4
         ; Make the control record. The title is at its end, thus its size changes with the length of
-        ; the title. There is no test for an error from _NewHandle.
+        ; the title. There is no test for an error from _NewHandle. Without memory, the
+        ; control list of the window becomes empty.
         MOVEQ     #contrlSize+1,D0              ; the record and the length byte
         MOVEQ     #0,D1
         MOVEA.L   ncTitle(A6),A0
@@ -133,7 +135,7 @@ CMGR:
         MOVE.W    -(A4),(A0)+                   ; minimum
         MOVE.W    -(A4),(A0)+                   ; maximum
         ; Get the control definition. If the resource is not there, try again with 'CDEF' 0, the
-        ; buttons. If 'CDEF' 0 is also not there, the loop does not end.
+        ; buttons. If this also gives no handle, the loop does not end.
         MOVE.W    -(A4),D0                      ; definition ID
         LSR.W     #4,D0                         ; resource ID of the 'CDEF'
 NewControl.getcdef:
@@ -194,7 +196,8 @@ CallDControl:
 ; purge, thus the routine loads it again if necessary and locks it for the call.
 ;
 ; In:    D0.W  message
-;        D1.L  parameter of the message. The high word of a part code can have any value
+;        D1.L  parameter of the message. The high word of a part code or of DragFlag is not
+;        always 0
 ;        A3.L  control handle
 ; Out:   D0.L  result of the definition
 ; Uses:  D0, D2, A0, A1, and what the control definition and ResErrProc change
@@ -841,7 +844,7 @@ DragControlOrThumb:
         ; Give the definition the opportunity to do the full work. A result that is not zero means
         ; that it did.
         BSR.W     OwnerPort                     ; save the port on the stack, and set the port of the control
-        MOVE.W    DragFlag,D1
+        MOVE.W    DragFlag,D1                   ; a fault: the CDEF gets all of D1, and its high word is that of the caller
         MOVEQ     #dragCtlMsg,D0
         BSR.W     CallControl
         TST.W     D0
@@ -962,7 +965,7 @@ TrackControl.loop:
         TST.W     D3                            ; no part to follow yet? The start can be in no part
         BNE.S     TrackControl.follow           ; no
         MOVE.W    (SP),D3                       ; this part is the one to follow
-        TST.B     D3                            ; part codes of indicators have bit 7
+        TST.B     D3                            ; part codes of indicators have bit 7. A fault: so does 254, the part of a control with the highlight 254
         BPL.S     TrackControl.inpart
         BRA.S     TrackControl.indicator        ; the indicator
 TrackControl.follow:

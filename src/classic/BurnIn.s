@@ -38,10 +38,14 @@
 ; BurnIn                                                                                    $03E9F6
 ;
 ; The burn-in: tests of a new logic board that run again and again in the factory. BurnInCheck comes
-; here if PA0 of the VIA is 0, and the letters 'chin' are in the parameter RAM.
-; K.C. Chin wrote the code. Apple's file USTPram.a (RBIMgr) is a later form of it, for 32 tests and
-; with a copy of the data. The parameter RAM has all data of the burn-in. It stays there without
-; power, thus a board can stop and start again. Step 3 reads $CC to $D9 into the frame:
+; here if PA0 of the VIA is 0, and the letters 'chin' are in the parameter RAM. K.C. Chin wrote the
+; code. Apple's file USTPram.a (RBIMgr) is a later form of it, for 32 tests and with a copy of the
+; data. The parameter RAM has all data of the burn-in. It stays there without power, thus a board
+; can stop and start again. At the end the code goes to the Test Manager, which sends a message to a
+; test computer each second.
+;
+; The frame is at $3DE to $3FF, in the part of the exception vectors that is free. Step 3 reads $CC
+; to $D9 into the frame:
 ;        $C8  4 bytes  'chin'
 ;        $CC  word     number of cycles to run, 0 to $8000. A larger number gives no cycle
 ;        $CE  word     one bit for each test to run
@@ -51,9 +55,8 @@
 ;        $D6  word     the first cycle with a failure
 ;        $D8  word     the last cycle with a failure
 ;        $DA  word     the last test that failed, and its subtest
-;        $DC  long     its error code. The frame is at $3DE to $3FF, in the part of the exception
-;        vectors that is free. At the end the code goes to the Test Manager, which sends a message
-;        to a test computer each second.
+;        $DC  long     its error code.
+;
 ; Name:  ours (Apple: RBIMgr, USTPram.a:211, a later form with other code)
 ;---------------------------------------------------------------------------------------------------
 BurnIn:
@@ -265,7 +268,7 @@ BINoTest:
 ; In:    A6.L  the return address
 ;        SP    the frame of the burn-in
 ; Out:   D6.L  0, or the error code: the mask of RomTest, or the difference of the sum in
-;        StartUpROMTest (exclusive OR)
+;              StartUpROMTest (exclusive OR)
 ;        btTestID, btResult
 ; Uses:  D0-D6, A0-A2
 ; Name:  ours
@@ -907,7 +910,7 @@ SCCTimerTbl:
         DC.W      SCCRegsA-SCCTimerTbl-3
         DC.B      9,10                          ; interrupts of the chip on, without a vector
         DC.B      12,$FF                        ; the counter starts at $FFFF
-        DC.B      13,$FF
+        DC.B      13,$FF                        ; its high byte
         DC.B      14,3                          ; the baud rate generator on, with the clock of the chip
         DC.B      15,2                          ; interrupt at the count 0
         DC.B      0,$10                         ; reset the interrupts of the lines
@@ -918,7 +921,7 @@ SCCRegsA:
         DC.B      12,$FF                        ; baud rate, low byte
         DC.B      13,$FF                        ; the high byte
         DC.B      15,$FA                        ; interrupts of the lines: bits 0 and 2 are always 0
-        DC.B      -1,-1
+        DC.B      -1,-1                         ; the end of the list
 SCCRegsB:
         ; Channel B. A read of its register 2 also gives the state of the interrupts, thus the mask
         ; is 0.

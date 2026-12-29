@@ -12,6 +12,7 @@
 ;
 ; In:    6(SP).W  horizontal distance
 ;        4(SP).W  vertical distance
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, D1, A0, A1
 ; Apple: QuickDraw/Classic/Lines.m.a:196-212

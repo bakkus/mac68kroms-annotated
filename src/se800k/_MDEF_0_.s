@@ -217,6 +217,7 @@ GetSizes.height:
 ;
 ; Name:  Apple, StandardMDEF.a:1113
 ; In:    A1.L  icon byte of the item, with its other properties after it
+;        A6.L  frame of the MDEF
 ; Out:   D0.W  36 for an item with an icon, or MFHeight
 ; Uses:  D0
 ;---------------------------------------------------------------------------------------------------
@@ -287,6 +288,7 @@ EnableTest.exit:
 ; Name:  Apple, StandardMDEF.a:1261
 ; In:    A3.L  menu handle
 ;        D0.W  item number, 0 = do nothing. With bit 15 set: make the item gray
+;        A6.L  frame of the MDEF
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change, but not D3 and D4. It changes
 ;        TempRect.
@@ -341,6 +343,7 @@ InvertItem.gray:
 ; In:    D0.W  width of the part
 ;        D5.W  left side of the free space
 ;        D6.W  right side of the free space
+;        A6.L  frame of the MDEF, with MMENURECT and MAscent, for DoDrawMsg and DoneDraw
 ; Out:   D2.W  position of the part
 ;        D5.W, D6.W  the new free space
 ; Uses:  D2, D5, D6
@@ -381,6 +384,7 @@ DoneDraw:
 ; Name:  Apple, StandardMDEF.a:1567
 ; In:    A3.L  menu handle
 ;        mdTopItem  top of item 1
+;        (A5).L  address of the QuickDraw globals
 ; Out:   mdBottom  end of the last item
 ; Uses:  D0-D2, D7, A0-A2, and what ResErrProc and the grafProcs of the port change, but not D3-D6
 ;        and A4. It changes TempRect.
@@ -562,7 +566,7 @@ DrawMenu.line:
 ;
 ; Finds an item in the data of a menu. After the menu title, each item has its text and then 4
 ; bytes: icon, command key, mark and style. A text with the length 0 ends the list. The Menu Manager
-; has the same routine, GetItemRecord.
+; has GetItemRecord for the same work. Its code is different.
 ;
 ; There is a fault after an item with 252 characters or more. The sum of 4 and the length is then
 ; more than 255, and the next MOVE.B keeps the high byte of D1. A1 of the next item is then 256 too
@@ -571,6 +575,7 @@ DrawMenu.line:
 ; Name:  ours
 ; In:    A0.L  menu record
 ;        D0.W  item number
+;        A6.L  frame of the MDEF, with the sizes from GetSizes, for DoCalcMsg
 ; Out:   A0.L  text of the item, or 0 = no such item
 ;        A1.L  its 4 property bytes, or 0
 ;        Z flag  set = no such item
@@ -608,7 +613,8 @@ GetMDItem.found:
 DoCalcMsg:
         ; DoCalcMsg, the size message: calculates menuWidth and menuHeight. A menu is at most as
         ; high as the screen without the menu bar, less 4 points. The height then includes each item
-        ; that fits, also after one that does not. The menu can scroll (Apple: StandardMDEF.a:2605-2733).
+        ; that fits, also after one that does not. The menu can scroll (Apple:
+        ; StandardMDEF.a:2605-2733).
         SUBQ.W    #4,SP                         ; space for the port of the caller
         MOVE.L    SP,-(SP)                      ; _GetPort writes it there
         _GetPort

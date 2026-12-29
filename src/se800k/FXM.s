@@ -85,9 +85,9 @@ VDEALLOCFILE.nextRecord:
         BEQ.S     VDEALLOCFILE.forkDone         ; no more extents in this fork
         BRA.S     VDEALLOCFILE.exit
         ; Free the extents of the record, from a copy. The record is in a cache buffer that is not
-        ; locked. But the loop uses only the cache of the bitmap, not the cache of the B*-trees. Thus
-        ; the copy is not necessary in the ROM. The file system of 1985 for the Hard Disk 20 also has the
-        ; copy and the 2 caches.
+        ; locked. But the loop uses only the cache of the bitmap, not the cache of the B*-trees.
+        ; Thus the copy is not necessary in the ROM. The file system of 1985 for the Hard Disk 20
+        ; also has the copy and the 2 caches.
 VDEALLOCFILE.haveExtents:
         LEA       fxvxdrOff(A4),A0
         MOVEQ     #lenxdr/4-1,D0
@@ -833,6 +833,7 @@ XRSearch.exit:
 ;        A3.L  FCB
 ;        A4.L  variables of the extent manager, with the new record at fxvxdrOff
 ;        D2.L  node to look in first, or 0 (Apple: the hint)
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes
 ;        D2.L  node that has the record. With A0 = 0, D2 does not change
 ; Uses:  D0, D2

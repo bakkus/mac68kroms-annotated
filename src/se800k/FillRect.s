@@ -13,6 +13,7 @@
 ;
 ; In:    8(SP).L  address of the rectangle
 ;        4(SP).L  address of the pattern
+;        (A5).L   address of the QuickDraw globals
 ; Out:   fillPat of the port
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:121-136
@@ -37,6 +38,7 @@ FillRect:
 ; PROCEDURE FrameRect(r: Rect)
 ;
 ; In:    4(SP).L  address of the rectangle
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:144-146
@@ -53,6 +55,7 @@ FrameRect:
 ; PROCEDURE PaintRect(r: Rect)
 ;
 ; In:    4(SP).L  address of the rectangle
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:153-155
@@ -69,6 +72,7 @@ PaintRect:
 ; PROCEDURE EraseRect(r: Rect)
 ;
 ; In:    4(SP).L  address of the rectangle
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:162-164
@@ -85,6 +89,7 @@ EraseRect:
 ; PROCEDURE InvertRect(r: Rect)
 ;
 ; In:    4(SP).L  address of the rectangle
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:171-173
@@ -101,6 +106,7 @@ InvertRect:
 ;
 ; In:    D0.B  the verb
 ;        4(SP).L  address of the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The rectangle routine goes back to the caller of FrameRect or the others
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Rects.m.a:183-196

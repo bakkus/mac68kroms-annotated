@@ -76,9 +76,9 @@
 ; The short opcodes for the position have a bug. One SUB.L subtracts the vertical and the horizontal
 ; coordinate together. If h was negative for the last text and is 0 or more for this one, the low
 ; word gives a borrow to the high word. Then the vertical distance in the picture is 1 too small.
-; DrawPicture adds it to the last position (PicItem, .text) and draws the text 1 pixel too high, until a
-; text has the full position. A text that is not below the last one has no error: the distance is
-; then negative, and the routine records the full position.
+; DrawPicture adds it to the last position (PicItem, .text) and draws the text 1 pixel too high,
+; until a text has the full position. A text that is not below the last one has no error: the
+; distance is then negative, and the routine records the full position.
 ;
 ; In:    4(SP).L  denom, a Point: the denominator of the scale
 ;        8(SP).L  numer, a Point: the numerator of the scale

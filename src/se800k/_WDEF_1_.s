@@ -4,8 +4,8 @@
 ;
 ; This resource draws the frame of a window with round corners and a black title bar. It calculates
 ; the regions of the window, and finds the part of the window at a point. The Window Manager calls
-; it. The window record is in WMGR.s. The code ignores the messages from 3 up. It never
-; draws a grow box or a zoom box.
+; it. The window record is in WMGR.s. The code ignores the messages from 3 up. It never draws a grow
+; box or a zoom box.
 ;
 ; THE SIZES. At each call, RDocMain calculates the height of the title bar from the font of the
 ; Window Manager port. The minimum is 19 rows. The caller selects one of 8 sizes for the corners
@@ -300,6 +300,7 @@ PlotGoAway:
 ; In:    D0.W  transfer mode for CopyBits
 ;        A1  the picture: 16 words
 ;        TempRect  the destination
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. It writes a BitMap to IconBitmap.
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/WindowMgr/RoundedWDEF.a:555-576
@@ -638,7 +639,8 @@ RDocGoAwayBits:
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
-; The pixels that change when the user holds the button down on the close box. RDocEorGoAway draws them with an XOR.
+; The pixels that change when the user holds the button down on the close box. RDocEorGoAway draws
+; them with an XOR.
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
         DC.W      $7FF0                         ; .###########....

@@ -146,7 +146,8 @@ PrOpenCall:
         BRA.S     PrGlue.printerFile
 PrCloseCall:
         ; PrClose: closes the driver and the printer file. To get the number of the file, it opens
-        ;          the file again.
+        ;          the file again. There is a fault if the file has a lock: this opens a second copy,
+        ;          and only that copy closes.
         MOVE.L    #-$78000000,-(SP)             ; selector 17: PrDrvrClose
         _PrGlue
         MOVEQ     #1,D1                         ; D1 = 1: PrClose
@@ -168,14 +169,14 @@ PrGlue.haveName:
         MOVEA.L   A1,A0
         _HLock
         MOVE.L    (A1),-(SP)
-        CLR.W     -(SP)                         ; the default volume
+        CLR.W     -(SP)                         ; the default volume. ORFCommon changes it to the startup disk
         CLR.B     -(SP)
         _OpenRFPerm
         MOVEA.L   A1,A0
         _HUnlock
         MOVE.W    D1,D0                         ; the default volume of the program
         SWAP      D1                            ; D1 = the flag again
-        BSR.W     GoSetVol                      ; set it again
+        BSR.W     GoSetVol                      ; set it again. A fault: a default directory from _HSetVol becomes the root
         MOVE.W    (SP)+,D0                      ; the number of the file
         TST.W     ResErr
         BNE.S     PrGlue.result

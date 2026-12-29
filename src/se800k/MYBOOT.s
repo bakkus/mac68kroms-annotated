@@ -4,7 +4,7 @@
 ;
 ; The start of GNEFilter.s also tells about this file.
 ;
-; FAULTS. BootMe has faults.
+; FAULTS. BootMe has faults, and LoadBootFile has a fault.
 
 ;---------------------------------------------------------------------------------------------------
 ; BootMe                                                                                    $00080A
@@ -110,7 +110,7 @@ BootMe.noFolders:
         MOVEQ     #1,D3                         ; read the file to $800(A6)
         BSR.W     LoadBootFile
         SNE       D7                            ; D7 = 0 stops the alerts of BootAlert, because they hide the picture
-        BNE.S     BootMe.openSystem             ; no such file
+        BNE.S     BootMe.openSystem             ; no such file, or an error
         ; Make a BitMap on the stack, and copy it to the screen.
         MOVE.L    #$01560200,-(SP)              ; bottom 342, right 512
         CLR.L     -(SP)                         ; top 0, left 0
@@ -367,7 +367,8 @@ LoadDebugger:
 ;              positive = all bytes to $800(A6)
 ;              negative = to a new block in the system heap
 ; Out:   Z     set: good
-;        D0.W  0, -1 for each file error, or the error of NewPtr
+;        D0.W  0, -1 for a file error, or the error of NewPtr. If D3 is negative, a
+;              read error gives 0 and sets Z
 ;        A1.L  the address of the data
 ; Uses:  D0, D2, D4, D6, A0-A2
 ; Name:  ours
@@ -384,7 +385,7 @@ LoadBootFile:
         PEA       MyOwnBufA6(A6)               ; the file buffer. With it, Open does not use the heap
         MOVE.L    (SP)+,(A2)
         _Open
-        BNE.S     LoadBootFile.exit             ; no such file
+        BNE.S     LoadBootFile.exit             ; no such file, or an error
         _GetEOF
         BNE.S     LoadBootFile.close
         MOVE.L    (A2)+,D4                      ; A2 is at ioLEOF, the same field as the file buffer
@@ -423,7 +424,7 @@ LoadBootFile.toScreenBuffer:
 LoadBootFile.toHeap:
         MOVE.L    D4,D0
         _NewPtrSys
-        MOVE.W    D0,D2                         ; the result, if there is no memory
+        MOVE.W    D0,D2                         ; 0, or the error. A read error then also gives 0
         BNE.S     LoadBootFile.close
         MOVEA.L   A0,A1
         BRA.S     LoadBootFile.read

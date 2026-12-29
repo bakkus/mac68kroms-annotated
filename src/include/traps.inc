@@ -241,6 +241,21 @@ _RmvTime MACRO
 _PrimeTime MACRO
         DC.W    $A05A\1
         ENDM
+_PowerOff MACRO
+        DC.W    $A05B\1
+        ENDM
+_MemoryDispatch MACRO
+        DC.W    $A05C\1
+        ENDM
+_SwapMMUMode MACRO
+        DC.W    $A05D\1
+        ENDM
+_NMInstall MACRO
+        DC.W    $A05E\1
+        ENDM
+_NMRemove MACRO
+        DC.W    $A05F\1
+        ENDM
 _FSDispatch MACRO
         DC.W    $A060\1
         ENDM
@@ -277,6 +292,21 @@ _InitEvents MACRO
 _SlotManager MACRO
         DC.W    $A06E\1
         ENDM
+_SlotVInstall MACRO
+        DC.W    $A06F\1
+        ENDM
+_SlotVRemove MACRO
+        DC.W    $A070\1
+        ENDM
+_AttachVBL MACRO
+        DC.W    $A071\1
+        ENDM
+_DoVBLTask MACRO
+        DC.W    $A072\1
+        ENDM
+_SIntInstall MACRO
+        DC.W    $A075\1
+        ENDM
 _SIntRemove MACRO
         DC.W    $A076\1
         ENDM
@@ -307,11 +337,53 @@ _SetDefaultStartup MACRO
 _InternalWait MACRO
         DC.W    $A07F\1
         ENDM
+_GetVideoDefault MACRO
+        DC.W    $A080\1
+        ENDM
+_SetVideoDefault MACRO
+        DC.W    $A081\1
+        ENDM
 _DTInstall MACRO
         DC.W    $A082\1
         ENDM
+_SetOSDefault MACRO
+        DC.W    $A083\1
+        ENDM
+_GetOSDefault MACRO
+        DC.W    $A084\1
+        ENDM
+_PMgrOp MACRO
+        DC.W    $A085\1
+        ENDM
+_IOPInfoAccess MACRO
+        DC.W    $A086\1
+        ENDM
+_IOPMsgRequest MACRO
+        DC.W    $A087\1
+        ENDM
+_IOPMoveData MACRO
+        DC.W    $A088\1
+        ENDM
+_Sleep MACRO
+        DC.W    $A08A\1
+        ENDM
+_CommToolboxDispatch MACRO
+        DC.W    $A08B\1
+        ENDM
+_DebugUtil MACRO
+        DC.W    $A08D\1
+        ENDM
+_DeferUserFn MACRO
+        DC.W    $A08F\1
+        ENDM
 _SysEnvirons MACRO
         DC.W    $A090\1
+        ENDM
+_Translate24To32 MACRO
+        DC.W    $A091\1
+        ENDM
+_EgretDispatch MACRO
+        DC.W    $A092\1
         ENDM
 _PPC MACRO
         DC.W    $A0DD\1
@@ -358,11 +430,17 @@ _HGetVInfo MACRO
 _AllocContig MACRO
         DC.W    $A210\1
         ENDM
+_HSetVol MACRO
+        DC.W    $A215\1
+        ENDM
 _SetOSTrapAddress MACRO
         DC.W    $A247\1
         ENDM
 _HFSDispatch MACRO
         DC.W    $A260\1
+        ENDM
+_NewPtrClear MACRO
+        DC.W    $A31E\1
         ENDM
 _NewHandleClear MACRO
         DC.W    $A322\1
@@ -379,8 +457,44 @@ _NewPtrSysClear MACRO
 _GetToolTrapAddress MACRO
         DC.W    $A746\1
         ENDM
+_SoundDispatch MACRO
+        DC.W    $A800\1
+        ENDM
+_SndDisposeChannel MACRO
+        DC.W    $A801\1
+        ENDM
+_SndAddModifier MACRO
+        DC.W    $A802\1
+        ENDM
+_SndDoCommand MACRO
+        DC.W    $A803\1
+        ENDM
+_SndDoImmediate MACRO
+        DC.W    $A804\1
+        ENDM
+_SndPlay MACRO
+        DC.W    $A805\1
+        ENDM
+_SndControl MACRO
+        DC.W    $A806\1
+        ENDM
+_SndNewChannel MACRO
+        DC.W    $A807\1
+        ENDM
 _InitProcMenu MACRO
         DC.W    $A808\1
+        ENDM
+_GetCVariant MACRO
+        DC.W    $A809\1
+        ENDM
+_GetWVariant MACRO
+        DC.W    $A80A\1
+        ENDM
+_PopUpMenuSelect MACRO
+        DC.W    $A80B\1
+        ENDM
+_RGetResource MACRO
+        DC.W    $A80C\1
         ENDM
 _Count1Resources MACRO
         DC.W    $A80D\1
@@ -546,6 +660,12 @@ _X2Frac MACRO
         ENDM
 _UserDelay MACRO
         DC.W    $A84C\1
+        ENDM
+_GetItemCmd MACRO
+        DC.W    $A84E\1
+        ENDM
+_SetItemCmd MACRO
+        DC.W    $A84F\1
         ENDM
 _InitCursor MACRO
         DC.W    $A850\1
@@ -1840,12 +1960,381 @@ _PutScrap MACRO
 _Debugger MACRO
         DC.W    $A9FF\1
         ENDM
+_OpenCPort MACRO
+        DC.W    $AA00\1
+        ENDM
+_InitCPort MACRO
+        DC.W    $AA01\1
+        ENDM
+_NewPixMap MACRO
+        DC.W    $AA03\1
+        ENDM
 _DisposPixMap MACRO
         DC.W    $AA04\1
+        ENDM
+_CopyPixMap MACRO
+        DC.W    $AA05\1
+        ENDM
+_SetPortPix MACRO
+        DC.W    $AA06\1
+        ENDM
+_NewPixPat MACRO
+        DC.W    $AA07\1
+        ENDM
+_DisposPixPat MACRO
+        DC.W    $AA08\1
+        ENDM
+_CopyPixPat MACRO
+        DC.W    $AA09\1
+        ENDM
+_PenPixPat MACRO
+        DC.W    $AA0A\1
+        ENDM
+_BackPixPat MACRO
+        DC.W    $AA0B\1
+        ENDM
+_GetPixPat MACRO
+        DC.W    $AA0C\1
+        ENDM
+_MakeRGBPat MACRO
+        DC.W    $AA0D\1
+        ENDM
+_FillCRect MACRO
+        DC.W    $AA0E\1
+        ENDM
+_FillCOval MACRO
+        DC.W    $AA0F\1
+        ENDM
+_FillCRoundRect MACRO
+        DC.W    $AA10\1
+        ENDM
+_FillCArc MACRO
+        DC.W    $AA11\1
+        ENDM
+_FillCRgn MACRO
+        DC.W    $AA12\1
+        ENDM
+_FillCPoly MACRO
+        DC.W    $AA13\1
+        ENDM
+_RGBForeColor MACRO
+        DC.W    $AA14\1
+        ENDM
+_RGBBackColor MACRO
+        DC.W    $AA15\1
+        ENDM
+_SetCPixel MACRO
+        DC.W    $AA16\1
+        ENDM
+_GetCPixel MACRO
+        DC.W    $AA17\1
+        ENDM
+_GetCTable MACRO
+        DC.W    $AA18\1
+        ENDM
+_GetForeColor MACRO
+        DC.W    $AA19\1
+        ENDM
+_GetBackColor MACRO
+        DC.W    $AA1A\1
+        ENDM
+_GetCCursor MACRO
+        DC.W    $AA1B\1
+        ENDM
+_SetCCursor MACRO
+        DC.W    $AA1C\1
+        ENDM
+_AllocCursor MACRO
+        DC.W    $AA1D\1
+        ENDM
+_GetCIcon MACRO
+        DC.W    $AA1E\1
+        ENDM
+_PlotCIcon MACRO
+        DC.W    $AA1F\1
+        ENDM
+_OpenCPicture MACRO
+        DC.W    $AA20\1
+        ENDM
+_OpColor MACRO
+        DC.W    $AA21\1
+        ENDM
+_HiliteColor MACRO
+        DC.W    $AA22\1
+        ENDM
+_CharExtra MACRO
+        DC.W    $AA23\1
+        ENDM
+_DisposCTable MACRO
+        DC.W    $AA24\1
+        ENDM
+_DisposCIcon MACRO
+        DC.W    $AA25\1
+        ENDM
+_DisposCCursor MACRO
+        DC.W    $AA26\1
+        ENDM
+_GetMaxDevice MACRO
+        DC.W    $AA27\1
+        ENDM
+_GetCTSeed MACRO
+        DC.W    $AA28\1
+        ENDM
+_GetDeviceList MACRO
+        DC.W    $AA29\1
+        ENDM
+_GetMainDevice MACRO
+        DC.W    $AA2A\1
+        ENDM
+_GetNextDevice MACRO
+        DC.W    $AA2B\1
+        ENDM
+_TestDeviceAttribute MACRO
+        DC.W    $AA2C\1
+        ENDM
+_SetDeviceAttribute MACRO
+        DC.W    $AA2D\1
+        ENDM
+_InitGDevice MACRO
+        DC.W    $AA2E\1
+        ENDM
+_NewGDevice MACRO
+        DC.W    $AA2F\1
+        ENDM
+_DisposGDevice MACRO
+        DC.W    $AA30\1
+        ENDM
+_SetGDevice MACRO
+        DC.W    $AA31\1
+        ENDM
+_GetGDevice MACRO
+        DC.W    $AA32\1
+        ENDM
+_Color2Index MACRO
+        DC.W    $AA33\1
+        ENDM
+_Index2Color MACRO
+        DC.W    $AA34\1
+        ENDM
+_InvertColor MACRO
+        DC.W    $AA35\1
+        ENDM
+_RealColor MACRO
+        DC.W    $AA36\1
+        ENDM
+_GetSubTable MACRO
+        DC.W    $AA37\1
+        ENDM
+_UpdatePixMap MACRO
+        DC.W    $AA38\1
+        ENDM
+_MakeITable MACRO
+        DC.W    $AA39\1
+        ENDM
+_AddSearch MACRO
+        DC.W    $AA3A\1
+        ENDM
+_AddComp MACRO
+        DC.W    $AA3B\1
+        ENDM
+_SetClientID MACRO
+        DC.W    $AA3C\1
+        ENDM
+_ProtectEntry MACRO
+        DC.W    $AA3D\1
+        ENDM
+_ReserveEntry MACRO
+        DC.W    $AA3E\1
+        ENDM
+_SetEntries MACRO
+        DC.W    $AA3F\1
+        ENDM
+_QDError MACRO
+        DC.W    $AA40\1
+        ENDM
+_SetWinColor MACRO
+        DC.W    $AA41\1
+        ENDM
+_GetAuxWin MACRO
+        DC.W    $AA42\1
+        ENDM
+_SetCtlColor MACRO
+        DC.W    $AA43\1
+        ENDM
+_GetAuxCtl MACRO
+        DC.W    $AA44\1
+        ENDM
+_NewCWindow MACRO
+        DC.W    $AA45\1
+        ENDM
+_GetNewCWindow MACRO
+        DC.W    $AA46\1
+        ENDM
+_SetDeskCPat MACRO
+        DC.W    $AA47\1
+        ENDM
+_GetCWMgrPort MACRO
+        DC.W    $AA48\1
+        ENDM
+_SaveEntries MACRO
+        DC.W    $AA49\1
+        ENDM
+_RestoreEntries MACRO
+        DC.W    $AA4A\1
+        ENDM
+_NewCDialog MACRO
+        DC.W    $AA4B\1
+        ENDM
+_DelSearch MACRO
+        DC.W    $AA4C\1
+        ENDM
+_DelComp MACRO
+        DC.W    $AA4D\1
+        ENDM
+_SetStdCProcs MACRO
+        DC.W    $AA4E\1
+        ENDM
+_CalcCMask MACRO
+        DC.W    $AA4F\1
+        ENDM
+_SeedCFill MACRO
+        DC.W    $AA50\1
+        ENDM
+_CopyDeepMask MACRO
+        DC.W    $AA51\1
+        ENDM
+_HighLevelFSDispatch MACRO
+        DC.W    $AA52\1
+        ENDM
+_DelMCEntries MACRO
+        DC.W    $AA60\1
+        ENDM
+_GetMCInfo MACRO
+        DC.W    $AA61\1
+        ENDM
+_SetMCInfo MACRO
+        DC.W    $AA62\1
+        ENDM
+_DispMCInfo MACRO
+        DC.W    $AA63\1
+        ENDM
+_GetMCEntry MACRO
+        DC.W    $AA64\1
+        ENDM
+_SetMCEntries MACRO
+        DC.W    $AA65\1
+        ENDM
+_MenuChoice MACRO
+        DC.W    $AA66\1
+        ENDM
+_ModalDialogMenuSetup MACRO
+        DC.W    $AA67\1
+        ENDM
+_DialogDispatch MACRO
+        DC.W    $AA68\1
+        ENDM
+_InitPalettes MACRO
+        DC.W    $AA90\1
+        ENDM
+_NewPalette MACRO
+        DC.W    $AA91\1
+        ENDM
+_GetNewPalette MACRO
+        DC.W    $AA92\1
+        ENDM
+_DisposePalette MACRO
+        DC.W    $AA93\1
+        ENDM
+_ActivatePalette MACRO
+        DC.W    $AA94\1
+        ENDM
+_SetPalette MACRO
+        DC.W    $AA95\1
+        ENDM
+_GetPalette MACRO
+        DC.W    $AA96\1
+        ENDM
+_PmForeColor MACRO
+        DC.W    $AA97\1
+        ENDM
+_PmBackColor MACRO
+        DC.W    $AA98\1
+        ENDM
+_AnimateEntry MACRO
+        DC.W    $AA99\1
+        ENDM
+_AnimatePalette MACRO
+        DC.W    $AA9A\1
+        ENDM
+_GetEntryColor MACRO
+        DC.W    $AA9B\1
+        ENDM
+_SetEntryColor MACRO
+        DC.W    $AA9C\1
+        ENDM
+_GetEntryUsage MACRO
+        DC.W    $AA9D\1
+        ENDM
+_SetEntryUsage MACRO
+        DC.W    $AA9E\1
+        ENDM
+_CTab2Palette MACRO
+        DC.W    $AA9F\1
+        ENDM
+_Palette2CTab MACRO
+        DC.W    $AAA0\1
+        ENDM
+_CopyPalette MACRO
+        DC.W    $AAA1\1
+        ENDM
+_PaletteDispatch MACRO
+        DC.W    $AAA2\1
+        ENDM
+_QDExtensions MACRO
+        DC.W    $AB1D\1
+        ENDM
+_IconDispatch MACRO
+        DC.W    $ABC9\1
         ENDM
 _DeviceLoop MACRO
         DC.W    $ABCA\1
         ENDM
+_StdOpcodeProc MACRO
+        DC.W    $ABF8\1
+        ENDM
 _DebugStr MACRO
         DC.W    $ABFF\1
+        ENDM
+_SaveRestoreBits MACRO
+        DC.W    $A81E\1
+        ENDM
+_MenuDispatch MACRO
+        DC.W    $A825\1
+        ENDM
+_FracCos MACRO
+        DC.W    $A847\1
+        ENDM
+_FracSin MACRO
+        DC.W    $A848\1
+        ENDM
+_FracSqrt MACRO
+        DC.W    $A849\1
+        ENDM
+_FracMul MACRO
+        DC.W    $A84A\1
+        ENDM
+_FracDiv MACRO
+        DC.W    $A84B\1
+        ENDM
+_FixDiv MACRO
+        DC.W    $A84D\1
+        ENDM
+_TestManager MACRO
+        DC.W    $A06B\1
+        ENDM
+_SndAppDead MACRO
+        DC.W    $A0B8\1
+        ENDM
+_CacheFlush MACRO
+        DC.W    $A0BD\1
         ENDM

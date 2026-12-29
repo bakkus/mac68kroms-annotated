@@ -11,6 +11,7 @@
 ;
 ; In:    4(SP).W  the height
 ;        6(SP).W  the width
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the arguments
 ; Uses:  D0, A0
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:434-448

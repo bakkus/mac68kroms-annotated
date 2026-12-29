@@ -1,7 +1,7 @@
 ; NetBoot.s
-; The start over the network: the driver .netBOOT
+; The start from the network: the driver .netBOOT
 ; (OS/NetBoot/forXO.a, NetBoot.a, NetBoot.c, BootUtils.a)
-; $01D91C-$01E30A
+; $01D924-$01E30A
 ;
 ; The Classic can start from a server on an AppleTalk network, without a disk. This module makes the
 ; server available as a disk drive. The Start Manager finds the drive, reads the boot blocks and
@@ -59,13 +59,6 @@
 ; FAULTS. These routines have faults: InstallNetBoot, DoATBootOpen, FindNRemoveDrive,
 ; FindNOpenDriver, netBOOTDoRead, myExtFSFilter and myGrowZone.
 
-        ; The block header of resource 'bbmc' 0, the same 8 bytes as in the ROM of the SE. There, the
-        ; 4 pictures come after it. The Classic has no pictures, but its resource map has the entry
-        ; for them ($01AFD6), with the address $01D924. DoRomEntry reads the second long at $00E722:
-        ; the offset of the master pointer in the zone for the ROM resources. Thus the handle of
-        ; 'bbmc' 0 points to the code of InstallNetBoot.
-        DC.L      $C001428A,$00000064
-
 ;---------------------------------------------------------------------------------------------------
 ; InstallNetBoot                                                                            $01D924
 ;
@@ -85,7 +78,6 @@
 ; Apple: OS/NetBoot/forXO.a:22-74
 ;---------------------------------------------------------------------------------------------------
 InstallNetBoot:
-_bbmc_0_:
         MOVEM.L   D1-SP,-(SP)                   ; restores all registers but D0
         CLR.W     -(SP)                         ; space for the byte. It goes into the high half of the word
         MOVEA.L   SP,A0
@@ -116,7 +108,7 @@ InstallNetBoot.compare:
 InstallNetBoot.keys:
         DC.L      $00080000                     ; the B key
         DC.L      $00208004                     ; the N, Command and Option keys
-        DC.L      0,0
+        DC.L      0,0                           ; no key from $40 to $7F
 InstallNetBoot.install:
         LEA       netBOOT(PC),A3
         MOVE.W    #nbUnit,D3
@@ -140,7 +132,7 @@ InstallNetBoot.done:
 ; In:    A3.L  the driver header
 ;        D3.W  the first unit number to try
 ; Out:   D0.L  0, or the error of DrvrInstall or of the open routine. The condition codes agree with
-;        the low word
+;              the low word
 ;        D1.W  the reference number, if DrvrInstall gave no error
 ; Uses:  D0, D1, D3, A0-A2, and what the open routine of the driver changes
 ; Name:  Apple, forXO.a:76
@@ -544,7 +536,7 @@ find_BPTentry.exit:
 ;
 ; In:    4(SP).L  the .netBOOT variables
 ; Out:   D0.W  0, openErr, -10 = no driver for this protocol, or an error of the Slot Manager or of
-;        the open
+;              the open
 ;        nbProto, nbProtoRefNum  the protocol and its driver
 ; Uses:  D0-D2, A0, A1, and what the open routine of the driver changes
 ; Name:  Apple, NetBoot.c:144
@@ -926,9 +918,9 @@ pRamTable:
         ; (SavePrepBlock). The network start keeps different data in the same bytes.
         DC.L      $00040004                     ; the system, the protocol, the last error, the flags
         DC.L      $000300AB                     ; data for AppleTalk, with the next 3 parts
-        DC.L      $000100BC
-        DC.L      $00200020
-        DC.L      $0020008B
+        DC.L      $000100BC                     ; 1 byte at $BC
+        DC.L      $00200020                     ; 32 bytes at $20
+        DC.L      $0020008B                     ; 32 bytes at $8B
 
 ;---------------------------------------------------------------------------------------------------
 ; NBReadPRAM                                                                                $01DF08
@@ -1081,7 +1073,7 @@ pdbzero.exit:
 ; In:    A0.L  the parameter block of the file call
 ;        D0.W  extFSErr
 ; Out:   D0.W  the result of the call: 0, -1, or the error of the protocol driver. For a call that
-;        is not a MountVol, D0 does not change
+;              is not a MountVol, D0 does not change
 ;        DefVCBPtr, WDCBsPtr  the system disk is the default volume, with its root folder
 ; Uses:  D0
 ; Name:  Apple, BootUtils.a:263

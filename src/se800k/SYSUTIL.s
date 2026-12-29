@@ -9,9 +9,9 @@
 ;
 ; COPIES IN LOW MEMORY. The system uses copies of the data in the clock chip. At the start, GetPRAM
 ; in GetPRAM.s calls InitUtil. It reads the time into Time, and 20 bytes of parameter RAM
-; into SysParam. Then OneSecInt in IntHnd.s adds 1 to Time each second. ReadParam copies
-; only from SysParam. To change a value, a program writes it into SysParam and calls WriteParam,
-; which writes all 20 bytes to the chip.
+; into SysParam. Then OneSecInt in IntHnd.s adds 1 to Time each second. ReadParam copies only from
+; SysParam. To change a value, a program writes it into SysParam and calls WriteParam, which writes
+; all 20 bytes to the chip.
 ;
 ; THE PARAMETER RAM. The chip of the SE has 256 bytes. ReadXPRAM and WriteXPRAM use all of them. The
 ; routines for SysParam use the shorter commands of the first chip, which has only 20 bytes. The ROM
@@ -77,7 +77,8 @@
 ; Out:   none
 ; Uses:  none
 ; Apple: OS/SysUtil.a:217-218. The name of the trap: Internal/C/SerialHALEqu.h:289
-; Map:   ASYNCPATCH, SYSUTIL, the name of the module, and SGLDREND, the end label of the module before
+; Map:   ASYNCPATCH, SYSUTIL, the name of the module, and SGLDREND, the end label of the module
+;        before
 ;---------------------------------------------------------------------------------------------------
 AsyncPatch:
 SYSUTIL:
@@ -414,8 +415,8 @@ StripTab:
         DC.B      $B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9,$BA,$61,$6F,$BD,$BE,$6F ; $BB to a, $BC and $BF to o
         DC.B      $C0,$C1,$C2,$C3,$C4,$C5,$C6,$C7,$C8,$C9,$CA,$41,$41,$4F,$CE,$CF ; $CB and $CC to A, $CD to O
         DC.B      $D0,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$79,$D9,$DA,$DB,$DC,$DD,$DE,$DF ; $D8 to y
-        DC.B      $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF
-        DC.B      $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF
+        DC.B      $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF ; $E0 to $EF: no change
+        DC.B      $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF ; $F0 to $FF: no change
 UpperTab:
         ; The capital letter for each small letter. A letter with a mark changes only if the
         ; character set of 1985 has the two letters. If not, the small letter stays.
@@ -427,19 +428,19 @@ UpperTab:
         DC.B      $50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$5A,$5B,$5C,$5D,$5E,$5F ; P to _
         ; An error in the ROM: the first byte of this row is $61, thus the code $60 (`) becomes a
         ; small a. If small and capital letters are equal in a compare, ` comes between A and B, and
-        ; not after Z. The catalog of an HFS disk has this order. Thus Apple's source of 1994 keeps the
-        ; error (SysUtil.a:612-613). A patch for the SE corrected it, but Apple removed that patch
-        ; again (PatchSEROM.a:242-252).
+        ; not after Z. The catalog of an HFS disk has this order. Thus Apple's source of 1994 keeps
+        ; the error (SysUtil.a:612-613). A patch for the SE corrected it, but Apple removed that
+        ; patch again (PatchSEROM.a:242-252).
         DC.B      $61,$41,$42,$43,$44,$45,$46,$47,$48,$49,$4A,$4B,$4C,$4D,$4E,$4F ; ` is incorrect, then a to o
         DC.B      $50,$51,$52,$53,$54,$55,$56,$57,$58,$59,$5A,$7B,$7C,$7D,$7E,$7F ; p to z change, the others do not
         DC.B      $80,$81,$82,$83,$84,$85,$86,$87,$CB,$89,$80,$CC,$81,$82,$83,$8F ; $88, $8A, $8B, $8C, $8D and $8E change
         DC.B      $90,$91,$92,$93,$94,$95,$84,$97,$98,$99,$85,$CD,$9C,$9D,$9E,$86 ; $96, $9A, $9B and $9F change
-        DC.B      $A0,$A1,$A2,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$AA,$AB,$AC,$AD,$AE,$AF
+        DC.B      $A0,$A1,$A2,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$AA,$AB,$AC,$AD,$AE,$AF ; $A0 to $AF: no change
         DC.B      $B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9,$BA,$BB,$BC,$BD,$AE,$AF ; $BE and $BF change to $AE and $AF
         DC.B      $C0,$C1,$C2,$C3,$C4,$C5,$C6,$C7,$C8,$C9,$CA,$CB,$CC,$CD,$CE,$CE ; $CF changes to $CE
-        DC.B      $D0,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$D8,$D9,$DA,$DB,$DC,$DD,$DE,$DF
-        DC.B      $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF
-        DC.B      $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF
+        DC.B      $D0,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$D8,$D9,$DA,$DB,$DC,$DD,$DE,$DF ; $D0 to $DF: no change
+        DC.B      $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF ; $E0 to $EF: no change
+        DC.B      $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF ; $F0 to $FF: no change
 CmpTab:
         ; The weight of each byte. The high byte is the base letter, thus a letter and its marks
         ; come before the next letter.
@@ -450,34 +451,34 @@ CmpTab:
         DC.W      $1000,$1100,$1200,$1300,$1400,$1500,$1600,$1700
         DC.W      $1800,$1900,$1A00,$1B00,$1C00,$1D00,$1E00,$1F00
         DC.W      $2000,$2100,$2200,$2300,$2400,$2500,$2600,$2700 ; space to '
-        DC.W      $2800,$2900,$2A00,$2B00,$2C00,$2D00,$2E00,$2F00
+        DC.W      $2800,$2900,$2A00,$2B00,$2C00,$2D00,$2E00,$2F00 ; ( to /
         DC.W      $3000,$3100,$3200,$3300,$3400,$3500,$3600,$3700 ; 0 to 7
-        DC.W      $3800,$3900,$3A00,$3B00,$3C00,$3D00,$3E00,$3F00
+        DC.W      $3800,$3900,$3A00,$3B00,$3C00,$3D00,$3E00,$3F00 ; 8 to ?
         DC.W      $4000,$4100,$4200,$4300,$4400,$4500,$4600,$4700 ; @ to G
-        DC.W      $4800,$4900,$4A00,$4B00,$4C00,$4D00,$4E00,$4F00
-        DC.W      $5000,$5100,$5200,$5300,$5400,$5500,$5600,$5700
+        DC.W      $4800,$4900,$4A00,$4B00,$4C00,$4D00,$4E00,$4F00 ; H to O
+        DC.W      $5000,$5100,$5200,$5300,$5400,$5500,$5600,$5700 ; P to W
         DC.W      $5800,$5900,$5A00,$5B00,$5C00,$5D00,$5E00,$5F00 ; X to _
         ; The small letters: the weight of the capital letter + $80.
         DC.W      $6100,$4180,$4280,$4380,$4480,$4580,$4680,$4780 ; ` to g
-        DC.W      $4880,$4980,$4A80,$4B80,$4C80,$4D80,$4E80,$4F80
-        DC.W      $5080,$5180,$5280,$5380,$5480,$5580,$5680,$5780
+        DC.W      $4880,$4980,$4A80,$4B80,$4C80,$4D80,$4E80,$4F80 ; h to o
+        DC.W      $5080,$5180,$5280,$5380,$5480,$5580,$5680,$5780 ; p to w
         DC.W      $5880,$5980,$5A80,$7B00,$7C00,$7D00,$7E00,$7F00 ; x, y and z, then the low byte is 0 again
         DC.W      $4108,$410C,$4310,$4502,$4E0A,$4F08,$5508,$4182 ; $80 to $87: A, C, E, N, O, U and a with marks
-        DC.W      $4184,$4186,$4188,$418A,$418C,$4390,$4582,$4584
-        DC.W      $4586,$4588,$4982,$4984,$4986,$4988,$4E8A,$4F82
-        DC.W      $4F84,$4F86,$4F88,$4F8A,$5582,$5584,$5586,$5588
+        DC.W      $4184,$4186,$4188,$418A,$418C,$4390,$4582,$4584 ; $88 to $8F: a 5 times, c, and e 2 times, with marks
+        DC.W      $4586,$4588,$4982,$4984,$4986,$4988,$4E8A,$4F82 ; $90 to $97: e 2 times, i 4 times, n and o, with marks
+        DC.W      $4F84,$4F86,$4F88,$4F8A,$5582,$5584,$5586,$5588 ; $98 to $9F: o 4 times and u 4 times, with marks
         DC.W      $A000,$A100,$A200,$A300,$A400,$A500,$A600,$5382 ; $A7 (ss in German) is near S
         DC.W      $A800,$A900,$AA00,$AB00,$AC00,$AD00,$4114,$4F0E ; $AE is near A, $AF is near O
-        DC.W      $B000,$B100,$B200,$B300,$B400,$B500,$B600,$B700
+        DC.W      $B000,$B100,$B200,$B300,$B400,$B500,$B600,$B700 ; $B0 to $B7: the high byte is the code, the low byte is 0
         DC.W      $B800,$B900,$BA00,$4192,$4F92,$BD00,$4194,$4F8E ; $BB and $BE are near a, $BC and $BF near o
         DC.W      $C000,$C100,$C200,$C300,$C400,$C500,$C600,$2206 ; $C7: a quotation mark, near "
         DC.W      $2208,$C900,$2000,$4104,$410A,$4F0A,$4F14,$4F94 ; $C8 is also near ". $CA is equal to a space
         DC.W      $D000,$D100,$2202,$2204,$2702,$2704,$D600,$D700 ; $D2 to $D5: quotation marks, near " and '
         DC.W      $5988,$D900,$DA00,$DB00,$DC00,$DD00,$DE00,$DF00 ; $D8 is near Y
-        DC.W      $E000,$E100,$E200,$E300,$E400,$E500,$E600,$E700
-        DC.W      $E800,$E900,$EA00,$EB00,$EC00,$ED00,$EE00,$EF00
-        DC.W      $F000,$F100,$F200,$F300,$F400,$F500,$F600,$F700
-        DC.W      $F800,$F900,$FA00,$FB00,$FC00,$FD00,$FE00,$FF00
+        DC.W      $E000,$E100,$E200,$E300,$E400,$E500,$E600,$E700 ; $E0 to $E7: the high byte is the code, the low byte is 0
+        DC.W      $E800,$E900,$EA00,$EB00,$EC00,$ED00,$EE00,$EF00 ; $E8 to $EF: the high byte is the code, the low byte is 0
+        DC.W      $F000,$F100,$F200,$F300,$F400,$F500,$F600,$F700 ; $F0 to $F7: the high byte is the code, the low byte is 0
+        DC.W      $F800,$F900,$FA00,$FB00,$FC00,$FD00,$FE00,$FF00 ; $F8 to $FF: the high byte is the code, the low byte is 0
 
 ;---------------------------------------------------------------------------------------------------
 ; ReadPRAM                                                                                  $00A0D4

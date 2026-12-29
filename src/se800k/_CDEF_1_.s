@@ -25,8 +25,8 @@
 ; same is true if the minimum is equal to the maximum.
 ;
 ; THE INDICATOR. The field contrlData has a region for it, which InitSBar makes. CalcIBox sets this
-; region from the value. The draw message, the hit test and the message for the region call it. If
-; the user moves the indicator, the Control Manager gets the limits from ThumbSBar and moves an
+; region from the value. The draw message, the hit test and the message for its region call it.
+; If the user moves the indicator, the Control Manager gets the limits from ThumbSBar and moves an
 ; outline. Then it gives the distance to MoveSBar. This routine calculates the value from the
 ; position, and calls _SetCtlValue. If the value is new, that trap sends a draw message with the
 ; part inThumb. DrawSBar then draws the area and the indicator, but not the arrows.
@@ -63,8 +63,8 @@ _CDEF_1_:
 ; Does one message of the Control Manager for a scroll bar. Variant 1 draws only the arrows and the
 ; frame, without the gray area and the indicator. Apple's notes say that it is for Microsoft
 ; (ScrollBarCDEF.a:140). The indicator, also named the thumb, is a region. Its handle is in
-; contrlData. CalcIBox calculates it again to draw, for the hit test and for the region message.
-; MoveSBar and ThumbSBar use the region as it is.
+; contrlData. CalcIBox calculates it again to draw, for the hit test and for the message for its
+; region. MoveSBar and ThumbSBar use the region as it is.
 ;
 ; Name:  ours
 ; In:    $E(SP).W  variant: 0 or 1
@@ -270,9 +270,10 @@ UpLeftArrows:
 ;        D3.W  part to draw: 0 or $FF in the low byte = all, inUpButton, inDownButton, inThumb = all
 ;        except the arrows
 ;        D6.W  variant
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D4, A0, A1, and what ResErrProc and the grafProcs of the port change. It changes
-;        TempRect.
+;        TempRect and IconBitmap.
 ; Apple: Toolbox/ControlMgr/ScrollBarCDEF.a:554-692. That version also has code for color
 ;---------------------------------------------------------------------------------------------------
 DrawSBar:
@@ -406,6 +407,7 @@ IsDisabled.exit:
 ;
 ; Name:  Apple, ScrollBarCDEF.a:698
 ; In:    A3.L  control handle
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/ControlMgr/ScrollBarCDEF.a:698-742. That version draws the indicator in another way
@@ -465,6 +467,7 @@ TestHV.horizontal:
 ;        D0.W  0 = vertical, 2 = horizontal
 ;        D1.B  part code of the arrow
 ;        TempRect  its box
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change. It changes IconBitmap.
 ;---------------------------------------------------------------------------------------------------

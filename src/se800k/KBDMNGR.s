@@ -48,8 +48,8 @@
 ; THE START. InitADB sends a Reset, and then looks for a device at each of the 16 addresses. It is
 ; possible that 2 devices have the same address. To find them, the scan moves each device to a free
 ; address and looks if one more device is at the first address. It does this 50 times. A keyboard
-; and a mouse get an entry also if they are not there. BootMe in MYBOOT.s calls
-; InitADBDrvr, which starts the drivers from the 'ADBS' resources.
+; and a mouse get an entry also if they are not there. BootMe in MYBOOT.s calls InitADBDrvr, which
+; starts the drivers from the 'ADBS' resources.
 ;
 ; FROM A KEY TO AN EVENT. These steps occur at interrupt level.
 ;
@@ -233,7 +233,7 @@ ADBPollDone.move:
         ; The scan is complete. Start the poll of the mouse, and let ADBReInitCore continue.
 ADBPollDone.done:
         MOVE.B    #(mouseAddr<<4)+talkCmd,fDBCmd(A3)
-        LEA       MouseDrvr(PC),A0              ; not necessary: the next call finds the routine in the device table
+        LEA       MouseDrvr(PC),A0              ; no effect: the next call writes adbComp again
         MOVE.L    A0,adbComp(A3)
         JSR       ADBStartPoll(PC)
         BCLR      #fDBInit,fDBFlag(A3)          ; the wait in ADBReInitCore ends
@@ -482,9 +482,9 @@ FDBTask:
 ; devices: the ADB processor. This processor and the shift register of the VIA move one byte, and
 ; then the VIA makes this interrupt. The handler looks at the state of the transfer and does the
 ; next step. The 2 state bits of VIA port B control the ADB processor. State 0: send a command.
-; States 1 and 2: move a data byte. State 3: poll the same device until it has data, or for 0.42 s. The input
-; FDBInt is active when it is 0, and it has a different function in each state. Apple's later code
-; for the same processor is OS/IoPrimitives/ADBPrimitives.a:211-452.
+; States 1 and 2: move a data byte. State 3: poll the same device until it has data, or for 0.42 s.
+; The input FDBInt is active when it is 0, and it has a different function in each state. Apple's
+; later code for the same processor is OS/IoPrimitives/ADBPrimitives.a:211-452.
 ;
 ; Examples of the commands on the bus, with a keyboard at address 2 and a mouse at address 3:
 ;
@@ -760,11 +760,12 @@ ADBStartPoll.found:
 ;                 if there is a completion routine.
 ;   8 bytes:      the device gets only 7 bytes, without the last byte.
 ;
-; The cause of the last 2 faults is the same: byte 8 goes into the shift register, but the state does
-; not change for it. The ADB processor reads a data byte only after a change of the state. The next
-; command replaces byte 8 in the shift register and sets state 0. Then the processor sends the 7 bytes
-; that it has to the device. Thus the ROM calls the completion routine of a Listen before the device
-; gets the data. The source for the processor is macseadb88 by Tashtari (macseadb88.asm:177-229,
+; The cause of the last 2 faults is the same: byte 8 goes into the shift register, but the state
+; does not change for it. The ADB processor reads a data byte only after a change of the state. The
+; next command replaces byte 8 in the shift register and sets state 0. Then the processor sends the
+; 7 bytes that it has to the device. Thus the ROM calls the completion routine of a Listen before
+; the device gets the data. The source for the processor is macseadb88 by Tashtari
+; (macseadb88.asm:177-229,
 ; 532-540, 573-610). It is the program of Apple's chip, changed for a different PIC.
 ;
 ; In:    A1.L  the VIA

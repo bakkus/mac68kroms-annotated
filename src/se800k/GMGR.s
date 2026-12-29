@@ -110,7 +110,7 @@ GetPicture:
 ; In:    12(SP).W  ID of the template
 ;        8(SP).L  address for the window record, or 0
 ;        4(SP).L  the window that is in front of the new one, -1: none, 0: all
-; Out:   14(SP).L  the window, or 0 if there is no template
+; Out:   14(SP).L  the window, or 0 if there is no template or its load has an error
 ; Uses:  D0-D2, A0, A1, and what the window definition functions, ResErrProc and the grafProcs of
 ;        the port change, but not A3
 ; Apple: Toolbox/GetMgr/GetMgr.a:188-350 (the 1994 code also has color windows, and keeps
@@ -127,7 +127,7 @@ GetNewWindow:
         _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.S     GetNewWindow.done             ; no template
+        BEQ.S     GetNewWindow.done             ; no template, or an error of the load
         ; The template: rectangle, window type (8), visible flag ($A), close box flag ($C),
         ; reference value ($E), title ($12).
         MOVEA.L   (A3),A0
@@ -165,7 +165,7 @@ GetNewWindow.done:
 ;
 ; In:    8(SP).W  ID of the template
 ;        4(SP).L  the window for the control
-; Out:   10(SP).L  the control, or 0 if there is no template
+; Out:   10(SP).L  the control, or 0 if there is no template or its load has an error
 ; Uses:  D0-D2, A0, A1, and what the control definition and ResErrProc change, but not A3
 ; Apple: Toolbox/GetMgr/GetMgr.a:359-407
 ;---------------------------------------------------------------------------------------------------
@@ -179,7 +179,7 @@ GetNewControl:
         _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.S     GetNewControl.done            ; no template
+        BEQ.S     GetNewControl.done            ; no template, or an error of the load
         ; The template: rectangle, value (8), visible flag ($A), maximum ($C), minimum ($E), control
         ; type ($10), reference value ($12), title ($16).
         MOVEA.L   (A3),A0
@@ -265,7 +265,7 @@ GetMenu.getMDEF:
         MOVE.W    #-1,RomMapInsert              ; look in the ROM resources also, and load the resource
         _GetResource
         MOVEA.L   (A3),A0                       ; read the address again: the menu can be at a new position
-        MOVE.L    (SP)+,menuDefHandle(A0)
+        MOVE.L    (SP)+,menuDefHandle(A0)       ; no test for 0. Without an MDEF, the next trap stops with an address error (NoMenuProc)
         MOVE.L    A3,-(SP)
         _CalcMenuSize
 GetMenu.done:
@@ -284,7 +284,7 @@ GetMenu.done:
 ; In:    D0.B  0: only the handle, 1: load the menu
 ;        A6    the stack frame of GetMenu
 ; Out:   A3.L  the handle, also the result of GetMenu
-;        Z     set: no such menu
+;        Z     set: no such menu, or an error of the load
 ; Uses:  D0, A0, A3, and what ResErrProc changes
 ; Apple: Toolbox/GetMgr/GetMgr.a:548-558
 ;---------------------------------------------------------------------------------------------------
@@ -327,11 +327,11 @@ GetNewMBar:
         _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.S     GetNewMBar.restore            ; no such ID
+        BEQ.S     GetNewMBar.restore            ; no such ID, or an error of the load
         MOVEQ     #0,D3                         ; D3 = index of the menu
-        ; The loop puts in at least 1 menu. It does not look for a count of 0.
-        ; There is a fault: the code does not test the result of _GetRMenu. If a menu of the list
-        ; has no resource, _InsertMenu gets the handle 0 and reads from address 0.
+        ; The loop puts in at least 1 menu. It does not look for a count of 0. There is a fault: the
+        ; code does not test the result of _GetRMenu. If a menu of the list has no resource,
+        ; _InsertMenu gets the handle 0 and reads from address 0.
 GetNewMBar.nextMenu:
         SUBQ.W    #4,SP
         MOVEA.L   (A3),A0                       ; read the address again: _GetRMenu can move memory

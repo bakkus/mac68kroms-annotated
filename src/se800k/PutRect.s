@@ -36,9 +36,9 @@ PutRect:
         CMP.W     (A1),D0                       ; is the block large enough?
         BLE.S     PutRect.1
         ADDI.W    #1024,(A1)                    ; no: add space for 256 points
-        ; SetHSize does not use D3 and A2. QuickDraw of 1984 has the same save (Rects.a:648). NewRgn,
-        ; CopyRgn and SetRectRgn also save these 2 registers around such a call. Thus an older version
-        ; of these routines possibly changed them.
+        ; SetHSize does not use D3 and A2. QuickDraw of 1984 has the same save (Rects.a:648).
+        ; NewRgn, CopyRgn and SetRectRgn also save these 2 registers around such a call. Thus an
+        ; older version of these routines possibly changed them.
         MOVEM.L   D3/A2,-(SP)
         MOVE.L    prtBuf(A6),-(SP)
         MOVE.W    (A1),-(SP)

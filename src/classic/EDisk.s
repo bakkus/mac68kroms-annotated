@@ -90,13 +90,13 @@ EDiskInit1:
         DC.B      2                             ; edFlags. In Apple's source this makes checksums for a RAM disk
         DC.B      8                             ; edInPlaceInit: a disk that is not ejectable
 EDiskInit2:
-        DC.L      0
-        DC.W      0
+        DC.L      0                             ; edSLIMReg: none
+        DC.W      0                             ; edHandler, as above
         DC.W      EDiskIcon-EDiskInit2-8
         DC.W      EDiskIcon-EDiskInit2-10
         DC.W      EDiskWhereText-EDiskInit2-12
         DC.L      $0C00+edROMType               ; the only difference: $800 is a secondary drive
-        DC.B      2,8
+        DC.B      2,8                           ; edFlags and edInPlaceInit, as above
 
 ;---------------------------------------------------------------------------------------------------
 ; EDiskOpen                                                                                 $03E230

@@ -1,5 +1,5 @@
-; The ROM of the Macintosh Classic (1990), 512K, checksum $A49F9914. This file includes all modules in
-; address order. `src/se800k/rom.s` tells how to read the source.
+; The ROM of the Macintosh Classic (1990), 512K, checksum $A49F9914. This file includes all modules
+; in address order. `src/se800k/rom.s` tells how to read the source.
 ; Most files are those of the first SE, because their bytes are the same at the same addresses.
 ;
 ; WHERE TO START. The list in `se800k/rom.s` is also for this ROM. The files without
@@ -22,8 +22,8 @@
 ; parts is in the table of SYSUTIL.s. Header.inc has the values of the ROM header. SonyVars.inc, the
 ; same as in the SE FDHD, has the constants of the disk driver with a different value here.
 ;
-; ADDRESSES. The comments of a file have no ROM address if it is at another address in another ROM. After the
-; assembler wrote the file .o, this gives the address of each label in this ROM:
+; ADDRESSES. The comments of a file have no ROM address if it is at another address in another ROM.
+; After the assembler wrote the file .o, this gives the address of each label in this ROM:
 ;
 ;     m68k-linux-gnu-nm -n classic.o
 
@@ -383,7 +383,8 @@
         INCLUDE   se800k/_PACK_4_.s           ; $01C180 PACK 4: floating-point arithmetic (Toolbox/SANE/FPCtrl.a, FPOps.a, FPBD.a)
         INCLUDE   se800k/_PACK_7_.s           ; $01D340 PACK 7: binary and decimal conversion (Toolbox/SANE/BinDec.a, Str2Dec.a, Dec2Str.a)
         INCLUDE   se800k/_tcsl_0_.s           ; $01D88E tcsl 0: the slide show of the pictures
-        INCLUDE   classic/NetBoot.s           ; $01D91C The start over the network: the driver .netBOOT (OS/NetBoot/forXO.a, NetBoot.a, NetBoot.c, BootUtils.a) (not in Apple's map)
+        INCLUDE   classic/_bbmc_0_.s          ; $01D91C bbmc 0: only the block header. The pictures of the SE are not in this ROM
+        INCLUDE   classic/NetBoot.s           ; $01D924 The start from the network: the driver .netBOOT (OS/NetBoot/forXO.a, NetBoot.a, NetBoot.c, BootUtils.a) (not in Apple's map)
         INCLUDE   classic/ATBoot.s            ; $01E30A The driver .ATBOOT: the search for a server and the load of the image (OS/NetBoot/ATBoot.a, GetServer.c, NewProto.a) (not in Apple's map)
         INCLUDE   classic/Hash.s              ; $01EECE The hash function Snefru, for the check of a boot image (OS/NetBoot/Hash/Hash.c, Hash.a) (not in Apple's map)
         INCLUDE   classic/ATBootLoad.s        ; $0218A2 Control calls of .ATBOOT, and the start of the LAP Manager (OS/NetBoot/ATBoot.c, NetBootlmgr.a) (not in Apple's map)

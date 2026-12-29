@@ -11,7 +11,8 @@
 ; Gives the angle of a point, seen from the center of a rectangle. Trap $A8C3. 0 degrees is up, 90
 ; is to the right. The angle is relative to the rectangle, as in DrawArc: the corner at the top
 ; right is at 45 degrees. But the result can be larger if the width or the height is an odd number.
-; A program can use the result with PaintArc.
+; It can be smaller if one of them is more than 1700 times the other. A program can use the result
+; with PaintArc.
 ;
 ; There is a fault, the same as in DrawArc: the center is (top + bottom) / 2 in signed words. If the
 ; sum is more than 32767 or less than -32768, the center and the angle are incorrect. The same

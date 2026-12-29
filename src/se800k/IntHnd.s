@@ -6,8 +6,8 @@
 ;
 ; The interrupts of the VIA and of the serial chip (SCC) come here. The code finds the source of the
 ; interrupt and calls the handler for it. There are handlers for the clock and for the vertical
-; blank. VBLCORE.s has the traps _VInstall and _VRemove. InitXVectTables puts the
-; first values into the vectors and into the tables of handlers.
+; blank. VBLCORE.s has the traps _VInstall and _VRemove. InitXVectTables puts the first values into
+; the vectors and into the tables of handlers.
 ;
 ; LEVELS.
 ;
@@ -59,9 +59,9 @@
 ; source from the table Lvl1DT. If more than one source waits, the lowest bit goes first, and the
 ; interrupt occurs again for the others.
 ;
-; This ROM has no Deferred Task Manager: the trap _DTInstall ($A082) has no routine. System 7 adds it.
-; For this, Apple's patch replaces IntHnd, LVL2INT and SPURIOUS (PatchSEROM.a:4542-5011). At the end
-; of an interrupt, the new code calls the tasks in DTQueue.
+; This ROM has no Deferred Task Manager: the trap _DTInstall ($A082) has no routine. System 7 adds
+; it. For this, Apple's patch replaces IntHnd, LVL2INT and SPURIOUS (PatchSEROM.a:4542-5011). At the
+; end of an interrupt, the new code calls the tasks in DTQueue.
 ;
 ; In:    (SP)  the exception frame
 ; Out:   to the handler: A1 = the VIA. The handler can use D0-D3 and A0-A3
@@ -124,8 +124,8 @@ LVL2INT.channelB:
 ; SPURIOUS                                                                                  $002B86
 ;
 ; The level 3 interrupt: the VIA and the SCC interrupt at the same time. The routine only returns.
-; The interrupt then becomes one of level 2: while the SCC interrupts, the BBU chip removes the signal
-; of the VIA. Thus level 3 occurs only for a very short time. LVL2INT also ends here.
+; The interrupt then becomes one of level 2: while the SCC interrupts, the BBU chip removes the
+; signal of the VIA. Thus level 3 occurs only for a very short time. LVL2INT also ends here.
 ;
 ; In:    (SP)  the exception frame
 ; Out:   none

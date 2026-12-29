@@ -36,7 +36,7 @@ StdBits:
         LINK.W    A6,#-sbDstPtr
         MOVEM.L   D3-D7/A2-A4,-(SP)
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.W     StdBits.draw                  ; no picture to record
+        BLE.W     StdBits.draw                  ; no open picture, or pnVis is less than -1
         MOVEQ     #8,D6                         ; size of a Rect, also the smallest row for PackBits
         ; Make a BitMap for the part of the source in srcRect. A3 = address of its first byte, D4 =
         ; rowBytes of the source.

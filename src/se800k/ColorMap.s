@@ -17,6 +17,7 @@
 ;
 ; In:    4(SP).L  the address of the pattern
 ;        8(SP).W  the mode
+;        (A5).L   address of the QuickDraw globals
 ; Out:   4(SP).L  the address of the pattern, or of the black pattern
 ;        8(SP).W  the mode, changed
 ; Uses:  no registers

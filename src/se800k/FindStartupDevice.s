@@ -12,8 +12,8 @@
 ;
 ; DRIVES. All drives are in the drive queue (DrvQHdr). The driver .Sony adds the floppy drives when
 ; BootRetry opens it. The driver of a SCSI disk is on the disk, and the disk is not in the queue
-; before this driver is in memory. Thus LoadDrivers calls SCSIBoots before each
-; cycle. A queue element has the number of the driver, which shows the type of the drive:
+; before this driver is in memory. Thus LoadDrivers calls SCSIBoots before each cycle. A queue
+; element has the number of the driver, which shows the type of the drive:
 ;
 ;     -5            a floppy drive
 ;     -2            an HD20

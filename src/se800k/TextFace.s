@@ -10,6 +10,7 @@
 ; on the stack.
 ;
 ; In:    4(SP).W  the style, in the low byte
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0
 ; Apple: QuickDraw 1984: Text.a:248-258

@@ -790,8 +790,9 @@ BusyPattern:
 GrayPattern:
         DC.B      $AA,$55,$AA,$55,$AA,$55,$AA,$55 ; gray
 
-        ; Four images of the apple, 16 by 16 points. No code in this ROM uses them. The first two have 4 bits for a point. The
-        ; comments show the color number of each point, and a dot for the background.
+        ; Four images of the apple, 16 by 16 points. No code in this ROM uses them. The first two
+        ; have 4 bits for a point. The comments show the color number of each point, and a dot for
+        ; the background.
         ; 4 bits, background 0
         DC.W      $0000,$0000,$0000,$0000       ; ................
         DC.W      $0000,$0000,$0660,$0000       ; .........66.....

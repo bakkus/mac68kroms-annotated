@@ -179,6 +179,7 @@ RotateLt.exit:
 ;        D1.W  the index in the full node where the new record must go
 ;        A4.L  the BTCB. btcLevel is the level of the full node, and the path table has the number
 ;        of the full node
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, -1 = the record does not fit, other = an error from a called routine.
 ;        The flags agree with D0.W
 ;        A1.L  the buffer of the node that has the new record
@@ -272,6 +273,7 @@ TreeSearch:
 ; index of the record that the search followed. VBTINSERT and VBTDELETE use this path to go up.
 ; In:    A0.L  the key
 ;        A4.L  the BTCB. btcVarPtr points to the B-tree variables, with the path table at the start
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = found, btnotfound = not found, other = an error from GetNode. The flags agree
 ;        with D0.W
 ;        A1.L  the buffer of the leaf, which the caller must release. 0 = the tree is empty. After an

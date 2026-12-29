@@ -111,7 +111,7 @@ StdPoly:
         MOVEM.L   D5-D7/A2-A4,-(SP)
         MOVE.B    stpVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.S     StdPoly.draw                  ; no picture to record
+        BLE.S     StdPoly.draw                  ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; the pen and the patterns, if they changed
         MOVEQ     #$70,D0                       ; picture opcodes $70 to $74, one for each verb

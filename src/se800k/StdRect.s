@@ -20,8 +20,8 @@
 ;                   rectangles, or 1 if the pen is large
 ;     other verbs   PushVerb gives the mode and the pattern, and DrawRect draws the area
 ;
-; FrRect and DrawRect call RgnBlt. They give it the bitmap of the port as source
-; and as destination, because a pattern has no source.
+; FrRect and DrawRect call RgnBlt. They give it the bitmap of the port as source and as destination,
+; because a pattern has no source.
 ;
 ; FOR OTHER FILES. PushVerb gives the mode and the pattern for all shapes. RSect calculates the
 ; intersection of any number of rectangles. For example, DrawLine calls it with the rectangle of the

@@ -11,6 +11,7 @@
 ; PROCEDURE PenPat(pat: Pattern)
 ;
 ; In:    4(SP).L  address of the 8 bytes of the pattern
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/Lines.m.a:369-382

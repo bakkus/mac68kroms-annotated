@@ -62,7 +62,7 @@ XOProductInfo:
         DC.B      2                             ; DecoderKind
         DC.W      $7FFF                         ; Rom85Word
         DC.B      1                             ; DefaultRSRCs
-        DC.B      0
+        DC.B      0                             ; the version of this record. The source of 1994 has 1 (UniversalTables.a:663)
         DC.L      $000005FF                     ; BasesValid: addresses 0 to 8, and 10
         DC.L      0                             ; xoExtValid
         DC.L      0                             ; VIAIdMask
@@ -85,8 +85,8 @@ rom.ramInfo:
 rom.videoInfo:
         DC.L      $3FA700
         DC.L      342*64
-        DC.W      0,0,342,512
-        DC.W      64,60,72,72
+        DC.W      0,0,342,512                   ; top, left, bottom, right
+        DC.W      64,60,72,72                   ; bytes in a line, pictures in a second, dots per inch
 
 ;---------------------------------------------------------------------------------------------------
 ; BurnInCheck                                                                               $03F748
@@ -422,4 +422,4 @@ WantsEDisk.done:
 WantsEDisk.keys:
         DC.L      $80000080                     ; X, O
         DC.L      $00008004                     ; Command, Option
-        DC.L      0,0
+        DC.L      0,0                           ; no key from $40 to $7F

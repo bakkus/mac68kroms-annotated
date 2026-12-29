@@ -18,8 +18,8 @@
 ; SystemBeep                                                                                $0029B4
 ;
 ; The trap _SysBeep: gets the attention of the user. If the Sound Driver plays a sound or the volume
-; is 0, the menu bar flashes. If not, the speaker beeps. There is no flash before the
-; Window Manager operates.
+; is 0, the menu bar flashes. If not, the speaker beeps. There is no flash before the Window Manager
+; operates.
 ;
 ; In:    4(SP).W  the length of the beep, in ticks. BootBeep plays 2 ticks more
 ; Out:   none. The routine removes its argument from the stack
@@ -64,9 +64,10 @@ SystemBeep.done:
 ; routine makes the wave smoother, thus the sound becomes softer.
 ;
 ; The unit of the length is one video frame, which is also one tick, about 1/60 second. The sound
-; stays on for 2 frames more than the length. One frame is for the first wave. The other one is there
-; because the DBF of the loop starts with the length + 1. For a length of 40, the time is 42 frames,
-; about 0.7 seconds. The first frame is not complete, because the sound starts after the wait of 4 ms.
+; stays on for 2 frames more than the length. One frame is for the first wave. The other one is
+; there because the DBF of the loop starts with the length + 1. For a length of 40, the time is 42
+; frames, about 0.7 seconds. The first frame is not complete, because the sound starts after the
+; wait of 4 ms.
 ;
 ; In:    D0.W  the length in video frames. The start-up code uses 40
 ; Out:   none. The sound hardware stays on, with a silent buffer
@@ -142,9 +143,9 @@ BootBeep.mean:
         ADDQ.W    #2,A0
         DBF       D0,BootBeep.mean
         ; Fill the other 296 samples. Each is a copy of the sample 37 positions before. The buffer
-        ; then has 10 waves of 37 samples, a sound of about 600 Hz. The 10 waves are equal, but in the
-        ; first frame of this step, wave 1 is different from the other 9. The wave of step 2 has 76
-        ; samples, thus the sound is one octave lower in the first frame.
+        ; then has 10 waves of 37 samples, a sound of about 600 Hz. The 10 waves are equal, but in
+        ; the first frame of this step, wave 1 is different from the other 9. The wave of step 2 has
+        ; 76 samples, thus the sound is one octave lower in the first frame.
         MOVE.W    #296-1,D0
 BootBeep.copy:
         MOVE.B    -2*37(A0),(A0)

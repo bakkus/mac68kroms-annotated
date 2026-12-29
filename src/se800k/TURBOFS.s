@@ -270,14 +270,13 @@
 ; and _SetFPos are reads of 0 bytes.
 ;
 ; FROM THE MARK TO THE DISK. Lg2Phys changes a position in the file to a disk block, and tells how
-; many bytes after it are adjacent. The cache calls it. For HFS, MapFBlock (FXM.s)
-; looks in the 3 extents of the FCB, and then in the extents tree. For MFS, Lg2Phys follows a
-; chain in the block map, which is in memory. The map has a link of 12 bits for each allocation
-; block: the number of the next block, 1 = the last block, 0 = free. The first allocation block of
-; MFS is number 2.
+; many bytes after it are adjacent. The cache calls it. For HFS, MapFBlock (FXM.s) looks in the 3
+; extents of the FCB, and then in the extents tree. For MFS, Lg2Phys follows a chain in the block
+; map, which is in memory. The map has a link of 12 bits for each allocation block: the number of
+; the next block, 1 = the last block, 0 = free. The first allocation block of MFS is number 2.
 ;
 ; HOW A FILE GROWS. If a write ends after fcbPLen, Alloc gets all the necessary space before the
-; first byte moves, or gives dskFulErr. For HFS, EXTENDFILE does this. It allocates full clumps,
+; first byte moves, or gives an error. For HFS, EXTENDFILE does this. It allocates full clumps,
 ; but fcbPLen becomes only as large as necessary. The extents keep the remainder for the next
 ; write. For MFS, MFSAlloc adds one block after the other to the chain. New space keeps the data
 ; that was on the disk. _Allocate also accepts a part, if the disk does not have all the space.
@@ -298,10 +297,10 @@
 ; WHERE TO START. Read FileRead with Seek, RdFileBlk and DoPart, then FILEWRITE, Alloc and FClose.
 ; For MFS, read VLG2PHYS and GtNxBlk.
 ;
-; FAULTS. DSHook, FlushBuffers, Eject1, MOUNTVOL, VDTRMV3, SetVolInfo, SETDIR, OPENWD, FlushMDB,
-; MountVolOnce, SetupFCB, RENAME, GETFILEINFO, FILEDELETE, CkDirBusy and FndFN2 have faults.
-; OFFLINE, FileRead, FClose, FndFCB, DsposFCBs, UnMountVol, CmdDone, CkFilLen, MFSFlush, TFMOVE,
-; RemovEntry, SetCatInfo and FILEALLOC have faults too.
+; FAULTS. DSHook, FlushBuffers, Eject1, MOUNTVOL, VDTRMV3, SetVolInfo, SetVolName, SETDIR, OPENWD,
+; FlushMDB, MountVolOnce, SetupFCB, RENAME, GETFILEINFO, FILEDELETE, CkDirBusy and FndFN2 have
+; faults. OFFLINE, FileRead, FClose, FndFCB, DsposFCBs, UnMountVol, CmdDone, CkFilLen, MFSFlush,
+; TFMOVE, RemovEntry, SetCatInfo and FILEALLOC have faults too.
 
 ;---------------------------------------------------------------------------------------------------
 ; TURBOFS                                                                                   $004294
@@ -400,8 +399,8 @@ FSQueue:
         MOVE.L    FSQueueHook,D2
         BLE.S     FSQueue.noHook
         MOVEA.L   D2,A1
-        ; A program can look at each file call here. The hook of Apple for System 7 does not come back.
-        ; It removes this return address and replaces FSQueue and FSAsync
+        ; A program can look at each file call here. The hook of Apple for System 7 does not come
+        ; back. It removes this return address and replaces FSQueue and FSAsync
         ; (OS/HFS/FileMgrPatches.a:2710-2830).
         JSR       (A1)
 FSQueue.noHook:
@@ -454,8 +453,8 @@ FSQueue.exit:
 ;
 ; In:    A0.L  the parameter block
 ; Out:   D0.L  0 if the call waits in the queue. If it waits for the disk, the result of the driver
-;        call. If the call is complete at the return, its result.
-;        But if CmdDone then starts the next call, D0 comes from that call
+;        call. If the call is complete at the return, its result. But if CmdDone then starts the
+;        next call, D0 comes from that call
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/HFS/TFS.a:706-747
 ; Name:  Apple, TFS.a:706
@@ -564,11 +563,11 @@ CmdDone.tryExt:
         BLE.S     CmdDone.noHook
         MOVEA.L   D2,A1
         JSR       (A1)                          ; a program can look at the result
-        ; A fault: MountVol gives noMacDskErr for a disk with a different format, and that error does
-        ; not go to the external file system. Thus such a system cannot mount the disk, but for a
-        ; drive with a number in dQFSID. The patches of System 4.1, 4.2, 4.3 and 6.0.8 correct this
-        ; for the SE through ExtFSHook. Those of 4.2, 4.3 and 6.0.8 also clear the FCB if the external
-        ; file system gives volGoneErr for a _Close. The 1994 source tests the 2 errors
+        ; A fault: MountVol gives noMacDskErr for a disk with a different format, and that error
+        ; does not go to the external file system. Thus such a system cannot mount the disk, but for
+        ; a drive with a number in dQFSID. The patches of System 4.1, 4.2, 4.3 and 6.0.8 correct
+        ; this for the SE through ExtFSHook. Those of 4.2, 4.3 and 6.0.8 also clear the FCB if the
+        ; external file system gives volGoneErr for a _Close. The 1994 source tests the 2 errors
         ; (TFS.a:845-849).
 CmdDone.noHook:
         CMPI.W    #extFSErr,D0
@@ -803,7 +802,7 @@ DSHook.disk:
         _MountVol
         BEQ.S     DSHook.restore                ; mounted: D3 is 0, do the call again
         CMPI.W    #memFullErr,D0
-        BNE.S     DSHook.ejectD1                ; not a disk that we can read: eject it and wait
+        BNE.S     DSHook.ejectD1                ; a different error: eject the disk and wait
         MOVEQ     #-1,D3                        ; no memory: give up, more disks do not help
         ; Put back the screen and the port of the caller.
 DSHook.restore:
@@ -1220,6 +1219,7 @@ MakeStkPB.clear:
 ;
 ; The MountVol trap. If there is no memory for the VCB or the MFS map, or no free FCB, it sets a
 ; different volume offline and tries again. It stops when all volumes of this system are offline.
+; If _OffLine gives an error each time for the same volume, this loop has no end.
 ;
 ; In:    A0.L  parameter block: ioDrvNum = the drive
 ; Out:   D0.W  result code
@@ -1763,7 +1763,8 @@ MountVolOnce.rootDirs:
         BSET      #1,vcbAtrb+1(A2)
         MOVEQ     #-1,D3
         ; Step 5: compare the bitmap with all records of the extents tree. D5 = the largest possible
-        ;         number of records, as in step 3. The DivUp fault is here also, for an extents tree of
+        ;         number of records, as in step 3. The DivUp fault is here also, for an extents tree
+        ;         of
         ;         $C0000 bytes or more (12 bytes for each record). The same SCSI drivers correct it
         ;         through JBTSearch.
 MountVolOnce.extentsTree:
@@ -1825,6 +1826,7 @@ BMChk:
 ;
 ; In:    A0.L  extent record
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D3.L  -1 if BLKCHK found an incorrect bitmap or a disk error. If not, D3 does not change.
 ;        vcbAtrb  bit 2 of the low byte = 1 in the same case
 ; Uses:  D0, D3, A0
@@ -1960,6 +1962,7 @@ FindFCB.done:
 ;        A1.L  cache
 ;        A2.L  VCB
 ;        A3.L  routine that compares 2 keys
+;        A6.L  the file system stack
 ; Out:   D0.W  result of BTOpen. The condition codes agree with it
 ; Uses:  D0
 ; Apple: OS/HFS/TFSVOL.a:1061-1076
@@ -2044,6 +2047,7 @@ OFFLINE:
 ;
 ; Name:  Apple, TFSVOL.a:1194
 ; In:    A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  0. The condition codes agree with it
 ; Uses:  D0
 ; Apple: OS/HFS/TFSVOL.a:1194-1197
@@ -2064,6 +2068,7 @@ DumpCaches:
 ;
 ; Name:  Apple, TFSVOL.a:1207
 ; In:    A2.L  VCB
+;        A6.L  the file system stack
 ;        FlushOnly.B  0 = the volume goes offline or away, not 0 = only write
 ; Out:   D0.W  result code. The condition codes agree with it
 ; Uses:  D0, A3. A3 changes only if FlushMDB writes the MDB
@@ -2242,7 +2247,7 @@ Eject1.eject:
         MOVE.W    #ejectCode,(A1)               ; csCode
         LEA       CmdDone(PC),A1                ; the end of all calls
         MOVE.L    A1,ioCompletion(A0)
-        DC.W      $A404
+        DC.W      $A404                         ; _Control, asynchronous
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2280,6 +2285,7 @@ UnMountVol:
 ;
 ; Name:  Apple, TFSVOL.a:1503
 ; In:    A2.L  VCB
+;        A6.L  the file system stack
 ;        FlushOnly.B  0 = also close
 ; Out:   D0.W  result code. The condition codes agree with it
 ; Uses:  D0
@@ -2387,8 +2393,9 @@ VCKEXTFS.done:
 ; DtrmV3                                                                                    $0050CE
 ;
 ; Finds the volume of a call from the name or the reference number. The call goes through a vector
-; in low memory, thus a patch can replace VDTRMV3. The vector is the entry $A0EF of the OS trap table,
-; and InitDispatcher fills it. Apple's patches for the SE replace it (PatchSEROM.a:5220-5223).
+; in low memory, thus a patch can replace VDTRMV3. The vector is the entry $A0EF of the OS trap
+; table, and InitDispatcher fills it. Apple's patches for the SE replace it
+; (PatchSEROM.a:5220-5223).
 ;
 ; Name:  Apple, TFSVOL.a:1688
 ; In:    as VDTRMV3
@@ -2949,7 +2956,8 @@ SetVolInfo.done:
 ;---------------------------------------------------------------------------------------------------
 ; SetVolName                                                                                $0054CE
 ;
-; Puts a new name into a VCB. The name stops at a colon, or after 27 characters.
+; Puts a new name into a VCB. The name stops at a colon, or after 27 characters. A name of more than
+; 127 characters becomes empty, because the compare of its length has a sign.
 ;
 ; In:    A1.L  new name, a Pascal string
 ;        A2.L  VCB
@@ -4210,9 +4218,9 @@ SetupFCB.noBuffer:
         MOVE.W    D7,(A3)+                      ; fcbFlPos
         ADDQ.L    #4,A3                         ; fcbClmpSize has its value
         CLR.L     (A3)+                         ; fcbBTCBPtr
-        ; Offset 5 of the VCB is the low byte of qType, not vcbFlags. Apple's comment says that the bit
-        ; shows that a file was open here, and asks where it has a use (TFSDIR1.a:527). No code in
-        ; this ROM was found that reads it.
+        ; Offset 5 of the VCB is the low byte of qType, not vcbFlags. Apple's comment says that the
+        ; bit shows that a file was open here, and asks where it has a use (TFSDIR1.a:527). No code
+        ; in this ROM was found that reads it.
         BSET      #7,qType+1(A2)
         ; Look for a different FCB with the same fork.
         MOVE.W    ioRefNum(A0),D4               ; the new FCB
@@ -4350,8 +4358,8 @@ CreateDir:
 ;
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioDirID, ioFileType (the version byte)
 ;        D1.W  the trap word
-; Out:   D0.W  the error: dupFNErr, dirNFErr, wrgVolTypErr, bdNamErr, vLckdErr, wPrErr, or an error of
-;        FndFilName, MFSCreate or CMCreateCN
+; Out:   D0.W  the error: dupFNErr, dirNFErr, wrgVolTypErr, bdNamErr, vLckdErr, wPrErr, or an
+;        error of FndFilName, MFSCreate or CMCreateCN
 ; Uses:  D0-D2, A0, A1, and what the routines in FSQueueHook and DskSwtchHook change
 ; Apple: OS/HFS/TFSDIR1.a:656-711
 ;---------------------------------------------------------------------------------------------------
@@ -4361,7 +4369,7 @@ FILECREATE:
 CreateCN:
         ; _DirCreate enters here.
         BSR.W     FndFilName
-        BNE.S     FILECREATE.notFound           ; no such name: continue
+        BNE.S     FILECREATE.notFound           ; an error: only fnfErr is good
         MOVEQ     #dupFNErr,D0                  ; the directory has this name
         BRA.S     FILECREATE.exit
 FILECREATE.notFound:
@@ -4790,6 +4798,9 @@ CkFileBusy.busy:
 ; have a lock. For a file, the routine first releases the disk blocks of the 2 forks, then it
 ; removes the record from the catalog.
 ;
+; A fault: if ioFileName ends with `::` (one step up), CMDELETECN gets the ID of the directory
+; where the step started. If that directory is empty, the call removes it, and not the one above.
+;
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioDirID, ioFileType (MFS)
 ;        D1.W  the trap word
 ; Out:   D0.W  the error: fLckdErr, fBsyErr (open, or the directory is not empty), or an error of
@@ -4870,7 +4881,7 @@ RENAME:
         ; Find the volume of the new name. A volume name in it is not necessary.
         MOVE.L    ioNewName(A0),D2
         BSR.W     VDTRMV2                       ; D2, A4 = the name after the colon, D3 = length of the volume name
-        BNE.W     RENAME.newVolume              ; no such volume: it can be the new name of a volume
+        BNE.W     RENAME.newVolume              ; no such volume (it can be the new name of a volume), or no new name
         TST.W     D2
         BEQ.W     RENAME.volume                 ; only a volume name
         MOVEA.L   A2,A1                         ; volume of the new name
@@ -4897,7 +4908,7 @@ RENAME.sameVolume:
         BNE.W     MFSRename                     ; MFS volume
         ; HFS volume. Find the file with the old name.
         BSR.W     FndFilName                    ; A5 = the record, D6 = its directory, D7 = position in the catalog
-        BNE.S     RENAME.fail                   ; no such file
+        BNE.S     RENAME.fail                   ; an error, for example no such file
         MOVEQ     #fLckdErr,D0
         BTST      #filWrtFlag,filFlags(A5)
         BNE.S     RENAME.fail
@@ -4983,7 +4994,9 @@ RENAME.cleanUp:
         ; The file can be open. Each FCB has the name and the position in the catalog, thus change
         ; them too. A fault: if the caller gives a directory only by its ID, D6 is its own ID, and
         ; not that of its parent. CMGETCN then does not find the new name. The caller gets
-        ; fsDSIntErr, but the catalog has the new name.
+        ; fsDSIntErr, but the catalog has the new name. It is the same if ioFileName ends with `::`
+        ; (one step up). D4 and D6 are then the ID of the directory where the step started. That one
+        ; gets the new name, and not the one above.
         MOVEM.L   FSTemp8,D2/A4
         BSR.W     PushCName
         MOVE.L    D2,-(A6)
@@ -5064,6 +5077,9 @@ RENAME.setName:
 ; the same volume. Only the catalog changes, not the data on the disk. The new directory comes from
 ; ioNewName, ioNewDirID, or the 2 together.
 ;
+; A fault: if ioFileName ends with `::` (one step up), the routine does not move the directory
+; above. It moves the directory where the step started.
+;
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioDirID, ioNewName, ioNewDirID
 ;        D1.W  the trap word
 ; Out:   D0.W  the error: bdNamErr (a different volume, or the target is not a directory), paramErr
@@ -5101,7 +5117,7 @@ TFMOVE.sameVolume:
         BNE.S     TFMOVE.exit                   ; MFS has no directories
         ; Find the file.
         BSR.W     FndFilName                    ; A5 = the record, D6 = its directory, D7 = position in the catalog
-        BNE.S     TFMOVE.exit                   ; no such file
+        BNE.S     TFMOVE.exit                   ; an error, for example no such file
         MOVEQ     #0,D3                         ; 0 = a directory
         CMPI.B    #cdrFilRec,(A5)
         BNE.S     TFMOVE.source
@@ -5138,7 +5154,7 @@ TFMOVE.found:
 TFMOVE.move:
         MOVEM.L   FSTemp8,D2/A4
         CMP.L     D4,D6
-        BEQ.S     TFMOVE.ok                     ; the file is in that directory: no move
+        BEQ.S     TFMOVE.ok                     ; the item is in that directory, or a directory goes to itself, by its ID: no move
         ; Move the record to the new directory in the catalog.
         BSR.W     PushCName                     ; A0 = the name of the file
         MOVE.L    D2,-(A6)
@@ -5523,6 +5539,7 @@ SetCatInfo.update:
 ; its caller, but ends the file call with that error. This makes each caller shorter.
 ;
 ; In:    as for VFNDFILNAME
+;        A6  the stack of the file system
 ; Out:   as for VFNDFILNAME, but only if there is no error
 ; Uses:  D0, D2-D4, D6, D7, A1-A5, and what PMSPHook changes
 ; Name:  Apple, TFSDIR3.a:307
@@ -5566,6 +5583,7 @@ FndFilName:
 ; it is the directory of the WD, or the root directory.
 ;
 ; In:    A0  the parameter block: ioFileName, ioVRefNum, ioDirID, ioFileType (MFS), ioTrap
+;        A6  the stack of the file system
 ; Out:   D0.W  0 or an error. The condition codes agree with it.
 ;        D2.L  length of the last name in the path
 ;        A1  MFS: the cache buffer with the directory block
@@ -5581,8 +5599,8 @@ VFNDFILNAME:
         BSR.W     DtrmV3                        ; A2 = VCB, A3 = WDCB or 0, A4 and D2 = the name after the volume name
         ; Error in the ROM: if ioFileName is a string of length 0, VDTRMV3 gives its address in D2,
         ; not the length 0. If the low word of the address is positive, FndFN2 uses it as the length
-        ; and reads the bytes after the name. The call then gives dirNFErr or bdNamErr for a correct
-        ; directory. The Apple source of 1994 corrects this (TFSVOL.a:1699).
+        ; and reads the bytes after the name. The call then gives dirNFErr, bdNamErr or fnfErr for a
+        ; correct directory. The Apple source of 1994 corrects this (TFSVOL.a:1699).
         BEQ.S     VFNDFILNAME.volumeFound
 FndFNRTS:
         RTS
@@ -5623,6 +5641,7 @@ VFNDFILNAME.tryDirID:
 ;        D2.L  its length
 ;        D6.L  HFS: the first directory
 ;        D7.L  HFS: its position in the catalog, or 0
+;        A6  the stack of the file system
 ; Out:   as for VFNDFILNAME. Errors: dirNFErr (a directory in the path, or the parent of the root),
 ;        fnfErr (the last name), bdNamErr (HFS: a name has more than 31 characters, MFS: no name),
 ;        or an error of ExtOffLinCk, the catalog or the disk
@@ -5757,7 +5776,7 @@ FndFN2.return:
 ;
 ; In:    A2  the VCB
 ; Out:   D0.W  0, extFSErr or volOffLinErr. The condition codes agree with it.
-;        ReqstVol  the VCB, for an external file system
+;        ReqstVol  the VCB, also if there is no error
 ; Uses:  D0
 ; Apple: OS/HFS/TFSDIR3.a:543-550
 ;---------------------------------------------------------------------------------------------------
@@ -5865,9 +5884,11 @@ GETFILEINFO.checkVolume:
         ; Make a false record for the root directory of an MFS volume. Its fields come from the VCB.
         ; An empty name on an HFS volume can also come here, because of the error at VFNDFILNAME.
         ; FndFN2 then gives bdNamErr, and the low byte of the address of the name is 0. A name of
-        ; more than 31 characters directly after `::` also comes here, because D2 is 0. A fault: the
-        ; block of _GetFileInfo without the HFS bit has only 80 bytes. The code also clears the 28
-        ; bytes after it, and then writes ioDrParID there.
+        ; more than 31 characters directly after `::` also comes here, because D2 is 0. The test
+        ; uses only the low byte of D2. Thus the same occurs after a directory with its record in
+        ; node 256 or 512, for example. A fault: the block of _GetFileInfo without the HFS bit has
+        ; only 80 bytes. The code also clears the 28 bytes after it, and then writes ioDrParID
+        ; there.
 GETFILEINFO.fakeRoot:
         LEA       ioFlAttrib(A0),A1
         MOVEQ     #$26,D0                       ; clear all fields up to ioHFQElSiz
@@ -6325,7 +6346,9 @@ Seek.exit:
 ; GetFPos                                                                                   $0069B2
 ;
 ; The _GetFPos trap: gives the mark of an open file. It is a read of no bytes that does not move the
-; mark. FileRead gives the mark back in ioPosOffset, but not after an error of RfNCall.
+; mark. FileRead gives the mark back in ioPosOffset, but not after an error of RfNCall. After a
+; _SetEOF through a second path, the mark can be after the end of the file. Then _GetFPos moves the
+; mark to the end and gives eofErr.
 ;
 ; In:    A0.L  the parameter block: ioRefNum
 ;        D1.W  the trap word
@@ -6449,7 +6472,9 @@ FileRead.setMark:
 FileRead.done:
         BRA.W     CmdDone                       ; end of the call: give the result code
         ; Newline mode: copy byte by byte through the cache until the character comes. This mode
-        ; does not compare, also if bit 6 is set.
+        ; does not compare, also if bit 6 is set. A fault: with bit 6, RdFileBlk reads the block from
+        ; the disk, although no code wrote the changed blocks first. A change that is only in the
+        ; cache goes away.
 FileRead.newline:
         BSR.S     RdFileBlk                     ; A5 = the block, D6 = 512
         BNE.S     FileRead.result
@@ -6893,11 +6918,11 @@ FILECLOSE.exit:
 ; FClose                                                                                    $006C0E
 ;
 ; Closes a file, or only flushes it. If the file changed, the routine gives back the blocks after
-; the physical end (HFS only). It also
-; writes the size, the extents and the date into the directory. Then it
-; writes the changed blocks in the cache. At the end it clears the FCB, also after most errors. A
-; resource fork gets a copy of its catalog record in its first block. This copy helps a program that
-; repairs a damaged disk (Technical Note 74). Thus do not put other data at the start of that fork.
+; the physical end (HFS only). It also writes the size, the extents and the date into the directory.
+; Then it writes the changed blocks in the cache. At the end it clears the FCB, also after most
+; errors. On HFS, a changed resource fork of 128 bytes or more gets a copy of its catalog record in
+; its first block. This copy helps a program that repairs a damaged disk (Technical Note 74). Thus
+; do not put other data at the start of that fork.
 ;
 ; In:    A1.L  the FCB table
 ;        D1.W  the refnum: the offset of the FCB in the table
@@ -7253,7 +7278,7 @@ TstMod:
 ;---------------------------------------------------------------------------------------------------
 VTSTMOD:
         BSR.S     RfNCall
-        BNE.S     TMExit                        ; not a good refnum
+        BNE.S     TMExit                        ; not a good refnum, or the volume is not available
 
 ;---------------------------------------------------------------------------------------------------
 ; TstMod1                                                                                   $006E58
@@ -7296,7 +7321,7 @@ TMExit:
 GetFCBInfo:
         BSR.W     FSQueue
         BSR.S     FndFCB                        ; (A1,D1.W) = the FCB, A2 = the VCB
-        BNE.S     GetFCBInfo.exit               ; no such file
+        BNE.S     GetFCBInfo.exit               ; no such open file, or no such volume
         MOVE.W    D1,ioRefNum(A0)               ; for a caller that gave an index
         LEA       0(A1,D1.W),A3
         MOVE.L    A0,-(SP)
@@ -7443,7 +7468,7 @@ toAlloc.extend:
 FILEALLOC:
         BSR.W     FSQueue
         BSR.W     TstMod                        ; (A1,D1.W) = the FCB, A2 = the VCB
-        BNE.S     FILEALLOC.exit                ; the caller cannot write to the file
+        BNE.S     FILEALLOC.exit                ; an error, for example the caller cannot write to the file
         MOVEQ     #0,D6                         ; no bytes added
         MOVE.L    ioReqCount(A0),D4
         BEQ.S     FILEALLOC.report
@@ -7479,7 +7504,7 @@ FILEALLOC.exit:
 SETEOF:
         BSR.W     FSQueue
         BSR.W     TstMod                        ; (A1,D1.W) = the FCB, A2 = the VCB
-        BNE.S     SETEOF.exit                   ; the caller cannot write to the file
+        BNE.S     SETEOF.exit                   ; an error, for example the caller cannot write to the file
         MOVE.L    ioLEOF(A0),D7
         MOVE.L    D7,D4
         SUB.L     fcbPLen(A1,D1.W),D4
@@ -7525,7 +7550,7 @@ ShrtnTrash:
         MOVEM.L   (A6)+,D0-D2
         BRA.S     SEOFOK
 SETEOF.longer:
-        JSR       Alloc(PC)                     ; get D4 bytes, or dskFulErr
+        JSR       Alloc(PC)                     ; get D4 bytes, or give an error
         BNE.S     SETEOF.exit
         BRA.S     SEOFOK
 

@@ -1,5 +1,6 @@
 ; MEMTEST.s
-; The power-on tests, the Test Manager, and the tests of the RAM and the ROM (OS/StartMgr/USTStartUp.a, USTTestMgr.a, STCritTests.a)
+; The power-on tests, the Test Manager, and the tests of the RAM and the ROM
+; (OS/StartMgr/USTStartUp.a, USTTestMgr.a, STCritTests.a)
 ; $0019E8-$0029B4
 ;
 ; THE FIRST PART, from MEMTEST, is for StartTest1: a table of exception vectors and their handlers.
@@ -50,8 +51,6 @@
 ;     TestManager   The trap $A06B, for a program. It returns no result. With the flag tmPram it
 ;                   writes D7, D6, a mark and a sum to bytes 240-251 of the parameter RAM.
 ;
-; WHERE TO START. Read StartTest1, then the command list at TMRestart.
-;
 ; THE LAST PART, from ClkWpOff, has the tests for StartTest1 and the Test Manager. Only ClkWpOff is
 ; for the clock chip. The Test Manager uses it to write its results. The routines of the traps for
 ; the clock and the parameter RAM are in SYSUTIL.s and CLOCK.s.
@@ -71,6 +70,8 @@
 ; patterns again and again, and the exclusive OR of 2 of them gives the other one. Then each long
 ; changes the next long, 2 times. A bad bit moves with it to the end of the RAM, thus the test
 ; compares only the last 3 longs. RevMod3Test does the same from the top down.
+;
+; WHERE TO START. Read StartTest1, then the command list at TMRestart.
 ;
 ; FAULTS. TstBusError, TMRestart, TMPutNBytes, ExtRAMTest, SizeMem and TestManager have faults.
 
@@ -1014,8 +1015,8 @@ TMMaskTest.checkStop:
         BNE.W     TMTestsDone
 TMMaskNext:
         ; After an error without tmStop and tmLoop, the next cycle starts, and D6 keeps the bad bits.
-        ; Tests 1, 2, 4, 5 and 6 only set bits in D6. If one of them is the first test of the mask, it
-        ; thus gives an error again, also if its result is good. The tests after it do not start.
+        ; Tests 1, 2, 4, 5 and 6 only set bits in D6. If one of them is the first test of the mask,
+        ; it thus gives an error again, also if its result is good. The tests after it do not start.
         ; An exception: tests 2 and 5 clear the high word of D6. Test 3 can have its bad bits only
         ; there.
         ; Next cycle. The bit of test 7 gives 256 more cycles. Test 7 itself has no function. Its

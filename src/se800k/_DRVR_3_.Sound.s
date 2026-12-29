@@ -412,8 +412,8 @@ SquareWaveVBL:
         ADDA.L    D0,A1
         ADDQ.L    #2,A1                         ; A1 = the next tone, after the mode word
         ; This is a bug: the next tone ends at ioActCount + 8, but the test uses + 4. If the buffer
-        ; ends after 3, 4 or 5 bytes of a tone, the driver starts this tone. Then it reads the
-        ; duration, or its last byte, after the end of the buffer. A buffer of full tones has no
+        ; ends after 3, 4 or 5 bytes of a tone, the driver starts this tone. Then it reads the last
+        ; 3, 2 or 1 bytes of the tone after the end of the buffer. A buffer of full tones has no
         ; problem. The addition also changes only the low word: after 10922 tones the sum is 0. Thus
         ; the driver starts one more tone, also if the buffer ends there.
         ADDQ.W    #4,D0                         ; is there one more tone?
@@ -480,9 +480,9 @@ FourToneEnd:
 ;
 ; The task starts in the middle of the buffer, at sample 185, and continues at the start of the
 ; buffer. The hardware reads one sample for each line of the screen, at the same time. The loop is
-; faster than the hardware. Thus samples 185 to 369 are complete before the hardware comes to them, also
-; with a delay of 8 ms. Samples 0 to 184 change only after the hardware read their last values. If
-; the start is much higher than 185, the loop is before the hardware there. This follows from the
+; faster than the hardware. Thus samples 185 to 369 are complete before the hardware comes to them,
+; also with a delay of 8 ms. Samples 0 to 184 change only after the hardware read their last values.
+; If the start is much higher than 185, the loop is before the hardware there. This follows from the
 ; times of the instructions. No source tells it.
 ;
 ; If voices 2 to 4 have the rate 0, their 3 bytes do not change. A shorter loop then moves only

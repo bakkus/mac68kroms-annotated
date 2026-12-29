@@ -10,6 +10,7 @@
 ; the stack and jumps to CopyRgn, which returns to the caller.
 ;
 ; In:    4(SP).L  the region, a handle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. CopyRgn removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:521-534
@@ -28,6 +29,7 @@ SetClip:
 ; the stack and jumps to CopyRgn, which returns to the caller.
 ;
 ; In:    4(SP).L  the region for the copy, a handle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   the region. CopyRgn removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:540-552

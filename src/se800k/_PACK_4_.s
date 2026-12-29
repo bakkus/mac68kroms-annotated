@@ -1092,8 +1092,9 @@ ADDNUM:
         MOVE.W    A4,D0
         SUB.W     A3,D0                         ; D0 = difference of the exponents
         BEQ.S     FPPack.aligned                ; equal: no shift
-        ; The difference can be 32829, more than a signed word can hold. BGT gives the correct answer,
-        ; because it also reads the V flag. RTSHIFT uses the count as a number without a sign.
+        ; The difference can be 32829, more than a signed word can hold. BGT gives the correct
+        ; answer, because it also reads the V flag. RTSHIFT uses the count as a number without a
+        ; sign.
         BGT.S     FPPack.align                  ; the source is larger
         EXG       D5,A2                         ; the destination is larger: interchange them
         EXG       D4,D3
@@ -1987,8 +1988,8 @@ CLASSFIN.store:
         RTS
 ODDBALL:
         ; ODDBALL: the operations of SANE with an odd operation word. These are not arithmetic: they
-        ;          read and write the environment, change a sign, find the next number, or convert decimals.
-        ;          The even operation words are the arithmetic.
+        ;          read and write the environment, change a sign, find the next number, or convert
+        ;          decimals. The even operation words are the arithmetic.
         ; In: D6 = the operation word with bit 0 clear, D7 = its bits 4 to 1, thus 2 times the index
         ;     of the operation. A0 = the address of the SANE environment word. The address of the
         ;     exception handler is in the 4 bytes after it.
@@ -2436,8 +2437,8 @@ DIG10.scale:
         BSR.S     DBCORE                        ; times or divided by the power of 10
 DBSTORE:
         ; DBSTORE: converts the extended number in the frame to the format of the caller. This
-        ;          step rounds in the direction that the environment selects. It can
-        ;          also signal overflow or underflow.
+        ;          step rounds in the direction that the environment selects. It can also signal
+        ;          overflow or underflow.
         SWAP      D6                            ; the operation word of the caller
         ANDI.W    #OPFOMASK,D6
         ORI.W     #FOX2Z,D6                     ; convert from extended
@@ -2579,19 +2580,20 @@ DBCORE.sticky:
         BSET      #0,fpSigLo+3(A3)
 DBCORE.exit:
         RTS
-; TAB10: large powers of 10, for POW10. POW10 reads the table from the end to the start. Each row has the exponent, the error of the
-; value, and the value as an extended number. The error is 1 if the value is too large, -1 if it is too small, and 0 if it is accurate.
-; It is always less than one third of the last bit.
-        DC.W      14,0,$402D,$B5E6,$20F4,$8000,$0000
+; TAB10: large powers of 10, for POW10. POW10 reads the table from the end to the start. Each row
+; has the exponent, the error of the value, and the value as an extended number. The error is 1 if
+; the value is too large, -1 if it is too small, and 0 if it is accurate. It is always less than one
+; third of the last bit.
+        DC.W      14,0,$402D,$B5E6,$20F4,$8000,$0000 ; 10^14
         DC.W      27,0,$4058,$CECB,$8F27,$F420,$0F3A ; the largest power with no error
-        DC.W      55,1,$40B5,$D0CF,$4B50,$CFE2,$0766
-        DC.W      108,1,$4165,$DA01,$EE64,$1A70,$8DEA
-        DC.W      206,-1,$42AB,$9F79,$A169,$BD20,$3E41
-        DC.W      412,1,$4557,$C6B0,$A096,$A952,$02BE
-        DC.W      824,1,$4AB0,$9A35,$B246,$41D0,$5953
-        DC.W      1648,1,$5561,$B9C9,$4B7F,$A8D7,$6515
+        DC.W      55,1,$40B5,$D0CF,$4B50,$CFE2,$0766 ; 10^55
+        DC.W      108,1,$4165,$DA01,$EE64,$1A70,$8DEA ; 10^108
+        DC.W      206,-1,$42AB,$9F79,$A169,$BD20,$3E41 ; 10^206
+        DC.W      412,1,$4557,$C6B0,$A096,$A952,$02BE ; 10^412
+        DC.W      824,1,$4AB0,$9A35,$B246,$41D0,$5953 ; 10^824
+        DC.W      1648,1,$5561,$B9C9,$4B7F,$A8D7,$6515 ; 10^1648
 TAB10E:
-        DC.W      3296,1,$6AC4,$86D4,$8D66,$26C2,$7EEC
+        DC.W      3296,1,$6AC4,$86D4,$8D66,$26C2,$7EEC ; 10^3296
 
 ;---------------------------------------------------------------------------------------------------
 ; POW10
@@ -2980,8 +2982,7 @@ BDGETCNT.align:
         ADDQ.W    #1,D3
         BMI.S     BDGETCNT.align
         ; Divide the integer by 10 to the power 19, $8AC7230489E80000. D4 and D5 get the fraction.
-        ; Restore makes one bit in each step: 1 bit before the binary point and 64
-        ; after it.
+        ; Restore makes one bit in each step: 1 bit before the binary point and 64 after it.
 BDGETCNT.divide:
         MOVE.L    #$8AC72304,D3                 ; high 32 bits
         MOVEA.L   #$89E80000,A2                 ; low 32 bits

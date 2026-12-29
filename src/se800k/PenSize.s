@@ -12,6 +12,7 @@
 ;
 ; In:    6(SP).W  width
 ;        4(SP).W  height
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  A0
 ; Apple: QuickDraw/Classic/Lines.m.a:343-353

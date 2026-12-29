@@ -4,8 +4,8 @@
 ;
 ; This driver reads, writes, formats and ejects floppy disks of 400K and 800K bytes, through the IWM
 ; chip. It also operates the HD20, a hard disk on the floppy port, which Apple calls a DCD. At the
-; start, InitIOMgr opens the driver. The Device Manager in IOCORE.s
-; gives it the requests. The SE FDHD has its own version of this file.
+; start, InitIOMgr opens the driver. The Device Manager in IOCORE.s gives it the requests. The SE
+; FDHD has its own version of this file.
 ;
 ; CALLS. All calls but open and close end in DiskDone, which goes to IODone.
 ;
@@ -112,10 +112,10 @@
 ; jtRdAddr and jtRdData for the bytes on the disk, and FormatTrack. For the HD20, start with
 ; DCDReadWrite, jtSendCmd and DCDGetReply.
 ;
-; FAULTS. These routines have faults: DiskOpen, ctlKillIO, ctlPhysIcon, CkDrvNum, AdrDtaErr,
-; jtWakeUp, SetIWMMode, jtDiskSel, Wait15Pulses, SpdSeek, CtlFormat, CtlVerify, Check4Disk,
-; FormatTrack, PrepNewDisk and SyncCall. In the code for the HD20, DCDGotStatus, DCDReadWrite,
-; jtSendCmd, DCDGetReply and DCDFormatDisk have faults.
+; FAULTS. These routines have faults: DiskOpen, ctlKillIO, ctlPhysIcon, ctlTrkCache, CkDrvNum,
+; AdrDtaErr, jtWakeUp, SetIWMMode, jtDiskSel, Wait15Pulses, SpdSeek, CtlFormat, CtlVerify,
+; Check4Disk, FormatTrack, PrepNewDisk and SyncCall. In the code for the HD20, DCDGotStatus,
+; DCDReadWrite, jtSendCmd, DCDGetReply and DCDFormatDisk have faults.
 
         DC.L      $C0002610                     ; the header of a heap block: a tag byte and the size, with this header
         DC.L      $00000074                     ; the offset of the master pointer in the zone for ROM resources
@@ -501,6 +501,8 @@ jtControl.install:
         BNE.S     jtControl.enable              ; no memory: no cache and no error
         MOVE.L    A0,tcBuffer(A1)
         CLR.W     tcDrive(A1)                   ; the cache is empty
+        ; A fault: the data of the cache stays while it is off, and a write then does not remove its
+        ; sectors. If the cache is on again, the next read of them gets the old data.
 jtControl.enable:
         TST.L     tcBuffer(A1)
         SNE       tcInstalled(A1)
@@ -737,7 +739,7 @@ PrepNewDisk:
         BSR.W     AdrAndSense
         SPL       writeProt(A1,D1.W)            ; $FF: the disk is write-protected
         MOVE.B    #2,diskInPlace(A1,D1.W)       ; the disk is ready
-        CLR.B     twoSideFmt(A1,D1.W)           ; OnTrack finds the correct value in the first sector address
+        CLR.B     twoSideFmt(A1,D1.W)           ; OnTrack finds the correct value at the first sector that a request uses
         ; There is a fault here. For a new disk, the driver assumes 1 side until a request uses the
         ; first sector. This first request can start at block 12 or higher, on a GCR disk with
         ; 2 sides. Then it uses an incorrect block and gives no error: block 24 for block 12. A
@@ -937,7 +939,7 @@ PrepNewDisk.skip:
         MOVEQ     #0,D0                         ; all done, and this track did not use the disk
         BRA.W     DskRWOff
 PrepNewDisk.partly:
-        BSR.S     TCRdEnbChk                    ; the cache gets the sectors that the request does not use
+        BSR.S     TCRdEnbChk                    ; on the last track of a synchronous read, the cache gets the other sectors
         BRA.S     ReSeek
 PrepNewDisk.otherTrack:
         BSR.S     TCRdEnbChk
@@ -1296,9 +1298,9 @@ AdrDtaErr:
         ; distance from the track can be the cause.
         ; There is a fault here. The test of recalCnt is there to give a write 8 more tries after
         ; the last move to track 0 (SonyRWT.a:890). But recalCnt is 2 at the start of a track and 1
-        ; after DoRecal, and at 0 the request ends. Thus this test never finds 0. A write ends with an
-        ; error at the second bad sector, and a read ends at bad sector 18. The test came with the
-        ; driver of 1986. In that of 1985, a write has as many tries as a read.
+        ; after DoRecal, and at 0 the request ends. Thus this test never finds 0. A write ends with
+        ; an error at the second bad sector, and a read ends at bad sector 18. The test came with
+        ; the driver of 1986. In that of 1985, a write has as many tries as a read.
         BSR.S     EmptyPD
         ANDI.W    #$F8FF,SR
         ADDQ.W    #1,diskErrs(A1)
@@ -1701,7 +1703,7 @@ SetASpeed.patHigh:
         DC.B      $00                           ; the first 8 bits of the pattern, for a remainder of 0 to 9
 SetASpeed.patLow:
         DC.B      $20,$21,$24,$94,$AA,$B5,$B7,$7B,$FF,$40 ; the last 2 bits of the pattern, in bits 7 and 6
-        DC.B      $00
+        DC.B      $00                           ; makes the length even
 
 ;---------------------------------------------------------------------------------------------------
 ; SonySeek                                                                                  $0350DE
@@ -1879,6 +1881,7 @@ WaitReady.ready:
 ; Waits for a time, through the RAM vector jWakeUp. See jtWakeUp.
 ;
 ; In:    D0.W  the time, in units of 100 microseconds
+;        A1.L  SonyVars
 ; Uses:  D0-D2, A0-A2
 ; Name:  Apple, SonyUtil.a:453
 ; Apple: Drivers/Sony/SonyUtil.a:453-455
@@ -1910,12 +1913,12 @@ WakeUp:
 ; processor for the rest of the time.
 ;
 ; The driver continues correctly after such an interrupt. If it occurs at each wait through jWakeUp,
-; the read and write calls for a floppy disk give no error. For an HD20 the code shows the
-; same. The driver writes saveRegs and DskRtnAdr before the timer interrupt can occur. GoWakeIt
-; gives back all registers, and the stack of the callers does not change. Thus an interrupt here has
-; the same effect as one directly after the RTS. The
-; sequence that stops the machine is not known. An error in PrimeTime can also prevent the start of
-; GoWakeIt (see PrimeTime). Then the request does not end. It is not known if this is the cause.
+; the read and write calls for a floppy disk give no error. For an HD20 the code shows the same. The
+; driver writes saveRegs and DskRtnAdr before the timer interrupt can occur. GoWakeIt gives back all
+; registers, and the stack of the callers does not change. Thus an interrupt here has the same
+; effect as one directly after the RTS. The sequence that stops the machine is not known. An error
+; in PrimeTime can also prevent the start of GoWakeIt (see PrimeTime). Then the request does not
+; end. It is not known if this is the cause.
 ;
 ; In:    D0.W  the time, in units of 100 microseconds
 ;        A1.L  SonyVars
@@ -2032,8 +2035,9 @@ Recal:
 ; After a change of the mode, SetIWMMode starts the motor, and for this it can wait. WakeUp then
 ; returns to its caller of the caller, which is this routine. D0 is 0, and the routine continues
 ; before the motor has its speed. It then starts the timer again for its first step. PrimeTime
-; ignores a shorter time for the active task. Thus the first wait stays (75 ms, or 400 ms for a 400K
-; drive), but it ends in this routine. The tests of /READY after it do not occur.
+; does not start the timer again for the active task. Thus the wait ends in this routine, after the
+; first load of the timer (75 ms, or 83 ms for a 400K drive). The tests of /READY after it do not
+; occur.
 ;
 ; The fault has no effect in the usual requests. The start code of the ROM sets the correct mode, and
 ; the callers of this routine start the motor first. Then SetIWMMode finds that the motor is on, and
@@ -2095,6 +2099,7 @@ jtRecal.exit:
 ; mode and reads it again. At the end it starts the drive. See the fault in jtRecal.
 ;
 ; In:    A0.L  the IWM
+;        A1.L  SonyVars, for RWPowerUp after a change of the mode
 ; Out:   Z flag  1 = the mode is correct
 ;        D0.L  initIWMErr, if the mode is not correct
 ; Uses:  D0. If it changes the mode, also D1, D2, D5, A0-A2, A4
@@ -2938,15 +2943,40 @@ SonyDiskIcon:
         DC.L      $88000011                     ; #...#......................#...#
         DC.L      $88000011                     ; #...#......................#...#
         DC.L      $7FFFFFFE                     ; .##############################.
-        DC.L      $7FFFFFF8,$FFFFFFFC,$FFFFFFFE,$FFFFFFFF ; the mask
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$FFFFFFFF
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$FFFFFFFF
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$FFFFFFFF
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$FFFFFFFF
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$FFFFFFFF
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$FFFFFFFF
-        DC.L      $FFFFFFFF,$FFFFFFFF,$FFFFFFFF,$7FFFFFFE
-        DC.W      0
+        ; The mask.
+        DC.L      $7FFFFFF8                     ; .############################...
+        DC.L      $FFFFFFFC                     ; ##############################..
+        DC.L      $FFFFFFFE                     ; ###############################.
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $FFFFFFFF                     ; ################################
+        DC.L      $7FFFFFFE                     ; .##############################.
+        DC.W      0                             ; an empty string
         ; The icon of the external drive, to the right of a Macintosh.
 SonyExtIcon:
         DC.L      $00000000                     ; ................................
@@ -2981,15 +3011,40 @@ SonyExtIcon:
         DC.L      $00000000                     ; ................................
         DC.L      $00000000                     ; ................................
         DC.L      $00000000                     ; ................................
-        DC.L      $00000000,$00000000,$00000000,$00000000 ; the mask
-        DC.L      $00000000,$00000000,$7FFF8000,$FFFFC000
-        DC.L      $FFFFC000,$FFFFC000,$FFFFC000,$FFFFC000
-        DC.L      $FFFFC000,$FFFFC000,$FFFFC000,$FFFFC000
-        DC.L      $FFFFC000,$FFFFC000,$FFFFC000,$FFFFC000
-        DC.L      $FFFFC000,$FFFFC000,$FFFFDFFF,$FFFFDFFF
-        DC.L      $FFFFDFFF,$FFFFDFFF,$7FFF9FFF,$7FFF9FFF
-        DC.L      $7FFF9FFF,$00000000,$00000000,$00000000
-        DC.W      0
+        ; The mask.
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.L      $7FFF8000                     ; .################...............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFC000                     ; ##################..............
+        DC.L      $FFFFDFFF                     ; ##################.#############
+        DC.L      $FFFFDFFF                     ; ##################.#############
+        DC.L      $FFFFDFFF                     ; ##################.#############
+        DC.L      $FFFFDFFF                     ; ##################.#############
+        DC.L      $7FFF9FFF                     ; .################..#############
+        DC.L      $7FFF9FFF                     ; .################..#############
+        DC.L      $7FFF9FFF                     ; .################..#############
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.L      $00000000                     ; ................................
+        DC.W      0                             ; an empty string
         ; The icon of the lower internal drive of an SE.
 SonyLowIcon:
         DC.L      $00000000                     ; ................................
@@ -3024,15 +3079,40 @@ SonyLowIcon:
         DC.L      $04000020                     ; .....#....................#.....
         DC.L      $04000020                     ; .....#....................#.....
         DC.L      $03FFFFC0                     ; ......####################......
-        DC.L      $00000000,$07FFFFE0,$0FFFFFF0,$0FFFFFF0 ; the mask
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$07FFFFE0
-        DC.L      $07FFFFE0,$07FFFFE0,$07FFFFE0,$03FFFFC0
-        DC.W      0
+        ; The mask.
+        DC.L      $00000000                     ; ................................
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $03FFFFC0                     ; ......####################......
+        DC.W      0                             ; an empty string
         ; The icon of the upper internal drive of an SE.
 SonyHighIcon:
         DC.L      $00000000                     ; ................................
@@ -3067,18 +3147,43 @@ SonyHighIcon:
         DC.L      $04000020                     ; .....#....................#.....
         DC.L      $04000020                     ; .....#....................#.....
         DC.L      $03FFFFC0                     ; ......####################......
-        DC.L      $00000000,$07FFFFE0,$0FFFFFF0,$0FFFFFF0 ; the mask
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$0FFFFFF0
-        DC.L      $0FFFFFF0,$0FFFFFF0,$0FFFFFF0,$07FFFFE0
-        DC.L      $07FFFFE0,$07FFFFE0,$07FFFFE0,$03FFFFC0
-        DC.W      0
+        ; The mask.
+        DC.L      $00000000                     ; ................................
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $0FFFFFF0                     ; ....########################....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $07FFFFE0                     ; .....######################.....
+        DC.L      $03FFFFC0                     ; ......####################......
+        DC.W      0                             ; an empty string
 AdrMks:
         ; The bytes that start and end an address mark. jtRdAddr gets this address in A2.
-        DC.B      $D5,$AA,$96,$DE,$AA,$FF       ; start: D5 AA 96. End: DE AA FF
+        DC.B      $D5,$AA,$96,$DE,$AA,$FF       ; start: D5 AA 96. End: DE AA. No code reads the FF
 
 ;---------------------------------------------------------------------------------------------------
 ; SetUpPoll                                                                                 $035AC6
@@ -3296,8 +3401,8 @@ jtRdAddr.badEnd:
         BRA.S     RdAddrXit
 DtaMks:
         ; The bytes that start and end a data mark. jtRdData gets this address in A1.
-        DC.B      $D5,$AA,$AD,$DE,$AA           ; start: D5 AA AD. End: DE AA FF
-        DC.B      $FF
+        DC.B      $D5,$AA,$AD,$DE,$AA           ; start: D5 AA AD. End: DE AA
+        DC.B      $FF                           ; the byte after the end. jtRdData does not read it
 
 ;---------------------------------------------------------------------------------------------------
 ; RdData                                                                                    $035BC2
@@ -3653,9 +3758,9 @@ SonyWrData:
 ; BufTgFNum. The other 512 come from the buffer. See jtRdData for the form of the data and for the
 ; checksum.
 ;
-; While one disk byte goes to the disk, the routine prepares the next
-; one. Thus the instructions for the bytes A, B and C of a group are mixed. The sector number goes
-; through the loop as byte C of a group before the data.
+; While one disk byte goes to the disk, the routine prepares the next one. Thus the instructions for
+; the bytes A, B and C of a group are mixed. The sector number goes through the loop as byte C of a
+; group before the data.
 ;
 ; In:    A0         buffer with 512 bytes
 ;        A2         MarkTbl
@@ -3829,7 +3934,7 @@ jtWrData.off:
         TST.B     q7L-q6H(A3)                   ; the write stops
         BRA.W     DskRtn
 jtWrData.endBytes:
-        DC.B      $DE,$AA,$FF,$FF
+        DC.B      $DE,$AA,$FF,$FF               ; the 2 end bytes, and 2 bytes more
 jtWrData.24:
         ; The table from 6-bit values to disk bytes. Each disk byte has bit 7 = 1 and never more
         ; than 2 bits of value 0 in sequence, because the IWM finds the bit position from the 1
@@ -3877,10 +3982,11 @@ CtlFormat:
 CtlFormat.sides:
         TST.B     twoSided(A1)
         SNE       twoSideFmt(A1,D1.W)           ; reads and writes use this
-        ; There is a fault here. If the format gives an error, twoSideFmt keeps the new value. If
-        ; the sectors did not change, for example on a protected disk, the next request uses the
-        ; incorrect number of sides. After csParam 1 on an 800K disk, a read of block 12 gives
-        ; block 24 without an error. The first sector that a request uses corrects the value.
+        ; There is a fault here, if the driver used the disk before (diskInPlace is 2). If the
+        ; format gives an error, twoSideFmt keeps the new value. If the sectors did not change, for
+        ; example on a protected disk, the next request uses the incorrect number of sides. After
+        ; csParam 1 on an 800K disk, a read of block 12 gives block 24 without an error. The first
+        ; sector that a request uses corrects the value.
         MOVE.W    #7,gapSync(A1)                ; the number of sync groups between 2 sectors, at the start
         BSR.W     FVPowerUp                     ; gives power to the motor and waits
         MOVEA.L   SonyVars,A1
@@ -4360,7 +4466,7 @@ VerTrack.mark:
         BSR.S     toEmptyPD
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
         LEA       sectMapSave+smTries(A1),A0
-        BRA.S     VerTrack.tries                ; no: it is good, but it uses a try
+        BRA.S     VerTrack.tries                ; no: it was good before, or it is not a sector of this track. It uses a try
 VerTrack.read:
         CMPI.B    #$1F,D3                       ; the format byte: more than $1F = 2 sides
         SGT       twoSideFmt(A1,D6.W)
@@ -4418,7 +4524,8 @@ toEmptyPD:
 ; FmtVerSeek                                                                                $036396
 ;
 ; Moves the head to a track and waits until it is there. The usual seek routine does not wait: it
-; goes back to its caller, and a timer interrupt continues it.
+; goes back to its caller, and a timer interrupt continues it. If the position of the head is not
+; known, the head goes only to track 0.
 ;
 ; In:    D6.W  track
 ;        A1    SonyVars
@@ -4465,7 +4572,8 @@ SyncCallGo:
 ;---------------------------------------------------------------------------------------------------
 ; FVPowerUp                                                                                 $0363B0
 ;
-; Gives power to the motor for a format or a verify, and waits until the speed is correct.
+; Gives power to the motor for a format or a verify. If the motor was off, the routine waits until
+; the speed is correct, but for a maximum of approximately 1 second.
 ;
 ; In:    A1  SonyVars
 ; Out:   none
@@ -4480,8 +4588,8 @@ DCDPrime:
         ; DCDPrime: reads and writes of an HD20. jtDiskPrime jumps here for the drives 4 and 5.
         ;           A1 = SonyVars, and D1 = the offset of the drive. A0 is the IWM, not the request.
         ; The HD20 is a hard disk on the floppy disk port. Apple calls this type of drive a DCD, a
-        ; "direct-connect" drive (MPW SonyEqu.a:517). Its controller speaks with the driver in packets,
-        ; through the data register of the IWM. Each packet has groups of 7 bytes.
+        ; "direct-connect" drive (MPW SonyEqu.a:517). Its controller speaks with the driver in
+        ; packets, through the data register of the IWM. Each packet has groups of 7 bytes.
         ;
         ; The lines ph2, ph1 and ph0 tell the HD20 the state of the driver. Only one line can change
         ; at a time:
@@ -4565,8 +4673,9 @@ DCDReadWrite:
         BNE.W     DCDDone                       ; the number of bytes is not a multiple of 512
         MOVE.L    ioByteCount(A0),D3
         ; The driver does not do a read with verify on an HD20. The driver tells its caller that all
-        ; bytes agree, but it did not compare them. The HD20 driver of 1985 (HD20 Startup disk) has no
-        ; test for a read here. If DskVerify is not 0, it also ignores a write and gives no error.
+        ; bytes agree, but it did not compare them. The HD20 driver of 1985 (HD20 Startup disk) has
+        ; no test for a read here. If DskVerify is not 0, it also ignores a write and gives no
+        ; error.
         TST.B     DskVerify
         BEQ.S     DCDGotStatus.start            ; a usual read or write
         BSR.W     CheckRead
@@ -4869,10 +4978,10 @@ DCDGetReply:
         BNE.W     DCDError                      ; an error, the code is in D0
         MOVE.L    dcdCmd(A1),D0
         MOVE.B    #invalidResp,D0
-        ; A bug: the response is now in the position of the command. If the response is not correct, the
-        ; driver does not write the command again. The HD20 sends $7F if the checksum of the command
-        ; is not correct. Then this subtraction gives $FF, and all other tries send the command $3F.
-        ; The drivers of 1985 and 1986 have the same code.
+        ; A bug: the response is now in the position of the command. If the response is not correct,
+        ; the driver does not write the command again. The HD20 sends $7F if the checksum of the
+        ; command is not correct. Then this subtraction gives $FF, and all other tries send the
+        ; command $3F. The drivers of 1985 and 1986 have the same code.
         SUBI.B    #$80,dcdCmd(A1)               ; the response is the command + $80
         CMP.B     dcdCmd(A1),D1
         BNE.S     DCDError                      ; this is not a reply to the command
@@ -4910,8 +5019,8 @@ DCDGetReply.lowMem:
         MOVE.L    (A1)+,HFSTagData+4
         MOVEA.L   SonyVars,A1
         ; The first status byte has one bit for each type of error. The driver uses bit 0, opFailed
-        ; (MPW SonyEqu.a:542). The specification of May 1985 has that error in bit 7. It also tells that
-        ; the Macintosh does a new try only for that error, and not for the other bits.
+        ; (MPW SonyEqu.a:542). The specification of May 1985 has that error in bit 7. It also tells
+        ; that the Macintosh does a new try only for that error, and not for the other bits.
 DCDGetReply.status:
         MOVEQ     #nonZerStat,D2
         MOVE.L    dcdStatus(A1),D0
@@ -5706,7 +5815,8 @@ DCDFormatDisk.try:
         MOVE.W    #18000,maxTime(A1)            ; 3 minutes, the time for a format
         CMPI.B    #dcStatus,dcdCmd(A1)
         BNE.S     DCDFormatDisk.send
-        ; The status command: the answer has 332 bytes, and it must come in 10 seconds. The HD20 sends
+        ; The status command: the answer has 332 bytes, and it must come in 10 seconds. The HD20
+        ; sends
         ; 336 bytes in the same number of groups, 49, and the driver ignores the last 4. They are
         ; the end of a string of 16 bytes: the location that the Finder shows for the disk.
         MOVE.L    #332,D7
@@ -5721,14 +5831,15 @@ DCDFormatDisk.send:
         ; The first test reads lastStatus. The type of the error is in lastResult, 4 bytes after it,
         ; and the read and write code at $0364C4 looks there. This has no effect: if the byte is 2,
         ; its bit 6 is 0, and the next test goes to the same label.
-        ; The test of bChksum does not find the checksum error, because rdChksumErr ($26) does not have
-        ; that bit. See DCDReadWrite. Thus a checksum error gets one reset and one more try.
-        ; The branch after BSET has the opposite condition. At the first error with bit 6 the code does
-        ; a reset. At each one after that, it tries again without a limit.
-        ; The loop does not end in 2 conditions:
+        ; The test of bChksum does not find the checksum error, because rdChksumErr ($26) does not
+        ; have that bit. See DCDReadWrite. Thus a checksum error gets one reset and one more try.
+        ; The branch after BSET has the opposite condition. At the first error with bit 6 the code
+        ; does a reset. At each one after that, it tries again without a limit. The loop does not
+        ; end in 2 conditions:
         ; 1. The HD20 sends a status with the bits 0 and 6 each time.
         ; 2. A read or write before this command got no reply, and the HD20 does not reply to this
-        ; command, but it answers the reset. The timeout at $036C5E does not write lastStatus. Thus it keeps the code noResp
+        ;    command, but it answers the reset. The timeout at $036C5E does not write lastStatus.
+        ;    Thus it keeps the code noResp
         ; ($40) of the read or write.
         ; The HD20 driver of 1986 has the same code and the same error codes. It is in the file Hard
         ; Disk 20 of System 3.2. In the driver of 1985, the loop does not end

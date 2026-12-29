@@ -197,8 +197,7 @@ copy_userName.lengthOK:
 ;
 ; In:    4(SP).L  address of the .ATBOOT variables
 ; Out:   D0.W     0, the error of get_image, of the Memory Manager or of the image, atBadHash (-5)
-;        or
-;                 atNoImage (-6)
+;                 or atNoImage (-6)
 ;        atImage, atHash, atServerAddr, atUserReply
 ; Uses:  D0-D2, D4, A0, A1, and what the code of the image changes. After an error of .MPP also A5
 ; Name:  Apple, ATBoot.c:159
@@ -334,7 +333,7 @@ get_the_image.exit:
 ;     1       getBootBlocks           load and start the image, copy the boot blocks to ioBuffer
 ;     2       getSysVol               the image gets the system volume
 ;     3       mountSysVol             the image mounts it, and gives the VCB and the drive queue
-;     element
+;                                     element
 ;     4       goodBye                 paramErr
 ;     5       getDriverGlobals        give the address of the .ATBOOT variables
 ;

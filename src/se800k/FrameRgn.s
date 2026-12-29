@@ -12,6 +12,7 @@
 ; PROCEDURE FrameRgn(rgn: RgnHandle)
 ;
 ; In:    4(SP).L  the region
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Regions.m.a:83-90
@@ -28,6 +29,7 @@ FrameRgn:
 ; PROCEDURE PaintRgn(rgn: RgnHandle)
 ;
 ; In:    4(SP).L  the region
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Regions.m.a:94-99
@@ -44,6 +46,7 @@ PaintRgn:
 ; PROCEDURE EraseRgn(rgn: RgnHandle)
 ;
 ; In:    4(SP).L  the region
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Regions.m.a:103-108
@@ -60,6 +63,7 @@ EraseRgn:
 ; PROCEDURE InvertRgn(rgn: RgnHandle)
 ;
 ; In:    4(SP).L  the region
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Regions.m.a:112-117
@@ -78,6 +82,7 @@ InvertRgn:
 ;
 ; In:    8(SP).L  the region
 ;        4(SP).L  address of the pattern, 8 bytes
+;        (A5).L   address of the QuickDraw globals
 ; Out:   fillPat of the port = the pattern
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Regions.m.a:121-134

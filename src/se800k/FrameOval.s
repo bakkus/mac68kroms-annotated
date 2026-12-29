@@ -9,6 +9,7 @@
 ; Draws the outline of an oval with the pen. Trap $A8B7.
 ;
 ; In:    4(SP).L  address of the rectangle around the oval
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: Ovals.a:84-92
@@ -67,6 +68,7 @@ InvertOval:
 ;
 ; In:    4(SP).L  address of the pattern
 ;        8(SP).L  address of the rectangle around the oval
+;        (A5).L   address of the QuickDraw globals
 ; Out:   fillPat of the port
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: Ovals.a:126-136
@@ -91,6 +93,7 @@ FillOval:
 ;
 ; In:    D0.B     the verb
 ;        4(SP).L  the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Name:  Apple, Ovals.m.a:159

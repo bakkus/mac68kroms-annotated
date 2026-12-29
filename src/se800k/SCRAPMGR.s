@@ -42,7 +42,7 @@
 ; has the lengths of the arguments and the result. Thus PrGlue can copy them without their types.
 ; The description of PrGlue has the bits.
 ;
-; FAULTS. ZeroScrap, FailSafe, PutScrap, UnloadScrap and LoadScrap have faults.
+; FAULTS. StdOpen, ZeroScrap, FailSafe, PutScrap, UnloadScrap and LoadScrap have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; InfoScrap                                                                                 $0125F6
@@ -140,6 +140,7 @@ StdOpen:
         BEQ.S     ScrapReturn
         ; The file is usually open from a previous call. A second open for write gives opWrErr, but
         ; also puts the number of the open file in ioRefNum. Thus this error is not a problem.
+        ; There is a fault if the file has a lock: each call opens it one more time.
         CMPI.W    #opWrErr,D0
         BEQ.S     ScrapNoErr
         CMPI.W    #fnfErr,D0
@@ -311,10 +312,10 @@ ZeroScrap.positive:
 ZeroScrap.inMemory:
         MOVEA.L   D5,A0
         _SetHandleSize                          ; 0 bytes
-        ; This is a bug: the code after this does not examine the result of _NewHandle. If there is no
-        ; memory, ScrapHandle is 0, but ScrapState tells that the scrap is in memory. Then each
-        ; subsequent ZeroScrap changes the size of handle 0 and gives nilHandleErr, also when there is
-        ; memory again. UnloadScrap ends this. The source of 1994 has the same code.
+        ; This is a bug: the code after this does not examine the result of _NewHandle. If there is
+        ; no memory, ScrapHandle is 0, but ScrapState tells that the scrap is in memory. Then each
+        ; subsequent ZeroScrap changes the size of handle 0 and gives nilHandleErr, also when there
+        ; is memory again. UnloadScrap ends this. The source of 1994 has the same code.
 ZeroScrap.setState:
         MOVE.L    A0,(A4)+                      ; ScrapHandle
         MOVE.W    (A4)+,(A4)                    ; ScrapState = ScrapCount: positive = in memory

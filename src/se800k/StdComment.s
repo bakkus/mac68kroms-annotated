@@ -2,7 +2,7 @@
 ; The standard routine for picture comments
 ;
 ; This introduction is about the files from StdComment.s to MapRatio.s. The Portable also plays
-; pictures of version 2.
+; pictures of version 2: GetUByte.s tells about them.
 ;
 ; A picture is a list of QuickDraw operations in one relocatable block. OpenPicture starts the
 ; record. The standard routines, such as StdRect, then add each operation to the picture. CopyMask
@@ -47,8 +47,8 @@
 ; the block is full, StdPutPic makes it larger, with 256 bytes more than necessary. If there is no
 ; memory, the picture becomes empty.
 ;
-; WHERE TO START. Read OpenPicture and StdRect for the record. Then read
-; DrawPicture, and PicItem with only one opcode, PicOpRect.
+; WHERE TO START. Read OpenPicture and StdRect for the record. Then read DrawPicture, and PicItem
+; with only one opcode, PicOpRect.
 ;
 ; STRANGE. PicItem has hidden code that no branch goes to. It shows the text STOLEN FROM APPLE
 ; COMPUTER, as evidence against a copied ROM.

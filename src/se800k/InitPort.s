@@ -10,6 +10,7 @@
 ; full screen. Its 2 regions must exist.
 ;
 ; In:    4(SP).L  the address of the GrafPort record
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:190-246

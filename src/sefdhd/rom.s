@@ -1,14 +1,14 @@
-; The ROM of the Macintosh SE FDHD (1989), 256K, checksum $B306E171. This file includes all modules in
-; address order. `src/se800k/rom.s` tells how to read the source.
+; The ROM of the Macintosh SE FDHD (1989), 256K, checksum $B306E171. This file includes all modules
+; in address order. `src/se800k/rom.s` tells how to read the source.
 ; Most files are those of the first SE, because their bytes are the same at the same addresses.
 ;
 ; WHERE TO START. The list in `src/se800k/rom.s` is also for this ROM. The disk driver has 2 files
-; here, _DRVR_4_.Sony.s and SonyDriver2.s. The 5 files without `se800k/` are those of
-; this ROM. Header.inc has the values of the ROM header. SonyVars.inc has the constants of the disk
-; driver with a different value here.
+; here, _DRVR_4_.Sony.s and SonyDriver2.s. The 5 files without `se800k/` are those of this ROM.
+; Header.inc has the values of the ROM header. SonyVars.inc has the constants of the disk driver
+; with a different value here.
 ;
-; ADDRESSES. The comments of a file have no ROM address if it is at another address in another ROM. After the
-; assembler wrote the file .o, this gives the address of each label in this ROM:
+; ADDRESSES. The comments of a file have no ROM address if it is at another address in another ROM.
+; After the assembler wrote the file .o, this gives the address of each label in this ROM:
 ;
 ;     m68k-linux-gnu-nm -n sefdhd.o
 

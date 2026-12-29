@@ -16,7 +16,7 @@
 ;        8(SP).W   mode
 ;        4(SP).L   address of the pattern
 ;        (A5).L    address of the QuickDraw globals
-; Out:   none
+; Out:   none. If memory is full, NewHandle or SetHSize stops with system error 25.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Regions.m.a:193-243
 ;---------------------------------------------------------------------------------------------------

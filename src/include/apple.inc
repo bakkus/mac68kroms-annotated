@@ -6,8 +6,11 @@ accCursor               EQU     $42       ; SysEqu.a:932
 accEvent                EQU     $40       ; SysEqu.a:930
 accMenu                 EQU     $43       ; SysEqu.a:933
 accRun                  EQU     $41       ; SysEqu.a:931
+acCTable                EQU     $8        ; ToolEqu.a:767
 accUndo                 EQU     $44       ; SysEqu.a:934
 ACount                  EQU     $A9A      ; ToolEqu.a:454
+acReserved              EQU     $E        ; ToolEqu.a:769
+acSize                  EQU     $16       ; ToolEqu.a:771
 activateEvt             EQU     $8        ; SysEqu.a:330
 active                  EQU     $19       ; SonyEqu.a:227
 activeFlag              EQU     $0        ; SysEqu.a:357
@@ -37,15 +40,19 @@ afpSCBPtr               EQU     $30       ; ATalkEqu.a:468
 afpWrite                EQU     $21       ; ATalkEqu.a:549
 agbSize                 EQU     $10       ; AtalkPrivateEQU.a:107  size of the AppleTalk global block
 AInstall                EQU     $1        ; LAPEqu.a:50
+aIO                     EQU     $4        ; HardwareEqu.a:262
 aItems                  EQU     $8        ; ToolEqu.a:431
 aKillQEl                EQU     $2C       ; ATalkEqu.a:302
 AlBlkLim                EQU     $7C00     ; FSEqu.a:447
+allInit                 EQU     $C        ; QuickEqu.a:411
 allocPtr                EQU     $30       ; SysEqu.a:1117
 altDBoxProc             EQU     $3        ; ToolEqu.a:147
 aNode                   EQU     2         ; mxwt_103_appletalk_types.txt:8  an AppleTalk address: the node, with the socket after it
 ANumber                 EQU     $A98      ; ToolEqu.a:453
 ApFontID                EQU     $984      ; ToolEqu.a:91
 App2Packs               EQU     $BC8      ; ToolEqu.a:704
+appleFormat             EQU     $1        ; ROMEqu.a:29
+appleMark               EQU     $14       ; ToolEqu.a:204
 applFont                EQU     $1        ; ToolEqu.a:72
 ApplScratch             EQU     $A78      ; ToolEqu.a:476
 AppPacks                EQU     $AB8      ; ToolEqu.a:463
@@ -54,6 +61,7 @@ arcProc                 EQU     $14       ; QuickEqu.a:142
 aRdCmd                  EQU     $2        ; SysEqu.a:1261
 arrow                   EQU     -$6C      ; QuickEqu.a:193
 ascent                  EQU     $0        ; QuickEqu.a:72
+aSEL                    EQU     $2        ; HardwareEqu.a:264
 AShutdown               EQU     $2        ; LAPEqu.a:51
 aspAttention            EQU     $8        ; ATalkEqu.a:418
 aspAttnCode             EQU     $2        ; ATalkEqu.a:402
@@ -83,6 +91,7 @@ asyncTrpBit             EQU     $A        ; SysEqu.a:1247
 AtalkHk1                EQU     $B14      ; Private.a:176
 AtalkHk2                EQU     $B18      ; Private.a:177
 atlkCall                EQU     $2        ; LAPEqu.a:71
+AtMenuBottom            EQU     $A0C      ; ToolEqu.a:790
 atp                     EQU     $3        ; ATalkEqu.a:218
 atpControl              EQU     $0        ; ATalkEqu.a:222
 atpEOMBit               EQU     $4        ; ATalkEqu.a:235
@@ -114,17 +123,20 @@ AuxWinHead              EQU     $CD0      ; ToolEqu.a:748
 auxWinSize              EQU     $1C       ; ToolEqu.a:747
 AVBufA                  EQU     $EFFFFE   ; HardwareEqu.a:392
 awCTable                EQU     $8        ; ToolEqu.a:742
+awFlags                 EQU     $10       ; ToolEqu.a:744
 awOwner                 EQU     $4        ; ToolEqu.a:741
 aWrCmd                  EQU     $3        ; SysEqu.a:1262
 backoff                 EQU     $2C1      ; LAPvars2.a:60  .MPP variables: the backoff mask that a new packet starts with
 badATPSkt               EQU     -$44B     ; SysErr.a:451
 badBtSlpErr             EQU     -$46      ; SysErr.a:149
 badBuffNum              EQU     -$44C     ; SysErr.a:452
+badChannel              EQU     -$CD      ; SysErr.a:265
 badCksmErr              EQU     -$45      ; SysErr.a:148
 BadCount                EQU     $33A      ; LAPvars2.a:168  .MPP counter: control frames with a type above $85
 badDBtSlp               EQU     -$49      ; SysErr.a:152
 badDCksum               EQU     -$48      ; SysErr.a:151
 BadDDP                  EQU     $34A      ; LAPvars2.a:172  .MPP counter: datagrams to socket 0
+badFormat               EQU     -$CE      ; SysErr.a:266
 badMDBErr               EQU     -$3C      ; SysErr.a:98
 badSpdCnt               EQU     $31       ; SonyEqu.a:241
 badSpdInit              EQU     $30       ; SonyEqu.a:240
@@ -163,6 +175,8 @@ bdsPointer              EQU     $28       ; ATalkEqu.a:270
 bdsSize                 EQU     $2D       ; ATalkEqu.a:296
 bdsUserData             EQU     $8        ; ATalkEqu.a:322
 bEditText               EQU     4         ; DialogMgr.a:400  the bit number of editText in itmType
+bgnSlotRef              EQU     -$31      ; SysEqu.a:45
+bgnSlotUnit             EQU     $30       ; SysEqu.a:44
 BigSktListen            EQU     $8C       ; vardefs2.a:93  .MPP variables: the listeners of the dynamic sockets $80 to $FE. 0 = not open
 bIO                     EQU     $2        ; HardwareEqu.a:263
 bItemDisable            EQU     7         ; DialogMgr.a:404  the bit number of itemDisable in itmType
@@ -173,14 +187,17 @@ bJDocLoop               EQU     $6        ; PrEqu.a:70
 bkColor                 EQU     $54       ; QuickEqu.a:173
 bkLim                   EQU     $0        ; SysEqu.a:1102
 bkPat                   EQU     $20       ; QuickEqu.a:160
+bkPixPat                EQU     $20       ; QuickEqu.a:367
 bLA                     EQU     $5        ; HardwareEqu.a:231
 black                   EQU     -$10      ; QuickEqu.a:189
+blackBit                EQU     $5        ; QuickEqu.a:230
 blackColor              EQU     $21       ; QuickEqu.a:231
 blkData                 EQU     $8        ; SysEqu.a:1098
 blkData24               EQU     $8        ; InternalOnlyEqu.a:170
 blkSize                 EQU     $200      ; SonyEqu.a:519
 blue                    EQU     $4        ; QuickEqu.a:203
 blueColor               EQU     $199      ; QuickEqu.a:235
+boardId                 EQU     $20       ; ROMEqu.a:123
 BootMask                EQU     $B0E      ; Private.a:175
 BootTmp8                EQU     $B36      ; Private.a:188
 botRight                EQU     $4        ; QuickEqu.a:80
@@ -193,6 +210,7 @@ breakRecd               EQU     -$5A      ; SysErr.a:177
 bREQ                    EQU     $5        ; HardwareEqu.a:257
 BridgeTime              EQU     $2C6      ; LAPvars2.a:65  .MPP variables: counts down to 0, then .MPP ignores the bridge
 brRq                    EQU     $1        ; ATalkEqu.a:47
+bSEL                    EQU     $1        ; HardwareEqu.a:265
 btbadHdr                EQU     $25       ; FSPrivate.a:176
 btbadNode               EQU     $24       ; FSPrivate.a:175
 btcCQPtr                EQU     $8        ; FSPrivate.a:349
@@ -232,11 +250,17 @@ btsPrBlk                EQU     $C        ; FSPrivate.a:47
 btVRecord               EQU     $30       ; FSPrivate.a:372
 btVTPTable              EQU     $0        ; FSPrivate.a:371
 buf2SmallErr            EQU     -$C1D     ; SysErr.a:458
+bufferCmd               EQU     $51       ; Sound.a:120
 bufSiz                  EQU     $200      ; FSPrivate.a:80
 BusErrVct               EQU     $8        ; SysEqu.a:165
 CacheFlag               EQU     $377      ; FSPrivate.a:120
 calcCtlMsg              EQU     $2        ; ToolEqu.a:667
+callBack                EQU     $8        ; Sound.a:218
+callBackCmd             EQU     $D        ; Sound.a:94
 cantStepErr             EQU     -$4B      ; SysErr.a:154
+catBoard                EQU     $1        ; ROMEqu.a:59
+CatCPU                  EQU     $A        ; ROMEqu.a:63
+catDisplay              EQU     $3        ; ROMEqu.a:61
 cautionIcon             EQU     $2        ; ToolEqu.a:416
 cbhBlink                EQU     $4        ; FSPrivate.a:240
 cbhData                 EQU     $1C       ; FSPrivate.a:253
@@ -251,15 +275,31 @@ cbhFRefNum              EQU     $10       ; FSPrivate.a:243
 cbhinuse                EQU     $6        ; FSPrivate.a:248
 cbhVCBPtr               EQU     $8        ; FSPrivate.a:241
 cbNotFound              EQU     -$44E     ; SysErr.a:454
+cBodyColor              EQU     $1        ; ToolEqu.a:777
 cbPtr                   EQU     $22       ; ATalkEqu.a:452
 cbSize                  EQU     $20       ; ATalkEqu.a:451
 ccbStart                EQU     $32       ; ATalkEqu.a:457
+CCBYTES                 EQU     $4C       ; ColorEqu.a:376
+CCDATA                  EQU     $6        ; ColorEqu.a:368
+CCDEPTH                 EQU     $3A       ; ColorEqu.a:374
+CCID                    EQU     $36       ; ColorEqu.a:373
+CCLASTCRSR              EQU     $16       ; ColorEqu.a:372
+CCMAP                   EQU     $2        ; ColorEqu.a:367
+cCrsrPat                EQU     $8001     ; QuickEqu.a:356
+CCSAVE                  EQU     $12       ; ColorEqu.a:371
+CCSAVEREC               EQU     $50       ; ColorEqu.a:379
+CCSTATEREGS             EQU     $3C       ; ColorEqu.a:375
+CCXDATA                 EQU     $A        ; ColorEqu.a:369
+CCXMASK                 EQU     $E        ; ColorEqu.a:370
+cDevErr                 EQU     -$9B      ; SysErr.a:243
 cdrDirRec               EQU     $1        ; FSPrivate.a:406
 cdrFilRec               EQU     $2        ; FSPrivate.a:407
 cdrOff                  EQU     $26       ; FSPrivate.a:465
 cdrThdRec               EQU     $3        ; FSPrivate.a:408
+cFrameColor             EQU     $0        ; ToolEqu.a:776
 checkMark               EQU     $12       ; ToolEqu.a:202
 checkSumFlag            EQU     $1D       ; ATalkEqu.a:149
+chExtra                 EQU     $C        ; QuickEqu.a:365
 chInUse                 EQU     $2        ; FSPrivate.a:156
 chNoBuf                 EQU     $1        ; FSPrivate.a:155
 chnotfound              EQU     $3        ; FSPrivate.a:157
@@ -279,6 +319,9 @@ closErr                 EQU     -$18      ; SysErr.a:53
 closeSess               EQU     $FE       ; ATalkEqu.a:431
 closeSkt                EQU     $F7       ; ATalkEqu.a:130
 clrBit                  EQU     $3        ; ToolEqu.a:839
+clutType                EQU     $0        ; QuickEqu.a:399
+cMatchErr               EQU     -$96      ; SysErr.a:238
+cmd                     EQU     $0        ; Sound.a:209
 cmDirCN                 EQU     $1        ; FSPrivate.a:385
 cmdKey                  EQU     $8        ; SysEqu.a:359
 cmdResult               EQU     $12       ; ATalkEqu.a:465
@@ -289,16 +332,20 @@ cmMaxCName              EQU     $1F       ; FSPrivate.a:380
 cmnotempty              EQU     $32       ; FSPrivate.a:183
 cmnotfound              EQU     $30       ; FSPrivate.a:181
 cmRootCN                EQU     $33       ; FSPrivate.a:184
+cNoMemErr               EQU     -$98      ; SysErr.a:240
 cobDBlk                 EQU     $12       ; FSPrivate.a:258
 cobFlags                EQU     $1A       ; FSPrivate.a:260
 cobFlBlk                EQU     $16       ; FSPrivate.a:259
 CollsnCount             EQU     $33E      ; LAPvars2.a:169  .MPP counter: collisions: no answer to a lapRTS or lapENQ of this node
 collsnHistory           EQU     $2C2      ; LAPvars2.a:61  .MPP variables: one bit for each of the last 8 packets: there was a collision
 collsnTries             EQU     $2C5      ; LAPvars2.a:64  .MPP variables: the number of collisions that this packet can have
+colorSpecSize           EQU     $8        ; QuickEqu.a:210
 colrBit                 EQU     $58       ; QuickEqu.a:174
 comErr                  EQU     $2        ; SonyEqu.a:522
 command                 EQU     $32       ; SonyEqu.a:242
+commandMark             EQU     $11       ; ToolEqu.a:201
 commentProc             EQU     $24       ; QuickEqu.a:146
+compProc                EQU     $4        ; QuickEqu.a:498
 confirmAddr             EQU     $22       ; ATalkEqu.a:161
 confirmName             EQU     $FA       ; ATalkEqu.a:134
 contRgn                 EQU     $76       ; ToolEqu.a:163
@@ -318,25 +365,58 @@ contrlVis               EQU     $10       ; ToolEqu.a:301
 controlErr              EQU     -$11      ; SysErr.a:46
 controlMask             EQU     $F8       ; ATalkEqu.a:238
 count                   EQU     $1D       ; ATalkEqu.a:158
+cProtectErr             EQU     -$9A      ; SysErr.a:242
 cqhBlink                EQU     $4        ; FSPrivate.a:232
 cqhBufSize              EQU     $A        ; FSPrivate.a:234
 cqhNumBuf               EQU     $8        ; FSPrivate.a:233
+cRangeErr               EQU     -$99      ; SysErr.a:241
 crash                   EQU     $5        ; ScriptEqu.a:906
 CRCCount                EQU     $326      ; LAPvars2.a:163  .MPP counter: frames with an incorrect check sequence
 crcErr                  EQU     -$2       ; ATalkEqu.a:114
+cResErr                 EQU     -$9C      ; SysErr.a:244
+crsr1Data               EQU     $14       ; QuickEqu.a:428
+crsrData                EQU     $6        ; QuickEqu.a:424
+crsrID                  EQU     $5C       ; QuickEqu.a:432
+crsrMap                 EQU     $2        ; QuickEqu.a:423
+crsrRec                 EQU     $60       ; QuickEqu.a:433
 CrsrSave                EQU     $88C      ; SysEqu.a:1010
+crsrXData               EQU     $A        ; QuickEqu.a:425
+crsrXValid              EQU     $E        ; QuickEqu.a:426
+cscGrayPage             EQU     $5        ; VideoEqu.a:70
 csCode                  EQU     $1A       ; SysEqu.a:737
+csCount                 EQU     $6        ; VideoEqu.a:96
+cscSetEntries           EQU     $3        ; VideoEqu.a:68
+cscSetGamma             EQU     $4        ; VideoEqu.a:69
+cscSetGray              EQU     $6        ; VideoEqu.a:72
+cscSetMode              EQU     $2        ; VideoEqu.a:67
+csData                  EQU     $2        ; VideoEqu.a:129
+csGTable                EQU     $0        ; VideoEqu.a:93
+csMode                  EQU     $0        ; VideoEqu.a:128
+csPage                  EQU     $6        ; VideoEqu.a:130
 csParam                 EQU     $1C       ; SysEqu.a:738
+csStart                 EQU     $4        ; VideoEqu.a:95
+csTable                 EQU     $0        ; VideoEqu.a:94
+cTempMemErr             EQU     -$97      ; SysErr.a:239
+ctEntrySize             EQU     $8        ; QuickEqu.a:489
+cTextColor              EQU     $2        ; ToolEqu.a:778
+ctFlags                 EQU     $4        ; QuickEqu.a:485
+cThumbColor             EQU     $3        ; ToolEqu.a:779
+ctRec                   EQU     $8        ; QuickEqu.a:488
 ctrlItem                EQU     $4        ; ToolEqu.a:395
+ctSeed                  EQU     $0        ; QuickEqu.a:483
+ctSize                  EQU     $6        ; QuickEqu.a:486
+ctTable                 EQU     $8        ; QuickEqu.a:487
 CurActivate             EQU     $A64      ; ToolEqu.a:187
 CurDB                   EQU     $340      ; FSPrivate.a:134
 CurDeactive             EQU     $A68      ; ToolEqu.a:188
 CurDeKind               EQU     $A22      ; ToolEqu.a:640
 CurDirStore             EQU     $398      ; SysEqu.a:793
 CurDragAction           EQU     $A46      ; ToolEqu.a:317
+CurFMDenom              EQU     $994      ; ToolEqu.a:618
 CurFMDevice             EQU     $98E      ; ToolEqu.a:616
 CurFMFamily             EQU     $988      ; ToolEqu.a:612
 CurFMInput              EQU     $988      ; ToolEqu.a:93
+CurFMNumer              EQU     $990      ; ToolEqu.a:617
 CurMap                  EQU     $A5A      ; ToolEqu.a:48
 CurMapBlk               EQU     -$10      ; SCSIBoot.a:213
 currBitmap              EQU     $1C       ; ATalkEqu.a:287
@@ -344,6 +424,7 @@ curSector               EQU     $140      ; SonyEqu.a:324
 cyanColor               EQU     $111      ; QuickEqu.a:236
 DABeeper                EQU     $A9C      ; ToolEqu.a:455
 dACKRd                  EQU     $200      ; HardwarePrivateEqu.a:3065
+dataOffsetFlag          EQU     $8000     ; Sound.a:130
 dataPtr                 EQU     $4        ; ColorEqu.a:122
 dataSize                EQU     $8        ; ResourceMgrPriv.a:184
 dataVerErr              EQU     -$44      ; SysErr.a:147
@@ -356,9 +437,11 @@ dcScan                  EQU     $1A       ; SysEqu.a:1232  command to the hard d
 dcStatus                EQU     $3        ; SysEqu.a:1230
 dCtlCurTicks            EQU     $1A       ; SysEqu.a:468
 dCtlDelay               EQU     $22       ; SysEqu.a:470
+dCtlDevBase             EQU     $2A       ; SysEqu.a:475
 dCtlDriver              EQU     $0        ; SysEqu.a:460
 dCtlEMask               EQU     $24       ; SysEqu.a:471
 dCtlEnable              EQU     $2        ; SysEqu.a:428
+dCtlExtDev              EQU     $32       ; SysEqu.a:477
 dCtlFlags               EQU     $4        ; SysEqu.a:461
 dCtlMenu                EQU     $26       ; SysEqu.a:472
 dCtlPosition            EQU     $10       ; SysEqu.a:465
@@ -366,6 +449,8 @@ dCtlQHead               EQU     $8        ; SysEqu.a:463
 dCtlQTail               EQU     $C        ; SysEqu.a:464
 dCtlQueue               EQU     $6        ; SysEqu.a:462
 dCtlRefNum              EQU     $18       ; SysEqu.a:467
+dCtlSlot                EQU     $28       ; SysEqu.a:473
+dCtlSlotId              EQU     $29       ; SysEqu.a:474
 dCtlStorage             EQU     $14       ; SysEqu.a:466
 dCtlWindow              EQU     $1E       ; SysEqu.a:469
 ddLen                   EQU     $8        ; SCSIEqu.a:101
@@ -387,10 +472,12 @@ ddpType                 EQU     $C        ; ATalkEqu.a:85
 ddSize                  EQU     $4        ; SCSIEqu.a:99
 ddType                  EQU     $6        ; SCSIEqu.a:100
 DeadKey                 EQU     $18       ; ADBMgr.a:1252  keyboard data: the dead key state of KeyTrans
+defaultTO               EQU     $64       ; ROMEqu.a:25
 defBufSize              EQU     $100      ; TextEditPriv.a:195
 DeferCount              EQU     $342      ; LAPvars2.a:170  .MPP counter: times that a packet waited because the line was busy
 deferHistory            EQU     $2C3      ; LAPvars2.a:62  .MPP variables: one bit for each of the last 8 packets: the line was busy
 deferTries              EQU     $2C4      ; LAPvars2.a:63  .MPP variables: the number of times that this packet can wait for the line
+defQDColors             EQU     $7F       ; QuickEqu.a:301
 DefVCBPtr               EQU     $352      ; FSEqu.a:25
 DefVRefNum              EQU     $384      ; FSPrivate.a:109
 descent                 EQU     $2        ; QuickEqu.a:73
@@ -407,11 +494,13 @@ devMap                  EQU     $14E      ; AppleDeskBusPriv.a:128  ADB variable
 devTOffset              EQU     $161      ; AppleDeskBusPriv.a:170  ADB variables: an offset into the device table
 dfltMasters             EQU     $20       ; InternalOnlyEqu.a:181
 DiagROM                 EQU     $F80000   ; HardwarePrivateEqu.a:2824
+dialogCItem             EQU     $C        ; ToolEqu.a:743
 dialogKind              EQU     $2        ; ToolEqu.a:116
 dipAdr                  EQU     $2        ; SonyEqu.a:485
 dirCN                   EQU     $1        ; FSPrivate.a:115
 dirCrDat                EQU     $A        ; FSPrivate.a:417
 dirDirID                EQU     $6        ; FSPrivate.a:416
+directType              EQU     $2        ; QuickEqu.a:401
 dirFlags                EQU     $2        ; FSPrivate.a:414
 dirFndrInfo             EQU     $26       ; FSPrivate.a:421
 dirFulErr               EQU     -$21      ; SysErr.a:70
@@ -429,6 +518,7 @@ diskQVE                 EQU     $4        ; SonyEqu.a:222
 dispCtlMsg              EQU     $4        ; ToolEqu.a:669
 DispSw                  EQU     2         ; DialogMgr.a:327  DlgScanItems: release the items
 dItems                  EQU     $12       ; ToolEqu.a:425
+ditherPat               EQU     $2        ; QuickEqu.a:354
 DlgFont                 EQU     $AFA      ; ToolEqu.a:457
 dNeedGoodBye            EQU     $4        ; SysEqu.a:430
 dNeedLock               EQU     $6        ; SysEqu.a:432
@@ -470,6 +560,8 @@ driveType               EQU     $16       ; SonyEqu.a:293
 driveXlat               EQU     $16C      ; SonyEqu.a:349  SonyVars: a word for each drive number 0-5, the number of the physical drive
 drLsMod                 EQU     $6        ; FSEqu.a:355
 DrMstrBlk               EQU     $34C      ; FSPrivate.a:138
+drSwApple               EQU     $1        ; ROMEqu.a:78
+DrSwMacCPU              EQU     $0        ; ROMEqu.a:77
 drTInfoSt               EQU     $40       ; FSEqu.a:375
 drvExstAdr              EQU     $D        ; SonyEqu.a:491
 drvrActive              EQU     $7        ; SysEqu.a:438
@@ -488,6 +580,7 @@ drXTExtRec              EQU     $86       ; FSEqu.a:396
 drXTFlSize              EQU     $82       ; FSEqu.a:395
 dsBadLaunch             EQU     $1A       ; SysErr.a:607
 dsBadRotate             EQU     $40       ; FSPrivate.a:177
+dsBadSlotInt            EQU     $33       ; SysErr.a:612
 dsCoreErr               EQU     $C        ; SysErr.a:593
 dsDisassemblerInstalled EQU     -$B       ; SysErr.a:653
 DSEvent                 EQU     $10       ; DialogMgr.a:1071
@@ -514,7 +607,12 @@ DSResult                EQU     $14       ; DialogMgr.a:1072
 dsStknHeap              EQU     $1C       ; SysErr.a:609
 dStatEnable             EQU     $3        ; SysEqu.a:429
 DSWindow                EQU     $C        ; DialogMgr.a:1070
+dtAddr                  EQU     $8        ; SysEqu.a:220
 dTitle                  EQU     $14       ; ToolEqu.a:426
+dtLink                  EQU     $0        ; SysEqu.a:217
+dtParm                  EQU     $C        ; SysEqu.a:221
+dtQType                 EQU     $7        ; SysEqu.a:215
+dtType                  EQU     $4        ; SysEqu.a:218
 dupFNErr                EQU     -$30      ; SysErr.a:85
 dWindLen                EQU     $AA       ; ToolEqu.a:442
 dWindProc               EQU     $8        ; ToolEqu.a:421
@@ -528,7 +626,9 @@ ejectLAdr               EQU     $C        ; SonyEqu.a:483
 ejectTime               EQU     $42       ; SonyEqu.a:250
 ejectWait               EQU     $48       ; SonyEqu.a:252
 emLMgrGlobals           EQU     $74       ; SysPrivateEqu.a:250
+emptyCmd                EQU     $F        ; Sound.a:96
 endCQ                   EQU     $130      ; AppleDeskBusPriv.a:112  ADB variables: the end of the command queue
+endOfList               EQU     $FF       ; ROMEqu.a:92
 entityPtr               EQU     $1E       ; ATalkEqu.a:159
 eofErr                  EQU     -$27      ; SysErr.a:76
 EPBufPtr                EQU     $88       ; vardefs2.a:82  .MPP variables: the parameter block and the buffer of the echo socket, or 0
@@ -554,6 +654,7 @@ extDrive                EQU     $1600     ; HardwareEqu.a:157
 extFSErr                EQU     -$3A      ; SysErr.a:94
 ExtFSHook               EQU     $3E6      ; FSPrivate.a:143
 extractErr              EQU     -$C20     ; SysErr.a:461
+f32BitMode              EQU     $2        ; SlotEqu.a:43
 faceBit                 EQU     $1        ; ToolEqu.a:837
 fAdrInUse               EQU     $2BD      ; LAPvars2.a:56  .MPP variables: $FF = a different node has the same node number
 fAscent                 EQU     $12       ; ToolEqu.a:521
@@ -598,7 +699,11 @@ fcbVPtr                 EQU     $14       ; FSEqu.a:334
 fcbWrtBit               EQU     $0        ; FSEqu.a:315
 FCDENORM                EQU     $6        ; SANEMacs.a:1175
 FCINF                   EQU     $3        ; SANEMacs.a:1172
+fCkForNext              EQU     $0        ; SlotEqu.a:27
+fCkReserved             EQU     $1        ; SlotEqu.a:28
+fClear                  EQU     $3        ; SlotEqu.a:30
 FCNORM                  EQU     $5        ; SANEMacs.a:1174
+fConsecBytes            EQU     $5        ; SlotEqu.a:32
 FCQNAN                  EQU     $2        ; SANEMacs.a:1171
 FCSNAN                  EQU     $1        ; SANEMacs.a:1170
 fCtrash                 EQU     $0        ; FSPrivate.a:264
@@ -636,6 +741,12 @@ fFRectHeight            EQU     $E        ; ToolEqu.a:519
 ffWTabOff               EQU     $10       ; ToolEqu.a:589
 fgColor                 EQU     $50       ; QuickEqu.a:172
 fGoodCTS                EQU     $2BC      ; LAPvars2.a:55  .MPP variables: 0 = we wait for a lapCTS. $FF = it came, or we do not wait
+fhCRC                   EQU     $8        ; SlotEqu.a:146
+fhFormat                EQU     $D        ; SlotEqu.a:148
+fhLength                EQU     $4        ; SlotEqu.a:145
+fhReserved              EQU     $12       ; SlotEqu.a:150
+fhROMRev                EQU     $C        ; SlotEqu.a:147
+fhTstPat                EQU     $E        ; SlotEqu.a:149
 filBkDat                EQU     $34       ; FSPrivate.a:452
 filClpSize              EQU     $48       ; FSPrivate.a:454
 filCrDat                EQU     $2C       ; FSPrivate.a:450
@@ -647,6 +758,7 @@ filFndrInfo             EQU     $38       ; FSPrivate.a:453
 fill                    EQU     $4        ; QuickEqu.a:252
 filLgLen                EQU     $1A       ; FSPrivate.a:445
 fillPat                 EQU     $28       ; QuickEqu.a:161
+fillPixPat              EQU     $3E       ; QuickEqu.a:371
 filMdDat                EQU     $30       ; FSPrivate.a:451
 filRExtRec              EQU     $56       ; FSPrivate.a:456
 filRLgLen               EQU     $24       ; FSPrivate.a:448
@@ -657,7 +769,9 @@ filWrtFlag              EQU     $0        ; FSPrivate.a:438
 FinderName              EQU     $2E0      ; ToolEqu.a:469
 FirstDAS                EQU     $80       ; vardefs2.a:90  the first dynamic socket
 firstFSeq               EQU     $26       ; SonyEqu.a:232
+firstMod                EQU     $4        ; Sound.a:217
 firstSect               EQU     $20       ; SonyEqu.a:230
+fixedType               EQU     $1        ; QuickEqu.a:400
 fKernMax                EQU     $8        ; ToolEqu.a:516
 flagMask                EQU     $3F       ; ATalkEqu.a:237
 flags                   EQU     $16       ; SysEqu.a:1108
@@ -676,10 +790,12 @@ flNTLen                 EQU     $32       ; FSEqu.a:420  MFS directory entry: le
 flRStBlk                EQU     $20       ; FSEqu.a:414
 flStBlk                 EQU     $16       ; FSEqu.a:411
 flTyp                   EQU     $1        ; FSEqu.a:408  MFS directory entry: file type (version), a byte
+flushCmd                EQU     $4        ; Sound.a:88
 FlushOnly               EQU     $346      ; FSPrivate.a:499
 flUsrWds                EQU     $2        ; FSEqu.a:409  MFS directory entry: 16 bytes of the Finder
 FMDefaultSize           EQU     $987      ; ToolEqu.a:92
 FMDotsPerInch           EQU     $9B2      ; ToolEqu.a:620
+FMExist                 EQU     $D42      ; ColorEqu.a:114
 fMgrCtl1                EQU     $8        ; ToolEqu.a:508
 fmInDenom               EQU     $C        ; ToolEqu.a:534
 fmInDevice              EQU     $6        ; ToolEqu.a:532
@@ -690,6 +806,7 @@ fmInNumer               EQU     $8        ; ToolEqu.a:533
 fmInSize                EQU     $2        ; ToolEqu.a:529
 fmOutAscent             EQU     $D        ; ToolEqu.a:548
 fmOutBold               EQU     $6        ; ToolEqu.a:541
+fmOutCurStyle           EQU     $11       ; ToolEqu.a:732
 fmOutDenom              EQU     $16       ; ToolEqu.a:553
 fmOutDescent            EQU     $E        ; ToolEqu.a:549
 fmOutExtra              EQU     $C        ; ToolEqu.a:547
@@ -706,6 +823,7 @@ fmt2Byte                EQU     $22       ; SonyEqu.a:503
 fmt2Err                 EQU     -$53      ; SysErr.a:162
 fmtByte                 EQU     $2        ; SonyEqu.a:502
 fmtLstCode              EQU     6         ; SonyEqu.a:593  status call: the list of formats for the disk
+fMulti                  EQU     $0        ; SysEqu.a:733
 fNDescent               EQU     $A        ; ToolEqu.a:517
 fnfErr                  EQU     -$2B      ; SysErr.a:80
 fnOpnErr                EQU     -$26      ; SysErr.a:75
@@ -733,6 +851,7 @@ fontAdj                 EQU     -$AC      ; QuickEqu.a:267
 fontBit                 EQU     $0        ; ToolEqu.a:836
 FontFlag                EQU     $15E      ; ColorEqu.a:383
 fontPtr                 EQU     -$B0      ; QuickEqu.a:268
+fOpenAtStart            EQU     $1        ; SlotEqu.a:42
 FOPROCENTRY             EQU     $17       ; SANEMacs.a:44
 FOPROCEXIT              EQU     $19       ; SANEMacs.a:45
 FOREM                   EQU     $C        ; SANEMacs.a:22
@@ -771,6 +890,7 @@ FractEnable             EQU     $BF4      ; ToolEqu.a:108
 frame                   EQU     $0        ; QuickEqu.a:248
 FrcSync                 EQU     $349      ; FSPrivate.a:502
 fRecSize                EQU     12        ; AppleDeskBusPriv.a:93  size of an entry of the ADB device table
+freeCmd                 EQU     $2        ; Sound.a:86
 FreeSw                  EQU     -1        ; DialogMgr.a:324  DlgScanItems: permit a purge of the resources of the items
 fRowWords               EQU     $18       ; ToolEqu.a:524
 FSBusy                  EQU     $360      ; FSEqu.a:28
@@ -796,6 +916,8 @@ fsRtParID               EQU     $1        ; SysEqu.a:594
 FSTemp8                 EQU     $3D6      ; FSPrivate.a:505
 fsUsrCNID               EQU     $10       ; SysEqu.a:599
 fsXTCNID                EQU     $3        ; SysEqu.a:596
+fSys                    EQU     $4        ; SlotEqu.a:31
+fWarmStart              EQU     $2        ; SlotEqu.a:29
 fWidMax                 EQU     $6        ; ToolEqu.a:515
 fxOvFlErr               EQU     $11       ; FSPrivate.a:163
 fxRangeErr              EQU     $10       ; FSPrivate.a:162
@@ -812,6 +934,24 @@ gbRead                  EQU     $0        ; FSPrivate.a:274
 gbrelease               EQU     $3        ; FSPrivate.a:271
 gcrModeAdr              EQU     7         ; SonyEqu.a:479  drive command: go to the speeds for GCR disks. As a signal: 1 = the drive is in MFM mode
 gcrOnMFMErr             EQU     -$190     ; SysErr.a:65  a 2 MB disk has the GCR format
+gdCCBytes               EQU     $2E       ; QuickEqu.a:390
+gdCCDepth               EQU     $30       ; QuickEqu.a:391
+gdCCXData               EQU     $32       ; QuickEqu.a:392
+gdCCXMask               EQU     $36       ; QuickEqu.a:393
+gdCompProc              EQU     $10       ; QuickEqu.a:383
+gdDevType               EQU     $0        ; QuickEqu.a:405
+gdFlags                 EQU     $14       ; QuickEqu.a:384
+gdID                    EQU     $2        ; QuickEqu.a:378
+gdITable                EQU     $6        ; QuickEqu.a:380
+gdMode                  EQU     $2A       ; QuickEqu.a:389
+gdNextGD                EQU     $1E       ; QuickEqu.a:387
+gdPMap                  EQU     $16       ; QuickEqu.a:385
+gdRec                   EQU     $3E       ; QuickEqu.a:395
+gdRect                  EQU     $22       ; QuickEqu.a:388
+gdRefNum                EQU     $0        ; QuickEqu.a:377
+gdResPref               EQU     $A        ; QuickEqu.a:381
+gdSearchProc            EQU     $C        ; QuickEqu.a:382
+gdType                  EQU     $4        ; QuickEqu.a:379
 getNetInfo              EQU     1         ; ATalkEqu.a:384  RTMP function: a request
 GetParam                EQU     $1E4      ; SysEqu.a:998
 getParms                EQU     $F9       ; ATalkEqu.a:436
@@ -826,6 +966,8 @@ GrafBegin               EQU     $800      ; Private.a:321
 GrafEnd                 EQU     $8F2      ; Private.a:322
 GrafGlobals             EQU     $0        ; QuickEqu.a:186
 grafProcs               EQU     $68       ; QuickEqu.a:179
+grafVarRec              EQU     $1A       ; QuickEqu.a:479
+grafVars                EQU     $8        ; QuickEqu.a:364
 gray                    EQU     -$18      ; QuickEqu.a:190
 GrayRgn                 EQU     $9EE      ; ToolEqu.a:186
 green                   EQU     $2        ; QuickEqu.a:202
@@ -858,7 +1000,10 @@ HFSStkPtr               EQU     $36E      ; FSPrivate.a:106
 HFSStkTop               EQU     $36A      ; FSPrivate.a:105
 HFSTagData              EQU     $38A      ; FSEqu.a:23
 hFstFree                EQU     $8        ; SysEqu.a:1104
+hiliteBit               EQU     $7        ; QuickEqu.a:297
 hitCtlMsg               EQU     $1        ; ToolEqu.a:666
+hMenuCmd                EQU     $1B       ; ToolEqu.a:808
+hMenuFindErr            EQU     -$7F      ; SysErr.a:683
 hotSpot                 EQU     $40       ; QuickEqu.a:97
 HSCache                 EQU     $B80      ; ResourceMgrPriv.a:396  low memory: the first key of the preload format, or the size that SuperLoad reads
 HSCEntryCnt             EQU     $0B94     ; ResourceMgrPriv.a:402  cache: number of entries of this type after this one
@@ -867,6 +1012,7 @@ HSCMapRNum              EQU     $0B98     ; ResourceMgrPriv.a:404  cache: the re
 HSCRType                EQU     $0B80     ; ResourceMgrPriv.a:397  cache of the last resource found: its type
 hwCbADB                 EQU     $A        ; HardwareEqu.a:96
 hwCbClock               EQU     $E        ; HardwareEqu.a:92
+hwCbFPU                 EQU     $C        ; HardwareEqu.a:94
 hwCbSCSI                EQU     $F        ; HardwareEqu.a:91
 HWCfgFlags              EQU     $B22      ; Private.a:182
 iACK                    EQU     $10       ; HardwareEqu.a:233
@@ -875,8 +1021,13 @@ iATN                    EQU     $2        ; HardwareEqu.a:236
 iBSY                    EQU     $8        ; HardwareEqu.a:234
 iCD                     EQU     $2        ; HardwareEqu.a:250
 IconBitmap              EQU     $A0E      ; ToolEqu.a:716
+iconBMap                EQU     $40       ; QuickEqu.a:441
 iconCC                  EQU     $15       ; SonyEqu.a:584
+iconData                EQU     $4E       ; QuickEqu.a:442
 iconLogCC               EQU     $16       ; SonyEqu.a:585
+iconMask                EQU     $32       ; QuickEqu.a:440
+iconPMap                EQU     $0        ; QuickEqu.a:439
+iconRec                 EQU     $52       ; QuickEqu.a:444
 iDB                     EQU     $1        ; HardwareEqu.a:237
 IDEvent                 EQU     8         ; DialogMgr.a:960
 IdleTOCount             EQU     $346      ; LAPvars2.a:171  .MPP counter: times that the timer task started a packet that waited
@@ -895,10 +1046,13 @@ inContent               EQU     $3        ; ToolEqu.a:134
 IndicatorRect           EQU     -$1E      ; sbarcdef_a.txt:73  stack frame of CDEF 1: the rectangle of the thumb. CDEF 0 has the same space and does not use it
 inDownButton            EQU     $15       ; ToolEqu.a:251
 inDrag                  EQU     $4        ; ToolEqu.a:135
+inDTQ                   EQU     $6        ; SysEqu.a:216
 infoCC                  EQU     $17       ; SonyEqu.a:586
 inGoAway                EQU     $6        ; ToolEqu.a:137
 inHandle                EQU     $8        ; TextEditPriv.a:97
+initCmd                 EQU     $1        ; Sound.a:85
 initIWMErr              EQU     -$4D      ; SysErr.a:156
+initSDeclMgr            EQU     $20       ; SlotEqu.a:214
 InitSw                  EQU     0         ; DialogMgr.a:325  DlgScanItems: make each item ready for use
 inMenuBar               EQU     $1        ; ToolEqu.a:132
 inPageDown              EQU     $17       ; ToolEqu.a:253
@@ -910,6 +1064,7 @@ intDrive                EQU     $1400     ; HardwareEqu.a:156
 interval                EQU     $1C       ; ATalkEqu.a:157
 inThumb                 EQU     $81       ; ToolEqu.a:254
 inUpButton              EQU     $14       ; ToolEqu.a:250
+invalColReq             EQU     -$1       ; QuickEqu.a:493
 invalidResp             EQU     $30       ; SonyEqu.a:535
 inVbl                   EQU     $6        ; SysEqu.a:1045
 invert                  EQU     $3        ; QuickEqu.a:251
@@ -940,6 +1095,7 @@ ioFDirIndex             EQU     $1C       ; SysEqu.a:550
 ioFileName              EQU     $12       ; SysEqu.a:519
 ioFileType              EQU     $1A       ; SysEqu.a:523
 ioFIStILen              EQU     $14       ; FSEqu.a:333
+ioFlags                 EQU     $20       ; SysEqu.a:727
 ioFlAttrib              EQU     $1E       ; SysEqu.a:551
 ioFlBkDat               EQU     $50       ; SysEqu.a:608
 ioFlClpSiz              EQU     $68       ; SysEqu.a:611
@@ -949,6 +1105,7 @@ ioFlStBlk               EQU     $34       ; SysEqu.a:555
 ioFlUsrWds              EQU     $20       ; SysEqu.a:553
 ioFlxFndrInfo           EQU     $54       ; SysEqu.a:609
 ioFSVrsn                EQU     $20       ; SysEqu.a:667
+ioId                    EQU     $23       ; SysEqu.a:729
 ioLEOF                  EQU     $1C       ; SysEqu.a:566
 ioMix                   EQU     $1C       ; SysEqu.a:726
 ioNamePtr               EQU     $12       ; SysEqu.a:709
@@ -967,6 +1124,7 @@ ioQType                 EQU     $2        ; SysEqu.a:450
 ioRefNum                EQU     $18       ; SysEqu.a:522
 ioReqCount              EQU     $24       ; SysEqu.a:535
 ioResult                EQU     $10       ; SysEqu.a:518
+ioSEBlkPtr              EQU     $22       ; SysEqu.a:730
 ioSlot                  EQU     $22       ; SysEqu.a:728
 ioTrap                  EQU     $6        ; SysEqu.a:515
 ioVAtrb                 EQU     $26       ; SysEqu.a:581
@@ -995,9 +1153,16 @@ ioWDDirID               EQU     $30       ; SysEqu.a:663
 ioWDIndex               EQU     $1A       ; SysEqu.a:660
 ioWDProcID              EQU     $1C       ; SysEqu.a:661
 ioWDVRefNum             EQU     $20       ; SysEqu.a:662
+iPrRefNum               EQU     $952      ; PrPrivate.a:187
 iRST                    EQU     $80       ; HardwareEqu.a:226
+isCPort                 EQU     $E        ; ColorEqu.a:272
 iSEL                    EQU     $4        ; HardwareEqu.a:235
+isPixMap                EQU     $F        ; ColorEqu.a:271
 isSWIM                  EQU     $17C      ; SonyEqu.a:356  SonyVars: $FF = the disk chip is a SWIM, 0 = an IWM
+ITabHidden              EQU     $0        ; ColorEqu.a:352
+ITabInfo                EQU     $6        ; ColorEqu.a:355
+iTabRes                 EQU     $4        ; ColorEqu.a:349
+ITabSeed                EQU     $0        ; ColorEqu.a:348
 itemCmd                 EQU     $1        ; ToolEqu.a:228
 itemIcon                EQU     $0        ; ToolEqu.a:227
 itemMark                EQU     $2        ; ToolEqu.a:229
@@ -1006,6 +1171,8 @@ itemStyle               EQU     $3        ; ToolEqu.a:230
 itmData                 EQU     $D        ; ToolEqu.a:449
 itmRect                 EQU     $4        ; ToolEqu.a:447
 itmType                 EQU     $C        ; ToolEqu.a:448
+iTTable                 EQU     $6        ; ColorEqu.a:350
+iuMagString             EQU     $A        ; PackMacs.a:58
 IWMInitMode             EQU     $17       ; HardwarePrivateEqu.a:282
 iwmMode                 EQU     $17       ; SonyEqu.a:85
 JADBProc                EQU     $6B8      ; SysEqu.a:55
@@ -1024,6 +1191,7 @@ JBTInsert               EQU     $740      ; Private.a:225
 JBTOpen                 EQU     $744      ; Private.a:226
 JBTSearch               EQU     $748      ; Private.a:227
 JBTUpdate               EQU     $74C      ; Private.a:228
+JCacheFlush             EQU     $6F4      ; Private.a:291
 JCacheRdIP              EQU     $71C      ; Private.a:214
 JCacheWrIP              EQU     $718      ; Private.a:213
 jcButton                EQU     $2        ; SysEqu.a:1059
@@ -1032,6 +1200,7 @@ jcGetKeys               EQU     $3        ; SysEqu.a:1060
 jcGetMouse              EQU     $1        ; SysEqu.a:1058
 JChar2Pixel             EQU     $79C      ; Private.a:302
 JCheckLoad              EQU     $7F0      ; Private.a:260
+JCheckReMount           EQU     $6C0      ; Private.a:277
 JCkExtFS                EQU     $7B8      ; Private.a:310
 JClkNoMem               EQU     $54C      ; Private.a:251
 JCmpFrm                 EQU     $7E8      ; Private.a:258
@@ -1044,20 +1213,29 @@ JDDPWrite               EQU     $2A2      ; vardefs2.a:114  .MPP variables: addr
 JDeallocFile            EQU     $764      ; Private.a:234
 jDiskPrime              EQU     $226      ; SonyEqu.a:613  RAM vector to jtDiskPrime
 jDiskSel                EQU     $B40      ; SonyEqu.a:627
+JDisptch                EQU     $6E4      ; Private.a:286
 JDoEject                EQU     $7DC      ; SysEqu.a:1385
 JDtrmV1                 EQU     $778      ; Private.a:238
+JDtrmV2                 EQU     $6C4      ; Private.a:278
 JDTrmV3                 EQU     $7BC      ; Private.a:311
 JExtBTFile              EQU     $760      ; Private.a:233
 JExtendFile             EQU     $768      ; Private.a:235
+JFClose                 EQU     $6CC      ; Private.a:280
 jFigTrkSpd              EQU     $222      ; SonyEqu.a:612  RAM vector to jtFigTrkSpd
 JFileOpen               EQU     $784      ; Private.a:241
+JFindDrive              EQU     $6C8      ; Private.a:279
 JFlushCache             EQU     $700      ; Private.a:207
+JFlushMDB               EQU     $6D0      ; Private.a:281
 JFndFilName             EQU     $78C      ; Private.a:243
 JFreeNode               EQU     $75C      ; Private.a:232
 JGetBlock               EQU     $704      ; Private.a:208
 JGetNode                EQU     $750      ; Private.a:229
+JGoDriver               EQU     $6D4      ; Private.a:282
 JHideCursor             EQU     $800      ; Private.a:94
+JIAZInit                EQU     $6E8      ; Private.a:288
+JIAZPostInit            EQU     $6EC      ; Private.a:289
 JInitCrsr               EQU     $814      ; Private.a:99
+JLaunchInit             EQU     $6F0      ; Private.a:290
 JLg2Phys                EQU     $6FC      ; Private.a:206
 JLocCRec                EQU     $7C8      ; Private.a:314
 jMakeSpdTbl             EQU     $24E      ; SonyEqu.a:623  RAM vector to jtMakeSpdTbl
@@ -1065,6 +1243,7 @@ JMapFBlock              EQU     $7D0      ; Private.a:316
 JMarkBlock              EQU     $708      ; Private.a:209
 jMRdAddr                EQU     $680      ; SonyEqu.a:632  the vector of mRdAddr
 jMRdData                EQU     $684      ; SonyEqu.a:633  the vector of mRdData
+JMtCheck                EQU     $6BC      ; Private.a:276
 jMWrData                EQU     $688      ; SonyEqu.a:634  the vector of mWrData
 JNewMap                 EQU     $7EC      ; Private.a:259
 JPermssnChk             EQU     $788      ; Private.a:242
@@ -1089,11 +1268,13 @@ jSetUpPoll              EQU     $23A      ; SonyEqu.a:618  RAM vector to jtSetUp
 JSetUpTags              EQU     $72C      ; Private.a:220
 JShieldCursor           EQU     $808      ; Private.a:96
 JShowCursor             EQU     $804      ; Private.a:95
+JSoundDead              EQU     $6E0      ; Private.a:285
 JStdArc                 EQU     $10F4     ; ColorEqu.a:414
 JStdBits                EQU     $11AC     ; ColorEqu.a:415
 JStdComment             EQU     $11C4     ; ColorEqu.a:416
 JStdGetPic              EQU     $11B8     ; ColorEqu.a:417
 JStdLine                EQU     $1040     ; ColorEqu.a:418
+JStdOpcode              EQU     $1DE0     ; ColorEqu.a:430
 JStdOval                EQU     $10D8     ; ColorEqu.a:419
 JStdPoly                EQU     $1114     ; ColorEqu.a:420
 JStdPutPic              EQU     $11C0     ; ColorEqu.a:421
@@ -1104,11 +1285,13 @@ JStdText                EQU     $1008     ; ColorEqu.a:425
 JStdTxMeas              EQU     $11B4     ; ColorEqu.a:427
 JSuperLoad              EQU     $7E4      ; Private.a:257
 JSwapFont               EQU     $8E0      ; Private.a:104
+JSyncWait               EQU     $6DC      ; Private.a:284
 JTrashBlocks            EQU     $710      ; Private.a:211
 JTrashVBlks             EQU     $714      ; Private.a:212
 JTreeSearch             EQU     $7CC      ; Private.a:315
 JTruncateFile           EQU     $76C      ; Private.a:236
 JTstMod                 EQU     $7C4      ; Private.a:313
+JWaitUntil              EQU     $6D8      ; Private.a:283
 jWakeUp                 EQU     $246      ; SonyEqu.a:621  RAM vector to jtWakeUp
 JWrBlocks               EQU     $728      ; Private.a:219
 jWrData                 EQU     $232      ; SonyEqu.a:616  RAM vector to jtWrData
@@ -1160,10 +1343,17 @@ lapProtErr              EQU     -$5E      ; SysErr.a:419
 lapSrcAdr               EQU     $1        ; ATalkEqu.a:107
 lapType                 EQU     $2        ; ATalkEqu.a:108
 LAPWrtRtn               EQU     $2B4      ; LAPvars2.a:51  .MPP variables: the address at which the caller of the write routine continues
+LastCTable              EQU     $6        ; ColorEqu.a:336
+LastDepth               EQU     $D40      ; ColorEqu.a:113
 lastDrive               EQU     $154      ; SonyEqu.a:338
 LastFOND                EQU     $BC2      ; ToolEqu.a:106
+LastFore                EQU     $D36      ; ColorEqu.a:111
 lastGrafGlob            EQU     -$CA      ; QuickEqu.a:274
+LastInvert              EQU     $C        ; ColorEqu.a:338
+lastMBSave              EQU     $0        ; Private.a:495
 lastMenu                EQU     $0        ; ToolEqu.a:209
+LastMode                EQU     $D3E      ; ColorEqu.a:112
+LastOfst                EQU     $A        ; ColorEqu.a:337
 lastRight               EQU     $2        ; ToolEqu.a:210
 LastSPExtra             EQU     $B4C      ; ToolEqu.a:102
 lbackOff                EQU     $2C0      ; LAPvars2.a:59  .MPP variables: the backoff mask of this packet
@@ -1207,11 +1397,15 @@ lookupReply             EQU     $F2       ; ATalkEqu.a:125
 LUQElPtr                EQU     $2AA      ; vardefs2.a:116  .MPP variables: pointer to csCode of the block that answers lookups
 LUQElSize               EQU     $98       ; vardefs2.a:135  size of the block that answers a lookup
 LWSrvrWks               EQU     $5        ; LAPEqu.a:43
+macClock                EQU     -$709D    ; HardwareEqu.a:205
 macConst                EQU     $1C015    ; HardwareEqu.a:211
 MacJmp                  EQU     $120      ; Private.a:118
 MacSCSIBase             EQU     $5FF000   ; HardwareEqu.a:503
 MAErrProc               EQU     $BE8      ; ToolEqu.a:722
 magentaColor            EQU     $89       ; QuickEqu.a:237
+mainScreen              EQU     $B        ; QuickEqu.a:410
+majorBaseOS             EQU     $C        ; ROMEqu.a:109
+MajRAMSp                EQU     $81       ; ROMEqu.a:135
 mAllocCnt               EQU     $14       ; SysEqu.a:1107
 mapChanged              EQU     $5        ; ToolEqu.a:41
 MapCnt                  EQU     -$C       ; SCSIBoot.a:211
@@ -1236,18 +1430,50 @@ maxMFMSectors           EQU     $12       ; SonyEqu.a:217
 maxSize                 EQU     $800000   ; SysEqu.a:406  a block size that is larger than a heap in 8 MB of RAM
 maxToGet                EQU     $28       ; ATalkEqu.a:168
 maxTries                EQU     $4        ; SonyEqu.a:549
+maxUTEntries            EQU     $80       ; SysEqu.a:43
 MBarEnable              EQU     $A20      ; ToolEqu.a:237
 MBarHeight              EQU     $BAA      ; ToolEqu.a:242
 MBarHook                EQU     $A2C      ; ToolEqu.a:238
 mBarNFnd                EQU     -$7E      ; SysErr.a:682
+mbBitsSave              EQU     $8        ; Private.a:508
+mbBotScroll             EQU     $16       ; Private.a:515
 mbBufSize               EQU     $22       ; HardwareEqu.a:1061
+MBDFHndl                EQU     $B58      ; ToolEqu.a:786
+mbDotAddr               EQU     $CA8      ; HardwareEqu.a:1064
+mbEntrySize             EQU     $1C       ; Private.a:517
+mbItemRect              EQU     $6        ; Private.a:497
+mbLeftDir               EQU     $1        ; Private.a:525
+mBlocAddr               EQU     $CAC      ; HardwareEqu.a:1065
 mbMenu1Loc              EQU     $A        ; ToolEqu.a:821
+mbMenuDelay             EQU     $E        ; Private.a:498
+mbMenuDir               EQU     $C        ; Private.a:509
+mbMenuDrag              EQU     $F        ; Private.a:499
+mbMLHandle              EQU     $10       ; Private.a:513
+mbMLOffset              EQU     $E        ; Private.a:512
+mbRectSave              EQU     $0        ; Private.a:507
 mbResID                 EQU     $4        ; Private.a:481
+MBSaveLoc               EQU     $B5C      ; ToolEqu.a:787
+mbSaveSize              EQU     $A8       ; Private.a:518
+mbSign                  EQU     $CA6      ; HardwareEqu.a:1063
+mbTopScroll             EQU     $14       ; Private.a:514
+mbUglyScroll            EQU     $10       ; Private.a:500
 mButDwnEvt              EQU     $1        ; SysEqu.a:323
 mButUpEvt               EQU     $2        ; SysEqu.a:324
 mCCMask                 EQU     $60       ; ToolEqu.a:488
 mChooseMsg              EQU     $1        ; ToolEqu.a:648
+mctAllIds               EQU     -$61      ; ToolEqu.a:822
+mctAllItems             EQU     -$62      ; ToolEqu.a:827
+mctEntrySize            EQU     $1E       ; ToolEqu.a:802
+mctID                   EQU     $0        ; ToolEqu.a:795
+mctItem                 EQU     $2        ; ToolEqu.a:796
+mctLastIDIndic          EQU     -$63      ; ToolEqu.a:828
+mctReserved             EQU     $1C       ; ToolEqu.a:801
+mctRGB1                 EQU     $4        ; ToolEqu.a:797
+mctRGB2                 EQU     $A        ; ToolEqu.a:798
+mctRGB3                 EQU     $10       ; ToolEqu.a:799
+mctRGB4                 EQU     $16       ; ToolEqu.a:800
 MDescent                EQU     -$6       ; StandardMDEF.a:350  stack frame of MDEF 0: the descent
+mDevType                EQU     $4        ; VideoEqu.a:37
 MDfilterProc            EQU     $C        ; DialogMgr.a:1176
 MDitemAdd               EQU     8         ; DialogMgr.a:1175
 memAZErr                EQU     -$71      ; SysErr.a:206
@@ -1259,18 +1485,25 @@ memROZErr               EQU     -$63      ; SysErr.a:200
 memROZWarn              EQU     -$63      ; SysErr.a:198
 memWZErr                EQU     -$6F      ; SysErr.a:203
 menu1Size               EQU     $6        ; Private.a:482  the menu list: the size of its header, before the first menu
+menu2Size               EQU     $6        ; Private.a:487
 menuBlkSize             EQU     $E        ; ToolEqu.a:223
+MenuCInfo               EQU     $D50      ; ToolEqu.a:788
 menuData                EQU     $E        ; ToolEqu.a:222
 menuDefHandle           EQU     $6        ; ToolEqu.a:220
+menuDelay               EQU     $7E       ; Private.a:526
+MenuDisable             EQU     $B54      ; ToolEqu.a:785
+menuDrag                EQU     $7F       ; Private.a:527
 menuEnable              EQU     $A        ; ToolEqu.a:221
 MenuFlash               EQU     $A24      ; ToolEqu.a:235
 menuHeight              EQU     $4        ; ToolEqu.a:219
+menuHoH                 EQU     $0        ; Private.a:488
 MenuHook                EQU     $A30      ; ToolEqu.a:236
 menuID                  EQU     $0        ; ToolEqu.a:217
 menuLeft                EQU     $4        ; ToolEqu.a:213
 MenuList                EQU     $A1C      ; ToolEqu.a:234
 menuoH                  EQU     $0        ; ToolEqu.a:212  entry of the menu list: the handle of the menu
 menuPrgErr              EQU     $54       ; SysErr.a:615
+menuTitleSave           EQU     $2        ; Private.a:486
 menuWidth               EQU     $2        ; ToolEqu.a:218
 MFHeight                EQU     -$2       ; StandardMDEF.a:348  stack frame of MDEF 0: the height of a menu item. It replaces the leading in the FontInfo record
 mfmDisk                 EQU     $17       ; SonyEqu.a:299  variables of a drive: $FF = an MFM disk
@@ -1284,6 +1517,11 @@ MFSVCBLen               EQU     $5E       ; FSEqu.a:280
 minFree                 EQU     $C        ; InternalOnlyEqu.a:172
 minFree24               EQU     $C        ; InternalOnlyEqu.a:173
 minH                    EQU     $12       ; ColorEqu.a:127
+minorBaseOS             EQU     $A        ; ROMEqu.a:107
+minorLength             EQU     $B        ; ROMEqu.a:108
+minorStep               EQU     $1000000  ; SlotEqu.a:72
+MinROMSp                EQU     $82       ; ROMEqu.a:136
+minSeed                 EQU     $3FF      ; QuickEqu.a:490
 minSync                 EQU     $4        ; SonyEqu.a:505
 minute                  EQU     $8        ; SysEqu.a:803
 MMENUHANDLE             EQU     $14       ; StandardMDEF.a:339  stack frame of MDEF 0: the menu handle
@@ -1300,6 +1538,7 @@ MpTblStr                EQU     $40       ; FSEqu.a:370
 mRefNum                 EQU     $14       ; ResourceMgrPriv.a:268
 mSizeMsg                EQU     $2        ; ToolEqu.a:649
 MSQueue                 EQU     $8        ; InternalOnlyEqu.a:589  Time Manager globals: queue header of the tasks
+mTable                  EQU     $2        ; VideoEqu.a:35
 mTitleSpace             EQU     13        ; StandardMBDF.a:312  MBDF 0: the space between two titles
 mtrOff                  EQU     $1000     ; HardwareEqu.a:154
 mtrOffAdr               EQU     $9        ; SonyEqu.a:482
@@ -1307,6 +1546,7 @@ mtrOn                   EQU     $1200     ; HardwareEqu.a:155
 mtrOnAdr                EQU     $8        ; SonyEqu.a:481
 mTypes                  EQU     $18       ; ResourceMgrPriv.a:271
 mustFindCt              EQU     $5DC      ; SonyEqu.a:504
+mVidParams              EQU     $1        ; VideoEqu.a:34
 MWHICHITEM              EQU     $8        ; StandardMDEF.a:342  stack frame of MDEF 0: address of the selected item number
 MWidMax                 EQU     -$4       ; StandardMDEF.a:349  stack frame of MDEF 0: the maximum width of a character, 2 less for Chicago (the SE looks for the width 14)
 MyIOPBA6                EQU     -$400     ; StartBoot.a:251
@@ -1349,10 +1589,13 @@ newIntfAdr              EQU     $F        ; SonyEqu.a:493
 newLineChar             EQU     $D        ; ATalkEqu.a:575  command block of an AFP read: this character
 newLineFlag             EQU     $C        ; ATalkEqu.a:574  command block of an AFP read: bit 7 = stop at the character newLineChar
 NewMount                EQU     $34A      ; FSPrivate.a:136
+newPat                  EQU     $1        ; QuickEqu.a:353
 newSelfFlag             EQU     $1C       ; ATalkEqu.a:171
 newSocket               EQU     $26       ; ATalkEqu.a:162
+nextChan                EQU     $0        ; Sound.a:216
 nextV                   EQU     $10       ; ColorEqu.a:126
 nextWindow              EQU     $90       ; ToolEqu.a:170
+ngHeaderOp              EQU     $C00      ; ColorEqu.a:256
 niblTbl                 EQU     $25A      ; SonyEqu.a:626  RAM vector: the address of the table Nibl
 nilHandleErr            EQU     -$6D      ; SysErr.a:202
 nis                     EQU     $2        ; ATalkEqu.a:53
@@ -1382,6 +1625,7 @@ notPatXor               EQU     $E        ; QuickEqu.a:29
 notSrcCopy              EQU     $4        ; QuickEqu.a:19
 notSrcXor               EQU     $6        ; QuickEqu.a:21
 noTypeErr               EQU     -$66      ; SysErr.a:193
+npicVersion             EQU     $2FF      ; ColorEqu.a:197
 nRelTag                 EQU     $40000000 ; InternalOnlyEqu.a:176
 NRPtr                   EQU     $296      ; vardefs2.a:111  .MPP variables: the NBP code, NBPControl. Bit 31 = 1 if it is active
 NRVars                  EQU     $29E      ; vardefs2.a:113  .MPP variables: pointer to the variables of NBP
@@ -1394,6 +1638,8 @@ ntQElPtr                EQU     $1E       ; ATalkEqu.a:160
 NTQueueHd               EQU     $2A6      ; vardefs2.a:115  .MPP variables: first element of the names table
 ntSocket                EQU     $7        ; ATalkEqu.a:180
 ntTuple                 EQU     $4        ; ATalkEqu.a:179
+nuMacClock              EQU     -$7000    ; HardwareEqu.a:208
+nuMacConst              EQU     $1C200    ; HardwareEqu.a:214
 numFDBAdr               EQU     $10       ; AppleDeskBusPriv.a:55
 numGotten               EQU     $2A       ; ATalkEqu.a:169
 numOfBuffs              EQU     $2C       ; ATalkEqu.a:281
@@ -1401,37 +1647,68 @@ NumOfPHs                EQU     $22       ; vardefs2.a:48  .MPP variables: the b
 numOfResps              EQU     $2E       ; ATalkEqu.a:283
 numSesss                EQU     $20       ; ATalkEqu.a:461
 NumTables               EQU     $C        ; fontPrivate.a:401
+nxtComp                 EQU     $0        ; QuickEqu.a:497
+nxtSrch                 EQU     $0        ; QuickEqu.a:502
 ODDBUMP                 EQU     $1A       ; ColorEqu.a:143
 ODDNUM                  EQU     $12       ; ColorEqu.a:142
 offLinErr               EQU     -$41      ; SysErr.a:144
+oldCrsrPat              EQU     $8000     ; QuickEqu.a:355
 oldDisp                 EQU     $9        ; Private.a:113
 oldNLines               EQU     -$E       ; TextEditPriv.a:192
+oldPat                  EQU     $0        ; QuickEqu.a:352
 oldSelfFlag             EQU     $1D       ; ATalkEqu.a:172
 OldStructure            EQU     $9E6      ; ToolEqu.a:637
+oneBitMode              EQU     $80       ; VideoEqu.a:44
 ONEHALF                 EQU     $2A       ; ColorEqu.a:146
 oneSecTicks             EQU     $3C       ; HardwareEqu.a:1073
 oneToOne                EQU     $18       ; SonyEqu.a:226
 OP3ADRS                 EQU     14        ; Elems68K1.a:106  PACK 5, bit of the operation code: 3 operands
 opBitsRect              EQU     $90       ; ColorEqu.a:249
+opBkColor               EQU     $F        ; ColorEqu.a:219
+opBkPat                 EQU     $2        ; ColorEqu.a:206
+opBkPixPat              EQU     $12       ; ColorEqu.a:222
+opChExtra               EQU     $16       ; ColorEqu.a:226
+opClip                  EQU     $1        ; ColorEqu.a:205
+opcodeProc              EQU     $34       ; QuickEqu.a:461
 opDataAreaPtr           EQU     $8        ; ApplDeskBus.a:18
+opDefHilite             EQU     $1E       ; ColorEqu.a:236
 opDHDVText              EQU     $2B       ; ColorEqu.a:245
 opDHText                EQU     $29       ; ColorEqu.a:243
 opDVText                EQU     $2A       ; ColorEqu.a:244
 openATPSkt              EQU     $FE       ; ATalkEqu.a:253
+opEndPic                EQU     $FF       ; ColorEqu.a:255
 openErr                 EQU     -$17      ; SysErr.a:52
 openSess                EQU     $FF       ; ATalkEqu.a:430
 openSkt                 EQU     $F8       ; ATalkEqu.a:131
 opFailed                EQU     $18       ; SonyEqu.a:542
+opFgColor               EQU     $E        ; ColorEqu.a:218
+opFillPat               EQU     $A        ; ColorEqu.a:214
+opFillPixPat            EQU     $14       ; ColorEqu.a:224
 OPFOMASK                EQU     $3800     ; FPEqus.a:132  SANE opword: the bits of the number format
+opHiliteColor           EQU     $1D       ; ColorEqu.a:235
+opHiliteMode            EQU     $1C       ; ColorEqu.a:234
+opLongComment           EQU     $A1       ; ColorEqu.a:254
 opLongText              EQU     $28       ; ColorEqu.a:242
 OPMASK                  EQU     $FE       ; Elems68K1.a:107  PACK 5: the bits of the operation code that are the index into the jump table
+opOpColor               EQU     $1F       ; ColorEqu.a:237
+opOrigin                EQU     $C        ; ColorEqu.a:216
+opOvSize                EQU     $B        ; ColorEqu.a:215
+opPnLocHFrac            EQU     $15       ; ColorEqu.a:225
+opPnMode                EQU     $8        ; ColorEqu.a:212
+opPnPat                 EQU     $9        ; ColorEqu.a:213
+opPnPixPat              EQU     $13       ; ColorEqu.a:223
+opPnSize                EQU     $7        ; ColorEqu.a:211
+opRGBBkCol              EQU     $1B       ; ColorEqu.a:233
+opRGBFgCol              EQU     $1A       ; ColorEqu.a:232
 opServiceRtPtr          EQU     $4        ; ApplDeskBus.a:17
+opShortComment          EQU     $A0       ; ColorEqu.a:253
 opSpExtra               EQU     $6        ; ColorEqu.a:210
 opTxFace                EQU     $4        ; ColorEqu.a:208
 opTxFont                EQU     $3        ; ColorEqu.a:207
 opTxMode                EQU     $5        ; ColorEqu.a:209
 opTxRatio               EQU     $10       ; ColorEqu.a:220
 opTxSize                EQU     $D        ; ColorEqu.a:217
+opVersion               EQU     $11       ; ColorEqu.a:221
 opWrErr                 EQU     -$31      ; SysErr.a:86
 OPXPWRI                 EQU     $8010     ; Elems68K1.a:108  PACK 5: the operation code of x^i, where the source is an integer
 origADBAddr             EQU     $1        ; ApplDeskBus.a:26
@@ -1444,14 +1721,26 @@ overrunErr              EQU     -$1       ; ATalkEqu.a:113
 OVRCount                EQU     $32A      ; LAPvars2.a:164  .MPP counter: frames that came faster than the code could read
 paint                   EQU     $1        ; QuickEqu.a:249
 PaintWhite              EQU     $9DC      ; ToolEqu.a:184
+param1                  EQU     $2        ; Sound.a:210
+param2                  EQU     $4        ; Sound.a:211
 paramErr                EQU     -$32      ; SysErr.a:28
 Params                  EQU     $3A4      ; FSPrivate.a:504
 passThru                EQU     $13E      ; SonyEqu.a:321
+pat1Data                EQU     $14       ; QuickEqu.a:345
 patAlign                EQU     -$A8      ; QuickEqu.a:266
 patBic                  EQU     $B        ; QuickEqu.a:26
 patCopy                 EQU     $8        ; QuickEqu.a:23
+patData                 EQU     $6        ; QuickEqu.a:341
+patMap                  EQU     $2        ; QuickEqu.a:340
 patStretch              EQU     $5A       ; QuickEqu.a:175
+patType                 EQU     $0        ; QuickEqu.a:339
+patXData                EQU     $A        ; QuickEqu.a:342
+patXHMask               EQU     $2        ; ColorEqu.a:334
+patXMap                 EQU     $10       ; QuickEqu.a:344
 patXor                  EQU     $A        ; QuickEqu.a:25
+patXRow                 EQU     $0        ; ColorEqu.a:333
+patXValid               EQU     $E        ; QuickEqu.a:343
+patXVMask               EQU     $4        ; ColorEqu.a:335
 pdSigWord               EQU     $5453     ; SCSIEqu.a:107
 permErr                 EQU     -$36      ; SysErr.a:90
 PermWaitBit             EQU     $6        ; StartSearch.a:191  bit of the wait flags: the wait for the internal disk did not end correctly
@@ -1466,23 +1755,33 @@ ph3L                    EQU     $C00      ; HardwareEqu.a:152
 PHs                     EQU     8         ; mppflags2.a:27  .MPP: number of entries in the table of protocol handlers
 picBkColor              EQU     $5E       ; ColorEqu.a:176
 picBkPat                EQU     $10       ; ColorEqu.a:158
+picBkPP                 EQU     $88       ; ColorEqu.a:188
+picChExtra              EQU     $70       ; ColorEqu.a:182
 picClipRgn              EQU     $C        ; ColorEqu.a:157
 picData                 EQU     $A        ; QuickEqu.a:124
 picFgColor              EQU     $5A       ; ColorEqu.a:175
 picFillPat              EQU     $42       ; ColorEqu.a:171
+picFillPP               EQU     $80       ; ColorEqu.a:186
 picFrame                EQU     $2        ; QuickEqu.a:123
 picIndex                EQU     $8        ; ColorEqu.a:156
+picLocHFrac             EQU     $72       ; ColorEqu.a:183
 picMax                  EQU     $4        ; ColorEqu.a:155
 picOrigin               EQU     $56       ; ColorEqu.a:174
 picOvSize               EQU     $52       ; ColorEqu.a:173
 picPnLoc                EQU     $30       ; ColorEqu.a:167
 picPnMode               EQU     $38       ; ColorEqu.a:169
 picPnPat                EQU     $3A       ; ColorEqu.a:170
+picPnPP                 EQU     $84       ; ColorEqu.a:187
 picPnSize               EQU     $34       ; ColorEqu.a:168
+picRGBBkCol             EQU     $6A       ; ColorEqu.a:181
+picRGBFgCol             EQU     $64       ; ColorEqu.a:180
+picRGBHiColor           EQU     $7A       ; ColorEqu.a:185
+picRGBOpColor           EQU     $74       ; ColorEqu.a:184
 picSave                 EQU     $5C       ; QuickEqu.a:176
 picSaveRec              EQU     $62       ; ColorEqu.a:177
 picSpExtra              EQU     $20       ; ColorEqu.a:163
 picTheRect              EQU     $4A       ; ColorEqu.a:172
+pictVersion             EQU     $1        ; ColorEqu.a:196
 picTxDenom              EQU     $28       ; ColorEqu.a:165
 picTxFace               EQU     $1A       ; ColorEqu.a:160
 picTxFont               EQU     $18       ; ColorEqu.a:159
@@ -1490,23 +1789,39 @@ picTxLoc                EQU     $2C       ; ColorEqu.a:166
 picTxMode               EQU     $1C       ; ColorEqu.a:161
 picTxNumer              EQU     $24       ; ColorEqu.a:164
 picTxSize               EQU     $1E       ; ColorEqu.a:162
+picVersion              EQU     $62       ; ColorEqu.a:179
+pixelSize               EQU     $20       ; ColorEqu.a:294
 playIndex               EQU     -$B4      ; QuickEqu.a:269
 playPic                 EQU     -$9C      ; QuickEqu.a:262
+pmBaseAddr              EQU     $0        ; QuickEqu.a:306
 pmBootCksum             EQU     $74       ; SCSIEqu.a:124
 pmBootSize              EQU     $60       ; SCSIEqu.a:119
+pmBounds                EQU     $6        ; QuickEqu.a:309
+pmCmpCount              EQU     $22       ; QuickEqu.a:317
+pmCmpSize               EQU     $24       ; QuickEqu.a:318
+PMFlag                  EQU     $8000     ; ColorEqu.a:265
+pmHRes                  EQU     $16       ; QuickEqu.a:313
 pmMapBlkCnt             EQU     $4        ; SCSIEqu.a:110
 pmPartBlkCnt            EQU     $C        ; SCSIEqu.a:112
 pmPartName              EQU     $10       ; SCSIEqu.a:113
 pmParType               EQU     $30       ; SCSIEqu.a:114
+pmPixelSize             EQU     $20       ; QuickEqu.a:316
 pmPyPartStart           EQU     $8        ; SCSIEqu.a:111
+pmRec                   EQU     $32       ; QuickEqu.a:322
+pmRowBytes              EQU     $4        ; QuickEqu.a:308
 PMSigWord               EQU     $504D     ; SCSIBoot.a:101  the signature of a partition map entry: 'PM'
 PMSPHook                EQU     -$6       ; FSEqu.a:434
 PMSPIndx                EQU     -$2       ; FSEqu.a:435
 PMSPPtr                 EQU     $386      ; FSPrivate.a:130
 PMSPSize                EQU     $38       ; FSEqu.a:441
+pmTable                 EQU     $2A       ; QuickEqu.a:320
+pmVersion               EQU     $E        ; QuickEqu.a:310
+pmVRes                  EQU     $1A       ; QuickEqu.a:314
 pnLoc                   EQU     $30       ; QuickEqu.a:162
+pnLocHFrac              EQU     $E        ; QuickEqu.a:366
 pnMode                  EQU     $38       ; QuickEqu.a:164
 pnPat                   EQU     $3A       ; QuickEqu.a:165
+pnPixPat                EQU     $3A       ; QuickEqu.a:370
 pnSize                  EQU     $34       ; QuickEqu.a:163
 pnVis                   EQU     $42       ; QuickEqu.a:166
 pollCmd                 EQU     $16E      ; AppleDeskBusPriv.a:182  ADB variables: the poll command
@@ -1522,24 +1837,32 @@ portBits                EQU     $2        ; QuickEqu.a:155
 portBounds              EQU     $8        ; QuickEqu.a:156
 portInUse               EQU     -$61      ; SysErr.a:421
 portNotCf               EQU     -$62      ; SysErr.a:422
+portPixMap              EQU     $2        ; QuickEqu.a:362
 portRec                 EQU     $6C       ; QuickEqu.a:180
 portRect                EQU     $10       ; QuickEqu.a:157
 portVersion             EQU     $6        ; QuickEqu.a:363
 posCtlMsg               EQU     $5        ; ToolEqu.a:670
 posErr                  EQU     -$28      ; SysErr.a:77
 position                EQU     $2        ; ScriptEqu.a:934
+ppRec                   EQU     $1C       ; QuickEqu.a:346
+ppXInfo                 EQU     $16       ; ColorEqu.a:342
+pRAMInitData            EQU     $21       ; ROMEqu.a:124
 PRECMSK                 EQU     $60       ; FPEqus.a:156  SANE environment, low byte: the 2 bits of the precision
 preKey                  EQU     $20B7A185 ; ResourceMgrPriv.a:387
 preSize                 EQU     $14       ; ResourceMgrPriv.a:394
+primaryInit             EQU     $22       ; ROMEqu.a:125
 prInitErr               EQU     -$58      ; SysErr.a:171
 PrintErr                EQU     $944      ; PrPrivate.a:170
 PrintVars               EQU     $944      ; PrPrivate.a:169
 prJob                   EQU     $3E       ; PrEqu.a:87
 processor               EQU     $6        ; SysEqu.a:862
+protectBit              EQU     $7        ; QuickEqu.a:491
 Protocols               EQU     $24       ; vardefs2.a:61  .MPP variables: 8 LAP types that have a handler. A negative byte = free
 prpFntH                 EQU     $9001     ; ToolEqu.a:497
 prWrErr                 EQU     -$57      ; SysErr.a:170
 psLength                EQU     $10       ; ScrapMgr.a:572  frame of PutScrap: the length
+psMode                  EQU     $8        ; QuickEqu.a:104
+psPat                   EQU     $A        ; QuickEqu.a:105
 psSource                EQU     $8        ; ScrapMgr.a:570  frame of PutScrap: address of the data
 psType                  EQU     $C        ; ScrapMgr.a:571  frame of PutScrap: the type
 purge                   EQU     $6        ; SysEqu.a:393
@@ -1563,11 +1886,15 @@ QNANBIT                 EQU     $1E       ; FPEqus.a:162  high 32 bits of a NaN'
 qTail                   EQU     $6        ; SysEqu.a:307
 qType                   EQU     $4        ; SysEqu.a:312
 quantumSize             EQU     $1210     ; ATalkEqu.a:424
+queueFull               EQU     -$CB      ; SysErr.a:263
+quietCmd                EQU     $3        ; Sound.a:87
+ramInit                 EQU     $A        ; QuickEqu.a:409
 RandomCTS               EQU     $352      ; LAPvars2.a:174  .MPP counter: lapCTS or lapACK frames for which .MPP did not wait
 RandomSeed              EQU     $2B8      ; LAPvars2.a:52  .MPP variables: the last random number
 randSeed                EQU     -$7E      ; QuickEqu.a:195
 rAttr                   EQU     $4        ; ResourceMgrPriv.a:307
 rbdirty                 EQU     $2        ; FSPrivate.a:282
+rbMask                  EQU     $1FFF     ; ColorEqu.a:264
 rbPtr                   EQU     $28       ; ATalkEqu.a:454
 rbSize                  EQU     $26       ; ATalkEqu.a:453
 rbtrash                 EQU     $1        ; FSPrivate.a:283
@@ -1603,16 +1930,20 @@ removeName              EQU     $FC       ; ATalkEqu.a:136
 reqAborted              EQU     -$451     ; SysErr.a:457
 reqCount                EQU     $8        ; ATalkEqu.a:573  command block of an AFP read or write: number of bytes
 reqFailed               EQU     -$448     ; SysErr.a:448
+reqLData                EQU     $2        ; QuickEqu.a:509
 reqLength               EQU     $22       ; ATalkEqu.a:268
+reqLSize                EQU     $0        ; QuickEqu.a:508
 reqPointer              EQU     $24       ; ATalkEqu.a:269
 ReqstVol                EQU     $3EE      ; FSPrivate.a:145
 reqTID                  EQU     $16       ; ATalkEqu.a:286
+requestNextCmd          EQU     $15       ; Sound.a:99
 rError                  EQU     $1400     ; HardwareEqu.a:180  SWIM: the error register. A read clears it
 resAttrErr              EQU     -$C6      ; SysErr.a:221
 resChanged              EQU     $1        ; ToolEqu.a:34
 resCtrl                 EQU     $3        ; ToolEqu.a:399
 ResErr                  EQU     $A60      ; ToolEqu.a:51
 ResErrProc              EQU     $AF2      ; ToolEqu.a:52
+reserveBit              EQU     $6        ; QuickEqu.a:492
 resetonce               EQU     $0        ; SonyEqu.a:547
 resFNotFound            EQU     -$C1      ; SysErr.a:216
 reSize                  EQU     $C        ; ResourceMgrPriv.a:314
@@ -1623,6 +1954,7 @@ resNotFound             EQU     -$C0      ; SysErr.a:215
 ResOneDeep              EQU     $0B9A     ; ResourceMgrPriv.a:406  byte: not 0 = look only in the current map
 resource                EQU     $5        ; SysEqu.a:394
 resPreload              EQU     $2        ; ToolEqu.a:33
+resProblem              EQU     -$CC      ; SysErr.a:264
 resProtected            EQU     $3        ; ToolEqu.a:32
 resPurgeable            EQU     $5        ; ToolEqu.a:30
 resSysHeap              EQU     $6        ; ToolEqu.a:29
@@ -1631,7 +1963,13 @@ retBuffSize             EQU     $26       ; ATalkEqu.a:167
 retryCount              EQU     $2F       ; ATalkEqu.a:284
 retryonce               EQU     $1        ; SonyEqu.a:548
 returnChar              EQU     $D        ; TextEditPriv.a:90
+revLevel                EQU     $3        ; ROMEqu.a:145
 rfNumErr                EQU     -$33      ; SysErr.a:87
+rgb                     EQU     $2        ; QuickEqu.a:209
+rgbBkColor              EQU     $2A       ; QuickEqu.a:369
+rgbFgColor              EQU     $24       ; QuickEqu.a:368
+rgbHiliteColor          EQU     $6        ; QuickEqu.a:473
+rgbOpColor              EQU     $0        ; QuickEqu.a:472
 rgnBBox                 EQU     $2        ; QuickEqu.a:117
 rgnBuf                  EQU     -$94      ; QuickEqu.a:259
 rgnData                 EQU     $A        ; QuickEqu.a:118
@@ -1657,6 +1995,8 @@ RNDUP                   EQU     $20       ; FPEqus.a:145  SANE rounding directio
 RomDiskAlign            EQU     $10000    ; EDiskEqu.a:39  a ROM disk starts at a multiple of 64 KB
 RomFont0                EQU     $980      ; ToolEqu.a:622
 RomMapInsert            EQU     $B9E      ; ToolEqu.a:57
+romRevision             EQU     $1        ; ROMEqu.a:30
+romRevRange             EQU     $9        ; ROMEqu.a:31
 ROMRsrcStart            EQU     $1A       ; ResourceMgrPriv.a:385
 ROMVersion              EQU     $9        ; HardwarePrivateEqu.a:2857
 rowBytes                EQU     $4        ; QuickEqu.a:89
@@ -1706,6 +2046,10 @@ sbDrvrs                 EQU     $12       ; SCSIEqu.a:94
 sbMac                   EQU     $1        ; SCSIEqu.a:102
 sbSigWord               EQU     $4552     ; SCSIEqu.a:86
 sBSR                    EQU     $50       ; HardwareEqu.a:268
+sbState0                EQU     $0        ; SysEqu.a:48
+sbState1                EQU     $1        ; SysEqu.a:49
+sCalcSPointer           EQU     $2C       ; SlotEqu.a:226
+sCalcStep               EQU     $28       ; SlotEqu.a:222
 scanBuf                 EQU     $8        ; ColorEqu.a:123
 scanSize                EQU     $C        ; ColorEqu.a:124
 scArbNBErr              EQU     $3        ; SCSIEqu.a:29
@@ -1723,15 +2067,20 @@ scComplPhaseErr         EQU     $A        ; SCSIEqu.a:46
 scDefaultID             EQU     $7        ; SCSIEqu.a:57
 sCDR                    EQU     $0        ; HardwareEqu.a:223
 scInc                   EQU     $1        ; SCSIEqu.a:73
+sCkCardStat             EQU     $18       ; SlotEqu.a:206
 scMgrBusyErr            EQU     $7        ; SCSIEqu.a:33
 scOpcode                EQU     $0        ; SCSIEqu.a:67
 scParam1                EQU     $2        ; SCSIEqu.a:68
 scParam2                EQU     $6        ; SCSIEqu.a:69
 scPhaseErr              EQU     $5        ; SCSIEqu.a:31
+sCPU68020               EQU     $2        ; ROMEqu.a:41
 ScrapVars               EQU     $960      ; SysEqu.a:1278
 screenBits              EQU     -$7A      ; QuickEqu.a:194
+screenDevice            EQU     $D        ; QuickEqu.a:412
 ScreenLow               EQU     $3FA700   ; HardwareEqu.a:412
 screenRadius            EQU     $100010   ; ToolEqu.a:712
+scriptMenuCmd           EQU     $1C       ; ToolEqu.a:809
+ScrnVBLPtr              EQU     $D10      ; InternalOnlyEqu.a:606
 scrpNStyles             EQU     $0        ; ToolEqu.a:913
 scrpRecSize             EQU     $14       ; ToolEqu.a:925
 scrpStartChar           EQU     $0        ; ToolEqu.a:918
@@ -1748,77 +2097,212 @@ scSize                  EQU     $A        ; SCSIEqu.a:70
 sCSR                    EQU     $40       ; HardwareEqu.a:252
 scStop                  EQU     $7        ; SCSIEqu.a:79
 sddpSrcSkt              EQU     $3        ; ATalkEqu.a:88
+sDisposePtr             EQU     $17       ; SlotEqu.a:205
 sDMAtx                  EQU     $50       ; HardwareEqu.a:282
+sdmInitErr              EQU     $B        ; SysErr.a:299
+sdmJTInitErr            EQU     $A        ; SysErr.a:298
+sdmPRAMInitErr          EQU     $D        ; SysErr.a:301
+sdmPriInitErr           EQU     $E        ; SysErr.a:302
+sdmSRTInitErr           EQU     $C        ; SysErr.a:300
+se000BE                 EQU     $C7C      ; HardwareEqu.a:1038
+seA0                    EQU     $C50      ; HardwareEqu.a:1032
+seA7                    EQU     $C6C      ; HardwareEqu.a:1033
+seBootState             EQU     $16       ; SlotEqu.a:175
+seCmdSize               EQU     $C7A      ; HardwareEqu.a:1037
 sectCnt                 EQU     $20       ; SonyEqu.a:260
 sectMap                 EQU     $22       ; SonyEqu.a:231
 sectMapSave             EQU     $22       ; SonyEqu.a:259
 sectNFErr               EQU     -$51      ; SysErr.a:160
 sectSave                EQU     $20       ; SonyEqu.a:258
 sectTime                EQU     $3E       ; SonyEqu.a:248
+seDevice                EQU     $10       ; SlotEqu.a:168
 seekErr                 EQU     -$50      ; SysErr.a:159
 seekTime                EQU     $3C       ; SonyEqu.a:247
+seFlags                 EQU     $4        ; SlotEqu.a:163
 SegHdrSize              EQU     4         ; SegmentLoader.a:207  size of the header of a CODE resource: the code starts here
 SegJTEntries            EQU     2         ; SegmentLoader.a:206  a CODE resource: the number of its entries in the jump table
+seIOFileName            EQU     $C        ; SlotEqu.a:167
 SelfSend                EQU     $2AE      ; vardefs2.a:117  .MPP variables: byte, not 0 = a node can send packets to itself
 sendCHK                 EQU     $0        ; ATalkEqu.a:276
 sendRequest             EQU     $FF       ; ATalkEqu.a:254
 sendResponse            EQU     $FC       ; ATalkEqu.a:251
 seNoDB                  EQU     -$8       ; SysErr.a:41
+seOSType                EQU     $12       ; SlotEqu.a:170
+sePartition             EQU     $11       ; SlotEqu.a:169
+sePC                    EQU     $C70      ; HardwareEqu.a:1034
+seRefNum                EQU     $14       ; SlotEqu.a:172
 seRegs                  EQU     $3FFC80   ; HardwareEqu.a:418
+seReserved              EQU     $13       ; SlotEqu.a:171
+seResult                EQU     $8        ; SlotEqu.a:166
 serverAddr              EQU     $20       ; ATalkEqu.a:447
+seSlot                  EQU     $0        ; SlotEqu.a:160
+seSR                    EQU     $C74      ; HardwareEqu.a:1035
+seSRsrcId               EQU     $1        ; SlotEqu.a:161
 sessRefnum              EQU     $1C       ; ATalkEqu.a:444
+seStatus                EQU     $2        ; SlotEqu.a:162
 setSelfSend             EQU     $100      ; ATalkEqu.a:140
+sExec                   EQU     $23       ; SlotEqu.a:217
+sExec2                  EQU     $2        ; ROMEqu.a:36
+sFindBigDevBase         EQU     $1C       ; SlotEqu.a:210
+sFindDevBase            EQU     $1B       ; SlotEqu.a:209
+sFindSInfoRecPtr        EQU     $2F       ; SlotEqu.a:229
+sFindSRsrcPtr           EQU     $30       ; SlotEqu.a:230
+sFindStruct             EQU     $6        ; SlotEqu.a:189
+sFirstSlot              EQU     $9        ; SlotEqu.a:70
+sGetBlock               EQU     $5        ; SlotEqu.a:188
+sGetCString             EQU     $3        ; SlotEqu.a:187
+sGetDriver              EQU     $2D       ; SlotEqu.a:227
 shNull                  EQU     $7        ; SysEqu.a:1172
 shortDDP                EQU     $1        ; ATalkEqu.a:94
+siCPUByteLanes          EQU     $9        ; SlotEqu.a:131
 sICR                    EQU     $10       ; HardwareEqu.a:225
 sides                   EQU     $5        ; SonyEqu.a:284
 sidesAdr                EQU     $9        ; SonyEqu.a:488
 sideTrack               EQU     $16       ; SonyEqu.a:225
 sIDMArx                 EQU     $70       ; HardwareEqu.a:286
 sIDR                    EQU     $60       ; HardwareEqu.a:283
+siInitStatusA           EQU     $4        ; SlotEqu.a:128
+siInitStatusV           EQU     $6        ; SlotEqu.a:129
+sInitPRAMRecs           EQU     $25       ; SlotEqu.a:219
+sInitSRsrcTable         EQU     $29       ; SlotEqu.a:223
+sIQType                 EQU     $6        ; SysEqu.a:204
+siState                 EQU     $8        ; SlotEqu.a:130
+siStatusFlags           EQU     $B        ; SlotEqu.a:133
 SITDialog               EQU     $E        ; DialogMgr.a:1940
 SITEnd                  EQU     8         ; DialogMgr.a:1937
 SITitem                 EQU     $C        ; DialogMgr.a:1939
+siTOConst               EQU     $C        ; SlotEqu.a:134
+siTopOfROM              EQU     $A        ; SlotEqu.a:132
 size                    EQU     $0        ; ScriptEqu.a:981
 sizeBit                 EQU     $2        ; ToolEqu.a:838
+sizeSPRAMRec            EQU     $8        ; SlotEqu.a:62
 skipPMSP                EQU     $5        ; FSPrivate.a:118
 SktLstnr                EQU     $58       ; vardefs2.a:80  .MPP variables: the 12 listeners of these sockets
+sLastSlot               EQU     $E        ; SlotEqu.a:71
+SleepDemand             EQU     $2        ; Power.a:61  the sleep queue: the machine goes to sleep
+SleepNow                EQU     $6        ; Power.a:66  the sleep queue: the machine goes to sleep, without a question
+SleepRequest            EQU     $1        ; Power.a:60  the sleep queue: does the routine permit sleep?
+slotNumErr              EQU     -$168     ; SysErr.a:64
+SlotPrTbl               EQU     $D08      ; InternalOnlyEqu.a:604
+SlotQDT                 EQU     $D04      ; InternalOnlyEqu.a:603
+SlotTICKS               EQU     $D14      ; InternalOnlyEqu.a:607
+SlotVBLQ                EQU     $D0C      ; InternalOnlyEqu.a:605
+sMacOS68000             EQU     $1        ; ROMEqu.a:48
+sMacOS68020             EQU     $2        ; ROMEqu.a:49
+smBadBoardId            EQU     -$13F     ; SysErr.a:333
+smBadRefId              EQU     -$14A     ; SysErr.a:346
+smBadsList              EQU     -$14B     ; SysErr.a:347
+smBadsPtrErr            EQU     -$15A     ; SysErr.a:362
+smBLFieldBad            EQU     -$135     ; SysErr.a:323
+smByteLanesErr          EQU     -$15B     ; SysErr.a:363
+smCkStatusErr           EQU     -$155     ; SysErr.a:357
+smCodeRevErr            EQU     -$14D     ; SysErr.a:349
+smCPUErr                EQU     -$14E     ; SysErr.a:350
+smCRCFail               EQU     -$12D     ; SysErr.a:315
+smDisposePErr           EQU     -$138     ; SysErr.a:326
+smEmptySlot             EQU     -$12C     ; SysErr.a:314
+smFormatErr             EQU     -$12E     ; SysErr.a:316
+smGetDrvrNamErr         EQU     -$156     ; SysErr.a:358
+smGetPRErr              EQU     -$13A     ; SysErr.a:328
+smGetScript             EQU     $C        ; ScriptEqu.a:1063
+smInitStatVErr          EQU     -$13C     ; SysErr.a:330
+smInitTblVErr           EQU     -$13D     ; SysErr.a:331
+smNewPErr               EQU     -$153     ; SysErr.a:355
+smNilsBlockErr          EQU     -$150     ; SysErr.a:352
+smNoBoardId             EQU     -$13B     ; SysErr.a:329
+smNoBoardSRsrc          EQU     -$139     ; SysErr.a:327
+smNoDir                 EQU     -$130     ; SysErr.a:318
+smNoJmpTbl              EQU     -$13E     ; SysErr.a:332
+smNoMoresRsrcs          EQU     -$158     ; SysErr.a:360
+smNosInfoArray          EQU     -$132     ; SysErr.a:320
+smPRAMTop               EQU     $46       ; SlotEqu.a:63
 sMR                     EQU     $20       ; HardwareEqu.a:238
+smRecNotFnd             EQU     -$15F     ; SysErr.a:367
+smReservedErr           EQU     -$14C     ; SysErr.a:348
+smResrvErr              EQU     -$133     ; SysErr.a:321
+smRevisionErr           EQU     -$12F     ; SysErr.a:317
+smScriptSysFond         EQU     $C        ; ScriptEqu.a:302
+smSelOOBErr             EQU     -$152     ; SysErr.a:354
+smsGetDrvrErr           EQU     -$159     ; SysErr.a:361
+smSlotOOBErr            EQU     -$151     ; SysErr.a:353
+smsPointerNil           EQU     -$14F     ; SysErr.a:351
+smSRTOvrFlErr           EQU     -$15E     ; SysErr.a:366
+smUnExBusErr            EQU     -$134     ; SysErr.a:322
+sNextSRsrc              EQU     $14       ; SlotEqu.a:202
 sNextTypeSRsrc          EQU     $15       ; SlotEqu.a:203
+sNumSlots               EQU     $6        ; SlotEqu.a:69
 socket                  EQU     $1C       ; ATalkEqu.a:148
 SocketNum               EQU     $4C       ; vardefs2.a:79  .MPP variables: the numbers of 12 static sockets, 1 to 127. 0 = free
 sODR                    EQU     $0        ; HardwareEqu.a:224
+sOffsetData             EQU     $24       ; SlotEqu.a:218
 SoftOR                  EQU     0         ; PatchSEROM.a:3095  bit of svAsyncErr: the input buffer had no space
 SonyVars                EQU     $134      ; Private.a:81
+soundListRsrc           EQU     $736E6420 ; Sound.a:71
 SoundLow                EQU     $3FFD00   ; HardwareEqu.a:404
 source                  EQU     $0        ; ScriptEqu.a:910
+spByteLanes             EQU     $35       ; SlotEqu.a:116
 spCategory              EQU     $28       ; SlotEqu.a:107
 spCType                 EQU     $2A       ; SlotEqu.a:108
 spdAdjCnt               EQU     $18       ; SonyEqu.a:304
 spdAdjErr               EQU     -$4F      ; SysErr.a:158
 spdChgTime              EQU     $36       ; SonyEqu.a:244
 SPDirID                 EQU     $2        ; FSEqu.a:438
+spDrvrHW                EQU     $2E       ; SlotEqu.a:110
 spDrvrSW                EQU     $2C       ; SlotEqu.a:109
 SPEntLen                EQU     $6        ; FSEqu.a:439
 spExtDev                EQU     $33       ; SlotEqu.a:114
 spExtra                 EQU     $4C       ; QuickEqu.a:171
+spFlags                 EQU     $36       ; SlotEqu.a:117
 SPHdrSize               EQU     $6        ; FSEqu.a:436
 spId                    EQU     $32       ; SlotEqu.a:113
+spIOFileName            EQU     $10       ; SlotEqu.a:100
+spIOReserved            EQU     $24       ; SlotEqu.a:105
+spOffsetData            EQU     $C        ; SlotEqu.a:99
+spRefNum                EQU     $26       ; SlotEqu.a:106
 spResult                EQU     $0        ; SlotEqu.a:96
+sPrimaryInit            EQU     $21       ; SlotEqu.a:215
+spSExecPBlk             EQU     $14       ; SlotEqu.a:101
+spSize                  EQU     $8        ; SlotEqu.a:98
 spSlot                  EQU     $31       ; SlotEqu.a:112
+spSPointer              EQU     $4        ; SlotEqu.a:97
 spTBMask                EQU     $30       ; SlotEqu.a:111
+sPtrToSlot              EQU     $2E       ; SlotEqu.a:228
+sPutPRAMRec             EQU     $12       ; SlotEqu.a:200
 SPVRefNum               EQU     $0        ; FSEqu.a:437
+sqAddr                  EQU     $8        ; SlotEqu.a:85
+sqLink                  EQU     $0        ; SlotEqu.a:82
 sqncNumErr              EQU     $31       ; SonyEqu.a:536
+sqParm                  EQU     $C        ; SlotEqu.a:86
+sqPrio                  EQU     $6        ; SlotEqu.a:84
+sqType                  EQU     $4        ; SlotEqu.a:83
 SQUARE                  EQU     $A        ; ColorEqu.a:141
 srcBic                  EQU     $3        ; QuickEqu.a:18
 srcCopy                 EQU     $0        ; QuickEqu.a:15
+srchproc                EQU     $4        ; QuickEqu.a:503
 SRCLO                   EQU     $B        ; FPEqus.a:119  SANE opword: the format bit that is 1 for double
 SRCMD                   EQU     $C        ; FPEqus.a:120  SANE opword: the format bit that is 1 for single
 srcOr                   EQU     $1        ; QuickEqu.a:16
 srcXor                  EQU     $2        ; QuickEqu.a:17
+sReadByte               EQU     $0        ; SlotEqu.a:184
 sReadDrvrName           EQU     $19       ; SlotEqu.a:207
+sReadFHeader            EQU     $13       ; SlotEqu.a:201
+sReadInfo               EQU     $10       ; SlotEqu.a:198
+sReadLong               EQU     $2        ; SlotEqu.a:186
+sReadPBSize             EQU     $26       ; SlotEqu.a:220
+sReadPRAMRec            EQU     $11       ; SlotEqu.a:199
+sReadStruct             EQU     $7        ; SlotEqu.a:190
+sReadWord               EQU     $1        ; SlotEqu.a:185
 SRect                   EQU     $8        ; ScrollBarCDEF.a:1238  record of thumbCtlMsg: slopRect, where the outline stays visible. It comes after limitRect
 sRESET                  EQU     $70       ; HardwareEqu.a:285
+sRsrcBootRec            EQU     $6        ; ROMEqu.a:104
+sRsrcDrvrDir            EQU     $4        ; ROMEqu.a:102
+sRsrcFlags              EQU     $7        ; ROMEqu.a:105
+sRsrcHWDevId            EQU     $8        ; ROMEqu.a:106
+sRsrcInfo               EQU     $16       ; SlotEqu.a:204
+sRsrcLoadRec            EQU     $5        ; ROMEqu.a:103
+sRsrcName               EQU     $2        ; ROMEqu.a:100
+sRsrcType               EQU     $1        ; ROMEqu.a:99
+sSearchSRT              EQU     $2A       ; SlotEqu.a:224
 sSER                    EQU     $40       ; HardwareEqu.a:267
 star                    EQU     $2A       ; ATalkEqu.a:56
 start                   EQU     $0        ; ScriptEqu.a:1026
@@ -1827,6 +2311,9 @@ startCQ                 EQU     $C0       ; AppleDeskBusPriv.a:111  ADB variable
 startEndFlag            EQU     $1        ; ATalkEqu.a:571  command block of an AFP read or write: bit 7 = the offset is from the end of the file
 startHndl               EQU     -$8       ; TextEditPriv.a:190
 stAscent                EQU     $4        ; ToolEqu.a:896
+statePInit              EQU     $3        ; SlotEqu.a:50
+statePRAMInit           EQU     $2        ; SlotEqu.a:49
+stateSDMInit            EQU     $1        ; SlotEqu.a:48
 StatsStart              EQU     $31A      ; LAPvars2.a:159  .MPP variables: 15 counters, for Status call 400
 statusErr               EQU     -$12      ; SysErr.a:47
 stBaseSize              EQU     $14       ; TextEditPriv.a:76
@@ -1834,6 +2321,7 @@ stColor                 EQU     $C        ; ToolEqu.a:900
 stCount                 EQU     $0        ; ToolEqu.a:894
 sTCR                    EQU     $30       ; HardwareEqu.a:247
 stdLink                 EQU     -$18      ; TextEditPriv.a:106
+stdQLength              EQU     $80       ; Sound.a:129
 stdState                EQU     $8        ; ToolEqu.a:176
 stepLAdr                EQU     $4        ; SonyEqu.a:475
 stFace                  EQU     $8        ; ToolEqu.a:898
@@ -1850,7 +2338,12 @@ stStartSize             EQU     $4        ; ToolEqu.a:890
 styleIndex              EQU     $2        ; ToolEqu.a:889
 styleSize               EQU     $C        ; ToolEqu.a:909
 styleTab                EQU     $4        ; ToolEqu.a:874
+sUpdateSRT              EQU     $2B       ; SlotEqu.a:225
 syncByte                EQU     $AA       ; SonyEqu.a:520
+synFGColor              EQU     $8        ; fontPrivate.a:433
+SynListHandle           EQU     $D32      ; ColorEqu.a:110
+synNFNT                 EQU     $4        ; fontPrivate.a:431
+synthCodeRsrc           EQU     $736E7468 ; Sound.a:70
 sysABridge              EQU     $19       ; ATalkEqu.a:187
 SysBMCPtr               EQU     $378      ; FSPrivate.a:127
 SysCtlCPtr              EQU     $380      ; FSPrivate.a:129
@@ -1921,6 +2414,7 @@ teLftClick              EQU     $46       ; ToolEqu.a:359
 teLineHite              EQU     $18       ; ToolEqu.a:341
 teLines                 EQU     $60       ; ToolEqu.a:371
 teMode                  EQU     $4E       ; ToolEqu.a:365
+tempoCmd                EQU     $1F       ; Sound.a:108
 TempRect                EQU     $9FA      ; ToolEqu.a:478
 TempRgn                 EQU     -$C       ; wprocasm_a.txt:113  frame of WDEF 0: handle of an empty region, for temporary use
 teNLines                EQU     $5E       ; ToolEqu.a:370
@@ -1933,6 +2427,7 @@ teSelPoint              EQU     $1C       ; ToolEqu.a:343
 teSelRect               EQU     $10       ; ToolEqu.a:340
 teSelStart              EQU     $20       ; ToolEqu.a:344
 teSize                  EQU     $50       ; ToolEqu.a:366
+testPattern             EQU     $5A932BC7 ; ROMEqu.a:32
 teStylesH               EQU     $4A       ; ToolEqu.a:868
 teStylSize              EQU     $1C       ; TextEditPriv.a:75
 TESysJust               EQU     $BAC      ; ToolEqu.a:386
@@ -1951,13 +2446,16 @@ thePoly                 EQU     -$A2      ; QuickEqu.a:264
 thePort                 EQU     $0        ; QuickEqu.a:187
 thisV                   EQU     $E        ; ColorEqu.a:125
 thumbCtlMsg             EQU     $6        ; ToolEqu.a:671
+tickleCmd               EQU     $14       ; Sound.a:98
 tickleInt               EQU     $1E       ; ATalkEqu.a:425
 tickleTime              EQU     $1C20     ; ATalkEqu.a:426
 tidValid                EQU     $1        ; ATalkEqu.a:277
 timeOut                 EQU     $1A       ; SonyEqu.a:228
+timeOutConst            EQU     $23       ; ROMEqu.a:126
 timeOutDrive            EQU     $158      ; SonyEqu.a:339
 timeoutVal              EQU     $2D       ; ATalkEqu.a:282
 timeQEl                 EQU     $15A      ; SonyEqu.a:341
+TimeSCSIDB              EQU     $DA6      ; Inside Macintosh V, page 606 of the file. HardwareEqu.a:1316 of 1994 has $0B24
 TimeVars                EQU     $B30      ; InternalOnlyEqu.a:584
 tk0Adr                  EQU     $A        ; SonyEqu.a:489
 tk0BadErr               EQU     -$4C      ; SysErr.a:155
@@ -1977,11 +2475,13 @@ tooManySkts             EQU     -$44A     ; SysErr.a:450
 top                     EQU     $0        ; QuickEqu.a:81
 topLeft                 EQU     $0        ; QuickEqu.a:79
 TopMapHndl              EQU     $A50      ; ToolEqu.a:45
+TopMenuItem             EQU     $A0A      ; ToolEqu.a:789
 toRHA                   EQU     $1        ; ATalkEqu.a:186
 tprRIndx                EQU     $4        ; FSPrivate.a:303
 track                   EQU     $0        ; SonyEqu.a:279
 trackCtlMsg             EQU     $8        ; ToolEqu.a:673
 transID                 EQU     $2E       ; ATalkEqu.a:292
+transparent             EQU     $24       ; QuickEqu.a:61
 TrapAgain               EQU     $B00      ; Private.a:173
 trkSpeedTbl             EQU     $1A       ; SonyEqu.a:305
 tsColor                 EQU     $6        ; ToolEqu.a:908
@@ -2014,11 +2514,15 @@ txFont                  EQU     $44       ; QuickEqu.a:167
 txMeasProc              EQU     $28       ; QuickEqu.a:147
 txMode                  EQU     $48       ; QuickEqu.a:169
 txSize                  EQU     $4A       ; QuickEqu.a:170
+Typ68020                EQU     $3        ; ROMEqu.a:72
+typBoard                EQU     $0        ; ROMEqu.a:66
+typVideo                EQU     $1        ; ROMEqu.a:68
 ulineBit                EQU     $2        ; QuickEqu.a:63
 UnboundLeft             EQU     -$7FFE    ; TextEditPriv.a:109  a left side that is far to the left of all text ($8002)
 UnboundRight            EQU     $7FFE     ; TextEditPriv.a:110
 UNDCount                EQU     $32E      ; LAPvars2.a:165  .MPP counter: frames that stopped before their end
 underrunErr             EQU     -$3       ; ATalkEqu.a:115
+unitTblFullErr          EQU     -$1D      ; SysErr.a:59
 UnivInfoPtr             EQU     $DD8      ; InternalOnlyEqu.a:616
 UnivROMFlags            EQU     $DD4      ; InternalOnlyEqu.a:613
 updateRgn               EQU     $7A       ; ToolEqu.a:164
@@ -2029,10 +2533,13 @@ useATalk                EQU     $1        ; SysEqu.a:265
 UsedFWidths             EQU     $BF5      ; ToolEqu.a:109
 userCommand             EQU     $FD       ; ATalkEqu.a:432
 userData                EQU     $12       ; ATalkEqu.a:272
+userInfo                EQU     $C        ; Sound.a:219
 userKind                EQU     $8        ; ToolEqu.a:117
 userWrite               EQU     $FC       ; ATalkEqu.a:433
 useWFont                EQU     $8        ; ToolEqu.a:268
 v                       EQU     $0        ; QuickEqu.a:514
+v2PowerOff              EQU     $2        ; HardwareEqu.a:307
+v2VBL                   EQU     $7        ; HardwareEqu.a:312
 VAbortWait              EQU     $2C8      ; LAPvars2.a:68  .MPP variables: loop count: the abort bits after a frame
 vACR                    EQU     $1600     ; HardwareEqu.a:125
 value                   EQU     $0        ; QuickEqu.a:208
@@ -2106,22 +2613,39 @@ VDataTO                 EQU     $2CE      ; LAPvars2.a:71  .MPP variables: loop 
 vDIRA                   EQU     $600      ; HardwareEqu.a:117
 vDIRB                   EQU     $400      ; HardwareEqu.a:116
 vDriveSel               EQU     $4        ; HardwareEqu.a:439
+vendorId                EQU     $1        ; ROMEqu.a:143
+vendorInfo              EQU     $24       ; ROMEqu.a:127
 verErr                  EQU     -$54      ; SysErr.a:163
 verifyCC                EQU     $5        ; SonyEqu.a:579
 verifyFlag              EQU     $22       ; ATalkEqu.a:164
+vFC3                    EQU     $3        ; HardwareEqu.a:308
 vFDBInt                 EQU     $3        ; HardwareEqu.a:465
 vFDesk1                 EQU     $4        ; HardwareEqu.a:466  VIA port B: ADB state line 0
 vFDesk2                 EQU     $5        ; HardwareEqu.a:467  VIA port B: ADB state line 1
 VGetXXX                 EQU     $2D0      ; LAPvars2.a:72  .MPP variables: loop count: the longest time from the lapRTS of this node to the lapCTS
 vHeadSel                EQU     $5        ; HardwareEqu.a:335
 viaIntMask              EQU     $100      ; HardwareEqu.a:328
+videoMagic              EQU     $5A932BC7 ; SysEqu.a:39
 vIER                    EQU     $1C00     ; HardwareEqu.a:128
 vIFR                    EQU     $1A00     ; HardwareEqu.a:127
 visRgn                  EQU     $18       ; QuickEqu.a:158
 vLckdErr                EQU     -$2E      ; SysErr.a:83
 volOffLinErr            EQU     -$35      ; SysErr.a:89
 volOnLinErr             EQU     -$37      ; SysErr.a:91
+vOverlay                EQU     $4        ; HardwareEqu.a:334
+vpBaseOffset            EQU     $0        ; VideoEqu.a:103
+vpBounds                EQU     $6        ; VideoEqu.a:105
+vpCmpCount              EQU     $22       ; VideoEqu.a:113
+vpCmpSize               EQU     $24       ; VideoEqu.a:114
 vPCR                    EQU     $1800     ; HardwareEqu.a:126
+vpHRes                  EQU     $16       ; VideoEqu.a:109
+vpPixelSize             EQU     $20       ; VideoEqu.a:112
+vpPixelType             EQU     $1E       ; VideoEqu.a:111
+vpPlaneBytes            EQU     $26       ; VideoEqu.a:115
+vpRowBytes              EQU     $4        ; VideoEqu.a:104
+vpVersion               EQU     $E        ; VideoEqu.a:106
+vpVRes                  EQU     $1A       ; VideoEqu.a:110
+vRev8Bd                 EQU     $6        ; HardwareEqu.a:707
 vRTCClk                 EQU     $1        ; HardwareEqu.a:358
 vRTCData                EQU     $0        ; HardwareEqu.a:357
 vRTCEnb                 EQU     $2        ; HardwareEqu.a:359
@@ -2145,6 +2669,8 @@ VXmitOn                 EQU     $2D2      ; LAPvars2.a:73  .MPP variables: loop 
 wait                    EQU     $14       ; SonyEqu.a:224
 WAscent                 EQU     -8        ; RoundedWDEF.a:130  frame of the WDEFs: ascent of the title font. A FontInfo record starts here
 WBoxDelta               EQU     -2        ; RoundedWDEF.a:133  frame of the WDEFs: rows from the top of the title bar to the close box, less 1, at the position of FontInfo.leading
+wCalcRgnMsg             EQU     $2        ; ToolEqu.a:632
+wContentColor           EQU     $0        ; ToolEqu.a:752
 wControlList            EQU     $8C       ; ToolEqu.a:169
 wCRC                    EQU     $400      ; HardwareEqu.a:170  SWIM: a write makes the chip write the 2 CRC bytes
 wDataHandle             EQU     $82       ; ToolEqu.a:166
@@ -2154,6 +2680,7 @@ WDCBsPtr                EQU     $372      ; FSPrivate.a:107
 WDDirID                 EQU     $4        ; FSEqu.a:426
 wDisposeMsg             EQU     $4        ; ToolEqu.a:634
 WDProcID                EQU     $C        ; FSEqu.a:428
+wDrawMsg                EQU     $0        ; ToolEqu.a:630
 WDRfnMax                EQU     -$1000    ; FSEqu.a:22
 WDRfnMin                EQU     -$7FFF    ; FSEqu.a:21
 wdsEntrySz              EQU     $6        ; ATalkEqu.a:196
@@ -2161,8 +2688,11 @@ wdSize                  EQU     $2C       ; ATalkEqu.a:455
 wdsPointer              EQU     $1E       ; ATalkEqu.a:152
 WDSPtr                  EQU     $2B0      ; LAPvars2.a:46  .MPP variables: the write data structure of the packet that goes out
 WDVCBPtr                EQU     $0        ; FSEqu.a:425
+wFrameColor             EQU     $1        ; ToolEqu.a:753
+wGIconMsg               EQU     $6        ; ToolEqu.a:636
 wGoAway                 EQU     $70       ; ToolEqu.a:160
 WHeight                 EQU     -4        ; RoundedWDEF.a:132  frame of the WDEFs: height of the title bar, at the position of FontInfo.widMax
+wHiliteColor            EQU     $3        ; ToolEqu.a:755
 wHilited                EQU     $6F       ; ToolEqu.a:159
 white                   EQU     -$8       ; QuickEqu.a:188
 whiteColor              EQU     $1E       ; QuickEqu.a:232
@@ -2176,8 +2706,10 @@ widthAFace              EQU     $423      ; ToolEqu.a:571
 widthAFID               EQU     $41C      ; ToolEqu.a:568
 widthASize              EQU     $42C      ; ToolEqu.a:576
 widthFID                EQU     $40C      ; ToolEqu.a:562
+widthFSize              EQU     $40E      ; ToolEqu.a:563
 widthHOutput            EQU     $426      ; ToolEqu.a:573
 WidthListHand           EQU     $8E4      ; ToolEqu.a:99
+WidthNFNT               EQU     $42E      ; fontPrivate.a:381  width table: $8000 = the font is an 'NFNT', 0 = a 'FONT', and then the ID of the font
 WidthPtr                EQU     $B10      ; ToolEqu.a:100
 widthSExtra             EQU     $404      ; ToolEqu.a:560
 widthStyle              EQU     $408      ; ToolEqu.a:561
@@ -2222,6 +2754,8 @@ wrtHsLw                 EQU     $10       ; SonyEqu.a:526
 wrtHSLwTO               EQU     $11       ; SonyEqu.a:527
 wrUnderrun              EQU     -$4A      ; SysErr.a:153
 wSetup                  EQU     $A00      ; HardwareEqu.a:174  SWIM: the setup register
+wTextColor              EQU     $2        ; ToolEqu.a:754
+wTitleBarColor          EQU     $4        ; ToolEqu.a:756
 wTitleHandle            EQU     $86       ; ToolEqu.a:167
 wTitleWidth             EQU     $8A       ; ToolEqu.a:168
 wVisible                EQU     $6E       ; ToolEqu.a:158

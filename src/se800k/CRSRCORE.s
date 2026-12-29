@@ -165,7 +165,7 @@ CoreInitCursor:
 CoreShowCursor:
         MOVE.B    #1,CrsrBusy
         ADDQ.W    #1,CrsrState
-        BLT.S     CoreCursorDone                ; the level is below 0: the cursor stays hidden
+        BLT.S     CoreCursorDone                ; the level is below 0: no change on the screen
         CLR.W     CrsrState
         TST.B     CrsrVis                       ; the screen shows the cursor: no work
         BNE.S     CoreCursorDone
@@ -444,8 +444,8 @@ ScrnBitMap:
 ; keeps one half of it in mckError. It adds this to the movement of this tick and to the calculation
 ; of the next tick.
 ;
-; If the distance is 0, the routine does not copy RawMouse to Mouse. This is a fault. A technical note
-; of Apple (DV 520) tells how a program moves the cursor to a position. The program writes the
+; If the distance is 0, the routine does not copy RawMouse to Mouse. This is a fault. A technical
+; note of Apple (DV 520) tells how a program moves the cursor to a position. The program writes the
 ; position to MTemp and RawMouse, and sets CrsrNew. In this ROM the cursor does not move until the
 ; mouse moves, unless the program also writes Mouse. A patch of Apple for the SE replaces the
 ; routine (Patches/PatchSEROM.a:1793-2037). The source of 1994 also copies the position.
@@ -621,7 +621,8 @@ CrsrVBLTask.noSpeed:
 ; PinGuts                                                                                   $019110
 ;
 ; Moves a point into a rectangle. The right and bottom edges are not a part of the rectangle, thus
-; the largest values are right - 1 and bottom - 1. In the patch of Apple for the SE, the 2 BLT are BLE
+; the largest values are right - 1 and bottom - 1. In the patch of Apple for the SE, the 2 BLT are
+; BLE
 ; (Patches/PatchSEROM.a:2018-2034). Thus the cursor can also be on the edge there.
 ;
 ; In:    D0.L  the point: vertical in the high word

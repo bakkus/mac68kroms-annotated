@@ -12,6 +12,7 @@
 ;
 ; In:    4(SP).W  the vertical coordinate, local
 ;        6(SP).W  the horizontal coordinate, local
+;        (A5).L   address of the QuickDraw globals
 ; Out:   (SP).B  1 = black, 0 = white
 ; Uses:  D0-D2, A1
 ; Apple: QuickDraw/Classic/Util.m.a:524-553

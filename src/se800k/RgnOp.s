@@ -76,7 +76,7 @@ RgnOp.haveProc:
 RgnOp.divide:
         DIVS.W    #5,D0
         BVC.S     RgnOp.even                    ; no overflow: the result fits into a word
-        MOVE.W    #$7530,D0                     ; the limit is 30000 bytes for each buffer
+        MOVE.W    #$7530,D0                     ; the result is above 32767: 30000 bytes for each buffer
 RgnOp.even:
         BCLR      #0,D0
 RgnOp.allocate:

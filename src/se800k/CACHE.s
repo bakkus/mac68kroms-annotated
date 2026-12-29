@@ -93,6 +93,7 @@ CACHE.exit:
 ; In:    A1.L  the FCB table
 ;        D1.W  the reference number of the file
 ;        A2.L  the volume control block (VCB)
+;        A6.L  the file system stack
 ; Out:   A4.L  as CACHE
 ; Uses:  D0, A4
 ; Apple: OS/HFS/Cache.a:195-205
@@ -143,6 +144,7 @@ FlushCache:
 ;        D1.B  flags: bit fCtrash = also make the buffers empty that are not in use
 ;        A1.L  the cache queue header
 ;        A2.L  the VCB, if D0.W is for a volume
+;        A6.L  the file system stack
 ;        CacheFlag  not 0 = always write. The exit of each File Manager call clears it ($0043A0)
 ;        SysCtlCPtr  the queue header of the control cache
 ; Out:   D0.W  0. The flags agree with D0.W
@@ -276,11 +278,11 @@ GetBlock:
 ; In:    D0.W  >= 0: the reference number of a file, < 0: a volume reference number
 ;        D1.B  flags: bit gbRead = read the block again if it is in the cache, gbexist = use only a
 ;        block that is in the cache, gbnoRead = do not read, gbrelease = release the buffer
-;        immediately. If the block is in the private buffer or goes there, the
-;        flags have no effect
+;        immediately. If the block is in the private buffer or goes there, the flags have no effect
 ;        D2.L  the number of the block in the file or on the volume
 ;        A1.L  the cache queue header
 ;        A2.L  the VCB, if D0.W is for a volume
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, chNoBuf = all buffers are in use, chInUse = the block is in use,
 ;        chnotfound = not in the cache (only with gbexist), other = an error from Lg2Phys or from
 ;        the disk. The flags agree with D0.W
@@ -338,7 +340,7 @@ VGETBLOCK.map:
         MOVE.L    D3,D2                         ; D2 = the block on the disk
         MOVEM.L   (A6)+,D3-D4
         TST.W     D0                            ; the 2 MOVE.L changed the flags of Lg2Phys
-        BNE.W     VGETBLOCK.exit                ; no such block in the file, or a disk error
+        BNE.W     VGETBLOCK.exit                ; an error of Lg2Phys: no such block in the file, or an error in the extents tree or from the disk
         ; A file with a private buffer does not use the cache: write the old block, then read the
         ; new one into the private buffer.
         MOVE.L    fcbBfAdr(A1,D1.W),D0
@@ -440,14 +442,14 @@ VGETBLOCK.assign:
         MOVE.B    D4,cbhFkType(A4)
         MOVE.L    D6,cbhFlBlk(A4)
         BTST      #gbnoRead,D3
-        BNE.S     VGETBLOCK.requeue             ; the caller writes the full block
+        BNE.S     VGETBLOCK.requeue             ; the caller does not need the contents of the disk
         ; Read the block. The disk driver puts the tag bytes of the sector into low memory. On an
         ; HFS volume, BufTgDate is the write count of the block. The VCB must not have a smaller
-        ; count. The next write then gets this number or a higher one. VSETUPTAGS writes these counts.
-        ; A 720K or 1440K disk has no tags. The SE FDHD and the Classic can read such a disk. Their
-        ; driver puts the CRC of the data and 2 status bytes into BufTgDate (jtMRdData). The code
-        ; here uses them as a count. Thus the write count of such a volume changes to an incorrect
-        ; number.
+        ; count. The next write then gets this number or a higher one. VSETUPTAGS writes these
+        ; counts. A 720K or 1440K disk has no tags. The SE FDHD and the Classic can read such a
+        ; disk. Their driver puts the CRC of the data and 2 status bytes into BufTgDate (jtMRdData).
+        ; The code here uses them as a count. Thus the write count of such a volume changes to an
+        ; incorrect number.
 VGETBLOCK.read:
         CLR.L     BufTgDate
         JSR       CacheIO(PC)
@@ -496,6 +498,7 @@ VGETBLOCK.exit:
 ; queue header and then the buffers. Each buffer has a header of 28 bytes and the data.
 ; In:    D0.W  the number of buffers
 ;        D1.L  the data size of a buffer. The high word must be 0
+;        A6.L  a stack with 24 free bytes. InitFS does not set A6: it is the A6 of BootMe
 ; Out:   D0.W  0 = no error, other = an error from _NewPtr. The flags agree with D0.W
 ;        A1.L  the cache queue header
 ; Uses:  D0, A1
@@ -616,6 +619,7 @@ RelBlock:
 ;        D1.B  flags: bit rbtrash = make the buffer empty and lose its changes, rbdirty = mark it as
 ;        dirty, rbwrite = write it immediately
 ;        A1.L  the cache queue header, only for rbwrite
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, other = an error from the write. The flags agree with D0.W
 ; Uses:  D0
 ; Apple: OS/HFS/Cache.a:783-813
@@ -830,6 +834,7 @@ CacheRdIP:
 ;        A2.L  the VCB
 ;        D4.L  the maximum number of bytes
 ;        D5.L  the byte position in the file
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, other = an error. The flags agree with D0.W
 ;        D6.L  the number of bytes to read, from Lg2Phys. It can be less than D4
 ; Uses:  D0, D6
@@ -877,6 +882,7 @@ CacheWrIP:
 ;        A2.L  the VCB
 ;        D4.L  the maximum number of bytes
 ;        D5.L  the byte position in the file
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, other = an error. The flags agree with D0.W
 ;        D6.L  the number of bytes to write, from Lg2Phys. It can be less than D4
 ; Uses:  D0, D6

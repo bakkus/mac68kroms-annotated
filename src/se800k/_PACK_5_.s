@@ -141,6 +141,7 @@ ElemsStart.three:
 ; operand, the test for NaNs, and the jump to the operation.
 ;
 ; In:    A0.L  address of the number
+;        A6.L  frame of the package, with cell I
 ; Out:   D0.W  FCSNAN (1), FCQNAN, FCINF, FCZERO, FCNORM or FCDENORM (6). Bit 15 = the sign
 ; Uses:  D0, cell I
 ; Apple: Toolbox/SANE/Elems68K1.a:228-334
@@ -510,6 +511,7 @@ TESTX:
 ;
 ; In:    A0.L  the number, and the result
 ;        A1.L  the power
+;        A6.L  frame of the package, with the cells J and Y
 ; Out:   (A0)  the result
 ; Uses:  A3, cells J and Y
 ; Apple: Toolbox/SANE/Elems68K1.a:473-520
@@ -554,6 +556,7 @@ SCALBXX.convert:
 ; continues into it for the last step.
 ;
 ; In:    A0.L  the number, and the result
+;        A6.L  frame of the package. Cell J has the power
 ; Out:   (A0)  the result
 ; Uses:  none
 ; Apple: Toolbox/SANE/Elems68K1.a:525-529
@@ -570,7 +573,7 @@ SCALEINT:
 ;
 ; Compares 32767 with the number in cell Y.
 ;
-; In:    cell Y
+; In:    A6.L  frame of the package. Cell Y has the number
 ; Out:   condition codes: GE if Y is not larger than 32767
 ; Uses:  none
 ; Apple: Toolbox/SANE/Elems68K1.a:534-538
@@ -705,6 +708,7 @@ LOGTOP.done:
 ; result is r * P(r * r) / Q(r * r). P and Q are polynomials.
 ;
 ; In:    A4.L  s, and the result
+;        A6.L  frame of the package, with the cells J, X and Y
 ; Out:   (A4)  the result, with the flag Inexact. If s = 0: 0, and no flag.
 ;        For a denormal s also the flag Underflow
 ; Uses:  D0, A0-A2, cells J, X and Y
@@ -941,6 +945,7 @@ RESULTDELIVERED.root:
 ; Divides a number t into an integer and a fraction, for base 2.
 ;
 ; In:    A4.L  t
+;        A6.L  frame of the package, with cell W
 ; Out:   cell W  the nearest integer
 ;        (A4)  t - W, from -1/2 to 1/2
 ; Uses:  D0, A0, A1
@@ -969,6 +974,7 @@ SPLIT2:
 ; The code after it has 2 more operations: e^x - 1 and 2^x - 1.
 ;
 ; In:    A4.L  t
+;        A6.L  frame of the package, with cell W
 ; Out:   cell W  k
 ;        (A4)  f / ln(2)
 ;        Overflow is 1 if t / ln(2) is too large for an extended number
@@ -1072,6 +1078,7 @@ ELSPLIT.done:
 ; The code after it has the operation x^i.
 ;
 ; In:    A4.L  t, and the result
+;        A6.L  frame of the package, with the cells X and Y
 ; Out:   (A4)  the result, with the flag Inexact. If t = 0: 0, and no flag
 ; Uses:  D0, A0-A2, cells X and Y
 ; Apple: Toolbox/SANE/Elems68K2.a:253-298
@@ -1181,6 +1188,7 @@ EXPAPPROX.done:
 ; In:    A4.L  x, and the result
 ;        D0.W  |i|
 ;        D2.W  i
+;        A6.L  frame of the package, with the cells W and X
 ; Out:   (A4)  x^i
 ; Uses:  D0, A0, A1, cells W and X
 ; Apple: Toolbox/SANE/Elems68K2.a:388-433
@@ -1232,6 +1240,7 @@ XPWRK.size:
 ;
 ; In:    A4.L  x. The routine changes it
 ;        D0.W  n
+;        A6.L  frame of the package, with cell W
 ; Out:   A1.L  address of cell W, which has x^n
 ; Uses:  D0, A0, A1
 ; Apple: Toolbox/SANE/Elems68K2.a:442-461
@@ -1422,8 +1431,8 @@ XPWRYCOM.useLog:
         BMI.W     CLEARINEXACT                  ; y = infinity: the result is accurate, clear Inexact and return
         RTS
 COMPOUNDTOP:
-        ; The operation Compound (FOCOMPOUND): (1 + r)^n, with r = (D5) and n = (D4). D1 has the class
-        ; of r, D2 the class of n. See Elems68K2.a:684-785.
+        ; The operation Compound (FOCOMPOUND): (1 + r)^n, with r = (D5) and n = (D4). D1 has the
+        ; class of r, D2 the class of n. See Elems68K2.a:684-785.
         PEA       FPKM1(PC)
         MOVE.L    D5,-(SP)
         MOVE.W    #FOCMP,-(SP)
@@ -2153,36 +2162,37 @@ ATANGUTS.randDone:
 LOG21P:
         ; The tables of the polynomials and the constants of the package. Each number is extended: a
         ; word with the sign and the exponent, then 64 bits of digits. A table starts with the
-        ; highest power, N. Then it has N + 1 factors, that of the highest power first.
-        ; The formula for log2(1 + T) is R * P(R*R)/Q(R*R), with R = T/(2 + T). This is the table
-        ; for P. See Elems68K1.a:710-715.
-        DC.W      5
-        DC.W      $3FF6,$B946,$46AF,$F6CE,$3BFF
-        DC.W      $3FF9,$94F4,$3221,$4D61,$FBEB
-        DC.W      $3FFB,$DC97,$8903,$D944,$7893
-        DC.W      $3FFF,$9F9E,$3946,$57CA,$1D05
-        DC.W      $C001,$CD6B,$C53A,$46EC,$DC9A
-        DC.W      $4001,$B483,$97E7,$BAE6,$FCE0
+        ; highest power, N. Then it has N + 1 factors, that of the highest power first. The value of
+        ; each factor is beside it. S is the argument that POLYEVAL gets, a square. The formula for
+        ; log2(1 + T) is R * P(R*R)/Q(R*R), with R = T/(2 + T). This is the table for P. See
+        ; Elems68K1.a:710-715.
+        DC.W      5                             ; the degree
+        DC.W      $3FF6,$B946,$46AF,$F6CE,$3BFF ; 0.00282706476 * S^5
+        DC.W      $3FF9,$94F4,$3221,$4D61,$FBEB ; 0.0181828479 * S^4
+        DC.W      $3FFB,$DC97,$8903,$D944,$7893 ; 0.107710905 * S^3
+        DC.W      $3FFF,$9F9E,$3946,$57CA,$1D05 ; 1.24701611 * S^2
+        DC.W      $C001,$CD6B,$C53A,$46EC,$DC9A ; -6.41940557 * S
+        DC.W      $4001,$B483,$97E7,$BAE6,$FCE0 ; 5.64106364
 LOG21Q:
         ; Q for log2(1 + T).
-        DC.W      2
-        DC.W      $3FFF,$8000,$0000,$0000,$0000
-        DC.W      $C000,$B818,$35C3,$CE0A,$5E1D
-        DC.W      $3FFF,$FA3E,$DF0E,$DDF4,$1A96
+        DC.W      2                             ; the degree
+        DC.W      $3FFF,$8000,$0000,$0000,$0000 ; 1 * S^2
+        DC.W      $C000,$B818,$35C3,$CE0A,$5E1D ; -2.87647766 * S
+        DC.W      $3FFF,$FA3E,$DF0E,$DDF4,$1A96 ; 1.95504368
 EXP21P:
         ; The formula for 2^T - 1 is 2*T*P(T*T) / (Q(T*T) - T*P(T*T)). This is the table for P. See
         ; Elems68K2.a:246-249.
-        DC.W      3
-        DC.W      $BFEE,$FF88,$90C8,$1B20,$9B79
-        DC.W      $3FF9,$DA5C,$84EF,$B813,$272F
-        DC.W      $4003,$97D3,$BAEA,$F80F,$FD45
-        DC.W      $4009,$AB86,$71A1,$95BE,$FF0C
+        DC.W      3                             ; the degree
+        DC.W      $BFEE,$FF88,$90C8,$1B20,$9B79 ; -0.0000152309811 * S^3
+        DC.W      $3FF9,$DA5C,$84EF,$B813,$272F ; 0.0266554448 * S^2
+        DC.W      $4003,$97D3,$BAEA,$F80F,$FD45 ; 18.9783839 * S
+        DC.W      $4009,$AB86,$71A1,$95BE,$FF0C ; 1372.20137
 EXP21Q:
         ; Q for 2^T - 1.
-        DC.W      2
-        DC.W      $3FFF,$8000,$0000,$0000,$0000
-        DC.W      $4006,$D548,$7002,$984B,$5AB4
-        DC.W      $400A,$F775,$612E,$96B7,$0780
+        DC.W      2                             ; the degree
+        DC.W      $3FFF,$8000,$0000,$0000,$0000 ; 1 * S^2
+        DC.W      $4006,$D548,$7002,$984B,$5AB4 ; 213.282959 * S
+        DC.W      $400A,$F775,$612E,$96B7,$0780 ; 3959.33623
 FPK1:
         ; Constants.
         DC.W      $3FFF,$8000,$0000,$0000,$0000 ; 1
@@ -2228,50 +2238,50 @@ FPKATNCONS: DC.W      $3FFD,$8930,$A2F4,$F66A,$B18A ; tan(pi/12): above this num
 SINQ:
         ; The tables for sin(x), first Q and then P. The sequence is important: POVERQ finds P
         ; through the end of Q.
-        DC.W      3
-        DC.W      $3FFF,$8000,$0000,$0000,$0000
-        DC.W      $4007,$88D8,$B844,$A6A8,$5A30
-        DC.W      $400E,$8A15,$8A49,$0979,$2320
-        DC.W      $4013,$FAA9,$FE26,$FE63,$F22B
-SINP:   DC.W      3
-        DC.W      $BFFE,$C250,$86AE,$43F5,$CBF5
-        DC.W      $4006,$9E76,$EC66,$BEE7,$6BA2
-        DC.W      $C00C,$AF51,$A1D6,$C4C4,$AA01
-        DC.W      $4011,$A71B,$FEC4,$A997,$F6CE
+        DC.W      3                             ; the degree
+        DC.W      $3FFF,$8000,$0000,$0000,$0000 ; 1 * S^3
+        DC.W      $4007,$88D8,$B844,$A6A8,$5A30 ; 273.693123 * S^2
+        DC.W      $400E,$8A15,$8A49,$0979,$2320 ; 35349.5402 * S
+        DC.W      $4013,$FAA9,$FE26,$FE63,$F22B ; 2053439.77
+SINP:   DC.W      3                             ; the degree
+        DC.W      $BFFE,$C250,$86AE,$43F5,$CBF5 ; -0.759041231 * S^3
+        DC.W      $4006,$9E76,$EC66,$BEE7,$6BA2 ; 158.464545 * S^2
+        DC.W      $C00C,$AF51,$A1D6,$C4C4,$AA01 ; -11220.4080 * S
+        DC.W      $4011,$A71B,$FEC4,$A997,$F6CE ; 342239.962
 COSQ:
         ; The tables for cos(x), first Q and then P.
-        DC.W      3
-        DC.W      $3FFF,$8000,$0000,$0000,$0000
-        DC.W      $4007,$A6D9,$6A95,$FBDF,$9685
-        DC.W      $400E,$C7A7,$EA65,$E85D,$156B
-        DC.W      $4014,$D26E,$871C,$7B17,$52B2
-COSP:   DC.W      3
-        DC.W      $BFFB,$D57E,$18D7,$A6F6,$D758
-        DC.W      $4003,$E364,$937E,$32B3,$D072
-        DC.W      $C00A,$A62D,$4056,$586B,$C045
-        DC.W      $4010,$8C49,$AF68,$520F,$8C7A
+        DC.W      3                             ; the degree
+        DC.W      $3FFF,$8000,$0000,$0000,$0000 ; 1 * S^3
+        DC.W      $4007,$A6D9,$6A95,$FBDF,$9685 ; 333.698565 * S^2
+        DC.W      $400E,$C7A7,$EA65,$E85D,$156B ; 51111.9156 * S
+        DC.W      $4014,$D26E,$871C,$7B17,$52B2 ; 3447713.78
+COSP:   DC.W      3                             ; the degree
+        DC.W      $BFFB,$D57E,$18D7,$A6F6,$D758 ; -0.104244417 * S^3
+        DC.W      $4003,$E364,$937E,$32B3,$D072 ; 28.4241094 * S^2
+        DC.W      $C00A,$A62D,$4056,$586B,$C045 ; -2658.82821 * S
+        DC.W      $4010,$8C49,$AF68,$520F,$8C7A ; 143654.741
 TANQ:
         ; The tables for tan(x), first Q and then P.
-        DC.W      3
-        DC.W      $BFFF,$8000,$0000,$0000,$0000
-        DC.W      $4005,$B513,$0324,$83C0,$0955
-        DC.W      $C009,$D1FF,$B242,$5762,$E0CF
-        DC.W      $400A,$E190,$9309,$9376,$66AB
-TANP:   DC.W      3
-        DC.W      $BFE9,$B1FC,$3363,$D79B,$2838
-        DC.W      $3FFD,$AA9D,$71D8,$3EC7,$4CD1
-        DC.W      $C003,$E9CD,$8E24,$B965,$7DBB
-        DC.W      $4007,$F09A,$3670,$9D4B,$1836
+        DC.W      3                             ; the degree
+        DC.W      $BFFF,$8000,$0000,$0000,$0000 ; -1 * S^3
+        DC.W      $4005,$B513,$0324,$83C0,$0955 ; 90.5371334 * S^2
+        DC.W      $C009,$D1FF,$B242,$5762,$E0CF ; -1679.99051 * S
+        DC.W      $400A,$E190,$9309,$9376,$66AB ; 3609.03590
+TANP:   DC.W      3                             ; the degree
+        DC.W      $BFE9,$B1FC,$3363,$D79B,$2838 ; -3.31523193e-7 * S^3
+        DC.W      $3FFD,$AA9D,$71D8,$3EC7,$4CD1 ; 0.333232458 * S^2
+        DC.W      $C003,$E9CD,$8E24,$B965,$7DBB ; -29.2253688 * S
+        DC.W      $4007,$F09A,$3670,$9D4B,$1836 ; 481.204786
         ; The tables for atan(x), first Q and then P. The last factor of P is 0.
-ATANQ:  DC.W      4
-        DC.W      $3FFF,$98D3,$1EAE,$2AFA,$5DAD
-        DC.W      $4003,$8F79,$4CD8,$B3CD,$EFD9
-        DC.W      $4005,$8E37,$ED85,$70B8,$B368
-        DC.W      $4005,$CDA4,$BEA1,$AC59,$F3B8
-        DC.W      $4004,$C405,$9C55,$4CF0,$C656
-ATANP:  DC.W      4
-        DC.W      $3FFF,$8000,$0000,$0000,$0000
-        DC.W      $4002,$A23B,$6C13,$1F92,$0E30
-        DC.W      $4003,$C3C8,$593D,$FA3A,$486F
-        DC.W      $4003,$82AE,$6838,$DDF5,$D945
-        DC.W      $0000,$0000,$0000,$0000,$0000
+ATANQ:  DC.W      4                             ; the degree
+        DC.W      $3FFF,$98D3,$1EAE,$2AFA,$5DAD ; 1.19394287 * S^4
+        DC.W      $4003,$8F79,$4CD8,$B3CD,$EFD9 ; 17.9342286 * S^3
+        DC.W      $4005,$8E37,$ED85,$70B8,$B368 ; 71.1092340 * S^2
+        DC.W      $4005,$CDA4,$BEA1,$AC59,$F3B8 ; 102.821767 * S
+        DC.W      $4004,$C405,$9C55,$4CF0,$C656 ; 49.0054792
+ATANP:  DC.W      4                             ; the degree
+        DC.W      $3FFF,$8000,$0000,$0000,$0000 ; 1 * S^4
+        DC.W      $4002,$A23B,$6C13,$1F92,$0E30 ; 10.1395074 * S^3
+        DC.W      $4003,$C3C8,$593D,$FA3A,$486F ; 24.4728265 * S^2
+        DC.W      $4003,$82AE,$6838,$DDF5,$D945 ; 16.3351597 * S
+        DC.W      $0000,$0000,$0000,$0000,$0000 ; 0

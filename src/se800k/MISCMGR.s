@@ -3,8 +3,8 @@
 ; $00B4FC-$00B7E6
 ;
 ; This module gives a program its events, the state of the mouse and the keys, and the ticks. The
-; event queue is in Events.s, which also shows the event record. The loops of the ROM
-; that follow the mouse, for example in a menu, call _WaitMouseUp and _GetMouse.
+; event queue is in Events.s, which also shows the event record. The loops of the ROM that follow
+; the mouse, for example in a menu, call _WaitMouseUp and _GetMouse.
 ;
 ; THE TOOLBOX. Programs call these modules through traps, and the modules also call each other:
 ;
@@ -74,10 +74,10 @@
 ; the event mask. If the window has a windowPic, CheckUpdate draws this picture as the content, and
 ; there is no update event.
 ;
-; DIALOGS. ModalDialog in DMGR.s is such a loop in the ROM, for the dialog in front. It
-; calls SystemTask and GetNextEvent. For a mouse-down event, IsDialogEvent calls FindWindow.
-; DialogSelect calls DlgHandleEvent, which does the work for each type of event. The loop ends when
-; the filter or DialogSelect gives an item.
+; DIALOGS. ModalDialog in DMGR.s is such a loop in the ROM, for the dialog in front. It calls
+; SystemTask and GetNextEvent. For a mouse-down event, IsDialogEvent calls FindWindow. DialogSelect
+; calls DlgHandleEvent, which does the work for each type of event. The loop ends when the filter or
+; DialogSelect gives an item.
 ;
 ; THREE SOURCES. Only a part of the events is in the queue. The Window Manager posts no events: it
 ; puts a window into CurActivate or CurDeactive, and keeps the areas to draw again. GNECommon looks
@@ -91,11 +91,10 @@
 ; its work. EventAvail does only step 4.
 ;
 ;     1. Before all other work, paint the windows again in the area of a Disk Switch alert or of a
-;        system error box. Bit 7
-;        of DSWndUpdate is 0 if this is necessary.
+;        system error box. Bit 7 of DSWndUpdate is 0 if this is necessary.
 ;     2. For Command-Shift-digit, call the 'FKEY' resource with that number. If there is none, 1, 2
-;        and 0 eject the disk in drive 1, 2 and 3. The program gets a null event.
-;        But an autoKey event with these keys goes to step 3.
+;        and 0 eject the disk in drive 1, 2 and 3. The program gets a null event. But an autoKey
+;        event with these keys goes to step 3.
 ;     3. Give the event to _SystemEvent (DESKMGR.s), if SEvtEnb is not 0. If the system uses
 ;        the event, the result for the program is FALSE. For a new disk, _SystemEvent mounts the
 ;        volume, and the program also gets the event.
@@ -303,7 +302,7 @@ WaitMouseUp.exit:
 ;
 ; FUNCTION EventAvail (eventMask: INTEGER; VAR theEvent: EventRecord): BOOLEAN. Gives the next
 ; event, the same as GetNextEvent, but the event stays in the queue. The filter of GetNextEvent does
-; not see it.
+; not see it, and no event goes to a desk accessory.
 ;
 ; In:    8(SP).W  the mask of the event types that the caller wants
 ;        4(SP).L  the address of the event record
@@ -379,9 +378,10 @@ GNECommon:
         MOVEM.L   D3/A3,-(SP)
         MOVE.L    D0,D3                         ; D3 = 0 for GetNextEvent, -1 for EventAvail
         BNE.S     GNECommon.start               ; EventAvail does not repair the screen
-        ; Remove an alert of the system: the Disk Switch alert, or the box of a system error after the
-        ; command G of MicroBug without an address. Bit 7 of DSWndUpdate is 0 if this is necessary.
-        ; A bug: DSHook sets bit 7 of DSAlertRect at its end ($004630), and this code uses it.
+        ; Remove an alert of the system: the Disk Switch alert, or the box of a system error after
+        ; the command G of MicroBug without an address. Bit 7 of DSWndUpdate is 0 if this is
+        ; necessary. A bug: DSHook sets bit 7 of DSAlertRect at its end ($004630), and this code
+        ; uses it.
         ;        The top of the rectangle is then -32688 and not 80. Thus all windows above the
         ;        alert also get an update.
         BSET      #7,DSWndUpdate
@@ -513,7 +513,8 @@ GNECommon.false:
         CLR.W     gneResult(A6)
         ; A test that occurs one time, for GetNextEvent and EventAvail. Bit 7 of SCSIPoll = 1 shows
         ; that the test is necessary.
-        ; It waits for 20 seconds after the start. Apple's source says that a hard disk starts slowly.
+        ; It waits for 20 seconds after the start. Apple's source says that a hard disk starts
+        ; slowly.
 GNECommon.poll:
         BTST      #7,SCSIPoll
         BEQ.S     GNECommon.mouse               ; done before
@@ -521,8 +522,9 @@ GNECommon.poll:
         BCS.S     GNECommon.mouse               ; less than 20 seconds
         BCLR      #7,SCSIPoll                   ; not again
         BSR.W     TryDevice
-        ; Without an event, read the mouse, so that its position goes into the journal. Apple's source
-        ; says that this helps a program that tracks the mouse. There is no test for QuickDraw:
+        ; Without an event, read the mouse, so that its position goes into the journal. Apple's
+        ; source says that this helps a program that tracks the mouse. There is no test for
+        ; QuickDraw:
         ; before InitGraf, _GetMouse uses an incorrect port address. A patch of Apple sets
         ; the port of the Window Manager first (ToolboxEventMgrPatches.a:182-203).
 GNECommon.mouse:

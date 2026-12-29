@@ -1,0 +1,181 @@
+; PackBits.s
+; Packs a row of bytes. UnpackBits does the opposite
+; $024E5C-$024F56
+;
+; The start of StdBits.s also tells about this file.
+
+;---------------------------------------------------------------------------------------------------
+; PackBits                                                                                  $024E5C
+;
+; Packs a row of bytes. 3 or more equal bytes become 2 bytes: a count and the value. All other bytes
+; stay as they are, in groups with a count before each group.
+;
+; PROCEDURE PackBits(VAR srcPtr, dstPtr: Ptr; srcBytes: INTEGER)
+;
+; A count n of 0 to 127: n + 1 bytes follow, copy them. A count of -1 to -127: one byte follows,
+; write it 1 - n times. The count has one byte, thus the routine works on the row in parts of 128
+; bytes at most. A row can be longer than that, up to 32767 bytes.
+;
+; The routine looks at up to 2 bytes after the end of the source. They do not change the result
+; after UnpackBits.
+;
+; In:    10(SP).L  address of the source pointer
+;        6(SP).L   address of the destination pointer
+;        4(SP).W   number of bytes to pack
+; Out:   the source pointer   moved by srcBytes
+;        the destination pointer   the first free byte
+; Uses:  D0-D2, A0, A1
+; Apple: QuickDraw/BitMaps.a:2339-2441
+;---------------------------------------------------------------------------------------------------
+PackBits:
+        MOVEM.L   D3-D4/A2,-(SP)
+        MOVE.W    #$80,D4                       ; D4 = the size of a part
+        MOVEA.L   $16(SP),A0                    ; address of srcPtr
+        MOVEA.L   (A0),A0                       ; A0 = source
+        MOVEA.L   $12(SP),A1                    ; address of dstPtr
+        MOVEA.L   (A1),A1                       ; A1 = destination
+        MOVE.W    $10(SP),D3                    ; srcBytes
+        SUBQ.W    #1,D3                         ; D3 = bytes that remain, minus 1
+        BLT.S     PackBits.exit                 ; no bytes
+PackBits.nextPart:
+        MOVE.B    (A0)+,D0                      ; D0 = the current byte
+        BRA.S     PackBits.newCount
+        ; A run of equal bytes ended, but not the source. Write its count and start a new group.
+PackBits.endRun:
+        MOVE.B    -1(A0),D0                     ; the byte after the run
+        SUB.W     A0,D2                         ; minus the number of equal bytes
+        ADD.W     D2,D3                         ; these bytes are done
+        ADDQ.W    #1,D2                         ; 1 - the number of equal bytes
+        MOVE.B    D2,(A2)
+PackBits.newCount:
+        MOVEQ     #$7F,D1                       ; D1 = bytes to the end of the part, minus 1
+        CMP.W     D4,D3
+        BGE.S     PackBits.newGroup             ; a full part
+        MOVE.W    D3,D1
+        ; Start of a group. D2 = low word of its source address + 1, A2 = the place of its count.
+PackBits.newGroup:
+        MOVE.W    A0,D2
+        MOVEA.L   A1,A2
+        CLR.B     (A1)+                         ; keep space for the count
+        CMP.B     (A0),D0
+        BNE.S     PackBits.copyByte             ; not equal
+        CMP.B     1(A0),D0
+        BNE.S     PackBits.copyByte             ; only 2 equal bytes
+        BRA.S     PackBits.run                  ; 3 equal bytes: a run
+        ; Copy bytes until 3 equal bytes follow.
+PackBits.nextCopy:
+        MOVE.B    (A0)+,D0
+        CMP.B     (A0),D0
+        BNE.S     PackBits.copyByte
+        CMP.B     1(A0),D0
+        BEQ.S     PackBits.runFound             ; 3 equal bytes: end this group
+PackBits.copyByte:
+        MOVE.B    D0,(A1)+
+        DBF       D1,PackBits.nextCopy
+        ; The part ends in a copy group.
+        SUB.W     A0,D2
+        NEG.W     D2                            ; number of bytes - 1
+        MOVE.B    D2,(A2)
+        SUB.W     D4,D3                         ; the next part
+        BPL.S     PackBits.nextPart             ; there is one
+        BRA.S     PackBits.exit
+        ; A run starts here. The current byte is its first byte.
+PackBits.runFound:
+        TST.W     D1
+        BEQ.S     PackBits.copyByte             ; the last byte of the part: the other 2 are not part of it
+        SUB.W     A0,D2
+        ADD.W     D2,D3                         ; the copied bytes are done
+        NOT.W     D2                            ; -x - 1 = NOT x: the number of copied bytes - 1
+        MOVE.B    D2,(A2)
+        MOVEQ     #$7F,D1
+        CMP.W     D4,D3
+        BGE.S     PackBits.runGroup             ; a full part
+        MOVE.W    D3,D1
+PackBits.runGroup:
+        MOVE.L    A0,D2                         ; a new group, for the run
+        MOVEA.L   A1,A2
+        CLR.B     (A1)+
+        ; Find the end of the run. If the current byte is the last one of the part, the count
+        ; becomes 0. That is a copy group of 1 byte, thus it is also correct.
+PackBits.run:
+        MOVE.B    D0,(A1)+
+PackBits.nextEqual:
+        CMP.B     (A0)+,D0
+        DBNE      D1,PackBits.nextEqual         ; until a byte is different, or the part ends
+        BEQ.S     PackBits.partEnd              ; end of the part
+        SUBQ.W    #1,D1                         ; DBNE does not count the byte that is different
+        BGE.S     PackBits.endRun               ; more bytes in the part
+PackBits.partEnd:
+        SUBQ.W    #1,A0                         ; back to the first byte after the run
+        SUB.W     A0,D2                         ; 1 - the number of equal bytes
+        MOVE.B    D2,(A2)
+        SUB.W     D4,D3                         ; the next part
+        BPL.S     PackBits.nextPart             ; there is one
+        ; Give the new pointers. For a negative srcBytes, the source pointer also moves, by srcBytes
+        ; as a number without a sign.
+PackBits.exit:
+        MOVEQ     #0,D0
+        MOVE.W    $10(SP),D0
+        MOVEA.L   $16(SP),A0
+        ADD.L     D0,(A0)
+        MOVEA.L   $12(SP),A2                    ; dstPtr
+        MOVE.L    A1,(A2)
+        MOVEM.L   (SP)+,D3-D4/A2
+PackUnpackExit:
+        MOVEA.L   (SP)+,A0
+        ADDA.W    #$A,SP                        ; remove the arguments
+        JMP       (A0)
+
+;---------------------------------------------------------------------------------------------------
+; UnpackBits                                                                                $024F10
+;
+; Unpacks data from PackBits, until the destination has the given number of bytes. The routine does
+; this test only between groups. Thus bad data can write up to 127 bytes after the end of the
+; destination.
+;
+; PROCEDURE UnpackBits(VAR srcPtr, dstPtr: Ptr; dstBytes: INTEGER)
+;
+; In:    10(SP).L  address of the source pointer
+;        6(SP).L   address of the destination pointer
+;        4(SP).W   number of bytes after the data is unpacked
+; Out:   the source pointer   the byte after the packed data
+;        the destination pointer   the byte after the unpacked data
+; Uses:  D0-D2, A0, A1
+; Apple: QuickDraw 1984: Bitmaps.a:985-1013
+;---------------------------------------------------------------------------------------------------
+UnpackBits:
+        MOVEA.L   $A(SP),A0                     ; address of srcPtr
+        MOVEA.L   (A0),A0                       ; A0 = source
+        MOVEA.L   6(SP),A1                      ; address of dstPtr
+        MOVEA.L   (A1),A1                       ; A1 = destination
+        MOVE.W    4(SP),D2                      ; dstBytes
+        EXT.L     D2
+        ADD.L     A1,D2                         ; D2 = end of the destination
+        BRA.S     UnpackBits.nextGroup
+UnpackBits.copyGroup:
+        EXT.W     D1                            ; 0 to 127: copy this number + 1 bytes
+UnpackBits.copyByte:
+        MOVE.B    (A0)+,(A1)+
+        DBF       D1,UnpackBits.copyByte
+UnpackBits.nextGroup:
+        CMPA.L    D2,A1
+        BCC.S     UnpackBits.exit               ; complete
+        MOVE.B    (A0)+,D1                      ; the count
+        BPL.S     UnpackBits.copyGroup          ; a copy group
+        NEG.B     D1
+        ; $80 stays $80 after NEG.B, and this sets the overflow flag. The routine ignores this
+        ; count.
+        BVS.S     UnpackBits.nextGroup
+        EXT.W     D1
+        MOVE.B    (A0)+,D0                      ; the value to repeat
+UnpackBits.fillByte:
+        MOVE.B    D0,(A1)+
+        DBF       D1,UnpackBits.fillByte
+        BRA.S     UnpackBits.nextGroup
+UnpackBits.exit:
+        MOVE.L    A0,D0
+        MOVEA.L   $A(SP),A0                     ; srcPtr
+        MOVE.L    D0,(A0)
+        MOVEA.L   6(SP),A0                      ; dstPtr
+        MOVE.L    A1,(A0)
+        BRA.S     PackUnpackExit

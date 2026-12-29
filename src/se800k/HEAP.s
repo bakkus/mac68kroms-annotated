@@ -335,7 +335,8 @@ MaxBlock:
 ;        D1.W  the trap word. Bit 10 = 1: use the system heap.
 ; Out:   D0.L  the size of the largest free block that it found, without the header,
 ;        or memAZErr if the zone is not correct
-;        A0.L  the free block, after its header, or NIL if none is sufficiently large
+;        A0.L  the free block, after its header, or NIL if none is sufficiently large. The trap
+;        dispatcher then gives the A0 of the caller back
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/MemoryMgr/MemoryMgr.a:1518-1551
 ;---------------------------------------------------------------------------------------------------
@@ -400,7 +401,7 @@ PMExit:
 ; In:    D1.W  the trap word. Bit 10 = 1: use the system heap.
 ; Out:   D0.L  the sum of all free blocks and of all purgeable blocks that are not locked,
 ;        or memAZErr if the zone is not correct
-;        A0.L  the largest space in one piece
+;        A0.L  the largest space in one piece, after the purge and a compaction
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/MemoryMgr/MemoryMgr.a:1649-1651
 ;---------------------------------------------------------------------------------------------------
@@ -871,7 +872,8 @@ HandleZone:
 ; MemErr. A0 then has an incorrect address, and D0 does not change. memAZErr also goes to D0.
 ;
 ; In:    A0.L  the block
-;        D1.W  the trap word. Bit 10 = 1: the system heap or the application heap, not TheZone.
+;        D1.W  the trap word. Bit 10 = 0 and TheZone is a different zone: TheZone. If not, the
+;        routine uses the application heap or the system heap, by the address of the block.
 ; Out:   A0.L  the handle
 ;        MemErr  0, memBCErr if the master pointer is a different one, or memAZErr from ZoneCheck
 ; Uses:  D0-D2, A0, A1

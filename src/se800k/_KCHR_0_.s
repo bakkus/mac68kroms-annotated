@@ -19,8 +19,8 @@
 ; tables, it is a dead key, for example an accent. KeyTrans then waits for the next key. If the
 ; key is not in the list, it gives no character.
 
-        ; The header of a heap block: $C0 = the tag, $0572 + blkPad = the length with this header. The long
-        ; after it is the relative handle.
+        ; The header of a heap block: $C0 = the tag, $0572 + blkPad = the length with this header.
+        ; The long after it is the relative handle.
         DC.L      $C0000572+blkPad,mpKCHR0
 _KCHR_0_:
         ; Resource 'KCHR' 0, the keyboard layout of the United States. KeyTrans uses it to convert a
@@ -34,11 +34,12 @@ _KCHR_0_:
         ; Doc: Inside Macintosh: Text, "Keyboard-Layout Resource", "The Standard Roman Character
         ;      Set". Apple: OS/Keyboard/Kbd.r:105-602, a newer version.
         DC.W      0                             ; version
-        ; The table number for each combination of modifier keys. The index is the high byte of the modifiers:
-        ; bit 0 = Command, bit 1 = Shift, bit 2 = Caps Lock, bit 3 = Option, bit 4 = Control, bit 5 = right
-        ; Shift, bit 6 = right Option, bit 7 = right Control. A row has the 16 combinations of the first 4
-        ; keys: Command adds 1 to the column, Shift 2, Caps Lock 4 and Option 8. The comment to the right of a row gives
-        ; the other keys.
+        ; The table number for each combination of modifier keys. The index is the high byte of the
+        ; modifiers:
+        ; bit 0 = Command, bit 1 = Shift, bit 2 = Caps Lock, bit 3 = Option, bit 4 = Control, bit 5
+        ; = right Shift, bit 6 = right Option, bit 7 = right Control. A row has the 16 combinations
+        ; of the first 4 keys: Command adds 1 to the column, Shift 2, Caps Lock 4 and Option 8. The
+        ; comment to the right of a row gives the other keys.
         DC.B      0,0,1,0,2,2,1,0,3,6,4,4,5,5,4,4 ; no other key
         DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; Control
         DC.B      1,0,1,0,1,0,1,0,4,4,4,4,4,4,4,4 ; right Shift
@@ -48,13 +49,13 @@ _KCHR_0_:
         DC.B      4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4 ; right Option, right Shift
         DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; the same with Control
         DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control: always table 7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
-        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, Control
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, right Shift
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, right Shift, Control
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, right Option
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, right Option, Control
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, right Option, right Shift
+        DC.B      7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7 ; right Control, right Option, right Shift, Control
         DC.W      8                             ; the number of tables
 
         ; Table 0: no modifier key.
@@ -91,10 +92,10 @@ _KCHR_0_:
         DC.B      'U[IP',$0D,'LJ',$27,'K;\,/NM.' ; keys $20-$2F, $24 = Return
         DC.B      $09,' `'                      ; $30 = Tab, $31 = space bar, $32 = `
         DC.B      $08,$03,$1B,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; from here on the same as table 0
-        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00
-        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00
-        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10
-        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00
+        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00 ; keys $40-$4F: . right * + left Clear down / Enter up -
+        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00 ; keys $50-$5F, the keypad: = 0 1 2 3 4 5 6 7 8 9
+        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10 ; keys $60-$6F, function keys: all give $10
+        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00 ; keys $70-$7F: Help, Home, page up, Del, End, page down, arrows
 
         ; Table 3: Option.
         DC.B      $8C,$A7,$B6,$C4               ; a: a ring, s: sharp s, d: partial d, f: florin
@@ -111,10 +112,10 @@ _KCHR_0_:
         DC.B      $D6,$00,$B5,$B3               ; /: divide, n: dead key, m: mu, .: greater or equal
         DC.B      $09,$CA,$00                   ; tab, space: no-break space, `: dead key
         DC.B      $08,$03,$1B,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; from here on the same as table 0
-        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00
-        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00
-        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10
-        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00
+        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00 ; keys $40-$4F: . right * + left Clear down / Enter up -
+        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00 ; keys $50-$5F, the keypad: = 0 1 2 3 4 5 6 7 8 9
+        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10 ; keys $60-$6F, function keys: all give $10
+        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00 ; keys $70-$7F: Help, Home, page up, Del, End, page down, arrows
 
         ; Table 4: Option and Shift.
         DC.B      $81,$EA,$EB,$EC               ; a: A ring, s: empty, d: empty, f: empty
@@ -131,10 +132,10 @@ _KCHR_0_:
         DC.B      $C0,$F6,$F7,$F9               ; /: inverted ?, n: empty, m: empty, .: empty
         DC.B      $09,$CA,$D9                   ; tab, space: no-break space, `: empty
         DC.B      $08,$03,$1B,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; from here on the same as table 1
-        DC.B      $00,$2E,$2A,$2A,$00,$2B,$2B,$1B,$3D,$00,$00,$2F,$03,$2F,$2D,$00
-        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00
-        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10
-        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00
+        DC.B      $00,$2E,$2A,$2A,$00,$2B,$2B,$1B,$3D,$00,$00,$2F,$03,$2F,$2D,$00 ; keys $40-$4F: . * * + + Clear = / Enter / -
+        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00 ; keys $50-$5F, the keypad: = 0 1 2 3 4 5 6 7 8 9
+        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10 ; keys $60-$6F, function keys: all give $10
+        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00 ; keys $70-$7F: Help, Home, page up, Del, End, page down, arrows
 
         ; Table 5: Option and Caps Lock.
         DC.B      $81,$EA,$EB,$EC               ; a: A ring, s: empty, d: empty, f: empty
@@ -151,10 +152,10 @@ _KCHR_0_:
         DC.B      $D6,$F6,$F7,$B3               ; /: divide, n: empty, m: empty, .: greater or equal
         DC.B      $09,$CA,$60                   ; tab, space: no-break space, `: `
         DC.B      $08,$03,$1B,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; from here on the same as table 0
-        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00
-        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00
-        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10
-        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00
+        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00 ; keys $40-$4F: . right * + left Clear down / Enter up -
+        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00 ; keys $50-$5F, the keypad: = 0 1 2 3 4 5 6 7 8 9
+        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10 ; keys $60-$6F, function keys: all give $10
+        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00 ; keys $70-$7F: Help, Home, page up, Del, End, page down, arrows
 
         ; Table 6: Option and Command.
         DC.B      $8C,$A7,$B6,$C4               ; a: a ring, s: sharp s, d: partial d, f: florin
@@ -171,50 +172,51 @@ _KCHR_0_:
         DC.B      $D6,$7E,$B5,$B3               ; /: divide, n: ~, m: mu, .: greater or equal
         DC.B      $09,$CA,$60                   ; tab, space: no-break space, `: `
         DC.B      $08,$03,$1B,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; from here on the same as table 0
-        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00
-        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00
-        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10
-        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00
+        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00 ; keys $40-$4F: . right * + left Clear down / Enter up -
+        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00 ; keys $50-$5F, the keypad: = 0 1 2 3 4 5 6 7 8 9
+        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10 ; keys $60-$6F, function keys: all give $10
+        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00 ; keys $70-$7F: Help, Home, page up, Del, End, page down, arrows
 
         ; Table 7: Control.
-        ; A letter gives its code less $60. The key $0A has no character in the other tables, but gives 0 ($30) here.
+        ; A letter gives its code less $60. The key $0A has no character in the other tables, but
+        ; gives 0 ($30) here.
         DC.B      $01,$13,$04,$06,$08,$07,$1A,$18,$03,$16,$30,$02,$11,$17,$05,$12 ; keys $00-$0F
         DC.B      $19,$14,$31,$32,$33,$34,$36,$35,$2B,$39,$37,$1F,$38,$30,$1D,$0F ; keys $10-$1F
         DC.B      $15,$1B,$09,$10,$0D,$0C,$0A,$22,$0B,$3A,$1C,$2C,$2F,$0E,$0D,$2E ; keys $20-$2F, $24 = Return
         DC.B      $09,$20,$60                   ; $30 = Tab, $31 = space bar, $32 = `
         DC.B      $08,$03,$1B,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; from here on the same as table 0
-        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00
-        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00
-        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10
-        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00
+        DC.B      $00,$2E,$1D,$2A,$00,$2B,$1C,$1B,$1F,$00,$00,$2F,$03,$1E,$2D,$00 ; keys $40-$4F: . right * + left Clear down / Enter up -
+        DC.B      $00,$3D,$30,$31,$32,$33,$34,$35,$36,$37,$00,$38,$39,$00,$00,$00 ; keys $50-$5F, the keypad: = 0 1 2 3 4 5 6 7 8 9
+        DC.B      $10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10,$10 ; keys $60-$6F, function keys: all give $10
+        DC.B      $10,$10,$05,$01,$0B,$7F,$10,$04,$10,$0C,$10,$1C,$1D,$1F,$1E,$00 ; keys $70-$7F: Help, Home, page up, Del, End, page down, arrows
 
-        ; The dead keys. Each has its table number and key code, the number of pairs, and the pairs: the next
-        ; character and the character that replaces it. The last word is only the accent, for a next character
-        ; that has no pair. KeyTrans then gives the 2 characters.
+        ; The dead keys. Each has its table number and key code, the number of pairs, and the pairs:
+        ; the next character and the character that replaces it. The last word is only the accent,
+        ; for a next character that has no pair. KeyTrans then gives the 2 characters.
         DC.W      5                             ; the number of dead keys
         DC.B      3,$0E                         ; the keys Option and e: acute accent
-        DC.W      7
+        DC.W      7                             ; the number of pairs
         DC.B      ' ',$AB,'E',$83,'a',$87,'e',$8E ; the accent, E acute, a acute, e acute
         DC.B      'i',$92,'o',$97,'u',$9C       ; i acute, o acute, u acute
         DC.W      $00AB                         ; the accent
         DC.B      3,$32                         ; the keys Option and `: grave accent
-        DC.W      7
+        DC.W      7                             ; the number of pairs
         DC.B      ' ',$60,'A',$CB,'a',$88,'e',$8F ; the accent, A grave, a grave, e grave
         DC.B      'i',$93,'o',$98,'u',$9D       ; i grave, o grave, u grave
         DC.W      $0060                         ; the accent
         DC.B      3,$22                         ; the keys Option and i: circumflex
-        DC.W      6
+        DC.W      6                             ; the number of pairs
         DC.B      ' ',$5E,'a',$89,'e',$90,'i',$94 ; the accent, a circumflex, e circumflex, i circumflex
         DC.B      'o',$99,'u',$9E               ; o circumflex, u circumflex
         DC.W      $005E                         ; the accent
         DC.B      3,$20                         ; the keys Option and u: umlaut
-        DC.W      10
+        DC.W      10                            ; the number of pairs
         DC.B      ' ',$AC,'A',$80,'O',$85,'U',$86 ; the accent, A umlaut, O umlaut, U umlaut
         DC.B      'a',$8A,'e',$91,'i',$95,'o',$9A ; a umlaut, e umlaut, i umlaut, o umlaut
         DC.B      'u',$9F,'y',$D8               ; u umlaut, y umlaut
         DC.W      $00AC                         ; the accent
         DC.B      3,$2D                         ; the keys Option and n: tilde
-        DC.W      5
+        DC.W      5                             ; the number of pairs
         DC.B      ' ',$7E,'N',$84,'a',$8B,'n',$96 ; the accent, N tilde, a tilde, n tilde
         DC.B      'o',$9B                       ; o tilde
         DC.W      $007E                         ; the accent

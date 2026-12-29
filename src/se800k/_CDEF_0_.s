@@ -3,9 +3,9 @@
 ; $037A28-$037D52
 ;
 ; This resource draws 3 types of control, finds a click in them, and calculates their region. The
-; Control Manager calls it. The control record and the messages are in CMGR.s.
-; ButtonDef puts the arguments into registers for the routine of the message. D3 has the parameter
-; and D7 the variant. D6 has the type of the control: 0 = button, 1 = check box, 2 = radio button.
+; Control Manager calls it. The control record and the messages are in CMGR.s. ButtonDef puts the
+; arguments into registers for the routine of the message. D3 has the parameter and D7 the variant.
+; D6 has the type of the control: 0 = button, 1 = check box, 2 = radio button.
 ; A3 has the control and A0 the record.
 ;
 ; THE STATE. The CDEF does not keep data. The control record has the full state:
@@ -118,6 +118,7 @@ ButStub:
 ;        radio button
 ;        D6.W  type: 0 = button, 1 = check box, 2 = radio button
 ;        D7.W  variant
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D5, D7, A0-A2, A4, and what the grafProcs of the port change
 ; Apple: Toolbox/ControlMgr/ButtonCDEF.a:325-656
@@ -420,6 +421,7 @@ HitPBut.state254:
 ;        A3.L  control handle
 ;        D3.L  region that gets the result
 ;        D6.B  type
+;        (A5).L  address of the QuickDraw globals
 ; Out:   DragPattern  gray
 ; Uses:  D0-D2, D4, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/ControlMgr/ButtonCDEF.a:789-826

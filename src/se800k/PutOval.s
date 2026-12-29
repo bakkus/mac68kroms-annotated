@@ -24,7 +24,8 @@
 ;        $10(SP).W height of the corner ovals
 ;        $12(SP).W width of the corner ovals
 ;        $14(SP).L address of the rectangle
-; Out:   points in the buffer, the index and the size
+; Out:   points in the buffer, the index and the size. If memory is full, SetHSize stops with system
+;        error 25.
 ; Uses:  A0
 ; Name:  Apple, PutOval.m.a:44
 ; Apple: QuickDraw/Classic/PutOval.m.a:44-215
@@ -123,7 +124,7 @@ PutOval.next:
 ;        A2.L  start of the buffer
 ;        A3.L  the next free point
 ;        A6.L  frame of PutOval
-; Out:   A1-A3 the new values
+; Out:   A1-A3 the new values. If memory is full, SetHSize stops with system error 25.
 ; Uses:  A1-A3
 ; Name:  Apple, PutOval.m.a:233
 ; Apple: QuickDraw/Classic/PutOval.m.a:233-276

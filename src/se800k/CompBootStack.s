@@ -6,8 +6,8 @@
 ;---------------------------------------------------------------------------------------------------
 ; CompBootStack
 ;
-; Gives the address of the stack during the boot: the middle of the RAM, less $400 bytes.
-; The RAM ends at MemTop, and in the Portable at BufPtr.
+; Gives the address of the stack during the boot: the middle of the RAM, less $400 bytes. The RAM
+; ends at MemTop, and in the Portable at BufPtr.
 ;
 ; In:    bootMemEnd  the variable with the end of this RAM: MemTop or BufPtr (Values.inc)
 ; Out:   A0.L  the address for SP

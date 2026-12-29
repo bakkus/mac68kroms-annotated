@@ -13,19 +13,23 @@
 ; (RomOverRide). Then the resources of the System file take their place.
 
 ROMResourceMap:
-; The map of the resources in ROM. It has the form of the map at the end of a resource file. At startup, ReDoMap copies it to RAM, with the
-; reference number 1. The Resource Manager then finds these resources in the same way as those of a file, if RomMapInsert is on.
+; The map of the resources in ROM. It has the form of the map at the end of a resource file. At
+; startup, ReDoMap copies it to RAM, with the reference number 1. The Resource Manager then finds
+; these resources in the same way as those of a file, if RomMapInsert is on.
 ;
-; The map has 3 lists: the types, the resources of each type, and the names. The offsets are from the start of the map, or from the start
-; of the list of types or names.
+; The map has 3 lists: the types, the resources of each type, and the names. The offsets are from
+; the start of the map, or from the start of the list of types or names.
 ;
-; An entry of a resource is 12 bytes: the ID, the offset of the name (-1 = no name), the attributes (1 byte), the offset of the data in the
-; ROM (3 bytes), and 4 bytes for the handle. All resources have the attributes $58: resSysHeap, resLocked and resProtected. In a file, the
-; offset is to a length and then the data. Here it is to the data. The 8 bytes before the data are a block header of the Memory Manager,
-; and its second long gives the position of the master pointer. Thus a handle can point into the ROM.
+; An entry of a resource is 12 bytes: the ID, the offset of the name (-1 = no name), the attributes
+; (1 byte), the offset of the data in the ROM (3 bytes), and 4 bytes for the handle. All resources
+; have the attributes $58: resSysHeap, resLocked and resProtected. In a file, the offset is to a
+; length and then the data. Here it is to the data. The 8 bytes before the data are a block header
+; of the Memory Manager, and its second long gives the position of the master pointer. Thus a handle
+; can point into the ROM.
         DC.W      28                            ; number of resources, and of their master pointers
         DC.W      rom.end-rom.map               ; size of the map
-; The start of the map: 16 bytes as at the start of a resource file. They have no use here, because there is no such file.
+; The start of the map: 16 bytes as at the start of a resource file. They have no use here, because
+; there is no such file.
 rom.map:
         DC.L      $100                          ; offset of the data in the file
         DC.L      $21B1D                        ; offset of the map in the file
@@ -65,7 +69,8 @@ rom.types:
         DC.W      4-1,rom.CURS-rom.types
         DC.L      'FONT'
         DC.W      5-1,rom.FONT-rom.types
-; The resources: the ID, the name, the attributes with the offset of the data, and the handle. ReDoMap writes the handle in RAM.
+; The resources: the ID, the name, the attributes with the offset of the data, and the handle.
+; ReDoMap writes the handle in RAM.
 rom.PACK:
         DC.W      5,-1                          ; PACK 5: the elementary functions
         DC.L      _PACK_5_+romResAttr,0

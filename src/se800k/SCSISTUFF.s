@@ -6,8 +6,8 @@
 ;
 ; These 2 files are 2 managers that have no relation. The SCSI Manager gives commands and data to
 ; the devices on the SCSI bus, through the 5380 chip. It knows no disks and no blocks. The drivers
-; of the disks do that, and SCSIBoots loads them. The Time Manager is in TIMEMGR.s. It
-; calls a routine after a time in milliseconds. The disk driver .Sony uses it.
+; of the disks do that, and SCSIBoots loads them. The Time Manager is in TIMEMGR.s. It calls a
+; routine after a time in milliseconds. The disk driver .Sony uses it.
 ;
 ; SCSI CALLS. All calls go through one trap, _SCSIDispatch, with a selector on the stack. SCSIMgr
 ; gets the address of the routine from a table in RAM, at the start of the block at SCSIGlobals. The
@@ -591,7 +591,8 @@ SCSISendCmd.exit:
 ; Moves the data of one TIB instruction, with the DMA mode of the chip. The processor moves each
 ; byte. The device sets REQ, and the chip answers with ACK.
 ;
-; Polled: the code looks at the DMA request bit before each byte. Blind: the code does not look.
+; Polled: the code looks at the DMA request bit before each byte. Blind: the code looks only
+;         before the first byte.
 ;         Then the hardware of the SE holds the processor until the chip has the next byte. If the
 ;         byte does not come, the hardware gives a bus error. Thus the routine puts SCSIBusErr in
 ;         the vector during the transfer.
@@ -601,6 +602,7 @@ SCSISendCmd.exit:
 ;        D3.L  6 = bDMAR
 ;        D4.W  low byte $FF = write, 0 = read, 1 = compare. Bit 15 = blind
 ;        A3.L  SCSI chip
+;        A6.L  frame of SCSIMgr
 ; Out:   D0.W  0, or scPhaseErr, scCompareErr, scBusTOErr, scCommErr. Z flag agrees
 ;        D2.L  number of bytes, as before
 ; Uses:  D0, D1, D5, D6, A0, A2

@@ -61,7 +61,7 @@ RmvTime:
         MOVEA.L   TimeVars,A1
         MOVE.L    TTAppoint(A1),D0
         CMP.L     A0,D0
-        BNE.S     RmvTime.exit                  ; the timer operates for a different task
+        BNE.S     RmvTime.exit                  ; the timer operates for a different task, or for none
         BSR.S     TimeSelectTask
 RmvTime.exit:
         RTS
@@ -92,7 +92,8 @@ PrimeTime:
         ; If the task is the active one, the instruction above wrote the new time into its tmCount.
         ; The two values are then the same, and the routine does not change the timer. The new
         ; time starts at the last start of the timer, not at this call. If it is shorter than the
-        ; time in TTInt, the task ends at the end of that time.
+        ; time in TTInt, the task ends at the end of that time. With a time of 0, its routine does
+        ; not start.
         MOVEA.L   D1,A1
         CMP.L     tmCount(A1),D0
         BGE.S     PrimeTime.taskOK              ; the new task has no shorter time
@@ -105,8 +106,8 @@ PrimeTime:
         ; approximately 83 ms too small. Thus it can be 0 or negative. All tasks that waited before
         ; this call end after their time. If the new tmCount becomes 0, the new task does not wait,
         ; and its routine does not start. For example, the active task has 80 ms, the timer is 1 ms
-        ; after 0, and the new task has 2 ms. The PrimeTime of System 4.0 to 4.3 and 6.0.8 starts this
-        ; task at the correct time.
+        ; after 0, and the new task has 2 ms. The PrimeTime of System 4.0 to 4.3 and 6.0.8 starts
+        ; this task at the correct time.
         MOVEQ     #0,D1
         MOVEA.L   VIA,A1
         MOVE.B    vT2CH(A1),D1

@@ -10,6 +10,7 @@
 ;
 ; PROCEDURE PenNormal
 ;
+; In:    (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, A0
 ; Apple: QuickDraw/Classic/Lines.m.a:386-399

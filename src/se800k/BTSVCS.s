@@ -121,6 +121,7 @@ BTSVCS:
 ; BTCB, the control block of the B-tree code. It does not close the FCB.
 ;
 ; In:    D0.W  refnum of the file
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes
 ; Uses:  D0
 ; Apple: OS/HFS/BTSVCS.a:146-179
@@ -176,6 +177,7 @@ BTDelete:
 ;
 ; In:    D0.W  refnum of the B-tree file
 ;        A0.L  key
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) or an error of GetNode
 ; Uses:  D0
 ; Apple: OS/HFS/BTSVCS.a:203-439. That version also counts the writes
@@ -386,6 +388,7 @@ BTFlush:
 ; blocks in memory, if CacheFlag is zero and the cache has sufficient clean buffers.
 ;
 ; In:    D0.W  refnum of the file
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes. For an off-line volume it is the refnum
 ; Uses:  D0
 ; Apple: OS/HFS/BTSVCS.a:464-518
@@ -454,6 +457,7 @@ BTGetRecord:
 ; In:    D0.W  refnum of the B-tree file
 ;        D1.W  how many records to move: 1 = the next record, 0 = the same record, -1 = the previous
 ;        record
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) if there is no marker or no
 ;        such record, or an error of GetNode
 ;        A0.L  key of the record, in the cache
@@ -537,6 +541,7 @@ VBTGETRECORD.exit:
 ; In:    A3.L  node to release, or 0
 ;        D3.L  number of the next node
 ;        A4.L  BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes
 ;        A3.L  the new node, or 0 after an error
 ; Uses:  D0-D2, A0, A3
@@ -561,6 +566,7 @@ GRGetNode.exit:
 ; Releases node A3. A part of VBTGETRECORD.
 ;
 ; In:    A3.L  node to release, or 0
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes
 ;        A3.L  0
 ; Uses:  D0, D1, A0, A3
@@ -603,6 +609,7 @@ BTINSERT:
 ;        A0.L  key
 ;        A1.L  data of the record
 ;        D1.W  length of the data
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btexists($21), btnoFit($23), or the code of
 ;        a different error
 ;        D2.L  node that has the new record
@@ -904,6 +911,7 @@ BTOpen:
 ; In:    D0.W  refnum of the file
 ;        A0.L  routine that compares two keys
 ;        A1.L  cache for the nodes
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btbadHdr($25), or an error of
 ;        _NewPtr or GetBlock
 ; Uses:  D0
@@ -1014,11 +1022,13 @@ BTSearch:
 ; In:    D0.W  refnum of the B-tree file
 ;        A0.L  key
 ;        D2.L  node to look in first, or 0 (Apple: the hint)
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) or an error of GetNode
 ;        A0.L  key of the record, in the cache. Only if the key is found
 ;        A1.L  data of the record, in the cache. Only if the key is found
 ;        D1.W  length of the data. After btnotfound: the index where a record with this key must go
-;        D2.L  node that has the record. After btnotfound: the leaf where a record with this key must go
+;        D2.L  node that has the record. After btnotfound: the leaf where a record with this key
+;        must go
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/HFS/BTSVCS.a:1214-1293
 ;---------------------------------------------------------------------------------------------------
@@ -1031,7 +1041,8 @@ VBTSEARCH:
         TST.L     D2
         BEQ.S     VBTSEARCH.tree                ; no node number from the caller
         MOVEQ     #0,D1                         ; no options
-        ; A bug: after an error, the branches after GetNode and RelNode go to .release without a result
+        ; A bug: after an error, the branches after GetNode and RelNode go to .release without a
+        ; result
         ;        code on the A6 stack. The code there pulls a word that is not a result. Thus A6 is
         ;        2 bytes too high, and the routine gets incorrect registers and an incorrect return
         ;        address. Apple's source of 1994 has the same code. The RelNode of this ROM does
@@ -1110,6 +1121,7 @@ BTUpdate:
 ;
 ; In:    D0.W  refnum of the B-tree file
 ;        D2.L  number of the node
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: chnotfound(3) if the node is not in the
 ;        cache, or a different error
 ; Uses:  D0
@@ -1159,6 +1171,7 @@ BTCleanUp:
 ; from the root to the leaf, and one index record.
 ;
 ; In:    D0.W  refnum of the B-tree file
+;        A6.L  the file system stack
 ; Out:   A4.L  BTCB
 ;        A6.L  lower by the size of the variables
 ; Uses:  A4, A6

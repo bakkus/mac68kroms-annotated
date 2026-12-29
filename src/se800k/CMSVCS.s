@@ -89,6 +89,7 @@
 ;        A0.L  name
 ;        D1.L  low byte: cdrDirRec or cdrFilRec. Low byte of the high word: file type for filTyp
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmexists($31), cmnotfound($30) if there is
 ;        no such ParID, or a different error
 ;        D1.L  DirID of the new directory. For a file the value has no use
@@ -238,6 +239,7 @@ CMCreateCN.exit:
 ; In:    D0.L  ParID of the item, or the DirID of a directory
 ;        A0.L  name, or 0 if D0 is a DirID
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30), cmnotempty($32), cmRootCN,
 ;        or an error of BTDelete or GetNode
 ; Uses:  D0
@@ -322,6 +324,7 @@ CMDELETECN.exit:
 ;        A0.L  name, or 0 if D0 is a DirID
 ;        D2.L  node to look in first, or 0
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30) or an error of GetNode
 ;        A0.L  key of the record
 ;        A1.L  data of the record
@@ -353,6 +356,7 @@ CMGETCN:
 ; In:    D0.L  DirID of the directory
 ;        D1.W  number of the item, from 1
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30) if there is no such
 ;        directory or item, or an error of GetNode
 ;        A0.L  key of the record
@@ -414,6 +418,7 @@ CMGETOFF.exit:
 ; In:    D0.L, A0.L  the item to move: ParID and name, or DirID and 0
 ;        D1.L, A1.L  the new directory, also as ParID and name, or DirID and 0
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30), cmexists($31) if the name
 ;        is in use there, badMovErr, or a different error
 ;        D2.L  node that has the moved record
@@ -599,6 +604,7 @@ CMMOVECN.exit:
 ;        A1.L  new name
 ;        D2.L  node to look in first, or 0
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30), cmexists($31), or a
 ;        different error
 ;        D2.L  node that has the record
@@ -720,6 +726,7 @@ CMRENAMECN.exit:
 ;
 ; In:    D2.L  the node, from CMGETCN
 ;        A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes
 ; Uses:  D0, A4. A3 also, if CMFlush writes the MDB
 ; Apple: OS/HFS/CMSVCS.a:973-1010
@@ -754,7 +761,7 @@ CMUpdateCN.exit:
 ; routines that use the variables call this first. Thus a patch of this one vector can get control
 ; in all of them.
 ;
-; In:    none. All registers go to VCMSETUP
+; In:    A6.L  the file system stack. All registers go to VCMSETUP
 ; Out:   A4.L, A6.L  as from VCMSETUP
 ; Uses:  A4, A6
 ; Name:  Apple, CMSVCS.a:1035
@@ -771,6 +778,7 @@ CMSetUp:
 ; data record at cdrOff. That routine removes the space at its end. The routine does not clear the
 ; space.
 ;
+; In:    A6.L  the file system stack
 ; Out:   A4.L  the variables
 ;        A6.L  the same address, lenCMVars below the value before the call
 ; Uses:  A4, A6

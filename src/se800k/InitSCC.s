@@ -16,12 +16,12 @@ SCCInitTable:
         DC.B      1,$01                         ; enable the interrupts from the inputs
 ; Channel A.
         DC.B      9,$80                         ; reset channel A
-        DC.B      4,$4C
-        DC.B      3,$C0
-        DC.B      15,$08
-        DC.B      0,$10
-        DC.B      0,$10
-        DC.B      1,$01
+        DC.B      4,$4C                         ; clock / 16, 2 stop bits, no parity
+        DC.B      3,$C0                         ; 8 bits of data, the receiver is off
+        DC.B      15,$08                        ; interrupt when the DCD input changes
+        DC.B      0,$10                         ; clear the interrupts from the inputs
+        DC.B      0,$10                         ; the second time
+        DC.B      1,$01                         ; enable the interrupts from the inputs
         DC.B      9,$0A                         ; enable the interrupts of the chip. It gives no vector
 
 ;---------------------------------------------------------------------------------------------------

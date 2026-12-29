@@ -12,6 +12,7 @@
 ; PROCEDURE FramePoly(poly: PolyHandle)
 ;
 ; In:    4(SP).L  the polygon
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Polygons.m.a:139-146
@@ -28,6 +29,7 @@ FramePoly:
 ; PROCEDURE PaintPoly(poly: PolyHandle)
 ;
 ; In:    4(SP).L  the polygon
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Polygons.m.a:151-156
@@ -44,6 +46,7 @@ PaintPoly:
 ; PROCEDURE ErasePoly(poly: PolyHandle)
 ;
 ; In:    4(SP).L  the polygon
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Polygons.m.a:161-166
@@ -60,6 +63,7 @@ ErasePoly:
 ; PROCEDURE InvertPoly(poly: PolyHandle)
 ;
 ; In:    4(SP).L  the polygon
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Polygons.m.a:171-176
@@ -78,6 +82,7 @@ InvertPoly:
 ;
 ; In:    8(SP).L  the polygon
 ;        4(SP).L  address of the pattern, 8 bytes
+;        (A5).L   address of the QuickDraw globals
 ; Out:   fillPat of the port = the pattern
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw/Classic/Polygons.m.a:181-194

@@ -4,9 +4,9 @@
 ;
 ; These drivers send and receive bytes through the 2 channels of the SCC chip. Port A is the modem
 ; port, and port B is the printer port. Each port has an input driver and an output driver. At the
-; start, InitIOMgr calls this resource. SerInstall then makes a DCE for each
-; of the 4 drivers, with the reference numbers -6 to -9. It does not open them. The Device Manager
-; is in IOCORE.s, with the DCE and the queue of requests.
+; start, InitIOMgr calls this resource. SerInstall then makes a DCE for each of the 4 drivers, with
+; the reference numbers -6 to -9. It does not open them. The Device Manager is in IOCORE.s, with the
+; DCE and the queue of requests.
 ;
 ; OPEN AND CLOSE. The output driver does the work for the 2 drivers of a port. OpenInstall makes the
 ; variables, puts the interrupt handlers into the tables, and sets up the chip. The open routine of
@@ -75,7 +75,7 @@
 ;---------------------------------------------------------------------------------------------------
 _SERD_0_:
         BRA.S     SerInstall
-        DC.W      0
+        DC.W      0                             ; flags
         DC.B      'SERD'                        ; the type of this resource
         DC.W      0                             ; its ID
         DC.W      3                             ; version 3. SerInstall puts the same number into the DCEs
@@ -122,18 +122,18 @@ SerInstall.AIn:
         DC.B      ' '
 SerInstall.AOut:
         DC.W      1<<14+1<<11+1<<10+1<<9        ; locked, does status, control and write calls
-        DC.W      0,0,0
+        DC.W      0,0,0                         ; no periodic call, no events, no menu
         DC.W      AOutOpen-SerInstall.AOut,AOutPrime-SerInstall.AOut,AControl-SerInstall.AOut,AStatus-SerInstall.AOut,AOutClose-SerInstall.AOut
         DC.B      5,'.AOut'
 SerInstall.BIn:
         DC.W      1<<14+1<<11+1<<10+1<<8
-        DC.W      0,0,0
+        DC.W      0,0,0                         ; no periodic call, no events, no menu
         DC.W      BInOpen-SerInstall.BIn,BInPrime-SerInstall.BIn,BControl-SerInstall.BIn,BStatus-SerInstall.BIn,SerInClose-SerInstall.BIn
         DC.B      4,'.BIn'
         DC.B      ' '
 SerInstall.BOut:
         DC.W      1<<14+1<<11+1<<10+1<<9
-        DC.W      0,0,0
+        DC.W      0,0,0                         ; no periodic call, no events, no menu
         DC.W      BOutOpen-SerInstall.BOut,BOutPrime-SerInstall.BOut,BControl-SerInstall.BOut,BStatus-SerInstall.BOut,BOutClose-SerInstall.BOut
         DC.B      5,'.BOut'
 
@@ -416,8 +416,9 @@ ToInitSCC.rules:                                ; For each value: rotate left by
         DC.B      12,$C0,$01                    ; register 3: receiver on
         DC.B      11,$60,$0A                    ; register 5: RTS on, transmitter on
 SerInitData:
-        ; The set-up of a channel, in this order: value, register. A register number of $FF means: the byte
-        ; before it is the register, and the value is the next of the 9 bytes from svStopBits.
+        ; The set-up of a channel, in this order: value, register. A register number of $FF means:
+        ; the byte before it is the register, and the value is the next of the 9 bytes from
+        ; svStopBits.
         DC.B      $02,9                         ; no interrupts from the chip, the chip gives no vector
         DC.B      4,$FF                         ; svStopBits
         DC.B      1,$FF                         ; svWR1AVal
@@ -433,7 +434,7 @@ SerInitData:
         DC.B      $01,14                        ; baud rate generator on
         DC.B      $A8,15                        ; interrupts for a change of break, CTS and DCD
         DC.B      $10,0                         ; reset the external/status interrupt, 2 times
-        DC.B      $10,0
+        DC.B      $10,0                         ; the second time
         DC.B      1,$FF                         ; svWReqPin: the interrupts of the channel
         DC.B      $0A,9                         ; interrupts from the chip on
 
@@ -755,8 +756,7 @@ AControl:
 ; In:    A0.L  parameter block
 ;        A1.L  DCE
 ; Out:   D0.W  0 or controlErr. If the call is in the queue, also in the parameter block. KillIO
-;        does not set D0: it stays 0, as
-;        GoDriver gave it
+;        does not set D0: it stays 0, as GoDriver gave it
 ; Uses:  D0-D4, A0, A2-A4, and what the driver and the completion routine change, but not A1
 ; Apple: Patches/PatchPlusROM.a:5773-5787. It has only calls 8, 13 and 16, the ROM has the others.
 ;---------------------------------------------------------------------------------------------------
@@ -1045,7 +1045,7 @@ CtlClrBrk:
 ;
 ; Control call 12, SerSetBrk: starts a break. Before that, it waits until the SCC sent its last
 ; byte, but only for 65536 tests. The break continues until the next write to SCC register 5.
-; Calls 11, 17 and 18, a new set-up, and the flow control with DTR write this register.
+; Calls 11, 17 and 18, a new set-up, a close, and the flow control with DTR write this register.
 ;
 ; Name:  ours
 ; In:    A2.L  the variables of the port
@@ -1133,8 +1133,9 @@ CtlSetSpd.exit:
 ;---------------------------------------------------------------------------------------------------
 ; CtlHoldOut                                                                                $032122
 ;
-; Control call 21: stops the output, but only if fXOn is on. An XOn, or call 22, starts it again.
-; Apple's book says that call 24 does this also, but CtlForceXOn does not change svXOFFlag.
+; Control call 21: stops the output, but only if fXOn is on. An XOn, call 22, or a call 10 or 14
+; that turns fXOn off, starts it again. Apple's book says that call 24 does this also, but
+; CtlForceXOn does not change svXOFFlag.
 ;
 ; Name:  ours
 ; In:    A2.L  the variables of the port
@@ -1912,7 +1913,7 @@ ExtBIntHnd:
 ;
 ; Name:  ours, NewExtAIntHnd in PatchPlusROM.a:6164
 ; In:    A0, A1  the read and write addresses of the SCC channel
-;        D0.B  the status: bit 7 = break, bit 5 = CTS
+;        D0.B  the status: bit 7 = break, bit 5 = CTS, bit 3 = DCD
 ;        D1.B  the bits that changed
 ; Out:   none
 ; Uses:  D0-D2, A0-A3, and what the driver and the completion routine change
@@ -1942,8 +1943,9 @@ ExtAIntHnd.noEvent:
         BMI.S     ExtAIntHnd.break
         LSL.B     #2,D0                         ; bit 5 (CTS) goes to bit 7
         SMI       svCTSFlag(A2)
-        ; After 80 changes in the same tick, the handler turns off the interrupt for the CTS line.
-        ; Only the source of Apple gives the cause: the code finds a clock signal on the handshake line
+        ; After 80 changes in the same tick, the handler turns off the interrupts for CTS and DCD.
+        ; Only the source of Apple gives the cause: the code finds a clock signal on the handshake
+        ; line
         ; (PatchPlusROM.a:6190-6191).
         CMPI.W    #80,svHSCount(A2)
         BCS.S     ExtAIntHnd.sameClock

@@ -11,6 +11,7 @@
 ;
 ; In:    4(SP).W  the new top, in global coordinates
 ;        6(SP).W  the new left, in global coordinates
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the arguments
 ; Uses:  D0, D1, A0
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:452-474
@@ -70,6 +71,7 @@ OFSRECT:
 ;
 ; In:    4(SP).W  the new vertical coordinate
 ;        6(SP).W  the new horizontal coordinate
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the arguments
 ; Uses:  D0, D1, A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:480-502
@@ -101,6 +103,7 @@ QDPop4B:
 ; Makes the clip region of the current port equal to a rectangle.
 ;
 ; In:    4(SP).L  the address of the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:508-517

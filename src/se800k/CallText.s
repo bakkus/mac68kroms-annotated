@@ -13,6 +13,7 @@
 ;
 ; In:    4(SP).L  the address of the characters
 ;        8(SP).W  the number of characters
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. The text routine removes the arguments
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: Text.a:227-244

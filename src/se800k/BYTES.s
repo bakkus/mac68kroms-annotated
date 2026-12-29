@@ -136,9 +136,10 @@ XMunger:
 ;
 ; If fewer bytes than the pattern length stay after the offset, the routine makes the pattern
 ; shorter and continues. Then all these bytes must be equal to the first bytes of the pattern. A
-; pattern that is longer than all the data gives the result -1.
+; pattern that is longer than all the data gives the result -1. If no byte stays after the
+; offset, the loop does not stop at the length 0. It compares up to 65536 bytes after the data.
 ;
-; There are 2 faults. The routine does not examine if the offset is in the block. With pattern
+; There are 2 more faults. The routine does not examine if the offset is in the block. With pattern
 ; length 0, the new bytes then go to memory after the block. The compare loop counts with DBF, which
 ; uses only 16 bits. For a pattern of more than 65536 bytes, the loop compares only a part of it.
 ;
@@ -310,7 +311,7 @@ mungeInsert:
         ADD.L     D4,D0
         MOVEA.L   A2,A0
         BSR.S     shs
-        BNE.S     MungeTryDelete.goHome         ; no memory
+        BNE.S     MungeTryDelete.goHome         ; an error, for example no memory
         MOVEA.L   (A2),A1                       ; read the address again: the block can be at a new position
         ADDA.L    D2,A1
         MOVEA.L   A1,A0
@@ -340,7 +341,7 @@ MungeTryDelete.resize:
         MOVE.L    D5,D0
         ADD.L     D1,D0
         BSR.W     shs
-        BNE.S     MungeTryDelete.goHome         ; no memory
+        BNE.S     MungeTryDelete.goHome         ; an error, for example no memory
         TST.L     D1
         BMI.S     MungeTryDelete.putNew         ; shorter: the tail is already in its position
         BSR.S     MoveTail                      ; longer: now there is space for the tail
@@ -464,7 +465,7 @@ PtrToHand:
 ; Apple: Toolbox/Munger/Munger.a:477-479
 ;---------------------------------------------------------------------------------------------------
 cloneCommon:
-        BNE.S     cloneNoRoom                   ; no memory
+        BNE.S     cloneNoRoom                   ; an error of the memory call
         MOVEQ     #0,D2                         ; offset 0: the start of the block
 
 ;---------------------------------------------------------------------------------------------------
@@ -524,7 +525,7 @@ HandAndHand:
         BMI.S     handRest                      ; error in the destination
         ADD.L     D1,D0
         _SetHandleSize
-        BNE.S     handRest                      ; no memory
+        BNE.S     handRest                      ; an error, for example no memory
         MOVEA.L   (A1),A1                       ; read the address after the calls that move memory
         BSR.S     clone2Common
         BRA.S     handRest
@@ -551,7 +552,7 @@ PtrAndHand:
         MOVE.L    D0,D2                         ; D2 = initial length = offset of the copy
         ADD.L     D1,D0
         _SetHandleSize
-        BNE.S     cloneNoRoom                   ; no memory
+        BNE.S     cloneNoRoom                   ; an error: no memory, or a purged handle
         BRA.S     clone2Common
 
 ;---------------------------------------------------------------------------------------------------
@@ -582,6 +583,7 @@ PtrAndHand:
 ;        4(SP).L  return address for the method
 ;        8(SP).L  handle of the object. Its first word is the class number.
 ;        MASuperTab  handle to a table with the superclass of each class, 0 = none
+;        A5.L  the globals of the program: the base of a method offset with bit 0 = 0
 ;        MAErrProc  routine for a method that does not exist
 ; Out:   none. The method gets the stack with its return address and the object.
 ; Uses:  D0-D2, A0, A1, and what the method or the routine in MAErrProc changes
@@ -1363,7 +1365,7 @@ FixATan2.atanTable:
         DC.L    $3FFFA073                       ; a0, near 1
         DC.L    $EAB64EBE                       ; a1, near -1/3
         DC.L    $0C62F72C                       ; a2, near 1/5
-        DC.L    $F88C77F2                       ; a3, near -1/9
+        DC.L    $F88C77F2                       ; a3, near -0.116. The series of the arctangent has -1/7 here
         DC.L    $035E92FE                       ; a4
         DC.L    $FF3FFE62                       ; a5
 

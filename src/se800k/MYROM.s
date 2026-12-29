@@ -48,9 +48,9 @@
 ;        interrupts on, ADB, test the other RAM,
 ;        drivers, cursor, gray screen
 ;     7. BootMe: call FindStartupDevice                     MYBOOT.s
-;     8. FindStartupDevice: look for a startup disk,        FindStartupDevice.s
-;        load the drivers of the SCSI disks,                SCSIBoots.s
-;        read the boot blocks, show the Happy Mac     CritErr.s (the picture)
+;     8. FindStartupDevice: find the disk,                  FindStartupDevice.s
+;        load the SCSI drivers,                             SCSIBoots.s
+;        read the boot blocks, show the Happy Mac           CritErr.s (the picture)
 ;     9. BootMe: execute the code in the boot blocks, open  MYBOOT.s
 ;        the System file, start the first application
 ;

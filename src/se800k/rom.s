@@ -46,8 +46,8 @@
 ; The constants are in include/. apple.inc has Apple's names, lowmem.inc has the low-memory
 ; variables, and ours.inc has the names that are not from Apple.
 ;
-; ADDRESSES. The comments of a file have no ROM address if it is at another address in another ROM. After the
-; assembler wrote the file .o, this gives the address of each label in this ROM:
+; ADDRESSES. The comments of a file have no ROM address if it is at another address in another ROM.
+; After the assembler wrote the file .o, this gives the address of each label in this ROM:
 ;
 ;     m68k-linux-gnu-nm -n se800k.o
 

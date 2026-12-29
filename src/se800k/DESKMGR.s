@@ -259,6 +259,7 @@ SendRunMsg.newDisk:
 ;
 ; In:    8(SP).L  address of the event record
 ;        4(SP).L  the window, or 0
+;        A5.L  the globals of the program, for the rectangle of the main screen (screenBits)
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the window definition functions, the routines in DeskHook,
 ;        CloseOrnHook and DragHook, an FKEY resource, ResErrProc, EjectNotify, the grafProcs of the

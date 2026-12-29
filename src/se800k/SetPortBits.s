@@ -10,6 +10,7 @@
 ; screen.
 ;
 ; In:    4(SP).L  the address of the BitMap record
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:401-417
@@ -33,6 +34,7 @@ Copy8Pop4:
 ; Sets the background pattern of the current port. The copy of the 8 bytes is in SetPortBits.
 ;
 ; In:    4(SP).L  the address of the pattern
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:423-430

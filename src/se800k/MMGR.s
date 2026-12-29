@@ -85,12 +85,12 @@
 ; Starts the Menu Manager with a special menu bar definition routine (MBDF). The routine loads the
 ; MBDF, makes the menu list, and records the variant in the list.
 ;
-; There are 2 faults here. Inside Macintosh gives this routine one argument, the resource number. The
-; code removes 2 words from the stack: the resource number and the variant. If a program gives one
-; argument, the word above it becomes the resource number. At the return, SP is 2 bytes too high.
-; Also, CallMBarProc always gets MBDF 0 again. Thus a different MBDF has no effect in this ROM, and
-; only the variant stays. System 4.1 (1987) corrects the 2 faults: its patch for the SE, PTCH 630, has a
-; new InitProcMenu (offset $1B64) and a new CallMBarProc (offset $25B8).
+; There are 2 faults here. Inside Macintosh gives this routine one argument, the resource number.
+; The code removes 2 words from the stack: the resource number and the variant. If a program gives
+; one argument, the word above it becomes the resource number. At the return, SP is 2 bytes too
+; high. Also, CallMBarProc always gets MBDF 0 again. Thus a different MBDF has no effect in this
+; ROM, and only the variant stays. System 4.1 (1987) corrects the 2 faults: its patch for the SE,
+; PTCH 630, has a new InitProcMenu (offset $1B64) and a new CallMBarProc (offset $25B8).
 ;
 ; In:    4(SP).W  variant for the MBDF
 ;        6(SP).W  resource number of the MBDF
@@ -275,7 +275,8 @@ ClearMList.next:
 ; In:    none
 ; Out:   TheMenu  0
 ; Uses:  D0, A0, A1
-; Apple: Toolbox/MenuMgr/MenuMgr.a:568-602. In 1994 the routine disposes of the list and makes a new one
+; Apple: Toolbox/MenuMgr/MenuMgr.a:568-602. In 1994 the routine disposes of the list and makes a new
+;        one
 ;---------------------------------------------------------------------------------------------------
 ClearMenuBar:
         BSR.W     GetA0List                     ; only the test for a purged list is important here
@@ -297,7 +298,8 @@ ClearMenuBar:
 ;        6(SP).L  menu handle
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the menu bar definition routine and ResErrProc change
-; Apple: Toolbox/MenuMgr/MenuMgr.a:842-1045. In 1994 the list has no limit of 16 menus: Munger makes it
+; Apple: Toolbox/MenuMgr/MenuMgr.a:842-1045. In 1994 the list has no limit of 16 menus: Munger makes
+;        it
 ;        larger. Submenus have their own list
 ;---------------------------------------------------------------------------------------------------
 InsertMenu:
@@ -385,7 +387,8 @@ GetIndex.found:
 ; In:    4(SP).W  menu number
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
-; Apple: Toolbox/MenuMgr/MenuMgr.a:681-756. In 1994 Munger removes the entry, and the MBDF calculates the
+; Apple: Toolbox/MenuMgr/MenuMgr.a:681-756. In 1994 Munger removes the entry, and the MBDF
+;        calculates the
 ;        left edges. Submenus have their own list
 ;---------------------------------------------------------------------------------------------------
 DeleteMenu:
@@ -444,7 +447,8 @@ DrawMBar:
 ; In:    none
 ; Out:   none
 ; Uses:  D0, D1, A0, and what the menu bar definition routine and ResErrProc change
-; Apple: Toolbox/MenuMgr/MenuMgr.a:1058-1099. In 1994 the routine also calls HiliteMenu before and after
+; Apple: Toolbox/MenuMgr/MenuMgr.a:1058-1099. In 1994 the routine also calls HiliteMenu before and
+;        after
 ;---------------------------------------------------------------------------------------------------
 DrawMenuBar:
         BSET      #7,AlarmState                 ; the alarm flashes the apple: bit 7 = 1 records that the apple has its usual look
@@ -462,7 +466,8 @@ DrawMenuBar:
 ; In:    4(SP).W  menu number, 0 = no menu
 ; Out:   TheMenu  the menu with the inverted title, 0 = none
 ; Uses:  D0-D2, A0, A1, and what the menu bar definition routine and ResErrProc change
-; Apple: Toolbox/MenuMgr/MenuMgr.a:1169-1239. In 1994 the routine draws no title if the menu bar has a
+; Apple: Toolbox/MenuMgr/MenuMgr.a:1169-1239. In 1994 the routine draws no title if the menu bar has
+;        a
 ;        height of 3 or less
 ;---------------------------------------------------------------------------------------------------
 HiliteMenu:
@@ -878,8 +883,8 @@ DrawTheMenu:
 ; GetTheMProc                                                                               $00CD0A
 ;
 ; Gets the address of the menu definition routine (MDEF) of a menu. It loads the MDEF if it is not
-; in memory, and locks it. It does not examine the result of the load.
-; The caller pushes the arguments first, and then calls A0.
+; in memory, and locks it. It does not examine the result of the load. The caller pushes the
+; arguments first, and then calls A0.
 ;
 ; If the menu has no MDEF, the result is the address of NoMenuProc.
 ;
@@ -1047,7 +1052,8 @@ CallChoose.wait:
 ; In:    none
 ; Out:   4(SP).L  handle to the copy
 ; Uses:  D0, A0, A1
-; Apple: Toolbox/MenuMgr/MenuMgr.a:2883-2946. In 1994 HandToHand makes the copy, because the list can have
+; Apple: Toolbox/MenuMgr/MenuMgr.a:2883-2946. In 1994 HandToHand makes the copy, because the list
+;        can have
 ;        different sizes. The copy has no system menus
 ;---------------------------------------------------------------------------------------------------
 GetMenuBar:
@@ -1072,7 +1078,8 @@ CopyMList:
 ; In:    4(SP).L  handle to a menu list
 ; Out:   none
 ; Uses:  D0, A0, A1
-; Apple: Toolbox/MenuMgr/MenuMgr.a:2967-3000. In 1994 the routine disposes of the current list, and uses
+; Apple: Toolbox/MenuMgr/MenuMgr.a:2967-3000. In 1994 the routine disposes of the current list, and
+;        uses
 ;        a copy of the given list
 ;---------------------------------------------------------------------------------------------------
 SetMenuBar:
@@ -1132,7 +1139,8 @@ DisposeMenu.done:
 ; In:    4(SP).W  menu number, 0 = the full menu bar
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the menu bar definition routine and ResErrProc change
-; Apple: Toolbox/MenuMgr/MenuMgr.a:1101-1143. In 1994 only one title can be inverted. For a menu number,
+; Apple: Toolbox/MenuMgr/MenuMgr.a:1101-1143. In 1994 only one title can be inverted. For a menu
+;        number,
 ;        the routine clears that title or calls HiliteMenu
 ;---------------------------------------------------------------------------------------------------
 FlashMenuBar:
@@ -1620,14 +1628,16 @@ CalcMenuSize:
 MenuStripArg:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
-; No code goes here: the ROM has no branch, address or trap for it. These instructions set the condition codes to "equal" if an item or
-; its menu is disabled. The same 16 bytes are the last part of EnableTest in MDEF 0 ($038F10).
-        DC.W      $2053                         ; MOVEA.L (A3),A0: A3 = menu handle
-        DC.W      $2028,$000A                   ; MOVE.L menuEnable(A0),D0
-        DC.W      $0900                         ; BTST D4,D0: D4 = item number
-        DC.W      $6704                         ; BEQ to the RTS
-        DC.W      $0800,$0000                   ; BTST #0,D0: the full menu
-        DC.W      $4E75                         ; RTS
+        ; No code comes to these 6 instructions: the ROM has no branch, address or trap for them.
+        ; They test if an item is enabled. A3 has the menu handle, D4 the item number. The same 16
+        ; bytes are the last part of EnableTest in MDEF 0 ($038F10).
+        MOVEA.L   (A3),A0
+        MOVE.L    menuEnable(A0),D0
+        BTST      D4,D0
+        BEQ.S     CalcMenuSize.exit             ; not enabled: the condition code is "equal"
+        BTST      #0,D0                         ; the full menu
+CalcMenuSize.exit:
+        RTS
 
 ;---------------------------------------------------------------------------------------------------
 ; NewMenu                                                                                   $00CFF6
@@ -1920,8 +1930,8 @@ GetGoodIndex.ok:
 ;---------------------------------------------------------------------------------------------------
 InsertTheItem:
         ; Find the position. For the number after the last item, D1 points to the zero byte at
-        ; the end of the menu. A fault: D5 can be 0 or negative, and D1 is then 0.
-        ; _Munger then moves the bytes from address 0 up.
+        ; the end of the menu. A fault: D5 can be 0 or negative, and D1 is then 0. _Munger then
+        ; moves the bytes from address 0 up.
         BSR.S     GetGoodIndex                  ; D5 = the number, not more than the count plus one
         MOVE.W    D5,D0
         MOVEA.L   (A3),A0
@@ -1958,7 +1968,7 @@ InsertTheItem.copy:
         MOVE.L    A2,-(SP)                      ; the record
         MOVE.L    D2,-(SP)                      ; its length
         _Munger
-        ADDQ.W    #4,SP                         ; the result is not necessary
+        ADDQ.W    #4,SP                         ; a fault: no test for an error. If there is no memory, the item is not in the menu, and the enable bits can be incorrect
         TST.B     -niFlags(A6)
         BEQ.S     InsertTheItem.done
         MOVE.L    A3,-(SP)                      ; there was a ( in the text: disable the item. From item 32 up, it clears an incorrect flag (EnableItem)
@@ -2291,6 +2301,7 @@ CountMItems.next:
 ;
 ; In:    4(SP).L  icon handle, or NIL for no icon
 ;        8(SP).L  pointer to the rectangle, in local coordinates
+;        A5.L  address of the pointer to the QuickDraw globals, for thePort
 ; Out:   none
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/MenuMgr/MenuMgr.a:4546-4581

@@ -47,9 +47,9 @@ BTMAINT2:
 ;---------------------------------------------------------------------------------------------------
 ChkNode:
         ; Test 1: the 2 links must be smaller than the number of nodes in the file. 0 is "no link"
-        ;         and is good for a limit above 0. DIVU gives a quotient of 16 bits. If the file has 65536
-        ;         nodes or more, the division overflows and D0 keeps the size of the file. The limit
-        ;         is then the low word of that size, and is incorrect.
+        ;         and is good for a limit above 0. DIVU gives a quotient of 16 bits. If the file has
+        ;         65536 nodes or more, the division overflows and D0 keeps the size of the file. The
+        ;         limit is then the low word of that size, and is incorrect.
         MOVEM.L   D1-D2/A0-A2,-(SP)
         MOVE.W    btcRefNum(A4),D1              ; the file control block of the B-tree file
         MOVEA.L   FCBSPtr,A2
@@ -185,6 +185,7 @@ DeleteRec:
 ; remaining code is in GetRtSib.
 ; In:    A0.L  the buffer of the node
 ;        A4.L  the BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, also when there is no such node. Other = an error from GetNode. The
 ;        flags agree with D0.W
 ;        D1.L  the number of the node at the left, 0 = none
@@ -204,6 +205,7 @@ GetLtSib:
 ; Gets the node at the right of a node, on the same level. It uses the forward link of the node.
 ; In:    A0.L  the buffer of the node
 ;        A4.L  the BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, also when there is no such node. Other = an error from GetNode. The
 ;        flags agree with D0.W
 ;        D1.L  the number of the node at the right, 0 = none
@@ -284,6 +286,7 @@ GetNode:
 ; In:    D1.B  flags for GetBlock (kGBexist, kGBnoRead and others)
 ;        D2.L  the number of the node
 ;        A4.L  the BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, btbadNode = a bad node, other = an error from GetBlock. The flags agree
 ;        with D0.W
 ;        A0.L  the buffer. The caller must release it with RelNode
@@ -406,6 +409,7 @@ GetRecA:
 ; caller must write the type, the height and the links.
 ; In:    D1.L  the number of the node
 ;        A4.L  the BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, other = an error from GetBlock. The flags agree with D0.W
 ;        A0.L  the buffer with the empty node
 ; Uses:  D0, A0
@@ -689,6 +693,7 @@ RelNode:
 ; without a test.
 ; In:    A0.L  the buffer, 0 = none
 ;        D1.B  flags for RelBlock (kRBdirty, kRBtrash, kRBwrite)
+;        A6.L  the file system stack
 ; Out:   D0.W  0 = no error, other = an error of RelBlock. The flags agree with D0.W
 ; Uses:  D0
 ; Apple: OS/HFS/BTMAINT2.a:969-993, without the node check for debug

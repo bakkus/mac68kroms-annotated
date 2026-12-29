@@ -12,6 +12,7 @@
 ; PROCEDURE FrPoly(poly: PolyHandle)
 ;
 ; In:    4(SP).L  the polygon
+;        (A5).L   address of the QuickDraw globals
 ; Out:   The pen is at the last point. A polygon with no points does not move it.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Polygons.m.a:405-435

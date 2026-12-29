@@ -44,6 +44,7 @@ BuildKey.exit:
 ; the MDB are not correct. Then the routine writes the MDB also.
 ;
 ; In:    A2.L  VCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code of BTFlush, also in the condition codes
 ; Uses:  D0. A3 also, if it writes the MDB: FlushMDB loads A3 with FCBSPtr and does not restore it
 ; Apple: OS/HFS/CMMAINT.a:114-150
@@ -126,6 +127,7 @@ CMKeyCmp.exit:
 ;        D2.L  node to look in first, or 0
 ;        A2.L  VCB
 ;        A4.L  catalog variables from CMSetUp
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30) or an error of GetNode
 ;        A0.L  key of the record, in the cache
 ;        A1.L  data of the record, in the cache
@@ -174,6 +176,7 @@ LOCCREC:
 ;        D2.L  node to look in first, or 0. The routine uses it only with a name
 ;        A2.L  VCB
 ;        A4.L  catalog variables from CMSetUp
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: cmnotfound($30) or an error of GetNode
 ;        A0.L  key of the record, in the cache
 ;        A1.L  data of the record, in the cache

@@ -15,6 +15,7 @@
 ;        (A5).L   address of the QuickDraw globals
 ; Out:   dstRgn   the new region
 ;        rgnSave of the port = 0. The memory of rgnBuf is free, but rgnBuf keeps the old handle.
+;        If memory is full, SetHSize stops with system error 25.
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Regions.m.a:304-344
 ;---------------------------------------------------------------------------------------------------

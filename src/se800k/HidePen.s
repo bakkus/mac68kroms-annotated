@@ -11,6 +11,7 @@
 ;
 ; PROCEDURE HidePen
 ;
+; In:    (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, A0
 ; Apple: QuickDraw/Classic/Lines.m.a:274-281
@@ -28,6 +29,7 @@ HidePen:
 ;
 ; PROCEDURE ShowPen
 ;
+; In:    (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, A0
 ; Apple: QuickDraw/Classic/Lines.m.a:289-293

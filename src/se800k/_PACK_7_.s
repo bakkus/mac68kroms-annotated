@@ -31,8 +31,9 @@
 ;
 ; FAULTS. Pack7Select and ScanChar have faults.
 
-; The header of the resource, the same as that of a memory block: a tag and the size. Then comes the offset of the master pointer.
-; DoRomEntry in the Resource Manager reads this offset and makes the handle in the heap zone for the ROM resources.
+; The header of the resource, the same as that of a memory block: a tag and the size. Then comes the
+; offset of the master pointer. DoRomEntry in the Resource Manager reads this offset and makes the
+; handle in the heap zone for the ROM resources.
         DC.L      $C000054E+blkPad,mpPACK7
 
 ;---------------------------------------------------------------------------------------------------
@@ -941,5 +942,5 @@ DecInf:
         ADDQ.W    #3,D2
         BRA.S     DecEnd
 DecPowers:
-        DC.W      10,100,1000,10000
+        DC.W      10,100,1000,10000             ; the powers of 10 from 1 to 4
         DCB.B     blkPad,0                      ; the block has a multiple of 4 bytes in some ROMs (Values.inc)

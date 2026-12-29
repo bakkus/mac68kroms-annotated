@@ -12,6 +12,7 @@
 ; PROCEDURE GetPenState(VAR pnState: PenState)
 ;
 ; In:    4(SP).L  address of the PenState record
+;        (A5).L  address of the QuickDraw globals
 ; Out:   the record has the state
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/Lines.m.a:297-305
@@ -28,6 +29,7 @@ GetPenState:
 ; PROCEDURE SetPenState(pnState: PenState)
 ;
 ; In:    4(SP).L  address of the PenState record
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/Lines.m.a:307-324

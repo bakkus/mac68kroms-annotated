@@ -9,7 +9,7 @@
 ; from a file.
 ;
 ; THE HANDLES. Low memory has the handle of each package, in AppPacks (0 to 7) and App2Packs (8 to
-; 15). A handle of 0 tells that there is no such package. InitPack only finds the resource and keeps
+; 15). A handle of 0 tells that InitPack did not get the resource. InitPack only finds it and keeps
 ; the handle. _InitApplZone calls _InitAllPacks for each new application heap, because the packages
 ; from a file can be in the heap that goes away. InitAllPacks also sets the floating-point
 ; environment (FPState) to its initial condition.
@@ -152,7 +152,7 @@ PackJump:
         LSR.W     #1,D0                         ; the number of the package
         BSR.S     GetPHand                      ; A0 = position of the handle
         TST.L     (A0)
-        BEQ.S     PackJump.noPack               ; no handle: there is no such resource
+        BEQ.S     PackJump.noPack               ; no handle: InitPack did not get the resource
         MOVEA.L   (A0),A0                       ; A0 = the handle
         TST.L     (A0)
         BNE.S     PackJump.loaded               ; the package is in memory

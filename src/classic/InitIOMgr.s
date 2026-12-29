@@ -50,4 +50,4 @@ InitIOMgr.sonyName:
         DC.B      5,'.Sony'
 InitIOMgr.soundName:
         DC.B      6,'.Sound'
-        DC.B      $20
+        DC.B      $20                           ; makes the length even, not part of the name

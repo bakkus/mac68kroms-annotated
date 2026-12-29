@@ -525,14 +525,15 @@ PicItem.longComment:
         MOVEA.L   commentProc(A0),A0
 PicItem.callLong:
         BRA.W     PicCallKill
-        ; Hidden code, as evidence against a company that copies the ROM. A person starts it from a debugger with G
-        ; and the address of this line ($4188A4 when the SE runs). No branch, call or address of the ROM goes to this
-        ; line. A jump to a calculated address is possible. The code copies an image of 32 by 25 points to the top left corner of the screen, and then loops. The image
-        ; has the text STOLEN FROM APPLE COMPUTER and an Apple logo.
-        ; Andy Hertzfeld tells why Apple put such a picture into the ROM of the first Macintosh: Steve Jobs wanted to
-        ; show it in court on the copied machine. See "Stolen From Apple", August 1983,
-        ; https://folklore.org/Stolen_From_Apple.html. The same code and image are in QuickDraw 1984,
-        ; Pictures.a:1121-1160.
+        ; Hidden code, as evidence against a company that copies the ROM. A person starts it from a
+        ; debugger with G and the address of this line ($4188A4 when the SE runs). No branch, call
+        ; or address of the ROM goes to this line. A jump to a calculated address is possible. The
+        ; code copies an image of 32 by 25 points to the top left corner of the screen, and then
+        ; loops. The image has the text STOLEN FROM APPLE COMPUTER and an Apple logo.
+        ; Andy Hertzfeld tells why Apple put such a picture into the ROM of the first Macintosh:
+        ; Steve Jobs wanted to show it in court on the copied machine. See "Stolen From Apple",
+        ; August 1983, https://folklore.org/Stolen_From_Apple.html. The same code and image are in
+        ; QuickDraw 1984, Pictures.a:1121-1160.
         MOVEA.L   (A5),A0                       ; the QuickDraw globals
         MOVEA.L   screenBits(A0),A1             ; baseAddr: the address of the screen
         MOVE.W    screenBits+rowBytes(A0),D0

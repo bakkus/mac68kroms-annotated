@@ -530,7 +530,7 @@ TotePurgeables.notLarger:
 ;---------------------------------------------------------------------------------------------------
 ; CallGZProc                                                                                $00ABF8
 ;
-; Calls the standard GrowZone function of the zone, StdGZ. That function calls the GrowZone
+; Calls the standard GrowZone function of the zone, StdGZ. That function can call the GrowZone
 ; procedure of the user.
 ;
 ; In:    D0.L  the number of bytes that are necessary
@@ -574,7 +574,7 @@ CompactHpNear:
 ;   1. compact the heap
 ;   2. make the application heap larger
 ;   3. purge blocks
-;   4. call the GrowZone procedure, until it gives no more space
+;   4. call StdGZ until it gives no more space. It can call the GrowZone procedure
 ;
 ; Name:  Apple, MemoryMgrInternal.a:1777 (a24BkCompactS)
 ; In:    D0.L  the size, with the header
@@ -1643,10 +1643,10 @@ MakeSpace.exit:
 ; free again.
 ;
 ; There is a fault. Only the space that MakeSpace has at this time gets the header. The remaining
-; space that is necessary stays free. BFindS starts at allocPtr, and can find the free space directly
-; after the block that moves. MakeSpace then comes to the same block again and moves it again, until
-; the block is after the new space. The number of moves is almost the necessary size / the size of the
-; block. Thus a small block is the slowest.
+; space that is necessary stays free. BFindS starts at allocPtr, and can find the free space
+; directly after the block that moves. MakeSpace then comes to the same block again and moves it
+; again, until the block is after the new space. The number of moves is almost the necessary size /
+; the size of the block. Thus a small block is the slowest.
 ;
 ; Examples, at 7.8336 MHz:
 ;
@@ -1662,8 +1662,8 @@ MakeSpace.exit:
 ;   InitCache, _NewPtr of 8652 bytes (a floppy):  481 moves of 2 blocks, 0.20 seconds.
 ;
 ; If allocPtr is 0, BFindS starts at the first block of the zone. If there is a sufficient free
-; block below the group, each block then moves only one time. The flag fNoRvrAlloc of the zone has the
-; same effect. The 1994 source has the same method.
+; block below the group, each block then moves only one time. The flag fNoRvrAlloc of the zone has
+; the same effect. The 1994 source has the same method.
 ;
 ; In:    A1.L  the handle of the block to move
 ;        A2.L  the header of the free space that MakeSpace makes

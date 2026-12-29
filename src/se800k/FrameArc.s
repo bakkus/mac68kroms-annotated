@@ -11,6 +11,7 @@
 ; In:    4(SP).W  arcAngle in degrees, positive = clockwise
 ;        6(SP).W  startAngle in degrees, 0 = up
 ;        8(SP).L  address of the rectangle around the full oval
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: Arcs.a:85-93
@@ -71,6 +72,7 @@ InvertArc:
 ;        8(SP).W  arcAngle
 ;        $A(SP).W startAngle
 ;        $C(SP).L address of the rectangle around the full oval
+;        (A5).L   address of the QuickDraw globals
 ; Out:   fillPat of the port
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: Arcs.a:127-136
@@ -96,6 +98,7 @@ FillArc:
 ; In:    D0.B     the verb
 ;        4(SP).L  the start angle and the arc angle
 ;        8(SP).L  the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Name:  Apple, Arcs.m.a:157

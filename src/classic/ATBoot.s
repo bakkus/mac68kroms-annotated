@@ -143,7 +143,7 @@ ATOpen.mppName:
 ATOpen.netBootName:
         DC.B 8,'.netBoot',0
         DC.B      11,'ATBoot Open'              ; for a debugger. No code reads it
-        DC.W      0
+        DC.W      0                             ; makes the offset of the next routine a multiple of 4
 
 ;---------------------------------------------------------------------------------------------------
 ; ATClose                                                                                   $01E3F6
@@ -505,7 +505,7 @@ send_wksURequestPacket:
 ;        8(SP).L    the object, a Pascal string
 ;        $C(SP).L   the buffer for the replies, nlSize bytes
 ;        $10(SP).L  working memory: the name in the form of the protocol, and at nlPB the parameter
-;        block
+;                   block
 ;        $14(SP).L  the maximum number of replies, in the low word
 ;        $18(SP).L  0 = synchronous, in the low byte
 ;        $1C(SP).L  the time between two packets in units of 8 ticks, in the low byte
@@ -1066,15 +1066,15 @@ sendImageRequest.size:
 ; In:    4(SP).L    the ticks to wait
 ;        8(SP).L    the number of the server, in the low word
 ;        $C(SP).L   the packet with the user request. The caller put the type of the computer and
-;        the user name in it
+;                   the user name in it
 ;        $10(SP).L  the times for the name lookup: bits 7-4 = the number of packets, bits 3-0 = the
-;        interval / 4. 0 = 1 packet, interval 4
+;                   interval / 4. 0 = 1 packet, interval 4
 ;        $14(SP).L  where to write the address of the image
 ;        $18(SP).L  where to write the address of the server
 ;        $1C(SP).L  where to write the user reply, atReplySize bytes
 ; Out:   D0.L  0, atTooBig, atNotFound, atTimedOut, portInUse, portNotCf, or an error of .MPP
 ;        The memory of the image  the caller must release it. After atTimedOut too, the caller gets
-;        its address
+;                                 its address
 ; Uses:  D0-D2, D4, A0, A1. After an error of .MPP also A5
 ; Name:  Apple, GetServer.c:511
 ; Apple: OS/NetBoot/GetServer.c:511-669

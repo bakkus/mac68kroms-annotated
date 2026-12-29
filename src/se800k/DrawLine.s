@@ -18,6 +18,7 @@
 ;
 ; In:    8(SP).L  one end of the line, in local coordinates
 ;        4(SP).L  the other end
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  A0
 ; Apple: QuickDraw/Classic/DrawLine.m.a:42-560

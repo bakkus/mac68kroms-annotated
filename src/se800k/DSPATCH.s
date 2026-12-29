@@ -5,8 +5,8 @@
 ; The 68000 has no instructions that start with $A. Such a word, a trap word, causes an exception,
 ; and the exception comes here. The dispatcher finds the routine for the trap in a table in RAM and
 ; calls it. Programs and the ROM use traps to call the system. A patch changes an address in the
-; table. InitDispatcher makes the 2 tables from DSPTABLE.s. It also
-; selects the entry for the processor: EMT1010, ATRAP68010 or ATrap68020.
+; table. InitDispatcher makes the 2 tables from DSPTABLE.s. It also selects the entry for the
+; processor: EMT1010, ATRAP68010 or ATrap68020.
 ;
 ; THE TRAP WORD. Bit 11 selects one of 2 types.
 ;

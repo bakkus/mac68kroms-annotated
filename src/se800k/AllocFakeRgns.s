@@ -313,7 +313,7 @@ DrawSysAlert:
 ;---------------------------------------------------------------------------------------------------
 ; DrawBox2                                                                                  $001588
 ;
-; Draws a box as the Dialog Manager does: a thin border, then a thick border 3 pixels from it.
+; Draws a box as the Dialog Manager does: a thin line, 2 empty pixels, then a thick line.
 ;
 ; In:    A0    the rectangle. The routine changes it, then puts the same values back
 ; Out:   none
@@ -350,6 +350,7 @@ NoButtons:
 ;
 ; In:    D0.W  ID of the list
 ;        D7.L  the alert table
+;        A5    as for QuickDraw
 ; Out:   A0    procedure of the button, or 0
 ;        Z     1: no list or no procedure
 ; Uses:  D0-D3, A0-A3, SR

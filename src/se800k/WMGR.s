@@ -442,8 +442,8 @@ PaintOne.window:
         MOVE.L    D3,-(SP)
         MOVE.L    A3,-(SP)
         _SectRgn
-        ; This is a bug: PaintWhite and SaveUpdate are words, and these tests read only the high byte.
-        ; If a program writes the word 1, the ROM reads 0.
+        ; This is a bug: PaintWhite and SaveUpdate are words, and these tests read only the high
+        ; byte. If a program writes the word 1, the ROM reads 0.
         TST.B     PaintWhite
         BEQ.S     PaintOne.update               ; do not erase
         MOVE.L    A3,-(SP)
@@ -777,8 +777,8 @@ GetWMgrPort:
         MOVEA.L   (SP)+,A0
         MOVE.L    WMgrPort,(A0)
         JMP       (A1)
-        ; GetCWMgrPort of Apple's source (WindowMgr.a:1288-1293), for the color port. The SE has no Color QuickDraw.
-        ; No code of this ROM refers to it, and the trap table does not have it.
+        ; GetCWMgrPort of Apple's source (WindowMgr.a:1288-1293), for the color port. The SE has no
+        ; Color QuickDraw. No code of this ROM refers to it, and the trap table does not have it.
 GetCWMgrPort:
         MOVEA.L   (SP)+,A1
         MOVEA.L   (SP)+,A0
@@ -832,8 +832,9 @@ CheckUpdate.window:
         PEA       portRect(A3)
         _RectRgn
         MOVE.L    A3,-(SP)
-        ; This is a bug: there is only one SaveVisRgn. The program can be between a BeginUpdate and an
-        ; EndUpdate. Then this pair replaces its copy, and the window of the program gets an empty visRgn.
+        ; This is a bug: there is only one SaveVisRgn. The program can be between a BeginUpdate and
+        ; an EndUpdate. Then this pair replaces its copy, and the window of the program gets an
+        ; empty visRgn.
         _BeginUpDate                            ; draw only in updateRgn
         MOVEA.L   windowPic(A3),A0
         MOVE.L    A0,-(SP)
@@ -1201,8 +1202,8 @@ CloseWindow:
         BSR.S     CancelActivate                ; no more activate events for it
         SUBQ.W    #4,SP                         ; the front window stays on the stack until $00BE2A
         _FrontWindow
-        ; The window shows during this call, thus KillControls erases each control on the screen. A patch
-        ; of Apple hides the window first (WindowMgrPatches.a:398-404).
+        ; A visible window shows during this call, thus KillControls erases each control on the
+        ; screen. A patch of Apple hides the window first (WindowMgrPatches.a:398-404).
         MOVE.L    A3,-(SP)
         _KillControls                           ; dispose of its controls
         MOVEQ     #wDisposeMsg,D0               ; the definition function disposes of its data
@@ -1733,8 +1734,9 @@ CallWindow:
         CLR.B     (SP)                          ; remove the variant from the copy on the stack
         MOVE.W    #-1,RomMapInsert              ; 2 flags, RomMapInsert and TmpResLoad: also look in the ROM, and load the data
         _LoadResource
-        ; This is a bug: no test for an error is here. If the load gives an error, D0 is 0 and the JSR
-        ; goes to address 0. A patch of Apple gives a system error (WindowMgrPatches.a:1457-1466).
+        ; This is a bug: no test for an error is here. If the load gives an error, D0 is 0 and the
+        ; JSR goes to address 0. A patch of Apple gives a system error
+        ; (WindowMgrPatches.a:1457-1466).
         MOVE.L    (A0),D0                       ; LoadResource keeps A0
 CallWindow.inMemory:
         BSET      #7,(A0)                       ; lock the WDEF: bit 7 of the master pointer
@@ -1812,7 +1814,7 @@ CallWCalc.hidden:
 ; Draws a window as active or as not active. If the window has this state before the call, the
 ; routine does not draw. The routine only changes the look: it makes no activate event.
 ;
-; In:    4(SP).B  1 = active, 0 = not active
+; In:    4(SP).B  bit 0: 1 = active, 0 = not active
 ;        6(SP).L  the window
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the window definition function and ResErrProc change
@@ -2466,8 +2468,8 @@ DragWindow:
         MOVE.W    MBarHeight,D1
         ADDQ.W    #4,D1                         ; 4 pixels below the menu bar
         CMP.W     D1,D0
-        ; This is a bug: the compare has no sign. A negative top is larger than D1 here and stays. Then
-        ; the user can move the title bar behind the menu bar.
+        ; This is a bug: the compare has no sign. A negative top is larger than D1 here and stays.
+        ; Then the user can move the title bar behind the menu bar.
         BCC.S     DragWindow.limit              ; the caller has a lower limit
         MOVE.W    D1,D0
 DragWindow.limit:
@@ -2539,7 +2541,7 @@ WMgrGray:
         ; The 50 % gray pattern in 2 parts. DragGrayRgn copies the parts into DragPattern.
         DC.L      $AA55AA55
 WMgrGray2:
-        DC.L      $AA55AA55
+        DC.L      $AA55AA55                     ; the second part, for the other 4 rows
 
 ;---------------------------------------------------------------------------------------------------
 ; DragGrayRgn                                                                               $00C50A
@@ -2724,6 +2726,7 @@ CallDragHook:
 ;
 ; Name:  Apple, WindowMgr.a:3929
 ; In:    D0.L  the routine, 0 = none
+;        A6.L  frame of DragTheRgn, with drSlopRect and drLimitRect, for DragOutOfBounds
 ; Out:   none
 ; Uses:  A0, and what the routine in D0 changes
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:3929-3934, 3941-3982
@@ -2786,6 +2789,7 @@ InvalRgn:
 ; Name:  Apple, WindowMgr.a:4050
 ; In:    D0.W  0 = add, other value = subtract
 ;        4(SP).L  the region, local coordinates
+;        A5.L  the global variables of the program
 ; Out:   none. The region has its initial position again.
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:4050-4080
@@ -3170,14 +3174,15 @@ DrawGrowIcon:
 ; It is immediately before routines for color windows that the SE also does not use. No other
 ; instruction in this ROM contains one of the 4 addresses.
 ;
-; The SE FDHD and the Classic have the same 24 bytes at the same offset. The Plus, the Mac II, the IIx,
-; the Portable and the Classic II do not have the routine. Apple's map has no name here.
+; The SE FDHD and the Classic have the same 24 bytes at the same offset. The Plus, the Mac II, the
+; IIx, the Portable and the Classic II do not have the routine. Apple's map has no name here.
 ;
 ; The source of 1994 does not have the routine at this position. It uses the same memory for other
 ; variables: TimeVIADB at $0CEA and VIA2 at $0CEC (SysEqu.a:98-100), and VMVectors at $0CF0
-; (OS/SCSIMgr4pt3/SCSIGlue.a:98). The debugger MacsBug has a list with TimeViaDB, Via2Rbv and VMVectors
-; at these addresses, and DeskPatEnable at $0CE8 (macsbug_resources, mxwt_200_low_memory.txt:496).
-; The System file 6.0.8 (1991) also uses $0CEA and $0CEC for these 2 variables. The words
+; (OS/SCSIMgr4pt3/SCSIGlue.a:98). The debugger MacsBug has a list with TimeViaDB, Via2Rbv and
+; VMVectors at these addresses, and DeskPatEnable at $0CE8 (macsbug_resources,
+; mxwt_200_low_memory.txt:496). The System file 6.0.8 (1991) also uses $0CEA and $0CEC for these 2
+; variables. The words
 ; $0CE8, $0CF0 and $0CF4 are not in its resources. In the System files 4.0 to 4.3 (1987), no
 ; instruction contains one of the 4 addresses.
 ;

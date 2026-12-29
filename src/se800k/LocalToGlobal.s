@@ -9,6 +9,7 @@
 ; Changes a point from the coordinates of the current port to global coordinates.
 ;
 ; In:    4(SP).L  the address of the point
+;        (A5).L  address of the QuickDraw globals
 ; Out:   the point. The routine removes the argument
 ; Uses:  no registers
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:291-301
@@ -24,6 +25,7 @@ LocalToGlobal:
 ; Changes a point from global coordinates to the coordinates of the current port.
 ;
 ; In:    4(SP).L  the address of the point
+;        (A5).L   address of the QuickDraw globals
 ; Out:   the point. The routine removes the argument
 ; Uses:  no registers
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:311-321
@@ -112,6 +114,7 @@ QDPop4:
 ; Makes a port the current one. No other data changes, thus a change of the port is very fast.
 ;
 ; In:    4(SP).L  the port
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:366-374
@@ -127,6 +130,7 @@ SetPort:
 ; Gives the current port.
 ;
 ; In:    4(SP).L  the address of a long word for the port
+;        (A5).L   address of the QuickDraw globals
 ; Out:   the port in that long word. The routine removes the argument
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:380-386

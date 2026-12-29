@@ -20,6 +20,7 @@
 ;     +--+--------+  V4
 ;
 ; In:    4(SP).L  address of the rectangle
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Classic/Rects.m.a:233-335
@@ -86,6 +87,7 @@ FrRect.last:
 ; the pen has the same effect as in PushVerb.
 ;
 ; In:    A6    the frame of FrRect, with the rectangle in frmPart
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  A0, A1
 ; Name:  Apple, Rects.m.a:320
@@ -113,6 +115,7 @@ DORECT:
 ; large.
 ;
 ; In:    A6    the frame of FrRect, with the rectangle in frmPart
+;        (A5).L  address of the QuickDraw globals
 ; Out:   goes back to the caller of FrRect
 ; Uses:  A0, A1. The UNLK gives back the A6 of the caller of FrRect.
 ; Name:  Apple, Rects.m.a:334

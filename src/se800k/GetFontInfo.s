@@ -14,7 +14,8 @@
 ; In:    4(SP).L  the address of a FontInfo record
 ; Out:   the record. The routine removes the argument
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port and ResErrProc change
-; Apple: QuickDraw 1984: Text.a:650-726. The source rounds widMax up. The ROM rounds it to the nearest
+; Apple: QuickDraw 1984: Text.a:650-726. The source rounds widMax up. The ROM rounds it to the
+;        nearest
 ;        integer.
 ;---------------------------------------------------------------------------------------------------
 GetFontInfo:

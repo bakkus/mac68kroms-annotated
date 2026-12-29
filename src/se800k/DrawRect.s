@@ -13,6 +13,7 @@
 ; In:    10(SP).L  address of the rectangle
 ;        8(SP).W  the transfer mode
 ;        4(SP).L  address of the pattern
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/Rects.m.a:199-229

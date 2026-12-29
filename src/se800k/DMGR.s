@@ -105,7 +105,7 @@ AlertNoTitle:
 ; Out:   RestProc  this procedure
 ;        ANumber, ACount  no last alert, and the count is 0
 ;        DABeeper  the address of Zounds
-;        DAStrings  4 empty handles
+;        DAStrings  0 in each of the 4 longs: no texts
 ;        DlgFont  0, the system font
 ; Uses:  D0, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:417-438
@@ -161,8 +161,9 @@ Zounds.done:
 ;
 ; The event filter of ModalDialog when the caller gives none. The Return key and the Enter key
 ; operate the default button. The button flashes, and the filter returns its item number. The effect
-; is the same as a click, but the routine does not test if the button is active and in
-; view. After the flash, the button is active.
+; is the same as a click, but the routine does not test if the button is active and in view. After
+; the flash, the button is active. There is also no test for a default item that is not in the list.
+; The filter then returns its number too, for example 0.
 ;
 ; Name:  ours
 ; In:    4(SP).L  address of a word for the item number
@@ -560,7 +561,8 @@ NewDialog.haveMemory:
         _DisposHandle
         _SetPort                                ; the port of the caller
         ; Prepare the items: read the pictures and icons, make the controls and the text handles. A
-        ; new editText item has no handle in BeginInWind. Thus only a subsequent call can make it active.
+        ; new editText item has no handle in BeginInWind. Thus only a subsequent call can make it
+        ; active.
         BSR.W     BeginInWind
         MOVEQ     #InitSw,D4
         BSR.W     DlgScanItems
@@ -613,8 +615,8 @@ IsDialogEvent:
         BSR.S     ClaimEvent                    ; A4 = the window of the event
         ; Fault: there is no test for "no window". Then A4 is 0, and the code compares the word at
         ; address $6C, the high word of the vector of interrupt level 3. The vector of this ROM has
-        ; $0040 there, and the result is 0. If a program puts a routine at $0002xxxx in
-        ; the vector, the result is 1, but not for a click. The 1994 source has the test (DialogMgr.a:988-989).
+        ; $0040 there, and the result is 0. If a program puts a routine at $0002xxxx in the vector,
+        ; the result is 1, but not for a click. The 1994 source has the test (DialogMgr.a:988-989).
         CMPI.W    #dialogKind,windowKind(A4)
         BNE.S     IsDialogEvent.exit            ; not a dialog
         MOVE.W    (A2),D3
@@ -703,7 +705,7 @@ ModalDialog.nextEvent:
         _FrontWindow
         MOVEA.L   (SP)+,A0                      ; the dialog: the caller must have put it in front
         TST.W     editField(A0)
-        BMI.S     ModalDialog.getEvent          ; no editText item: no caret
+        BMI.S     ModalDialog.getEvent          ; no active editText item: no caret
         MOVE.L    teHandle(A0),-(SP)
         _TEIdle                                 ; flash the caret
         ; Get an event. The code ignores the result: the filter also gets null events.
@@ -923,9 +925,9 @@ BeginInWind:
         BEQ.S     BeginInWind.exit              ; no editText item is active or in view
         BSR.W     DlgSetNewEdit                 ; give its text to the TextEdit record
         ; D1 contains $1A when _NewDialog and _GetNewDialog return to the program. No code in this
-        ; ROM uses it: only this module calls the Dialog Manager. Apple's source says that it repairs an
-        ; error of MDS, the old development system, with GetNewDialog. All ROMs from the Plus to the
-        ; Classic II have it. How MDS uses D1 is not known.
+        ; ROM uses it: only this module calls the Dialog Manager. Apple's source says that it
+        ; repairs an error of MDS, the old development system, with GetNewDialog. All ROMs from the
+        ; Plus to the Classic II have it. How MDS uses D1 is not known.
 BeginInWind.exit:
         MOVEQ     #$1A,D1
         RTS
@@ -938,6 +940,7 @@ BeginInWind.exit:
 ;
 ; In:    A3  the item list
 ;        A4  the dialog
+;        A6  the frame of DlgStdEntry
 ; Out:   D3.W  the item, from 0. If no editText item is in view, the number of items
 ;        A2  the item in the list
 ;        D2.L  -2, which tells DlgSetNewEdit to keep the selection
@@ -1088,7 +1091,7 @@ CouldCmn:
         ; of them returns a handle in A2.
         MOVE.W    cfTemplateID(A6),D0
         JSR       (A2)                          ; A2 = the template, locked
-        BEQ.S     DlgExitTwo                    ; no such template
+        BEQ.S     DlgExitTwo                    ; no template, or an error of its load
         MOVEA.L   A2,A0
         _HUnlock
         _HNoPurge
@@ -1111,7 +1114,7 @@ CouldCmn:
 ; In:    D0.W  its ID
 ; Out:   A2  its handle
 ;        A1  its address
-;        condition EQ  there is no such template
+;        condition EQ  the template does not load
 ; Uses:  D0, A0-A2, and what ResErrProc changes
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1591-1595. That version also reads the 'actb'.
 ;---------------------------------------------------------------------------------------------------
@@ -1128,7 +1131,7 @@ GetAHndl:
 ; In:    D0.W  its ID
 ; Out:   A2  its handle
 ;        A1  its address
-;        condition EQ  there is no such template
+;        condition EQ  the template does not load
 ; Uses:  D0, A0-A2, and what ResErrProc changes
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1597-1692. That version also reads the 'dctb',
 ;        and changes a template that has a window position.
@@ -1183,7 +1186,7 @@ FreeCmn:
         ; FreeDialog comes here also, with its 2 routines in A2 and A4.
         MOVE.W    cfTemplateID(A6),D0
         JSR       (A2)                          ; A2 = the template, locked
-        BEQ.S     DlgExitTwo                    ; no such template
+        BEQ.S     DlgExitTwo                    ; no template, or an error of its load
         MOVEA.L   A2,A0
         _HUnlock
         BSR.W     DlgAllowPurge                 ; the template
@@ -1206,6 +1209,7 @@ DlgExitHop7:
 ;
 ; Name:  ours
 ; In:    A3  the item list
+;        A6  the frame of DlgStdEntry
 ;        D4.W  the operation, LoadLockSw or FreeSw
 ; Out:   A2  handle of 'WDEF' 0
 ; Uses:  D0, A0, A2, and what ResErrProc changes
@@ -1610,6 +1614,7 @@ ShowDItem.invalidate:
 ; In:    A2  the item that changed
 ;        A3  the item list
 ;        A4  the dialog
+;        A6  the frame of DlgStdEntry
 ; Out:   condition NE  the item in A2 is a control
 ; Uses:  D0-D3, D7, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2101-2119
@@ -1779,6 +1784,7 @@ DlgLoadRes:
 ;
 ; Name:  ours
 ; In:    A2  the handle
+;        A6  the frame of DlgStdEntry, for DlgInitItem and DlgUpdateItem
 ; Out:   none
 ; Uses:  D0, A0, and what ResErrProc changes
 ;---------------------------------------------------------------------------------------------------
@@ -1880,8 +1886,8 @@ DlgUpdateItem:
 ; DlgDrawItem                                                                               $00F814
 ;
 ; Draws one item of a dialog if it is in view. For a userItem, it calls the draw procedure also when
-; it is out of view. Controls are an exception: DrawControls has drawn
-; them before. It is also the operation DrawSw.
+; it is out of view. Controls are an exception: DrawControls or UpdtControls has drawn them before.
+; It is also the operation DrawSw.
 ;
 ; Name:  ours, DrawItem in DialogMgr.a:2356
 ; In:    A2  the item
@@ -1959,9 +1965,9 @@ DlgDrawItem.exit:
         RTS
         ; Text that is not active: replace ^0 to ^3 in a copy of it, and draw the copy. The code
         ; does this for editText also. If the user types ^0, it changes into the ParamText text when
-        ; the item is not active. Fault: ParamText is only for statText (Inside Macintosh I). The 1994
-        ; source does not change editText (DialogMgr.a:2490-2491). The code also uses a ^ that is
-        ; byte 2 of a character with 2 bytes (DialogMgrPatches.a:701-728).
+        ; the item is not active. Fault: ParamText is only for statText (Inside Macintosh I). The
+        ; 1994 source does not change editText (DialogMgr.a:2490-2491). The code also uses a ^ that
+        ; is byte 2 of a character with 2 bytes (DialogMgrPatches.a:701-728).
         ; Fault: the call of TextBox always has left alignment. If TESysJust is negative, the text
         ; goes from right to left. The active editText is then at the right side, but text of only
         ; one line is at the left side. The 1994 source gives TextBox the
@@ -2003,8 +2009,8 @@ DlgDrawItem.count:
         BRA.S     DlgDrawItem.frame             ; draw the frame of an editText item
         ; There is a ^. Compare the next byte with '0', '1', '2' and '3'.
         ; Fault: after a ^ at the end of the text, the next byte is not a part of the text. If the
-        ; text is only ^ and this byte is '0' to '3', _Munger does not change it
-        ; and the loop has no end.
+        ; text is only ^ and this byte is '0' to '3', _Munger does not change it and the loop has no
+        ; end.
 DlgDrawItem.caret:
         LEA       DABeeper,A3                   ; 4 bytes before DAStrings
         MOVE.B    #'0'-1,D6
@@ -2054,9 +2060,9 @@ DlgDrawItem.clear:
 DlgDrawItem.disposeText:
         _DisposHandle
         BRA.S     DlgDrawItem.clear
-        ; No code comes here. These instructions release a control, but the branch at $00F91A goes to an
-        ; RTS and not to them. Apple's source of 1994 gives the reason: some programs release their
-        ; controls before they call DisposDialog, and a second release is an error.
+        ; No code comes here. These instructions release a control, but the branch at $00F91A goes
+        ; to an RTS and not to them. Apple's source of 1994 gives the reason: some programs release
+        ; their controls before they call DisposDialog, and a second release is an error.
         MOVE.L    A0,-(SP)
         _DisposControl
         BRA.S     DlgDrawItem.clear
@@ -2420,7 +2426,7 @@ FrameOut:
 ;
 ; Name:  Apple, DialogMgr.a:3166
 ; In:    A0  the string
-; Out:   A0  the handle
+; Out:   A0  the handle, or 0 if there is no memory
 ; Uses:  D0, A0
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:3166-3172
 ;---------------------------------------------------------------------------------------------------
@@ -2444,6 +2450,7 @@ StrToHandle:
 ; In:    D3.W  the last item, from 0, or -1 to start
 ;        D7.W  its offset in the list. If D3 is -1, the routine sets D7
 ;        A3  the item list, locked
+;        A6  the frame of DlgStdEntry
 ; Out:   D3.W  the item
 ;        D7.W  its offset
 ;        A2  the item, or 0 at the end of the list

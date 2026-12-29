@@ -9,6 +9,7 @@
 ; Sets the foreground color of the current port.
 ;
 ; In:    4(SP).L  the color
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/Util.m.a:228-235
@@ -23,6 +24,7 @@ ForeColor:
 ; Sets the background color of the current port. The code continues in PortLong.
 ;
 ; In:    4(SP).L  the color
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/Util.m.a:238-246
@@ -37,6 +39,7 @@ BackColor:
 ;
 ; In:    D0.W  the offset of the field in the port
 ;        4(SP).L  the value
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/Util.m.a:250-258
@@ -55,6 +58,7 @@ PortLong:
 ; code continues in PortWord.
 ;
 ; In:    4(SP).W  the bit number in fgColor and bkColor
+;        (A5).L  address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  D0, A0, A1
 ; Apple: QuickDraw/Classic/Util.m.a:261-267
@@ -70,6 +74,7 @@ ColorBit:
 ;
 ; In:    D0.W  the offset of the field in the port
 ;        4(SP).W  the value
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none. The routine removes the argument
 ; Uses:  A0, A1
 ; Apple: QuickDraw/Classic/Util.m.a:271-279

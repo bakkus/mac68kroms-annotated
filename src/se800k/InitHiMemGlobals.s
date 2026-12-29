@@ -22,10 +22,10 @@ InitHiMemGlobals:
         MOVE.W    #-1,PWMValue                  ; no disk speed is set
         MOVEA.L   MemTop,A0
         ; The sound buffer contains words. The even bytes are the sound. The odd bytes are for the
-        ; signal that controls the motor speed of a 400 KB disk drive (PWM). The SE FDHD does not have
-        ; this signal and does not support 400 KB drives. The source for this is the Guide to the
-        ; Macintosh Family Hardware (second edition, chapter 2). In a Classic the odd bytes control the
-        ; brightness of the screen (Screen.s).
+        ; signal that controls the motor speed of a 400 KB disk drive (PWM). The SE FDHD does not
+        ; have this signal and does not support 400 KB drives. The source for this is the Guide to
+        ; the Macintosh Family Hardware (second edition, chapter 2). In a Classic the odd bytes
+        ; control the brightness of the screen (Screen.s).
         SUBA.W    #$2FF,A0
         MOVE.L    A0,PWMBuf1
         MOVE.L    A0,PWMBuf2                    ; there is only one buffer: the pointers are equal

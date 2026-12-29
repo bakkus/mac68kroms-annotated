@@ -24,7 +24,7 @@
 ;     246-248      writeDDP, closeSkt, openSkt
 ;     250-254      confirmName, lookupName, removeName, registerName, killNBP
 ;     256          setSelfSend: a node can send packets to itself
-;     negative     goodBye: remove the names that are in the application heap
+;     negative     goodBye: remove the names between the end of the system heap and BufPtr
 ;     1, 249, 255  KillIO, loadNBP and unloadNBP: no function
 ;
 ; OPEN AND CLOSE. MPPOpen gives an error if the port is in use, or if SPConfig gives it to a
@@ -109,11 +109,12 @@ _DRVR_9_.MPP:
         ; Technical Note NW 13, "AppleTalk Version Information"). MPPOpen writes the number of
         ; .MPP into the DCE, at dCtlQueue+1. Programs read it there.
         ; In the drivers before the SE, the last byte is the number that goes into the DCE. It is 19
-        ; in the Plus, and 3 in System 4.1. Here it is 4, also in versions 49, 52 and 53, but the DCE
-        ; gets 48. It is not known what this 4 tells. From version 56, it is the last digit of the version: 1 in 56.0.1, and 4 in 57.0.4.
+        ; in the Plus, and 3 in System 4.1. Here it is 4, also in versions 49, 52 and 53, but the
+        ; DCE gets 48. It is not known what this 4 tells. From version 56, it is the last digit of
+        ; the version: 1 in 56.0.1, and 4 in 57.0.4.
         DC.B      ' '                           ; a space after the name
         DC.B      $30                           ; version 48
-        DC.B      $04
+        DC.B      $04                           ; the 4 that the comment above tells about
 
 ;---------------------------------------------------------------------------------------------------
 ; MPPControl                                                                                $033144
@@ -183,7 +184,7 @@ MPPControl.goodBye:
         MOVE.L    LookupPtr(A2),D1
         BPL.S     MPPControl.exit               ; no names information socket: no names
         MOVEA.L   D1,A3
-        JSR       nrcPurge(A3)                  ; remove the names that are in the application heap
+        JSR       nrcPurge(A3)                  ; remove the names between the end of the system heap and BufPtr
 MPPControl.exit:
         BRA.S     MPPDone                       ; D0 = ABusVars: a negative low word becomes the result
 MPPControl.nbp:
@@ -911,7 +912,7 @@ SendLAPFrame.local:
         LEA       toRHA(A2),A3
         MOVEQ     #lapHdSz+2,D3                 ; the LAP header and the length
         SUBA.L    A0,A0                         ; A0 = the offset in the buffer, A1 = the WDS entry
-        MOVE.W    #sccLockout,SR                ; a handler expects the level of an SCC interrupt
+        MOVE.W    #sccLockout,SR                ; the handler runs with the SCC interrupts off
         BSR.S     CopyFromWDS
         MOVE.B    (A2),toRHA+lapSrcAdr(A2)      ; from sysLAPAddr
         MOVEQ     #PHs-1,D2
@@ -942,8 +943,10 @@ SendLAPFrame.delivered:
 ; ReadPacket for a packet that this node sends to itself. A protocol handler calls it through A4,
 ; and SelfReadRest through A4 + 2. The branch makes the 2-byte distance.
 ;
-; In:    the same as SelfReadPacket2
-; Out:   the same as SelfReadPacket2
+; In:    A0, A1, A3, D1.W as SelfReadRest. D3.W = the number of bytes to read
+; Out:   D0.W  0 with Z = 1, or lengthErr if the packet has fewer bytes
+;        D1.W  the number of bytes that are not read
+;        A3.L  the byte after the data. A0 and A1 move forward
 ; Uses:  D0, D1, D3, A0, A1, A3
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
@@ -1198,8 +1201,9 @@ LAPBroadcast:
         ; A packet to all nodes. Nobody answers, but if the line becomes busy now, two nodes started
         ; at the same time. The protocol tells to examine the line for 200 microseconds (Inside
         ; AppleTalk, second edition, chapter 1). This is the time of 2 slots. The Plus waits for 1
-        ; slot and has no test. Here only a faster processor (114 or more, 1.6 times the speed of the
-        ; SE) waits for 2. On the SE the other instructions also use time. With 1 slot, the data starts
+        ; slot and has no test. Here only a faster processor (114 or more, 1.6 times the speed of
+        ; the SE) waits for 2. On the SE the other instructions also use time. With 1 slot, the data
+        ; starts
         ; 240 microseconds after the lapRTS. With 2 slots it is 340. After 400, a different node can
         ; start. This is possibly the cause.
         BSR.S     WaitSlot
@@ -1261,8 +1265,9 @@ WaitSlot.wait:
 ;---------------------------------------------------------------------------------------------------
 ; LAPExtStsInt                                                                              $033732
 ;
-; The external/status interrupt handler for SCC channel B. If a packet waits for the line, a frame
-; ended and the line is free. The routine then starts the transmitter again.
+; The external/status interrupt handler for SCC channel B. If a packet waits for the line, the
+; routine starts the transmitter again. The cause is the end of a frame or a change of the
+; carrier detect signal. LAPRetry examines the line again.
 ;
 ; In:    A0, A1  the SCC read and write addresses of channel B
 ;        D1.B  the status bits that changed
@@ -1750,9 +1755,9 @@ LAPBadFrame:
 ;
 ; It does this 2 times. A byte with an error stays in the SCC until the command that clears the
 ; errors (Z8530 manual, Error Reset). ResetReceiver gives this command after its 3 read operations.
-; Thus the first call can read the same byte 3 times, and the second call removes the bytes after it.
-; The Classic II gives the command after each read operation ($061864). This is possibly the cause. No
-; source tells it.
+; Thus the first call can read the same byte 3 times, and the second call removes the bytes after
+; it. The Classic II gives the command after each read operation ($061864). This is possibly the
+; cause. No source tells it.
 ;
 ; In:    A0, A1  the SCC read and write addresses of channel B
 ;        D0.W  a result, for the condition codes
@@ -2141,7 +2146,7 @@ SCCCloseList:
         DC.B      $10,0                         ; command: reset the external/status interrupts
         DC.B      $08,15                        ; interrupt only for carrier detect
         DC.B      $01,1                         ; external/status interrupts on
-        DC.W      0
+        DC.W      0                             ; the end of the list
 
 ;---------------------------------------------------------------------------------------------------
 ; MPPOpen                                                                                   $033BDC
@@ -2469,7 +2474,8 @@ SendENQ:
 ; Starts SCC channel B for LocalTalk: SDLC frames with FM0 code at 230400 bits each second. The
 ; receive clock comes from the data, through the digital phase-locked loop (DPLL) of the SCC.
 ;
-; There are 2 lists because the .MPP driver on the disk selects the last one by the machine. In System
+; There are 2 lists because the .MPP driver on the disk selects the last one by the machine. In
+; System
 ; 3.2 to 4.3, this driver has one more list, with different clocks and a different value for register
 ; 5. It uses that list on a Macintosh XL: there the low byte of the ROM version is $FF. The ROM has
 ; only the list for the other machines. One of the drivers in the ROM of the Classic II ($068AA2) has
@@ -2505,25 +2511,27 @@ InitSCCForLAP.1:
         DC.B      $08,15                        ; external/status interrupt only for carrier detect
         DC.B      $09,1                         ; interrupt at the first byte of a frame, and at external/status changes
         DC.B      $0A,9                         ; interrupts on, no vector
-        DC.W      0
+        DC.W      0                             ; the end of the list
 InitSCCForLAP.2:
         DC.B      $70,11                        ; receive clock = DPLL, transmit clock = baud rate generator
         DC.B      $21,14                        ; baud rate generator on, command: DPLL looks for the clock
         DC.B      $60,5                         ; 8 bits, transmitter and line driver off
-        DC.W      0
+        DC.W      0                             ; the end of the list
 LAPSCCDefaults:
         DC.B      5,$60                         ; for VSTData: transmitter and line driver off
         DC.B      14,$41                        ; command: forget the missing clock
         DC.B      3,$DD                         ; receiver on
         DC.W      $2100                         ; for vSCCEnable: SR with the SCC interrupts on
         DC.W      70,20,30,130,125,40,20,57     ; the fixed loop counts, for a ROM before the SE
-; The times for the loop counts. The first word is the time in microseconds. The byte after it is the time that the other
-; instructions use, for a speed of 1. MPPOpen divides it by the speed of the processor. In the last byte, $FF is for a loop that
-; reads the SCC.
+; The times for the loop counts. The first word is the time in microseconds. The byte after it is
+; the time that the other instructions use, for a speed of 1. MPPOpen divides it by the speed of the
+; processor. In the last byte, $FF is for a loop that reads the SCC.
 ;
-; We calculated the times below for the SE at 7.8336 MHz. The ROM has no wait states: it gives 3.92 MB each second, 2 bytes in 4 cycles
-; (Guide to the Macintosh Family Hardware, second edition, page 231). The speed is then 7. The times are in microseconds.
-; TimeDBRA is 785: timer 2 interrupts 784.5 pulses after the write of its high byte, and a DBF uses
+; We calculated the times below for the SE at 7.8336 MHz. The ROM has no wait states: it gives 3.92
+; MB each second, 2 bytes in 4 cycles
+; (Guide to the Macintosh Family Hardware, second edition, page 231). The speed is then 7. The times
+; are in microseconds. TimeDBRA is 785: timer 2 interrupts 784.5 pulses after the write of its high
+; byte, and a DBF uses
 ; 1 pulse. System 6.0.8 uses the same value, $0311, if TimeDBRA is 0, as on the Plus
 ; ('ptch' 3, $1706).
 ;
@@ -2537,24 +2545,24 @@ LAPSCCDefaults:
 ;   VRTStoCTS       22      31
 ;   VWait100        68      94, and 100 for the full WaitSlot
 ;
-; The loops that read the SCC have the same instructions as the loop that measured TimeSCCDB. Thus wait states of the SCC change the
-; counts, but not the times.
+; The loops that read the SCC have the same instructions as the loop that measured TimeSCCDB. Thus
+; wait states of the SCC change the counts, but not the times.
 LAPTimes:
-        DC.W      98
+        DC.W      98                            ; VAbortWait: 98 microseconds
         DC.B      58,0                          ; VAbortWait
-        DC.W      100
+        DC.W      100                           ; VRTimeout: 100 microseconds
         DC.B      0,$FF                         ; VRTimeout
-        DC.W      200
+        DC.W      200                           ; VSTimeout: 200 microseconds
         DC.B      0,$FF                         ; VSTimeout
-        DC.W      500
+        DC.W      500                           ; VDataTO: 500 microseconds
         DC.B      0,$FF                         ; VDataTO
-        DC.W      400
+        DC.W      400                           ; VGetXXX: 400 microseconds
         DC.B      114,$FF                       ; VGetXXX
-        DC.W      70
+        DC.W      70                            ; VXmitOn: 70 microseconds
         DC.B      44,0                          ; VXmitOn
-        DC.W      30
+        DC.W      30                            ; VRTStoCTS: 30 microseconds
         DC.B      0,0                           ; VRTStoCTS
-        DC.W      100
+        DC.W      100                           ; VWait100: 100 microseconds
         DC.B      90,0                          ; VWait100
         DC.B      'COPYRIGHT (C) APPLE COMPUTER'
 
@@ -2720,7 +2728,7 @@ AddNTElement:
         CLR.W     D2
         MOVE.B    ntSocket(A1),D1
         MOVE.W    SR,-(SP)
-        MOVE.W    #sccLockout,SR                ; the listener reads the table in an interrupt
+        MOVE.W    #sccLockout,SR                ; NBPSendReply can read the table in an interrupt
 AddNTElement.nextEnum:
         ADDQ.W    #1,D2
         LEA       NTQueueHd(A2),A3
@@ -2905,16 +2913,16 @@ NBPRegPending.newID:
         MOVEA.L   JDDPWrite(A2),A0
         CLR.B     D3                            ; no checksum
         JSR       (A0)
-        ; An error: the request is active, but ioLink and ioNamePtr do not have the free space of the
-        ; buffer before the end of this block. If a LkUpReply packet comes before the next 2
+        ; An error: the request is active, but ioLink and ioNamePtr do not have the free space of
+        ; the buffer before the end of this block. If a LkUpReply packet comes before the next 2
         ; instructions stop the interrupts, NBPReplySkt can write the name to the address in ioLink.
-        ; It does this if the high word of ioNamePtr is larger than 1. ioLink is 0 if no other request
-        ; waits. The system patch sends the first packet at the next tick, from its timer
+        ; It does this if the high word of ioNamePtr is larger than 1. ioLink is 0 if no other
+        ; request waits. The system patch sends the first packet at the next tick, from its timer
         ; (PatchSEROM.a:1001-1002, 1066-1075).
         ;
-        ; The packet is out. The request waits for LkUpReply packets, and the driver is not
-        ; necessary for that. Remove the request from the driver queue. Then other requests can
-        ; start.
+        ; The packet is out, or it had an error, which the code ignores. The request waits for
+        ; LkUpReply packets, and the driver is not necessary for that. Remove the request from the
+        ; driver queue. Then other requests can start.
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
         MOVEA.L   ABusDCE,A1
@@ -3138,7 +3146,9 @@ NBPComplete.scan:
         MOVE.W    D0,ioResult(A0)               ; the caller can wait for this
         LEA       nbpSlots+nbpSlotVBL(A3,D3.W),A1 ; A1 = the VBL task
         TST.W     vblCount(A1)
-        BEQ.S     NBPComplete.free              ; 0: this is a call from the task. The VBL Manager removes it
+        BEQ.S     NBPComplete.free              ; 0: a call from the task, and VBLInt removes it
+        ; A fault: the count is also 0 until the first tick after a lookup with an interval of 0 or
+        ; 128. If the request ends in this time, its task stays in the VBL queue.
         EXG       A0,A1
         MOVE.W    D0,D1                         ; keep the result
         _VRemove
@@ -3198,10 +3208,10 @@ NBPSkipPkt:
 ; NBPReplySkt                                                                               $03438E
 ;
 ; The socket listener for LkUpReply packets. MPP calls it in an interrupt, when it receives a packet
-; for the socket of NBP.
+; for the socket of NBP. If setSelfSend is on, SendLAPFrame also calls it directly.
 ;
 ; The ID in the packet gives the request. For a lookup, the routine adds the new names to the buffer
-; of the caller. NBP sends each lookup more than one time, thus the same name can come again. The
+; of the caller. NBP can send a lookup more than one time, thus the same name can come again. The
 ; routine compares the address of each new name with those in the buffer, and removes a name that is
 ; there. The request ends when there are sufficient names or when no byte of the buffer is free. If
 ; a name does not fit and some bytes stay free, the request continues.
@@ -3407,7 +3417,7 @@ NBPPurgeEntry:
 ; NISListener                                                                               $0344CC
 ;
 ; The socket listener for the names information socket. MPP calls it in an interrupt, when a
-; node looks for a name.
+; node looks for a name. If setSelfSend is on, SendLAPFrame also calls it directly.
 ;
 ; There is not sufficient time in the interrupt to examine the names table. Thus the routine reads
 ; the packet into a parameter block of .MPP. It then sends this block to .MPP, as an asynchronous
@@ -3469,8 +3479,9 @@ NBPReplyJump:
 ;---------------------------------------------------------------------------------------------------
 ; NBPPurgeNames                                                                             $03451E
 ;
-; Removes from the names table each element that is in the application heap. When a program ends,
-; its heap becomes empty, and such an element is not correct after that.
+; Removes from the names table each element between the end of the system heap and BufPtr. The
+; application heap, the stack and the globals of the program are there. When a program ends, such an
+; element is not correct after that.
 ;
 ; In:    A2.L  the .MPP variables
 ; Uses:  D1, A0, A1, A3
@@ -3592,7 +3603,7 @@ NBPSendReply.addName:
         ADDI.W    #tupleAddrSz+4,D0             ; add the address, 3 length bytes and the "*"
         ADD.W     D0,D2
         CMPI.W    #ddpMaxData-nbpTuple,D2
-        BGE.S     NBPSendReply.send             ; too much for this packet. The name stays on the stack
+        BGE.S     NBPSendReply.send             ; too much, or the maximum itself. The name stays on the stack
         ADDQ.W    #4,SP                         ; remove it from the stack
         MOVE.W    D0,(A3)+                      ; the length and the address of this part
         SUBQ.W    #tupleAddrSz,A5               ; from its network number

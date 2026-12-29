@@ -359,7 +359,7 @@ TESetText:
         MOVE.L    (SP)+,D0
         MOVEA.L   (A2)+,A0                      ; address of the text
         MOVEA.L   teTextH(A3),A1
-        _PtrToXHand                             ; the routine does not test for an error
+        _PtrToXHand                             ; no test for an error. The block then keeps its last text, but teLength is for the new one
         MOVEA.L   teTextH(A3),A0
         _HLock
         BSR.W     SetOneStyle
@@ -370,8 +370,8 @@ teExit12:
 ;---------------------------------------------------------------------------------------------------
 ; SetOneStyle                                                                               $01085E
 ;
-; Gives all the text of a TEStylNew record one style, the style of the port. Its 2 tables get their
-; smallest size.
+; Gives all the text of a TEStylNew record one style, the style of the port. The TEStyleRec
+; and the STElement table get their smallest size. The LHElement table stays.
 ;
 ; In:    A3.L  the TextEdit record
 ; Out:   none
@@ -416,7 +416,7 @@ MySetHandleSize:
         _HUnlock
         MOVEM.L   (SP)+,D0/A0
         _SetHandleSize
-        BNE.S     teBadExit                     ; no memory
+        BNE.S     teBadExit                     ; an error, for example no memory
         MOVEM.L   D0/A0,-(SP)
         MOVEA.L   teTextH(A3),A0
         _HLock
@@ -440,7 +440,8 @@ teBadExit:
 ;
 ; In:    D0.W  text offset for the end mark in runs
 ;        A0.L  address of the TEStyleRec
-;        A3.L  the TextEdit record
+;        A3.L  the TextEdit record. Its port must be the current port, because the font height
+;        and the color come from the current port
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:943-989
@@ -915,7 +916,7 @@ TEClick.newSelection:
         MOVE.B    teLftClick(A3),teLftCaret(A3) ; tells on which line the caret is, if the offset is at the start of a line
         BSR.W     ShowCaret                     ; shows the caret if the selection is empty
         BSR.S     HiLite                        ; shows the highlight
-        ; The loop while the button is down. First the click procedure of the application. If it
+        ; The loop while the button is down. First the click procedure of the record. If it
         ; comes back with Z set, the loop stops.
 TEClick.track:
         MOVE.L    teClikProc(A3),D0
@@ -935,8 +936,9 @@ TEClick.button:
         BEQ.S     TEClick.track                 ; no change
         BSR.W     HideCaret                     ; removes the caret
         ; Calculate the 2 parts that change. The high words of D3 and D4 hold part 1: from the last
-        ; position of the free end to the new one. The low words hold part 2: from the fixed end to
-        ; the last end on its other side. Part 2 is empty if the mouse stays on the same side.
+        ; start or end on the side of the mouse to the new one. The low words hold part 2: from the
+        ; fixed end to the last end on its other side. Part 2 is empty if the mouse stays on the
+        ; same side.
 TEClick.select:
         MOVEQ     #teWordDrag,D2
         BSR.W     ClickExpand
@@ -1060,6 +1062,8 @@ Pixel2Char:
 ; In:    A0.L  address of the text
 ;        D0.W  number of characters
 ;        D1.W  distance in pixels
+;        (A5).L  address of the QuickDraw globals, for teDoBye
+;        A6    the frame of XDoText, for DoSearch, DoDraw and teDoBye
 ; Out:   D0    high word: 1 = a character is at this distance, 0 = the text is too short
 ;              low word: width of the text before the character, or of the full text
 ;        D1.W  offset after the character, or the number of characters if the text is too short
@@ -1102,8 +1106,9 @@ VPIXEL2CHAR.measure:
         ADD.L     D4,D4
         ADDA.L    D4,A4                         ; A4 = the last position, the width of the full text
         CMP.W     (A4),D3
-        ; This is a bug: the code uses a point at the end of the text as a point in the last character.
-        ; If the line ends with a return, a click there selects the position after the return.
+        ; This is a bug: the code uses a point at the end of the text as a point in the last
+        ; character. If the line ends with a return, a click there selects the position after the
+        ; return.
         BGT.S     VPIXEL2CHAR.tooShort          ; the point is after the text
         ; Go back through the positions to the character that starts at or before the point.
 VPIXEL2CHAR.previous:
@@ -1346,8 +1351,8 @@ teDoBye:
 ; This is a bug for the text mode srcXor: DoDraw draws this character again, and the second draw
 ; removes it.
 ;
-; If TESysJust is not 0, the routine erases this character too, because DoDraw then puts the left side
-; far to the left.
+; If TESysJust is not 0, the routine erases this character too, because DoDraw then puts the left
+; side far to the left.
 ;
 ; In:    A2.L  entry of the line in teLines
 ;        A3.L  the TextEdit record
@@ -1439,11 +1444,13 @@ GetNextStyle.exit:
 ;
 ; In:    A2.L  entry of the line in teLines
 ;        A3.L  the TextEdit record
+;        A6    the frame of XDoText
 ;        D3.W  start of the part
 ;        D5.W  end of the range
 ;        teSelRect  top and bottom of the line, left and right = start of its text
 ; Out:   D4.W  end of the part: the end of the range or of the line
 ;        teSelRect  the rectangle of the part
+;        teSaveLeft(A6).W  its left side
 ;        flags  BLS = D3 is at or after the end of the range: no work
 ; Uses:  D0-D2, D4, D7, A0, A1, and what the grafProcs of the port change, but not D6
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:2380-2389
@@ -1594,7 +1601,8 @@ XDoText.lineOK:
         BSR.W     LineRect                      ; teSelRect = the line
         BSR.W     PrepLine                      ; measures the text before the caret
         ; A fault: the code does not compare the caret with teViewRect. After spaces at the end of a
-        ;          line, the caret can go past the right side of the view. The user then does not see it.
+        ;          line, the caret can go past the right side of the view. The user then does not
+        ;          see it.
         MOVE.W    teSaveLeft(A6),D0
         MOVE.W    D0,teSelRect+right(A3)
         SUBQ.W    #1,D0                         ; 1 pixel wide
@@ -1649,8 +1657,9 @@ XDoText.exit:
 ; starts with the line, the left side goes far to the left. If it ends with the line, the right side
 ; goes far to the right. Thus the highlight and the erased area fill the full width of the view.
 ;
-; For text from right to left, the left end on the screen is the start of the last StyleRun. The
-; right end is the end of the first StyleRun.
+; For a TEStylNew record with text from right to left, the left end on the screen is the start of
+; the last StyleRun. The right end is the end of the first StyleRun. If the line has only one, these
+; are the ends of the line.
 ;
 ; In:    A2.L  entry of the line in teLines
 ;        A3.L  the TextEdit record
@@ -1702,6 +1711,7 @@ ChkBounds.exit:
 ; adds the heights of all lines from the first one, if the record has styles.
 ;
 ; In:    A3.L  the TextEdit record
+;        A6    the frame of XDoText
 ;        D0.W  number of the line
 ;        teSelRect  its bottom is the top of the line
 ; Out:   A2.L  entry of the line in teLines
@@ -1746,6 +1756,7 @@ PtrToLine:
 ;
 ; In:    A2.L  entry of the line in teLines
 ;        A3.L  the TextEdit record
+;        A6    the frame of XDoText
 ; Out:   teSelRect  the rectangle
 ; Uses:  D0, D1, D6, D7, A0, A1, and what the grafProcs of the port change, but not D2 and D4
 ; Name:  Apple, StyledTextEdit.a:2715
@@ -2414,7 +2425,7 @@ teStdEntry2.haveHandle:
         PEA       savePort(A6)
         _GetPort
         MOVEA.L   A4,A0
-        _HLock                                  ; the record stays locked during the call
+        _HLock                                  ; MyNewHandle and InsertRecal unlock it for a time
         MOVEA.L   (A4),A3                       ; A3 = the record
         MOVEA.L   teGrafPort(A3),A2
         MOVE.L    A2,-(SP)
@@ -2430,14 +2441,14 @@ teStdEntry2.haveHandle:
         MOVE.L    (SP),-(SP)                    ; destination: the same region
         _SectRgn                                ; clip region = teViewRect and the saved region
         MOVEA.L   teGrafPort(A3),A0
-        ; This is a bug: for a TEStylNew record the port also does not get teMode. The text uses the mode
-        ; that the port has at this time.
+        ; This is a bug: for a TEStylNew record the port also does not get teMode. The text uses the
+        ; mode that the port has at this time.
         TST.W     teSize(A3)
         BMI.S     teStdEntry2.fontOK            ; a TEStylNew record: each StyleRun sets its font
         MOVE.L    teFont(A3),txFont(A0)         ; font and face
         MOVE.L    teMode(A3),txMode(A0)         ; mode and size
-        ; This is a bug: the save comes after the 2 writes above. For a TENew record the exit thus puts
-        ; the font of the record into the port. The program does not get its font again.
+        ; This is a bug: the save comes after the 2 writes above. For a TENew record the exit thus
+        ; puts the font of the record into the port. The program does not get its font again.
 teStdEntry2.fontOK:
         MOVE.W    txFont(A0),saveFont(A6)
         MOVE.W    txFace(A0),saveFace(A6)
@@ -2604,7 +2615,7 @@ goEpilog4:
 ; because the exit of TECopy gets A4 from the frame.
 ;
 ; In:    D0.L  the selection: start in the high word, end in the low word
-;        A3.L  the TextEdit record
+;        A3.L, A4.L  the TextEdit record and its handle
 ; Out:   A3.L  the address of the record, which can move
 ;        A4  changed
 ; Uses:  D1, D6, D7, A0, A1, A3, A4. D6 and D7 change only if ZeroScrap gives an error in FailSafe
@@ -2975,8 +2986,8 @@ LeftScan.exit:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:4076-4084
 ;---------------------------------------------------------------------------------------------------
 CallBreak:
-        ; This is a bug: D1 and D2 are not in this list, and XFindWord uses them after the call. Inside
-        ; Macintosh does not tell the procedure to keep them.
+        ; This is a bug: D1 and D2 are not in this list, and XFindWord uses them after the call.
+        ; Inside Macintosh does not tell the procedure to keep them.
         MOVEM.L   D0/A0-A1,-(SP)
         MOVE.W    A1,D0
         MOVEA.L   teTextH(A3),A0
@@ -3148,8 +3159,8 @@ FindLine:
 ;
 ; Finds the end of a line. It adds one word after the other until a word is too long for teDestRect,
 ; or until a carriage return or the text end. The spaces and the carriage return at the end stay in
-; the line (.nextSpace has a fault with a carriage return). If the first word is too long, the line
-; ends in the word.
+; the line (.nextSpace has a fault with a carriage return). If the line starts with a word that is
+; too long, it ends in this word.
 ;
 ; The routine measures one word at a time, and each result is an integer without its fraction. With
 ; a scaled font, a line of many words can be wider than teDestRect. System 7 corrects this
@@ -3162,7 +3173,8 @@ FindLine:
 ; end of the record. The source of 1994 moves the start 1 character forward
 ; (StyledTextEdit.a:4603-4608).
 ;
-; The same occurs for a teDestRect of 32769 pixels or more, because the width is then a negative word.
+; The same occurs for a teDestRect of 32769 pixels or more, because the width is then a negative
+; word.
 ;
 ; In:    A3.L  the TextEdit record
 ;        D6.W  start of the line
@@ -3211,8 +3223,9 @@ XFindLine.wordTooLong:
         MOVEA.L   teTextH(A3),A0
         MOVEA.L   (A0),A0
         ; The line ends after the last word and its spaces. Spaces that are too much for the width
-        ; stay in this line. This is a bug: if a carriage return comes after them, it goes to the next
-        ; line and makes an empty line there. The source of 1994 corrects this (StyledTextEdit.a:4294-4308).
+        ; stay in this line. This is a bug: if a carriage return comes after them, it goes to the
+        ; next line and makes an empty line there. The source of 1994 corrects this
+        ; (StyledTextEdit.a:4294-4308).
 XFindLine.nextSpace:
         ADDQ.W    #1,D5
         CMP.W     teLength(A3),D5
@@ -3355,14 +3368,15 @@ XReCalLines.setHeights:
 ;
 ; There are 2 faults. One: a paste can replace a long text with a shorter one that has more carriage
 ; returns. Then the routine destroys initial starts that it did not read, and can write after the
-; end of the record. TEKey also has this effect: Return replaces 2 or more characters in one line.
-; A Backspace can also do it. If it connects 2 words, the text before a carriage return can become
-; one line longer. The routine then does not find the start after that return, and 2 lines become one.
-; System 4.2 and 4.3 do not correct this for a Backspace without a selection.
-; The comment in the Apple source of 1994 tells this (StyledTextEdit.a:4427-4435). That source
-; assembles DeleteRecal only for a test version (RWWDebug). It then uses it only if D7 is more
-; than 0 and the selection is empty (4424-4425, 4437-4439). Its comment tells that this condition occurs after TEDelete. The usual version
-; uses InsertRecal for all changes: the only call of DeleteRecal (4441) and the routine
+; end of the record. TEKey also has this effect: Return replaces 2 or more characters in one line. A
+; Backspace can also do it. If it connects 2 words, the text before a carriage return can become one
+; line longer. The routine then does not find the start after that return, and 2 lines become one.
+; System 4.2 and 4.3 do not correct this for a Backspace without a selection. The comment in the
+; Apple source of 1994 tells this (StyledTextEdit.a:4427-4435). That source assembles DeleteRecal
+; only for a test version (RWWDebug). It then uses it only if D7 is more than 0 and the selection is
+; empty (4424-4425, 4437-4439). Its comment tells that this condition occurs after TEDelete. The
+; usual version uses InsertRecal for all changes: the only call of DeleteRecal (4441) and the
+; routine
 ; (4485-4568) are in RWWDebug blocks.
 ;
 ; The other fault: A1 keeps the address of the text, but after DelGuts the text is not locked. If
@@ -3444,14 +3458,18 @@ DeleteRecal.exit:
 ; writes the new starts into a temporary block. Then _Munger puts them into teLines, in the position
 ; of the starts of the changed lines.
 ;
-; There are 2 faults. The first: if no new start is necessary (D5 = 0), the routine does not call
+; There are 3 faults. The first: if no new start is necessary (D5 = 0), the routine does not call
 ; _Munger. But savePtr can be after A2, if the new text replaces a carriage return. The start of the
 ; line that went away then stays in teLines. The source of 1994 calls _Munger in this condition also
 ; (StyledTextEdit.a:4691-4698).
 ;
-; The other fault: the comparison at A2 + D5 does not examine if this entry is in the table. After
+; The second fault: the comparison at A2 + D5 does not examine if this entry is in the table. After
 ; many new lines it reads memory after the table. If this word agrees by chance, the lines are
 ; incorrect. The source of 1994 has a test (StyledTextEdit.a:4637-4644).
+;
+; The third fault: the routine ignores the result of _Munger. If there is no memory for a larger
+; record, teLines keeps the initial entries, but teNLines counts the new ones. Step 3 can then
+; change words after the end of the record.
 ;
 ; In:    A2.L  entry in teLines that the next start goes to
 ;        A3.L, A4.L  the TextEdit record and its handle
@@ -4035,7 +4053,8 @@ ReplaceSelText.text:
 ; A paste at offset 0 keeps the first StyleRun, but it has no text. SetLineHite uses its height for
 ; the first line.
 ;
-; There is also a fault for 'styl' data with 0 records. The loop has its test at the end, thus it goes
+; There is also a fault for 'styl' data with 0 records. The loop has its test at the end, thus it
+; goes
 ; 65536 times. It reads after the block of the scrap and writes after the block of the StyleRuns.
 ; TECopy does not make such data. The source of 1994 has the same loop (TextEdit.a:10845-10877).
 ;
@@ -4833,7 +4852,7 @@ SelView:
         MOVE.L    -(A0),-(A2)
         MOVE.L    -(A0),-(A2)
         MOVE.W    teSelStart(A3),D3             ; not necessary: XDoText gives D3 back
-        BSR.W     FindLineHite                  ; D1 = the height of its line
+        BSR.W     FindLineHite                  ; D1 = the height of the line of D3. The caret can be on the line before
         SUB.W     D1,bottom(A2)
         SUBQ.W    #1,right(A2)
         SUBQ.W    #2,SP
@@ -5165,11 +5184,12 @@ SetStyleGuts.done:
 ; Changes the attributes of the selection, for TESetStyle and TEReplaceStyle. The routine divides
 ; the StyleRuns at the start and the end of the selection. For each StyleRun between, it makes the
 ; new STElement on the stack. Then it finds or adds this STElement in styleTab, and puts the number
-; in the StyleRun.
+; in the StyleRun. For TEReplaceStyle, the routine does not divide or change a StyleRun that has a
+; different style.
 ;
-; There is a fault with the face. It is the high byte of a word, and the low byte is not a part of it.
-; The code uses the full word. If the low byte is not 0, a face of 0 does not remove the attributes,
-; and TEReplaceStyle does not find the style to replace.
+; There is a fault with the face. It is the high byte of a word, and the low byte is not a part of
+; it. The code uses the full word. If the low byte is not 0, a face of 0 does not remove the
+; attributes, and TEReplaceStyle finds a style by its face only if the 2 low bytes are also equal.
 ;
 ; If the selection is empty, the routine does not change a style. System 4.2 and 4.3 keep the style
 ; for the next characters that the user types (PTCH 630 of 4.3, offsets $4022 and $4096).
@@ -5641,6 +5661,7 @@ TEGetOffset.exitSet:
 ;
 ; Name:  Apple, StyledTextEdit.a:7433
 ; In:    4(SP).L  address of the RGB color: red, green, blue, a word for each
+;        (A5).L  address of the QuickDraw globals
 ; Out:   fgColor of the current port. The argument is not on the stack after the call.
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7433-7457
@@ -5686,6 +5707,7 @@ RGBForeColor.1:
 ;
 ; Name:  Apple, StyledTextEdit.a:7475
 ; In:    4(SP).L  address for the RGB color
+;        (A5).L  address of the QuickDraw globals
 ; Out:   the RGB color. The argument is not on the stack after the call.
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7475-7498

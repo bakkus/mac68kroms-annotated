@@ -30,6 +30,7 @@ BTALLOC:
 ; parts are in map nodes, which are a chain.
 ;
 ; In:    A4.L  BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btnospace($22) or an error of GetNode
 ;        D1.L  number of the node
 ; Uses:  D0, D1, A0, A1
@@ -124,6 +125,7 @@ EXTBTFILE:
 ; the copy near the end of the disk.
 ;
 ; In:    A4.L  BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: dskFulErr or a different error
 ; Uses:  D0, D1, A0, A1
 ; Apple: OS/HFS/BTALLOC.a:249-375
@@ -259,6 +261,7 @@ FREENODE:
 ;
 ; In:    D1.L  number of the node
 ;        A4.L  BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) if the map has no bit for
 ;        this node, or an error of GetNode
 ; Uses:  D0, D1, A0, A1
@@ -305,6 +308,7 @@ VFREENODE.exit:
 ;
 ; In:    A2.L  node of the last part, or 0 = get the first part
 ;        A4.L  BTCB
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes: btnotfound($20) after the last part, or an
 ;        error of GetNode
 ;        A1.L  the part of the map
@@ -357,6 +361,7 @@ GetMap.exit:
 ; for it.
 ;
 ; In:    A2.L  node, or 0
+;        A6.L  the file system stack
 ; Out:   D0.W  result code, also in the condition codes
 ;        A2.L  0
 ; Uses:  D0, A2
@@ -382,6 +387,7 @@ RelMap:
 ; program that repairs disks (BTALLOC.a:31). The caller does not see an error.
 ;
 ; In:    A4.L  BTCB of the extents file or of the catalog
+;        A6.L  the file system stack
 ; Out:   none
 ; Uses:  none
 ; Name:  Apple, BTALLOC.a:586

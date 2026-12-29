@@ -42,7 +42,6 @@
 ; Out:   D0.L  the low 32 bits of the product
 ; Uses:  D0, D1, A0
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glLongMulArgs:
         MOVE.L    4(SP),D0
@@ -89,7 +88,6 @@ glLongMul:
 ; Out:   D0.L  the quotient
 ; Uses:  D0, D1
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glLongDivArgs:
         MOVE.L    4(SP),D1
@@ -105,7 +103,6 @@ glLongDivArgs:
 ; Out:   D0.L and D1.L  the quotient, rounded to 0
 ; Uses:  D0, D1
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glLongDiv:
         JSR       glLongMod(PC)
@@ -123,7 +120,6 @@ glLongDiv:
 ; Out:   D0.L  the remainder
 ; Uses:  D0, D1
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glLongModArgs:
         MOVE.L    4(SP),D1
@@ -176,7 +172,6 @@ glLongMod.done:
 ;        D1.L  the quotient
 ; Uses:  D0, D1
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glUnsignedModArgs:
         MOVE.L    4(SP),D1
@@ -279,7 +274,6 @@ glSaveMemErr:
 ; Out:   MemErr  0
 ; Uses:  D0
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glClearMemErr:
         MOVEQ     #0,D0
@@ -296,7 +290,6 @@ glClearMemErr:
 ; Uses:  D0, A0, A1
 ; Name:  Apple, NewPtr
 ; Apple: Libs/InterfaceSrcs/OSTraps.a:219-225. There it does not write MemErr
-;
 ;---------------------------------------------------------------------------------------------------
 glNewPtr:
         MOVEA.L   (SP)+,A1
@@ -316,7 +309,6 @@ glNewPtr:
 ; Uses:  D0, A0, A1
 ; Name:  Apple, NewPtrSys
 ; Apple: Libs/InterfaceSrcs/OSTraps.a:227-233. There it does not write MemErr
-;
 ;---------------------------------------------------------------------------------------------------
 glNewPtrSys:
         MOVEA.L   (SP)+,A1
@@ -336,7 +328,6 @@ glNewPtrSys:
 ; Uses:  D0, A0, A1
 ; Name:  Apple, NewPtrSysClear
 ; Apple: Libs/InterfaceSrcs/OSTraps.a:243-249. There it does not write MemErr
-;
 ;---------------------------------------------------------------------------------------------------
 glNewPtrSysClear:
         MOVEA.L   (SP)+,A1
@@ -354,7 +345,6 @@ glNewPtrSysClear:
 ; Out:   MemErr   0 or an error
 ; Uses:  D0, A0, A1
 ; Name:  ours
-;
 ;---------------------------------------------------------------------------------------------------
 glDisposPtr:
         MOVEA.L   (SP)+,A1
@@ -397,7 +387,6 @@ glGetPtrSize.sizeOK:
 ; Uses:  D0, D1, A0, A1
 ; Name:  Apple, BlockMove
 ; Apple: Libs/InterfaceSrcs/OSTraps.a:540-548. There it does not write MemErr
-;
 ;---------------------------------------------------------------------------------------------------
 glBlockMove:
         MOVE.L    (SP)+,D1
@@ -418,7 +407,6 @@ glBlockMove:
 ; Uses:  D0, A0, A1
 ; Name:  Apple, GetTrapAddress
 ; Apple: Libs/InterfaceSrcs/OSTraps.a:819-825
-;
 ;---------------------------------------------------------------------------------------------------
 glGetTrapAddress:
         MOVEA.L   (SP)+,A1
@@ -465,7 +453,6 @@ glNGetTrapAddress.done:
 ; Uses:  D0, A0, A1
 ; Name:  Apple, Dequeue
 ; Apple: Libs/InterfaceSrcs/OSTraps.a:1080-1088, with other instructions
-;
 ;---------------------------------------------------------------------------------------------------
 glDequeue:
         MOVEA.L   4(SP),A1
@@ -643,12 +630,11 @@ OpenXPP.done:
 ;                 $1C protType.B  the LAP type, 1 to 127
 ;                 $1E handler.L   the protocol handler
 ; Out:   $A(SP).W  0, or lapProtErr: the type is not 1 to 127, it has a handler, or the table is
-;        full
+;                  full
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:145
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:145-147
 ; Doc:   Inside Macintosh II, "The AppleTalk Manager", AttachPH
-;
 ;---------------------------------------------------------------------------------------------------
 PAttachPH:
         MOVE.W    #attachPH,D0
@@ -668,7 +654,6 @@ PAttachPH:
 ; Name:  Apple, nAppleTalk.a:148
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:148-150
 ; Doc:   Inside Macintosh II, "The AppleTalk Manager", DetachPH
-;
 ;---------------------------------------------------------------------------------------------------
 PDetachPH:
         MOVE.W    #detachPH,D0
@@ -690,7 +675,6 @@ PDetachPH:
 ; Name:  Apple, nAppleTalk.a:151
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:151-153
 ; Doc:   Inside Macintosh II, "The AppleTalk Manager", WriteLAP
-;
 ;---------------------------------------------------------------------------------------------------
 PWriteLAP:
         MOVE.W    #writeLAP,D0
@@ -708,13 +692,12 @@ PWriteLAP:
 ;                 $1C socket.B    1 to 127, or 0: .MPP selects a free number from $80 to $FE
 ;                 $1E listener.L  the socket listener
 ; Out:   $A(SP).W  0, or ddpSktErr: the number is above 127, the socket is open, or the table is
-;        full
+;                  full
 ;        socket.B  the number of the open socket
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:154
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:154-156
 ; Doc:   Inside Macintosh: Networking, "POpenSkt"
-;
 ;---------------------------------------------------------------------------------------------------
 POpenSkt:
         MOVE.W    #openSkt,D0
@@ -734,7 +717,6 @@ POpenSkt:
 ; Name:  Apple, nAppleTalk.a:157
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:157-159
 ; Doc:   Inside Macintosh: Networking, "PCloseSkt"
-;
 ;---------------------------------------------------------------------------------------------------
 PCloseSkt:
         MOVE.W    #closeSkt,D0
@@ -752,8 +734,7 @@ PCloseSkt:
 ;        6(SP).L  the parameter block:
 ;                 $1C socket.B        the socket that sends. It must be open
 ;                 $1D checkSumFlag.B  not 0 = with a checksum. Only a datagram to a different
-;                 network
-;                                     can have one
+;                                     network can have one
 ;                 $1E wdsPointer.L    the write data structure. BuildDDPwds makes it
 ; Out:   $A(SP).W  0, ddpSktErr: the socket is not open, ddpLenErr: too much data, noBridgeErr: a
 ;                  different network, no bridge, and sysNetNum is not 0, or excessCollsns: as for
@@ -762,7 +743,6 @@ PCloseSkt:
 ; Name:  Apple, nAppleTalk.a:160
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:160-162
 ; Doc:   Inside Macintosh: Networking, "PWriteDDP"
-;
 ;---------------------------------------------------------------------------------------------------
 PWriteDDP:
         MOVE.W    #writeDDP,D0
@@ -790,7 +770,6 @@ PWriteDDP:
 ; Name:  Apple, nAppleTalk.a:163
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:163-165
 ; Doc:   Inside Macintosh: Networking, "PRegisterName"
-;
 ;---------------------------------------------------------------------------------------------------
 PRegisterName:
         MOVE.W    #registerName,D0
@@ -811,7 +790,7 @@ PRegisterName:
 ;                                    128 on, the first time is incorrect: see NBPStart
 ;                 $1D count.B        the number of packets. 0 = 256
 ;                 $1E entityPtr.L    object, type and zone. '=' = each object or type, '*' = this
-;                 zone
+;                                    zone
 ;                 $22 retBuffPtr.L   the buffer. NBPExtract reads it
 ;                 $26 retBuffSize.W  its size
 ;                 $28 maxToGet.W     the number of names that is sufficient
@@ -821,7 +800,6 @@ PRegisterName:
 ; Name:  Apple, nAppleTalk.a:166
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:166-168
 ; Doc:   Inside Macintosh: Networking, "PLookupName"
-;
 ;---------------------------------------------------------------------------------------------------
 PLookupName:
         MOVE.W    #lookupName,D0
@@ -848,7 +826,6 @@ PLookupName:
 ; Name:  Apple, nAppleTalk.a:169
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:169-171
 ; Doc:   Inside Macintosh: Networking, "PConfirmName"
-;
 ;---------------------------------------------------------------------------------------------------
 PConfirmName:
         MOVE.W    #confirmName,D0
@@ -868,7 +845,6 @@ PConfirmName:
 ; Name:  Apple, nAppleTalk.a:172
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:172-174
 ; Doc:   Inside Macintosh: Networking, "PRemoveName"
-;
 ;---------------------------------------------------------------------------------------------------
 PRemoveName:
         MOVE.W    #removeName,D0
@@ -890,7 +866,6 @@ PRemoveName:
 ; Name:  Apple, nAppleTalk.a:175
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:175-177
 ; Doc:   Inside Macintosh: Networking, "PSetSelfSend"
-;
 ;---------------------------------------------------------------------------------------------------
 PSetSelfSend:
         MOVE.W    #setSelfSend,D0
@@ -910,7 +885,6 @@ PSetSelfSend:
 ; Name:  Apple, nAppleTalk.a:178
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:178-180
 ; Doc:   Inside Macintosh: Networking, "PKillNBP"
-;
 ;---------------------------------------------------------------------------------------------------
 PKillNBP:
         MOVE.W    #killNBP,D0
@@ -928,14 +902,12 @@ PKillNBP:
 ;                 $1E addrBlock.L  the network, node and socket from which it accepts requests. In
 ;                                  each part, 0 = all
 ; Out:   $A(SP).W  0, tooManySkts: 32 sockets are open, noDataArea: no send block is free, or an
-;        error
-;                  of openSkt
+;                  error of openSkt
 ;        atpSocket.B  the number of the open socket
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:190
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:190-192
 ; Doc:   Inside Macintosh: Networking, "POpenATPSkt"
-;
 ;---------------------------------------------------------------------------------------------------
 POpenATPSkt:
         MOVE.W    #openATPSkt,D0
@@ -956,7 +928,6 @@ POpenATPSkt:
 ; Name:  Apple, nAppleTalk.a:193
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:193-195
 ; Doc:   Inside Macintosh: Networking, "PCloseATPSkt"
-;
 ;---------------------------------------------------------------------------------------------------
 PCloseATPSkt:
         MOVE.W    #closeATPSkt,D0
@@ -990,7 +961,6 @@ PCloseATPSkt:
 ; Name:  Apple, nAppleTalk.a:196
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:196-198
 ; Doc:   Inside Macintosh: Networking, "PSendRequest"
-;
 ;---------------------------------------------------------------------------------------------------
 PSendRequest:
         MOVE.W    #sendRequest,D0
@@ -1019,7 +989,6 @@ PSendRequest:
 ; Name:  Apple, nAppleTalk.a:199
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:199-201
 ; Doc:   Inside Macintosh: Networking, "PGetRequest"
-;
 ;---------------------------------------------------------------------------------------------------
 PGetRequest:
         MOVE.W    #getRequest,D0
@@ -1047,7 +1016,6 @@ PGetRequest:
 ; Name:  Apple, nAppleTalk.a:202
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:202-204
 ; Doc:   Inside Macintosh: Networking, "PSendResponse"
-;
 ;---------------------------------------------------------------------------------------------------
 PSendResponse:
         MOVE.W    #sendResponse,D0
@@ -1070,14 +1038,12 @@ PSendResponse:
 ;                 $2C rspNum.B      the number of the packet, 0 to 7
 ;                 $2E transID.W     the transaction ID of the request
 ; Out:   $A(SP).W  0, badATPSkt, badBuffNum: rspNum is above 7, ddpLenErr: too much data,
-;        noDataArea:
-;                  no send block is free, or noSendResp: an exactly-once request that had no
-;                  PSendResponse before
+;                  noDataArea: no send block is free, or noSendResp: an exactly-once request that
+;                  had no PSendResponse before
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:205
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:205-207
 ; Doc:   Inside Macintosh: Networking, "PAddResponse"
-;
 ;---------------------------------------------------------------------------------------------------
 PAddResponse:
         MOVE.W    #addResponse,D0
@@ -1099,7 +1065,6 @@ PAddResponse:
 ; Name:  Apple, nAppleTalk.a:208
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:208-210
 ; Doc:   Inside Macintosh: Networking, "PRelTCB"
-;
 ;---------------------------------------------------------------------------------------------------
 PRelTCB:
         MOVE.W    #relTCB,D0
@@ -1122,7 +1087,6 @@ PRelTCB:
 ; Name:  Apple, nAppleTalk.a:211
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:211-213
 ; Doc:   Inside Macintosh: Networking, "PRelRspCB"
-;
 ;---------------------------------------------------------------------------------------------------
 PRelRspCB:
         MOVE.W    #relRspCB,D0
@@ -1147,7 +1111,6 @@ PRelRspCB:
 ; Name:  Apple, nAppleTalk.a:214
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:214-216
 ; Doc:   Inside Macintosh: Networking, "PNSendRequest"
-;
 ;---------------------------------------------------------------------------------------------------
 PNSendRequest:
         MOVE.W    #nSendRequest,D0
@@ -1168,7 +1131,6 @@ PNSendRequest:
 ; Name:  Apple, nAppleTalk.a:217
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:217-219
 ; Doc:   Inside Macintosh: Networking, "PKillSendReq"
-;
 ;---------------------------------------------------------------------------------------------------
 PKillSendReq:
         MOVE.W    #killSendReq,D0
@@ -1188,7 +1150,6 @@ PKillSendReq:
 ; Name:  Apple, nAppleTalk.a:220
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:220-222
 ; Doc:   Inside Macintosh: Networking, "PKillGetReq"
-;
 ;---------------------------------------------------------------------------------------------------
 PKillGetReq:
         MOVE.W    #killGetReq,D0
@@ -1207,8 +1168,7 @@ PKillGetReq:
 ;                 $1F aspRetry.B     the number of tries after the first
 ;                 $20 serverAddr.L   the server: network, node, socket
 ;                 $24 scbPointer.L   $C0 bytes for the session control block. .XPP uses them until
-;                 the
-;                                    session is closed
+;                                    the session is closed
 ;                 $28 attnRoutine.L  a routine for messages of the server and for the close, or 0
 ; Out:   $A(SP).W  0, aspNoMoreSess: 10 sessions are open, aspNoServers: no answer, reqAborted: from
 ;                  glASPAbortOS, or an error of the server or of .ATP
@@ -1217,7 +1177,6 @@ PKillGetReq:
 ; Name:  Apple, nAppleTalk.a:238
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:238-240
 ; Doc:   Inside Macintosh: Networking, "ASPOpenSession"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPOpenSession:
         MOVE.W    #openSess,D0
@@ -1237,7 +1196,6 @@ glASPOpenSession:
 ; Name:  Apple, nAppleTalk.a:241
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:241-243
 ; Doc:   Inside Macintosh: Networking, "ASPCloseSession"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPCloseSession:
         MOVE.W    #closeSess,D0
@@ -1257,7 +1215,6 @@ glASPCloseSession:
 ; Name:  Apple, nAppleTalk.a:244
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:244-246
 ; Doc:   Inside Macintosh: Networking, "ASPAbortOS"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPAbortOS:
         MOVE.W    #abortOS,D0
@@ -1279,7 +1236,6 @@ glASPAbortOS:
 ; Name:  Apple, nAppleTalk.a:247
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:247-249
 ; Doc:   Inside Macintosh: Networking, "ASPGetParms"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPGetParms:
         MOVE.W    #getParms,D0
@@ -1299,7 +1255,6 @@ glASPGetParms:
 ; Name:  Apple, nAppleTalk.a:250
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:250-252
 ; Doc:   Inside Macintosh: Networking, "ASPCloseAll"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPCloseAll:
         MOVE.W    #closeAll,D0
@@ -1322,7 +1277,6 @@ glASPCloseAll:
 ; Name:  Apple, nAppleTalk.a:253
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:253-255
 ; Doc:   Inside Macintosh: Networking, "ASPUserWrite"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPUserWrite:
         MOVE.W    #userWrite,D0
@@ -1352,7 +1306,6 @@ glASPUserWrite:
 ; Name:  Apple, nAppleTalk.a:256
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:256-258
 ; Doc:   Inside Macintosh: Networking, "ASPUserCommand"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPUserCommand:
         MOVE.W    #userCommand,D0
@@ -1379,7 +1332,6 @@ glASPUserCommand:
 ; Name:  Apple, nAppleTalk.a:259
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:259-261
 ; Doc:   Inside Macintosh: Networking, "ASPGetStatus"
-;
 ;---------------------------------------------------------------------------------------------------
 glASPGetStatus:
         MOVE.W    #getStatus,D0
@@ -1571,7 +1523,7 @@ glMPPName:
         DC.B      0                             ; NBPLoadStatus
         DC.B      0                             ; for a word address
         DCB.B     99,0                          ; tmpEntityName: a buffer for the name of an NBP call
-        DC.B      0
+        DC.B      0                             ; makes the length even
 
 ;---------------------------------------------------------------------------------------------------
 ; RemoveHdlBlks                                                                             $022250

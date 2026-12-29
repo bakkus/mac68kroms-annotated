@@ -80,8 +80,8 @@
 ;
 ; FAULTS. InitResources, RsrcZoneInit, SetResFileAttrs, VSUPERLOAD, UpdateResFile, VCMPFRM,
 ; CmpFrmDsk, CloseResFile, GetIndResource, NameResource, RmveResource, VCHECKLOAD, CheckGrow,
-; RmveName, MaxSizeRsrc and AddResource have faults. PrepHandle, LoadResource and AddNewRef have
-; faults too.
+; RmveName, MaxSizeRsrc and AddResource have faults. PrepHandle, RdRsrc, LoadResource and AddNewRef
+; have faults too.
 
 RMGR:
 ; The ROM map of Apple names this address CMGREND, the end label of the Control Manager,
@@ -131,10 +131,9 @@ InitResources:
         BSR.W     ReDoMap                       ; copy the map from the ROM, A1 = the map
         CLR.L     mNext(A1)                     ; there is no next map
         BRA.S     InitResources.done
-        ; Call 2. The map of the System file must be in the system heap.
-        ; There is a fault here, as in VCMPFRM: A3 is not a pointer into the map. If the new map moves
-        ; in a read, the MOVE.L after the call writes to an incorrect address, and TheZone does not
-        ; get its value again.
+        ; Call 2. The map of the System file must be in the system heap. There is a fault here, as
+        ; in VCMPFRM: A3 is not a pointer into the map. If the new map moves in a read, the MOVE.L
+        ; after the call writes to an incorrect address, and TheZone does not get its value again.
 InitResources.system:
         LEA       TheZone,A3
         MOVE.L    (A3),-(SP)
@@ -367,6 +366,7 @@ SuperLoad:
 ; In:    A4.L  map handle
 ;        D6.W  reference number of the file
 ;        A6.L  frame of RMStdEntry
+;        HSCache  0 if the file does not have the SuperLoad format
 ; Out:   D0.L  0 = the resources of the buffer are in memory, -1 = the caller must load one
 ;        resource at a time. The condition codes agree with D0
 ; Uses:  D0-D5, D7, A0-A3
@@ -1153,9 +1153,9 @@ NextRes.none:
 ; There are 2 faults. A changed resource can have an empty handle after a purge. If one is before
 ; the first empty space, the routine writes the size 0 for it. It then uses the error code of
 ; _GetHandleSize as the size. D7 is then 105 bytes before its position, and the next write goes into
-; the end of the resource before it. For a resource at position 0, D7 is near 16 MB.
-; If the map is before the data, MaxRFEOF is too small after the
-; data gets its new start. A resource that goes across this end has no last part in the file.
+; the end of the resource before it. For a resource at position 0, D7 is near 16 MB. If the map is
+; before the data, MaxRFEOF is too small after the data gets its new start. A resource that goes
+; across this end has no last part in the file.
 ;
 ; In:    4(SP).W  reference number of the file, or 0 for the System file
 ; Out:   ResErr  resFNotFound, mapReadErr for a read-only file, or the result of SetRFEOF. An error
@@ -1286,6 +1286,7 @@ UpdateResFile.start:
 ;        A2.L  entry of the current resource
 ;        A3.L  handle of the buffer, or a dummy handle if the buffer is on the stack
 ;        A4.L  map handle
+;        A6.L  frame of RMStdEntry
 ;        D3.L  end of the buffer
 ;        D4.L  in the buffer: end of the bytes from the file. The bytes from A1 to D4 come next
 ;        D5.L  position in the file of the byte that is at A1
@@ -1658,6 +1659,7 @@ PartRead.size:
 ; In:    A1.L  end of the compacted data in the buffer
 ;        A3.L  address of the buffer pointer: the buffer is a locked handle or a stack frame
 ;        A4.L  handle of the resource map
+;        A6.L  frame of RMStdEntry
 ;        D4.L  end of all data in the buffer
 ;        D6.W  reference number of the resource file
 ;        D7.L  offset of the buffer start in the resource data of the file
@@ -1721,7 +1723,8 @@ CloseResFile:
         MOVE.L    MinusOne,LastSPExtra
         MOVE.W    HSCMapRNum,D0
         CMP.W     4(SP),D0
-        ; A bug: the cache stays if a different file closes. If that file is above this one, the index
+        ; A bug: the cache stays if a different file closes. If that file is above this one, the
+        ; index
         ;        of each resource in this file changes. GIRIndex is then not correct.
         ;        For the argument 0 the cache also stays, because the number of the System file is
         ;        not 0.
@@ -1729,7 +1732,7 @@ CloseResFile:
         CLR.L     HSCHandle                     ; empty the cache
 CloseResFile.cacheOK:
         TST.W     4(SP)
-        BNE.S     CloseResFile.closeOne         ; not the System file
+        BNE.S     CloseResFile.closeOne         ; a file number, not 0
         BSR.W     CloseFiles                    ; close all files but the System file
 CloseResFile.closeOne:
         BSR.W     StdMapEntry                   ; A4 = the map, D6 = its number. If there is no such map, this call does not come back
@@ -1861,7 +1864,8 @@ Get1IndResource:
 ; one and does not start again at the top map.
 ; The fast path has a fault. A call with an index that is too
 ; large sets GIRIndex, but the cache stays at a resource from before. If the next index is 1 more,
-; and the cached resource has this type, that call gets the resource after it, and no error. For an
+; and the cached resource has this type, that call gets the resource after it, if there is one, and
+; no error. For an
 ; index of 0 or less, the
 ; routine does not clear the result. The 1994 source clears it first.
 ;
@@ -2072,6 +2076,7 @@ GetIndType.done:
 ; The same as UniqueID, but the ID is unique only in the current resource file.
 ;
 ; In:    4(SP).L  resource type
+;        A5.L  pointer to the pointer to the QuickDraw variables: Random has its seed there
 ; Out:   8(SP).W  the ID
 ;        ResErr  0
 ; Uses:  D0, A0
@@ -3025,8 +3030,9 @@ VCHECKLOAD:
         MOVE.B    rAttr(A2),D1                  ; D1 keeps the attributes up to SetPL
         CMPA.L    ROMMapHndl,A4                 ; is it in the map of the ROM?
         BEQ.S     DoRomEntry
-        ; A resource with the attribute resSysHeap goes into the system heap. All others go into the
-        ; current heap zone.
+        ; A new handle with the attribute resSysHeap is in the system heap. All others are in the
+        ; current heap zone. For an empty handle, _ReallocHandle uses the heap that contains it, if
+        ; TheZone is the application heap or the system heap.
         MOVE.L    TheZone,-(SP)
         BTST      #resSysHeap,D1
         BEQ.S     VCHECKLOAD.zoneOK
@@ -3054,6 +3060,7 @@ VCHECKLOAD.zoneOK:
 ; Name:  Apple, ResourceMgr.a:5012
 ; In:    A2.L  the resource entry
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D1.B  attributes
 ;        D6.W  reference number of the file
 ; Out:   D0.L, D2.L  size of the data
@@ -3149,6 +3156,7 @@ SetPL.join:
 ; Name:  Apple, ResourceMgr.a:5166
 ; In:    A2.L  the resource entry
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D6.W  reference number of the file
 ; Out:   D0.L  size of the data. It is not correct after an error
 ;        ResErr  the result of the read
@@ -3171,9 +3179,13 @@ SizeRsrc:
 ;
 ; Reads the data of a resource into its handle.
 ;
+; There is a fault. The block has no lock during the read. If it moves in the call, for example in
+; the Disk Switch alert, the data goes to the old address.
+;
 ; Name:  Apple, ResourceMgr.a:5238
 ; In:    A2.L  the resource entry. Its handle has a block of the correct size
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D2.L  size of the data
 ;        D6.W  reference number of the file
 ; Out:   ResErr  the result of the read
@@ -3224,6 +3236,7 @@ RREntry:
 ; Name:  Apple, ResourceMgr.a:5289
 ; In:    A2.L  the resource entry
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D6.W  reference number of the file
 ; Out:   ResErr  the result of the last write. The result of the first one goes away
 ;        resChanged is clear in the entry
@@ -3501,6 +3514,7 @@ SpaceAt.exit:
 ; Name:  Apple, ResourceMgr.a:5600
 ; In:    A2.L  the resource entry. The data must be in memory
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D6.W  reference number of the file
 ; Out:   the same as AllocRes
 ; Uses:  D0, D1, A0, A2, A3. A2 and A3 change only if the map moves
@@ -3521,6 +3535,7 @@ ReallocRes:
 ; Name:  Apple, ResourceMgr.a:5605
 ; In:    A2.L  the resource entry. The data must be in memory
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D6.W  reference number of the file
 ; Out:   the new location in the entry, and the new dataSize in the map
 ;        ResErr and the condition codes  the result of SetRFEOF
@@ -3577,6 +3592,7 @@ ResRW:
 ; In:    A1.L  handle of the resource that gets space in the file, or 0
 ;        A2.L, A3.L  pointers into the map
 ;        A4.L  handle of the map
+;        A6.L  frame of RMStdEntry
 ;        D6.W  reference number of the file
 ; Out:   ResErr and the condition codes  the result: MI = there is not sufficient space,
 ;        the handle in A1 is empty, or _SetEOF gives a different error
@@ -3883,8 +3899,8 @@ StdResEntry.return:
 ; HomeResFile                                                                               $00EADE
 ;
 ; Gives the reference number of the file that a resource comes from. For the System file the result
-; is 0, and for the ROM it is 1, or 0 if the System file is not open. The routine finds a resource
-; of the ROM only if RomMapInsert is on or if the resource is in the cache.
+; is 0, and for the ROM it is 1, or 0 if the System file is not open. If the System file is open,
+; the routine finds a ROM resource only with RomMapInsert on, or if the resource is in the cache.
 ;
 ; In:    4(SP).L  handle of the resource
 ; Out:   8(SP).W  reference number, or -1 if the handle is not a resource
@@ -4607,6 +4623,7 @@ RmveName.done:
 ;
 ; In:    4(SP).L  handle of the resource
 ; Out:   8(SP).L  size in bytes, or -1 if the handle is not a resource
+;                 After an error of the read, the size is not correct
 ;        ResErr  resNotFound, or the result of the read
 ; Uses:  D0, A0, and what ResErrProc changes
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6938-6952

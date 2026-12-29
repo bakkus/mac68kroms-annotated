@@ -494,8 +494,8 @@ FMTryAgain:
 DifFont.familyOK:
         TST.B     (A4)
         BPL.S     DifFont.search
-        ; FontFlag is negative only if FMSwapFont found -1 in LastSPExtra: no table is correct. Do the
-        ; full work.
+        ; FontFlag is negative only if FMSwapFont found -1 in LastSPExtra: no table is correct. Do
+        ; the full work.
         BSR.W     InvalWidthTab
         CLR.B     (A4)
 DifFont.search:
@@ -676,6 +676,7 @@ ByteScale:
 ; In:    D0.B  the measure, with a sign
 ;        D1.L  the factor, a Fixed number
 ;        A1    destination in the output record
+;        A6    frame of DifFont, with -fmWidStyle, for NewSetupHeight and DoStyle
 ; Out:   A1    1 more
 ; Uses:  D0, D1, A1
 ; Apple: Toolbox/FontMgr/FontMgrPatch.a:912-924
@@ -733,7 +734,7 @@ ByteHScale.style:
         ADD.B     D4,FOutExtra
 ByteHScale.nextStyle:
         DBF       D0,ByteHScale.style
-        ; An underline has 3 fields of its own. Its row in the table is all zero, and the correct 3
+        ; An underline has 3 fields of its own. Its screen row is all zero, and the correct 3
         ; bytes are at the end of the table.
         BTST      #ulineBit,FOutUnused
         BEQ.S     ByteHScale.widths
@@ -946,6 +947,8 @@ ByteHScale.storeFond:
 ; In:    D0.L  width, Fixed. 0 stays 0
 ;        D5.B  not 0: multiply
 ;        D6.L  width for the styles, Fixed
+;        A5.L  the globals of the caller, for AdjustSpace, if the high bit of QDExist is 0
+;        A6.L  frame of DifFont, with -fmParamBlk, fmRequest and -fmSaveMap, for AdjustSpace
 ; Out:   D0.L  the new width
 ; Uses:  D0
 ; Apple: Toolbox/FontMgr/FontMgrPatch.a:1297-1321
@@ -1104,7 +1107,7 @@ MapFont:
         _FixMul
         _FixRound
         CMP.W     FONDID,D3
-        BEQ.S     MapFont.haveFOND              ; the same family as last time: we have the FOND
+        BEQ.S     MapFont.haveFOND              ; the same family as last time: LastFOND has its FOND, or 0
         ; The FOND in use must stay in memory. Give the previous FOND its state back, and prevent a
         ; purge of the new one.
         MOVEA.L   LastFOND,A0
@@ -1230,6 +1233,7 @@ GotTheFont:
 ; In:    D5.W  0 = vertical, 2 = horizontal
 ;        D6.L  size of the request / size of the font, Fixed
 ;        A3    the request
+;        A6    frame of DifFont, with fmRequest, for Pop4SubFont
 ; Out:   FOutNumer, FOutDenom  the scale for QuickDraw, with the denominator 256
 ;        FScaleVFact, FScaleHFact  the remaining factor, Fixed. It is 1 if QuickDraw does all
 ;        the same values in the current width table
@@ -1323,7 +1327,8 @@ MapScale.otherWay:
 Pop8SubFont:
         ; The replacement of a font. There is no font for the request, or its data did not load.
         ; Each of these 3 entries removes a number of bytes from the stack, up to the frame of
-        ; DifFont. Then DifFont starts again with a different family, or after an alert with the same.
+        ; DifFont. Then DifFont starts again with a different family, or after an alert with the
+        ; same.
         ADDQ.W    #2,SP                         ; 2 return addresses
 Pop6SubFont:
         ADDQ.W    #2,SP                         ; a size and a return address
@@ -1499,7 +1504,7 @@ SetNewDevice:
 ;
 ; Copies the data of the screen to FMDotsPerInch and FMStyleTab.
 ;
-; In:    none
+; In:    A6    frame of DifFont, with -fmStyleID, only for GoLoadStrike
 ; Out:   FMDotsPerInch, FMStyleTab
 ; Uses:  D0, A0, A1
 ; Name:  Apple, FontMgrPatch.a:1900
@@ -1603,6 +1608,7 @@ GetFontHandle.setFlags:
 ;
 ; In:    A2    handle of the FOND
 ;        D3.W  the size
+;        A6    frame of DifFont, with -fmStyleID and -fmWidStyle
 ; Out:   the same as GetFontHandle. Without an entry of this size only Z = 1 and V = 0 are
 ;        correct.
 ;        fmStyleID of the frame  style and ID of the entry, if there is one
@@ -1720,7 +1726,7 @@ FindSize.notExact:
         MOVE.W    D2,D7
         NOT.W     D7
         AND.W     D6,D7
-        BNE.S     FindSize.weigh                ; it has a style that we do not want
+        BNE.S     FindSize.weigh                ; it has a style that we do not want, or more depth
         MOVEQ     #0,D5
         MOVEQ     #7,D7
         AND.W     D2,D6                         ; the styles that the font gives
@@ -2171,8 +2177,8 @@ SetFScaleTail:
 ; Sets FractEnable. If it is on, the widths of the characters can have fractions.
 ;
 ; A bug: the trap table has no routine for $A814, thus no program can call this code through its
-; trap. The trap gives system error 12. In the manual, the ROM of the SE has the routine. The patch in
-; System 4.0 puts this address into the trap table (PatchSEROM.a:5302-5303).
+; trap. The trap gives system error 12. In the manual, the ROM of the SE has the routine. The patch
+; in System 4.0 puts this address into the trap table (PatchSEROM.a:5302-5303).
 ;
 ; PROCEDURE SetFractEnable(fractEnable: BOOLEAN)
 ;
@@ -2303,14 +2309,14 @@ ScaleFVal.haveFactor:
 ; draws all rows. If a program then saves the font, the table goes to the disk with it (Technical
 ; Note 30). The 4 fonts of this ROM have the table, and also FONT 12 of the System files from 4.0.
 ;
-; The routine does not write the last word of the table. Thus this word has no function: it is the data
-; that was in the heap before.
+; The routine does not write the last word of the table. Thus this word has no function: it is the
+; data that was in the heap before.
 ;
 ; The ROM cannot use a font of more than about 128 KB. In such a font, fNDescent is positive and is
-; the high word of fOWTLoc. This routine reads only the low word. Thus the new size is too small, and
-; _SetHandleSize removes most of the font. For example, 2372 bytes of a font of 133438 bytes
-; stay, the width is 0, and no row is on the screen. System 4.3 corrects this routine, the width table
-; and DrText for the SE.
+; the high word of fOWTLoc. This routine reads only the low word. Thus the new size is too small,
+; and _SetHandleSize removes most of the font. For example, 2372 bytes of a font of 133438 bytes
+; stay, the width is 0, and no row is on the screen. System 4.3 corrects this routine, the width
+; table and DrText for the SE.
 ;
 ; In:    A0    the font, in memory
 ; Out:   the table is at the end of the font, and bit 0 of fFontType is 1
@@ -2445,9 +2451,9 @@ BuildCharTable.haveTop:
         CMP.B     (A4),D4                       ; compare with the steps before
         BCC.S     BuildCharTable.findBottom
         MOVE.B    D4,(A4)                       ; this one is higher
-        ; Find the last row with a pixel, from the bottom. A bug: the table has only the low byte of the
-        ; row number. The first row is 0. If a character ends at row 255 or lower, its number of rows can
-        ; be too small.
+        ; Find the last row with a pixel, from the bottom. A bug: the table has only the low byte of
+        ; the row number. The first row is 0. If a character ends at row 255 or lower, its number of
+        ; rows can be too small.
 BuildCharTable.findBottom:
         MOVEA.L   (SP)+,A1
         MOVE.W    D3,D2

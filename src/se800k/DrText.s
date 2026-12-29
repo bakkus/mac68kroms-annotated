@@ -62,10 +62,10 @@ DrText:
         MOVEA.L   fontPtr(A4),A4                ; A4 = the font output record
         MOVEA.L   fmOutFontH(A4),A2
         MOVEA.L   (A2),A2                       ; A2 = the font record
-        ; A bug: a font of 256 rows or more has a high byte that is not 0. Then the characters start at
-        ; that row, and the number of rows is only the low byte. The Font Manager usually adds a height
-        ; table to the font. That table has the same bug: see BuildCharTable. A clip area that cuts
-        ; rows also puts only a low byte here.
+        ; A bug: a font of 256 rows or more has a high byte that is not 0. Then the characters start
+        ; at that row, and the number of rows is only the low byte. The Font Manager usually adds a
+        ; height table to the font. That table has the same bug: see BuildCharTable. A clip area
+        ; that cuts rows also puts only a low byte here.
         MOVE.W    fFRectHeight(A2),dtxTopHt(A6) ; the default for each character: the high byte is the first row
         BTST      #0,fFontType+1(A2)            ; bit 0 of the font type: there is a height table
         SNE       dtxHasHeight(A6)              ; -1 = yes

@@ -1,0 +1,100 @@
+; SortPoints.s
+; Sorts a list of points by v, and by h for equal v
+; $025130-$0251C0
+;
+; The start of DrawArc.s also tells about this file.
+
+;---------------------------------------------------------------------------------------------------
+; SortPoints                                                                                $025130
+;
+; Sorts a list of points by v, and by h for equal v. It is a quicksort that does not call itself: it
+; keeps the parts that it must sort later on the stack. Each part uses 8 bytes of the stack. The
+; first part is the full list, also if it has only 1 point. All other parts have 2 points or more.
+; Thus, for a list of 2 points or more, the size of the list is the limit for this stack space.
+;
+; PROCEDURE SortPoints(ptBuf: Ptr; ptCount: INTEGER)
+;
+; In:    6(SP).L  address of the points
+;        4(SP).W  number of points
+; Out:   none
+; Uses:  D0-D2, A0, A1
+; Apple: QuickDraw/SortPoints.a:24-136
+;---------------------------------------------------------------------------------------------------
+SortPoints:
+        LINK.W    A6,#0
+        MOVEM.L   D3-D4/A2-A4,-(SP)
+        MOVEA.L   sptBuf(A6),A3                 ; first point
+        MOVE.W    A3,D3
+        ANDI.W    #3,D3                         ; D3 = the 2 low bits of the address
+        MOVEQ     #0,D0
+        MOVE.W    sptCount(A6),D0               ; number of points
+        BLE.S     SortPoints.exit               ; no points
+        LSL.L     #2,D0                         ; number of bytes
+        MOVEA.L   A3,A4
+        ADDA.L    D0,A4
+        SUBQ.W    #4,A4                         ; last point
+        MOVE.L    SP,D4                         ; D4 marks the end of the parts on the stack
+        MOVEM.L   A3-A4,-(SP)                   ; the first part is the full list
+SortPoints.nextPart:
+        MOVEM.L   (SP)+,A3-A4                   ; A3 = first point, A4 = last point of a part
+SortPoints.split:
+        MOVEA.L   A3,A1
+        MOVEA.L   A4,A2
+        ; Get the point in the middle. ROXR brings back the bit that the addition moves out of the
+        ; long. The points are 4 bytes apart, but not necessarily at a multiple of 4, thus the
+        ; routine puts the low bits from D3 back.
+        MOVE.L    A3,D0
+        ADD.L     A4,D0
+        ROXR.L    #1,D0
+        ANDI.W    #$FFFC,D0
+        OR.W      D3,D0
+        MOVEA.L   D0,A0
+        MOVE.W    h(A0),D1                      ; D1 = h of the middle point
+        MOVE.W    (A0),D2                       ; D2 = v of the middle point
+        ; Go up with A1 to a point that is not smaller than the middle point.
+SortPoints.partition:
+        BRA.S     SortPoints.upTest
+SortPoints.upNext:
+        ADDQ.W    #4,A1
+SortPoints.upTest:
+        CMP.W     (A1),D2
+        BGT.S     SortPoints.upNext
+        BLT.S     SortPoints.down               ; larger
+        CMP.W     h(A1),D1                      ; the same v: compare h
+        BGT.S     SortPoints.upNext
+        ; Go down with A2 to a point that is not larger than the middle point.
+SortPoints.down:
+        BRA.S     SortPoints.downTest
+SortPoints.downNext:
+        SUBQ.W    #4,A2
+SortPoints.downTest:
+        CMP.W     (A2),D2
+        BLT.S     SortPoints.downNext
+        BGT.S     SortPoints.swap               ; smaller
+        CMP.W     h(A2),D1                      ; the same v: compare h
+        BLT.S     SortPoints.downNext
+        ; Interchange the two points and go on, until A1 is above A2.
+SortPoints.swap:
+        CMPA.L    A2,A1
+        BGT.S     SortPoints.swapped
+        MOVE.L    (A1),D0
+        MOVE.L    (A2),(A1)+
+        MOVE.L    D0,(A2)
+        SUBQ.W    #4,A2
+SortPoints.swapped:
+        CMPA.L    A2,A1
+        BLS.S     SortPoints.partition
+        ; Keep the upper part for later if it has 2 points or more. Continue with the lower part.
+        CMPA.L    A4,A1
+        BCC.S     SortPoints.lowerPart          ; less than 2 points
+        MOVEM.L   A1/A4,-(SP)
+SortPoints.lowerPart:
+        MOVEA.L   A2,A4                         ; new last point
+        CMPA.L    A4,A3
+        BCS.S     SortPoints.split              ; 2 points or more: split this part
+        CMPA.L    D4,SP
+        BNE.S     SortPoints.nextPart           ; more parts are on the stack
+SortPoints.exit:
+        MOVEM.L   (SP)+,D3-D4/A2-A4
+        UNLK      A6
+        RTD       #6

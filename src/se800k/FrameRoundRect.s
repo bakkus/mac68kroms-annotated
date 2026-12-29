@@ -70,6 +70,7 @@
 ; In:    4(SP).W  height of the corner ovals
 ;        6(SP).W  width of the corner ovals
 ;        8(SP).L  address of the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: RRects.a:91-100
@@ -131,6 +132,7 @@ InvertRoundRect:
 ;        8(SP).W  height of the corner ovals
 ;        $A(SP).W width of the corner ovals
 ;        $C(SP).L address of the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   fillPat of the port
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: QuickDraw 1984: RRects.a:134-144
@@ -160,6 +162,7 @@ FillRoundRect:
 ; In:    D0.B     the verb
 ;        4(SP).L  the width and the height of the oval
 ;        8(SP).L  the rectangle
+;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Name:  Apple, RRects.m.a:168
