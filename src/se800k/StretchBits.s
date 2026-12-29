@@ -57,7 +57,7 @@ StretchBits:
         CMP.L     D0,D1
         BNE.S     StretchBits.stretch           ; different sizes
         ; RgnBlt does the work if the sizes are the same, or if the mode uses a pattern.
-StretchBits.useRgnBlt:
+StretchBits.XRGNBLT:
         MOVE.L    sbSrcBits(A6),-(SP)
         MOVE.L    sbDstBits(A6),-(SP)
         MOVE.L    sbSrcRect(A6),-(SP)
@@ -85,7 +85,7 @@ StretchBits.stretch:
         MOVE.W    (SP)+,D2                      ; D2 = the mode, possibly changed
         MOVE.W    D2,D3
         ROR.W     #4,D3                         ; bit 3 to the carry flag: the mode uses a pattern
-        BCS.S     StretchBits.useRgnBlt
+        BCS.S     StretchBits.XRGNBLT
         MOVE.W    D2,sbMode(A6)
         ; Find the rectangle that gets new dots. It is the part that dstRect, the bitmap, and the
         ; boxes of the 3 regions have in common.
@@ -119,9 +119,9 @@ StretchBits.stretch:
         LSR.W     #5,D0                         ; 32 dots in a long
         MOVE.W    D0,-sbSrcLongs(A6)
         CLR.L     -(SP)                         ; one more long at the right
-StretchBits.clearSrc:
+StretchBits.CLRSRC:
         CLR.L     -(SP)
-        DBF       D0,StretchBits.clearSrc
+        DBF       D0,StretchBits.CLRSRC
         MOVE.L    SP,-sbSrcBuf(A6)
         ; Make the buffer for the stretched row. The loops write in groups. StretchCopy, SIX and
         ; Eight can write 4 bytes after the end, and the other loops 2 bytes or less. The copy loops
@@ -133,9 +133,9 @@ StretchBits.clearSrc:
         MOVE.W    D0,-sbDstLongs(A6)
         CLR.L     -(SP)
         CLR.L     -(SP)
-StretchBits.clearDst:
+StretchBits.CLRDST:
         CLR.L     -(SP)
-        DBF       D0,StretchBits.clearDst
+        DBF       D0,StretchBits.CLRDST
         MOVE.L    SP,-sbDstBuf(A6)
         ; Make the mask row. Its first dot is at a word limit of the destination.
         MOVEA.L   sbDstRect(A6),A0
@@ -320,7 +320,7 @@ INITONE_Stretch.copySrc:
         BGT.S     INITONE_Stretch.stretchRow    ; this row is sufficient for the next destination row
         ; The image becomes smaller. Add more source rows with OR, until it is time for a
         ; destination row.
-INITONE_Stretch.mergeSrc:
+INITONE_Stretch.SRCLOOP:
         MOVEA.L   -sbSrcAddr(A6),A0
         CMPA.L    -sbSrcLimit(A6),A0
         BCC.S     INITONE_Stretch.stretchRow    ; no more source rows
@@ -337,7 +337,7 @@ INITONE_Stretch.orSrc:
         ADD.L     D2,-sbSrcAddr(A6)
         MOVE.W    -sbNumer+v(A6),D0
         ADD.W     D0,-sbVError(A6)
-        BLE.S     INITONE_Stretch.mergeSrc
+        BLE.S     INITONE_Stretch.SRCLOOP
         ; Make the row wider or narrower: from sbSrcBuf to sbDstBuf, with the loop that SetupStretch
         ; selected.
 INITONE_Stretch.stretchRow:

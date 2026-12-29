@@ -1096,8 +1096,8 @@ ReadToken.notPC:
         CMPI.B    #'A',D2
         BNE.S     ReadToken.notA
         LEA       seA0,A0
-ReadToken.register:
-        MOVEQ     #0,D2
+ReadToken.doReg:
+        MOVEQ     #0,D2                         ; the name of a register
         MOVE.B    1(A4),D2                      ; number of the register
         SUBI.W    #'0',D2
         BMI.W     ReadToken.digit               ; not 0-7: no register
@@ -1111,4 +1111,4 @@ ReadToken.notA:
         CMPI.B    #'D',D2
         BNE.W     ReadToken.digit
         LEA       SEVarBase,A0
-        BRA.S     ReadToken.register
+        BRA.S     ReadToken.doReg

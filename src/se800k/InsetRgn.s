@@ -92,13 +92,13 @@ HINSET:
         MOVE.W    (SP)+,D5                      ; number of points
         MOVEA.L   (A3),A0
         MOVE.W    D5,D1
-        BRA.S     HINSET.count
-HINSET.nextPoint:
+        BRA.S     HINSET.SWAP2
+HINSET.SWAPLP:
         MOVE.L    (A0),D0
         SWAP      D0                            ; (v, h) becomes (h, v)
         MOVE.L    D0,(A0)+
-HINSET.count:
-        DBF       D1,HINSET.nextPoint
+HINSET.SWAP2:
+        DBF       D1,HINSET.SWAPLP              ; the next point
         MOVE.L    (A3),-(SP)                    ; address of the points
         MOVE.W    D5,-(SP)
         JSR       SortPoints(PC)                ; in the order of the new v, then the new h

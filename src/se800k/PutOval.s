@@ -67,8 +67,8 @@ PutOval:
         JSR       PUTPT(PC)
         MOVE.W    -poOldRight(A6),D5
         JSR       PUTPT(PC)
-PutOval.row:
-        CMP.W     -poSkipTop(A6),D6
+PutOval.NXTVERT:
+        CMP.W     -poSkipTop(A6),D6             ; the next row
         BLT.S     PutOval.curve                 ; in the top corners
         CMP.W     -poSkipBot(A6),D6
         BLT.S     PutOval.next                  ; straight sides: no change
@@ -96,7 +96,7 @@ PutOval.right:
 PutOval.next:
         ADDQ.W    #1,D6
         CMP.W     -poOval+OVALBOT(A6),D6
-        BLT.S     PutOval.row
+        BLT.S     PutOval.NXTVERT
         ; The bottom edge: a point at each end.
         MOVE.W    -poOldLeft(A6),D5
         JSR       PUTPT(PC)
@@ -150,14 +150,14 @@ PUTPT:
         ADDA.L    A2,A1
 PUTPT.space:
         CMPA.L    A2,A3
-        BEQ.S     PUTPT.add                     ; the buffer is empty: there is no last point
+        BEQ.S     PUTPT.APPEND                  ; the buffer is empty: there is no last point
         CMP.W     h-4(A3),D5                    ; the same horizontal coordinate?
-        BNE.S     PUTPT.add
+        BNE.S     PUTPT.APPEND
         CMP.W     v-4(A3),D6                    ; the same vertical coordinate?
-        BNE.S     PUTPT.add
+        BNE.S     PUTPT.APPEND
         SUBQ.W    #4,A3                         ; the points are the same: remove the last point
         RTS
-PUTPT.add:
+PUTPT.APPEND:
         MOVE.W    D6,(A3)+                      ; a point is v, then h
         MOVE.W    D5,(A3)+
         RTS

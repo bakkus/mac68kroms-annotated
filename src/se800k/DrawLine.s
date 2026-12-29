@@ -58,10 +58,10 @@ DrawLine.colorDone:
         ; size to the bottom and the right side.
         MOVEM.W   dlEnds(A6),D1-D4
         CMP.W     D3,D1
-        BLE.S     DrawLine.vertSorted
+        BLE.S     DrawLine.VOK2
         EXG       D1,D3
-DrawLine.vertSorted:
-        CMP.W     D4,D2
+DrawLine.VOK2:
+        CMP.W     D4,D2                         ; the vertical coordinates are in order
         BLE.S     DrawLine.horizSorted
         EXG       D2,D4
 DrawLine.horizSorted:
@@ -88,23 +88,23 @@ DrawLine.horizSorted:
         ; Is this the fast condition? one clip rectangle and a pattern that is fully black or white.
         CLR.B     -dlFast(A6)
         CMPI.W    #rgnData,(A2)                 ; size 10: the clip region is a rectangle
-        BNE.S     DrawLine.notFast
+        BNE.S     DrawLine.endpoints
         CMPI.W    #rgnData,(A3)
         BEQ.S     DrawLine.checkPattern
         MOVE.L    visRgn(A5),-(SP)
         PEA       -dlMinRect(A6)
         JSR       TrimRect(PC)                  ; is the visible region a rectangle in this area?
         BLT.W     DrawLineDone                  ; LT: no part shows
-        BGT.S     DrawLine.notFast              ; GT: not a rectangle
+        BGT.S     DrawLine.endpoints            ; GT: not a rectangle
 DrawLine.checkPattern:
         MOVEA.L   -dlPat(A6),A0
         MOVE.L    (A0)+,D0
         CMP.L     (A0)+,D0
-        BNE.S     DrawLine.notFast              ; the first 4 bytes are not equal to the last 4
+        BNE.S     DrawLine.endpoints            ; the first 4 bytes are not equal to the last 4
         NOT.L     D0
         BEQ.S     DrawLine.isFast               ; black
         NOT.L     D0
-        BNE.S     DrawLine.notFast              ; not white
+        BNE.S     DrawLine.endpoints            ; not white
         EORI.W    #notPatCopy-patCopy,-dlMode(A6) ; white is the same as black in the inverted mode
 DrawLine.isFast:
         ST        -dlFast(A6)
@@ -113,7 +113,7 @@ DrawLine.isFast:
         MOVE.B    DrawLine.fastModes(PC,D0.W),D0
         BMI.W     DrawLineDone                  ; this mode changes no pixel
         MOVE.W    D0,-dlMode(A6)
-        BRA.S     DrawLine.notFast
+        BRA.S     DrawLine.endpoints
 DrawLine.6:
 DrawLine.fastModes:
         DC.B      0                             ; patCopy: black
@@ -123,21 +123,21 @@ DrawLine.fastModes:
         DC.B      2                             ; notPatCopy: white
         DC.B      $FF,$FF,$FF                   ; notPatOr, notPatXor, notPatBic: no change
         ; Select the procedure: horizontal or vertical, or slanted.
-DrawLine.notFast:
+DrawLine.endpoints:
         MOVEM.W   dlEnds(A6),D1-D4
         CMP.W     D2,D4
-        BEQ.S     DrawLine.straight             ; vertical, or only one point
+        BEQ.S     DrawLine.HVLINE               ; vertical, or only one point
         CMP.W     D1,D3
         BGT.S     DrawLine.slanted              ; slanted, in the correct sequence
-        BLT.S     DrawLine.swapEnds             ; slanted, the second end is above the first
-DrawLine.straight:
-        TST.B     -dlFast(A6)
-        BEQ.S     DrawLine.rectangle
+        BLT.S     DrawLine.VSWAP                ; slanted, the second end is above the first
+DrawLine.HVLINE:
+        TST.B     -dlFast(A6)                   ; horizontal or vertical
+        BEQ.S     DrawLine.NOTFAST
         CMPI.L    #$10001,pnSize(A5)            ; 1 by 1?
         BEQ.W     FASTLINE
         ; The line is a rectangle. Give RgnBlt the mode and pattern of the port, because it calls
         ; ColorMap again.
-DrawLine.rectangle:
+DrawLine.NOTFAST:
         PEA       portBits(A5)                  ; source bitmap = destination bitmap
         MOVE.L    (SP),-(SP)
         PEA       -dlMinRect(A6)                ; source rectangle = destination rectangle
@@ -152,7 +152,7 @@ DrawLine.rectangle:
         BRA.W     DrawLineDone
         ; The line is slanted. D1, D2 = the top end, D3, D4 = the bottom end. The next 2 tests never
         ; stop the line, because RSect found an intersection with the same box before.
-DrawLine.swapEnds:
+DrawLine.VSWAP:
         EXG       D1,D3
         EXG       D2,D4
 DrawLine.slanted:
@@ -196,7 +196,7 @@ DrawLine.slanted:
         ADD.L     D0,-dlLeftEdge(A6)
         ADD.L     D0,-dlRightEdge(A6)
         TST.L     D7
-        BMI.S     DrawLine.toLeft               ; the line goes to the left
+        BMI.S     DrawLine.NEGSLOPE             ; the line goes to the left
         SUB.L     D6,-dlLeftEdge(A6)
         CMPI.L    #$10000,D7                    ; $10000 = 1.0
         BGE.S     DrawLine.flatRight            ; flat: 1 pixel or more for each row
@@ -205,8 +205,8 @@ DrawLine.slanted:
 DrawLine.flatRight:
         SUBQ.W    #1,-dlRightEdge(A6)           ; subtract 1 pixel from the integer part
         BRA.S     DrawLine.edgesReady
-DrawLine.toLeft:
-        SUB.L     D6,-dlRightEdge(A6)
+DrawLine.NEGSLOPE:
+        SUB.L     D6,-dlRightEdge(A6)           ; the line goes to the left
         CMPI.L    #-$10000,D7                   ; -1.0
         BLT.S     DrawLine.flatLeft
         ADD.L     D7,-dlRightEdge(A6)
@@ -370,7 +370,7 @@ INITONE_DrawLine.expand:
         MOVEA.L   -dlDstLeft(A6),A5
         MOVE.L    -dlSlope(A6),D4
         MOVE.W    top-dlMinRect(A6),-dlVert(A6)
-INITONE_DrawLine.nextRow:
+INITONE_DrawLine.NXTMASK:
         BSR.S     SEEKMASK_DrawLine             ; makes the mask for this row
         MOVE.L    -dlPatBuf(A6,D7.W),D6         ; D6 = the pattern for this row
         MOVE.W    -dlLeftEdge(A6),D1
@@ -387,7 +387,7 @@ INITONE_DrawLine.nextRow:
         ADDQ.W    #1,-dlVert(A6)
         MOVE.W    -dlVert(A6),D0
         CMP.W     bottom-dlMinRect(A6),D0
-        BLT.S     INITONE_DrawLine.nextRow
+        BLT.S     INITONE_DrawLine.NXTMASK
 DrawLineDone:
         MOVEA.L   -dlSaveA5(A6),A5              ; balances ShieldCursor
         JSR       ShowCursor(PC)
@@ -453,7 +453,7 @@ FASTLINE:
         ; The end of DrawLine: a horizontal or vertical line of 1 pixel, black, inverted or white,
         ; in one rectangle. First the horizontal line.
         CMP.W     D1,D3                         ; horizontal or vertical?
-        BNE.W     SEEKMASK_DrawLine.vertical
+        BNE.W     SEEKMASK_DrawLine.VLINE
         BSR.W     HVSETUP                       ; A4 = the first word, D0 = 2 * the bit in it, D1 = its word number
         MOVE.W    maskTabLeft(A0,D0.W),D6       ; D6 = the mask for the first word
         MOVE.W    right-dlMinRect(A6),D2
@@ -464,70 +464,70 @@ FASTLINE:
         MOVE.W    0(A0,D0.W),D3                 ; D3 = the mask for the last word
         LSR.W     #4,D2                         ; D2 = number of the last word, or of the next word if D3 = 0
         CMPI.W    #1,-dlMode(A6)
-        BLT.S     SEEKMASK_DrawLine.black       ; black
-        BEQ.S     SEEKMASK_DrawLine.invert      ; invert
+        BLT.S     SEEKMASK_DrawLine.HSET        ; black
+        BEQ.S     SEEKMASK_DrawLine.HTOGL       ; invert
         ; White: clear the bits. First the part of the first word, then the full words, then the
         ;        part of the last word. If there is an odd number of full words, one word goes
         ;        first. The loop clears 2 longs in each turn. It can start in its middle.
         NOT.W     D6
         NOT.W     D3
         SUB.W     D1,D2                         ; D2 = number of words after the first
-        BEQ.S     SEEKMASK_DrawLine.clearLast   ; only one word
+        BEQ.S     SEEKMASK_DrawLine.ENDCLR      ; only one word
         AND.W     D6,(A4)+
         MOVEQ     #0,D6                         ; D6 = 0: the first mask has no more effect
         SUBQ.W    #1,D2
-        BEQ.S     SEEKMASK_DrawLine.clearLast   ; no full words
+        BEQ.S     SEEKMASK_DrawLine.ENDCLR      ; no full words
         LSR.W     #1,D2                         ; D2 = number of longs, carry = one more word
-        BCC.S     SEEKMASK_DrawLine.clearOne    ; even: 1 long or more
+        BCC.S     SEEKMASK_DrawLine.CLRONE      ; even: 1 long or more
         MOVE.W    D6,(A4)+
         SUBQ.W    #1,D2
-        BRA.S     SEEKMASK_DrawLine.clearMore
-SEEKMASK_DrawLine.clearTwo:
+        BRA.S     SEEKMASK_DrawLine.CLRMORE
+SEEKMASK_DrawLine.CLRTWO:
         MOVE.L    D6,(A4)+
-SEEKMASK_DrawLine.clearOne:
+SEEKMASK_DrawLine.CLRONE:
         MOVE.L    D6,(A4)+
         SUBQ.W    #2,D2
-SEEKMASK_DrawLine.clearMore:
-        BGT.S     SEEKMASK_DrawLine.clearTwo    ; 2 longs or more stay
-        BEQ.S     SEEKMASK_DrawLine.clearOne    ; 1 long stays
+SEEKMASK_DrawLine.CLRMORE:
+        BGT.S     SEEKMASK_DrawLine.CLRTWO      ; 2 longs or more stay
+        BEQ.S     SEEKMASK_DrawLine.CLRONE      ; 1 long stays
         ; The last word. If the line is only in one word, D6 still has the first mask.
-SEEKMASK_DrawLine.clearLast:
+SEEKMASK_DrawLine.ENDCLR:
         OR.W      D3,D6
         AND.W     D6,(A4)
         BRA.W     DrawLineDone
         ; Invert: the same procedure with EOR. D6 = -1 after the first word.
-SEEKMASK_DrawLine.invert:
+SEEKMASK_DrawLine.HTOGL:
         SUB.W     D1,D2
-        BEQ.S     SEEKMASK_DrawLine.invertLast  ; only one word
+        BEQ.S     SEEKMASK_DrawLine.ENDTOGL     ; only one word
         EOR.W     D6,(A4)+
         MOVEQ     #-1,D6
         SUBQ.W    #1,D2
-        BEQ.S     SEEKMASK_DrawLine.invertLast  ; no full words
+        BEQ.S     SEEKMASK_DrawLine.ENDTOGL     ; no full words
         LSR.W     #1,D2
-        BCC.S     SEEKMASK_DrawLine.invertOne
+        BCC.S     SEEKMASK_DrawLine.TOGLONE
         EOR.W     D6,(A4)+
         SUBQ.W    #1,D2
-        BRA.S     SEEKMASK_DrawLine.invertMore
-SEEKMASK_DrawLine.invertTwo:
+        BRA.S     SEEKMASK_DrawLine.TOGLMORE
+SEEKMASK_DrawLine.TOGLTWO:
         NOT.L     (A4)+
-SEEKMASK_DrawLine.invertOne:
+SEEKMASK_DrawLine.TOGLONE:
         NOT.L     (A4)+
         SUBQ.W    #2,D2
-SEEKMASK_DrawLine.invertMore:
-        BGT.S     SEEKMASK_DrawLine.invertTwo
-        BEQ.S     SEEKMASK_DrawLine.invertOne
-SEEKMASK_DrawLine.invertLast:
+SEEKMASK_DrawLine.TOGLMORE:
+        BGT.S     SEEKMASK_DrawLine.TOGLTWO
+        BEQ.S     SEEKMASK_DrawLine.TOGLONE
+SEEKMASK_DrawLine.ENDTOGL:
         AND.W     D3,D6
         EOR.W     D6,(A4)
         BRA.W     DrawLineDone
         ; Black: the same procedure with OR.
-SEEKMASK_DrawLine.black:
+SEEKMASK_DrawLine.HSET:
         SUB.W     D1,D2
-        BEQ.S     SEEKMASK_DrawLine.setLast     ; only one word
+        BEQ.S     SEEKMASK_DrawLine.ENDSET      ; only one word
         OR.W      D6,(A4)+
         MOVEQ     #-1,D6
         SUBQ.W    #1,D2
-        BEQ.S     SEEKMASK_DrawLine.setLast     ; no full words
+        BEQ.S     SEEKMASK_DrawLine.ENDSET      ; no full words
         LSR.W     #1,D2
         BCC.S     SEEKMASK_DrawLine.setOne
         MOVE.W    D6,(A4)+
@@ -541,35 +541,35 @@ SEEKMASK_DrawLine.setOne:
 SEEKMASK_DrawLine.setMore:
         BGT.S     SEEKMASK_DrawLine.setTwo
         BEQ.S     SEEKMASK_DrawLine.setOne
-SEEKMASK_DrawLine.setLast:
+SEEKMASK_DrawLine.ENDSET:
         AND.W     D3,D6
         OR.W      D6,(A4)
         BRA.W     DrawLineDone
         ; Vertical: one bit in one word of each row.
-SEEKMASK_DrawLine.vertical:
+SEEKMASK_DrawLine.VLINE:
         BSR.S     HVSETUP
         MOVE.W    maskTabBit(A0,D0.W),D0        ; D0 = the mask for the bit
         MOVE.W    bottom-dlMinRect(A6),D1
         SUB.W     top-dlMinRect(A6),D1
         SUBQ.W    #1,D1                         ; D1 = number of rows, minus 1 for DBF
         CMPI.W    #1,-dlMode(A6)
-        BLT.S     SEEKMASK_DrawLine.blackDot    ; black
-        BEQ.S     SEEKMASK_DrawLine.invertDot   ; invert
+        BLT.S     SEEKMASK_DrawLine.VSET        ; black
+        BEQ.S     SEEKMASK_DrawLine.VTOGL       ; invert
         NOT.W     D0
-SEEKMASK_DrawLine.whiteDot:
-        AND.W     D0,(A4)
+SEEKMASK_DrawLine.VCLR:
+        AND.W     D0,(A4)                       ; the next row
         ADDA.W    D7,A4
-        DBF       D1,SEEKMASK_DrawLine.whiteDot
+        DBF       D1,SEEKMASK_DrawLine.VCLR
         BRA.W     DrawLineDone
-SEEKMASK_DrawLine.invertDot:
-        EOR.W     D0,(A4)
+SEEKMASK_DrawLine.VTOGL:
+        EOR.W     D0,(A4)                       ; the next row
         ADDA.W    D7,A4
-        DBF       D1,SEEKMASK_DrawLine.invertDot
+        DBF       D1,SEEKMASK_DrawLine.VTOGL
         BRA.W     DrawLineDone
-SEEKMASK_DrawLine.blackDot:
-        OR.W      D0,(A4)
+SEEKMASK_DrawLine.VSET:
+        OR.W      D0,(A4)                       ; the next row
         ADDA.W    D7,A4
-        DBF       D1,SEEKMASK_DrawLine.blackDot
+        DBF       D1,SEEKMASK_DrawLine.VSET
         BRA.W     DrawLineDone
 
 ;---------------------------------------------------------------------------------------------------

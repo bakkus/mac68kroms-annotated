@@ -951,7 +951,7 @@ OnTrack1:
         MOVE.W    D2,TagData                    ; WrData writes the sector number from here
         MOVE.L    sectMap(A1),D0
         BTST      D2,D0
-        BNE.W     jtReSeek.wanted               ; this sector is necessary
+        BNE.W     jtReSeek.OTSetUp              ; this sector is necessary
         TST.B     tcRdEnableII(A1)
         BEQ.W     WrgSectAdr
         MOVE.L    tcSectMapII(A1),D0
@@ -1002,7 +1002,7 @@ jtReSeek.toOnTrack:
         BRA.W     OnTrack
         ; The request uses this sector. The format byte shows if the disk has 2 sides: $22, or $02
         ; for one side.
-jtReSeek.wanted:
+jtReSeek.OTSetUp:
         CMPI.B    #$1F,D3
         SGT       twoSideFmt(A1,D6.W)
         SUB.W     firstSect(A1),D2              ; D2 = position of the sector in this part of the request
@@ -1019,7 +1019,7 @@ jtReSeek.wanted:
         ASL.W     #2,D1                         ; * 12: the offset in the tag buffer
         MOVE.W    D1,tagBufOSII(A1)
         BSR.W     CheckRead
-        BEQ.S     jtReSeek.read                 ; a read
+        BEQ.S     jtReSeek.OTRead               ; a read
         MOVE.L    tagBufPtrII(A1),D3
         BEQ.S     jtReSeek.makeTag              ; no tag buffer
         MOVEA.L   D3,A1
@@ -1036,7 +1036,7 @@ jtReSeek.write:
         BSR.W     SonyWrData
         BMI.W     AdrDtaErr
         BRA.S     jtReSeek.gotSect
-jtReSeek.read:
+jtReSeek.OTRead:
         BSR.W     RdData                        ; the tags go to BufTgFNum
         BMI.W     AdrDtaErr
         MOVEA.L   SonyVars,A1
@@ -1429,7 +1429,7 @@ jtSeek:
         BRA.S     jtSeek.end
 jtSeek.known:
         CMP.W     D6,D7
-        BEQ.S     jtSeek.waitSpeed              ; the head is there: wait only for /READY
+        BEQ.S     jtSeek.SeekEnd1               ; the head is there: wait only for /READY
 jtSeek.nextStep:
         MOVEQ     #dirLAdr,D0                   ; in, to a higher track
         MOVEQ     #1,D1
@@ -1460,7 +1460,7 @@ jtSeek.end:
         MOVE.W    headSettle(A1),D0
         MOVEQ     #5,D2                         ; 500 microseconds before the first test of /READY, but WakeSetUp makes this 1 ms
         BSR.W     WaitReady
-jtSeek.waitSpeed:
+jtSeek.SeekEnd1:
         MOVE.W    wait(A1),D0                   ; always 0: no code in this driver writes a time there
         MOVEQ     #0,D2                         ; test /READY immediately
         BSR.W     WaitReady
@@ -3128,7 +3128,7 @@ jtWrData.waitAA:
         MOVE.B    D1,(A3)
         MOVEQ     #$B,D1                        ; the 6-bit value for the disk byte $AD, as if it were byte B
         MOVE.B    (A1)+,D2                      ; the sector number, as if it were byte C
-        BRA.S     jtWrData.next                 ; into the middle of the loop
+        BRA.S     jtWrData.WrData2              ; into the middle of the loop
         ; The tags are complete. Go on with the buffer.
 jtWrData.buffer:
         MOVEA.L   A0,A1
@@ -3155,7 +3155,7 @@ jtWrData.waitA:
         TST.B     (A4)
         BPL.S     jtWrData.serialA
         MOVE.B    0(A2,D0.W),(A3)               ; A goes out
-jtWrData.next:
+jtWrData.WrData2:
         MOVE.B    (A1)+,D0                      ; the next A
         ADDX.B    D0,D5                         ; SA = SA + A + X
         EOR.B     D7,D0                         ; A XOR SC
@@ -3384,7 +3384,7 @@ FormatTrack.write:
         BEQ.S     FormatTrack.check             ; no error
         BSR.W     toEmptyPD
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
-        BRA.W     FormatTrack.exit              ; a write error: stop
+        BRA.W     FormatTrack.FTExit            ; a write error: stop
         ; Interrupts are off until here, thus this is the first mark after the end of the write.
         ; There is a fault here. RdAddr looks at newIntf(A1,D1.W), but DoFormat left A1 = AdrMkTbl
         ; and D1 = gapSync - 2. For a gap of 4 to 8 sync groups, the byte there is not 0. Thus the
@@ -3417,28 +3417,28 @@ FormatTrack.checked:
         BMI.S     FormatTrack.short
         EXT.L     D2
         DIVU.W    sectCnt(A1),D2                ; divide it by the number of sectors
-        BEQ.S     FormatTrack.sideDone          ; no change
+        BEQ.S     FormatTrack.FTExitOK          ; no change
         SUBQ.W    #1,D2
-        BEQ.S     FormatTrack.sideDone          ; only 1 for each sector: no change
+        BEQ.S     FormatTrack.FTExitOK          ; only 1 for each sector: no change
         ADDQ.W    #1,(A0)                       ; next time 1 more
-FormatTrack.sideDone:
-        BSR.W     GetDrv1
+FormatTrack.FTExitOK:
+        BSR.W     GetDrv1                       ; this side is complete
         BSET      #3,sideTrack(A1)              ; bit 11 of the word: side 1
         BNE.S     FormatTrack.good              ; side 1 is complete
         TST.B     twoSided(A1)
         BNE.W     FormatTrack                   ; format side 1
 FormatTrack.good:
         CLR.W     DskErr
-FormatTrack.exit:
+FormatTrack.FTExit:
         MOVE.W    DskErr,D0
         RTS
 FormatTrack.short:
         ADDQ.W    #1,D2
-        BEQ.S     FormatTrack.sideDone          ; only one sync group less: good
+        BEQ.S     FormatTrack.FTExitOK          ; only one sync group less: good
 FormatTrack.smaller:
         SUBQ.W    #1,(A0)
         CMPI.W    #minSync,(A0)
-        BLT.S     FormatTrack.exit              ; a smaller gap is not possible: an error
+        BLT.S     FormatTrack.FTExit            ; a smaller gap is not possible: an error
         BRA.S     FormatTrack.write
 
 ;---------------------------------------------------------------------------------------------------
@@ -3502,7 +3502,7 @@ DoFormat.wait2:
         DBF       D2,DoFormat.pair
         DBF       D3,DoFormat.group
         ; The gap before a sector.
-DoFormat.sector:
+DoFormat.WrNxtSect:
         MOVE.W    D1,D3
 DoFormat.gap:
         MOVEA.L   A1,A2
@@ -3548,7 +3548,7 @@ DoFormat.end:
         MOVE.B    (A2)+,(A3)
         DBF       D2,DoFormat.end
         SUBQ.W    #1,D0
-        BGT.S     DoFormat.sector
+        BGT.S     DoFormat.WrNxtSect
         MOVE.B    (A4),D0                       ; the state of the IWM
         MOVEQ     #0,D2
         BTST      #6,D0                         ; bit 6 = 0: the IWM had no byte to write
@@ -3684,13 +3684,13 @@ VerTrack:
         MOVE.W    D3,smTries(A0)                ; the number of tries for side 0
         MOVE.L    (A0)+,(A0)+                   ; the same 2 words for side 1
         BCLR      #3,sideTrack(A1)              ; side 0
-VerTrack.next:
+VerTrack.VTLoop:
         MOVE.L    D1,D6                         ; jtRdAddr changes D1
         BSR.W     RdAddrSetup
         BPL.S     VerTrack.mark                 ; a good address mark
         BSR.S     toEmptyPD
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
-        BRA.S     VerTrack.exit
+        BRA.S     VerTrack.VTExit
 VerTrack.mark:
         LEA       sectSave(A1),A0
         MOVE.W    D2,(A0)+
@@ -3709,30 +3709,30 @@ VerTrack.read:
         BSR.W     RdData
         BSR.S     toEmptyPD
         TST.W     D0
-        BNE.S     VerTrack.exit                 ; an error
+        BNE.S     VerTrack.VTExit               ; an error
         LEA       sectSave(A1),A0
         MOVE.W    (A0)+,D2
         MOVE.W    (A0),D0
         BCLR      D2,D0                         ; this sector is good
         MOVE.W    D0,(A0)+
-        BEQ.S     VerTrack.sideDone             ; all sectors are good
+        BEQ.S     VerTrack.VTExitOK             ; all sectors are good
 VerTrack.tries:
         SUBQ.W    #1,(A0)
-        BNE.S     VerTrack.next
+        BNE.S     VerTrack.VTLoop
         MOVEQ     #verErr,D0
-        BRA.S     VerTrack.exit
-VerTrack.sideDone:
-        BSR.W     GetDrv1
+        BRA.S     VerTrack.VTExit
+VerTrack.VTExitOK:
+        BSR.W     GetDrv1                       ; this side is complete
         TST.B     twoSideFmt(A1,D1.W)
         BEQ.S     VerTrack.good                 ; a disk with one side
         BSET      #3,sideTrack(A1)              ; side 1
         BNE.S     VerTrack.good                 ; side 1 is complete
         ADDQ.W    #2,A0                         ; to the map and the tries for side 1
         MOVE.L    (A0),-(A0)                    ; copy them to the place for side 0
-        BRA.S     VerTrack.next
+        BRA.S     VerTrack.VTLoop
 VerTrack.good:
         MOVEQ     #0,D0
-VerTrack.exit:
+VerTrack.VTExit:
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
         MOVEM.L   (SP)+,D2-D6
         TST.W     D0

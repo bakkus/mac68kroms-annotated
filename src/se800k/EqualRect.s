@@ -22,12 +22,12 @@ EqualRect:
         MOVEA.L   (SP)+,A1
         MOVEA.L   (SP)+,A0
         CMPM.L    (A0)+,(A1)+                   ; top and left
-        BNE.S     EqualRect.different
+        BNE.S     EqualRect.FALSE
         CMPM.L    (A0)+,(A1)+                   ; bottom and right
-        BNE.S     EqualRect.different
+        BNE.S     EqualRect.FALSE
         MOVE.B    #1,(SP)
         BRA.S     EqualRect.exit
-EqualRect.different:
+EqualRect.FALSE:
         CLR.B     (SP)
 EqualRect.exit:
         MOVE.L    D0,-(SP)                      ; put the return address back

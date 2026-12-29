@@ -37,7 +37,7 @@ BumpOval:
         ; D1 = RSQYSQ, D2:D3 = SQUARE, D4:D5 = ODDNUM, D6:D7 = ODDBUMP, A0 = left edge, A1 = right
         ; edge, A2 = ONEHALF.
         MOVEM.L   (A3),D1-A2
-        BRA.S     BumpOval.while
+        BRA.S     BumpOval.WHILE1
         ; Move the edges out until the square is not less than RSQYSQ. In the top part of the oval,
         ; RSQYSQ increases.
 BumpOval.out:
@@ -47,7 +47,7 @@ BumpOval.out:
         ADDX.L    D4,D2
         ADD.L     D7,D5                         ; the next odd number
         ADDX.L    D6,D4
-BumpOval.while:
+BumpOval.WHILE1:
         CMP.L     D1,D2                         ; compare only the integers
         BLT.S     BumpOval.out
         BRA.S     BumpOval.while2

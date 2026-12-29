@@ -255,9 +255,9 @@ StdBits.trim:
 StdBits.topOk:
         MOVE.W    bottom(A0),D0
         CMP.W     bounds+bottom(A1),D0
-        BGE.S     StdBits.bottomOk              ; srcRect goes to the bottom of the source or below
+        BGE.S     StdBits.BOTOK                 ; srcRect goes to the bottom of the source or below
         MOVE.W    D0,bounds+bottom(A1)
-StdBits.bottomOk:
+StdBits.BOTOK:
         MOVE.W    left(A0),D0
         SUB.W     bounds+left(A1),D0
         BLE.S     StdBits.leftOk                ; srcRect starts at the left of the source or before

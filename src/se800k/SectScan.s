@@ -58,41 +58,41 @@ NotBScan:
 MergeScans:
         MOVE.W    (A0)+,D0                      ; next h of A
         MOVE.W    (A1)+,D1                      ; next h of B
-UnionScan.compare:
+UnionScan.NEXT:
         CMP.W     D1,D0
-        BLT.S     UnionScan.onlyA               ; A changes first
-        BGT.S     UnionScan.onlyB               ; B changes first
+        BLT.S     UnionScan.ALESS               ; A changes first
+        BGT.S     UnionScan.BLESS               ; B changes first
         ; A and B change at the same h. The result changes only if the two states are equal: (0,0)
         ; becomes (1,1), or the reverse.
         CMPI.W    #$7FFF,D0
         BEQ.S     UnionScan.end                 ; the two rows are at their end
         CMP.W     D3,D2
-        BNE.S     UnionScan.nextBoth
+        BNE.S     UnionScan.SKIP0
         MOVE.W    D0,(A2)+
-UnionScan.nextBoth:
-        MOVE.W    (A0)+,D0
+UnionScan.SKIP0:
+        MOVE.W    (A0)+,D0                      ; the next point of A and of B
         NOT.W     D2                            ; new state of A
         MOVE.W    (A1)+,D1
         NOT.W     D3                            ; new state of B
-        BRA.S     UnionScan.compare
+        BRA.S     UnionScan.NEXT
         ; Only A changes. The result changes if the state of B is 1.
-UnionScan.onlyA:
+UnionScan.ALESS:
         TST.W     D3
-        BEQ.S     UnionScan.nextA
+        BEQ.S     UnionScan.SKIP1
         MOVE.W    D0,(A2)+
-UnionScan.nextA:
-        MOVE.W    (A0)+,D0
+UnionScan.SKIP1:
+        MOVE.W    (A0)+,D0                      ; the next point of A
         NOT.W     D2
-        BRA.S     UnionScan.compare
+        BRA.S     UnionScan.NEXT
         ; Only B changes. The result changes if the state of A is 1.
-UnionScan.onlyB:
+UnionScan.BLESS:
         TST.W     D2
-        BEQ.S     UnionScan.nextB
+        BEQ.S     UnionScan.SKIP2
         MOVE.W    D1,(A2)+
-UnionScan.nextB:
-        MOVE.W    (A1)+,D1
+UnionScan.SKIP2:
+        MOVE.W    (A1)+,D1                      ; the next point of B
         NOT.W     D3
-        BRA.S     UnionScan.compare
+        BRA.S     UnionScan.NEXT
 UnionScan.end:
         MOVE.W    #$7FFF,(A2)+                  ; end mark
         RTS

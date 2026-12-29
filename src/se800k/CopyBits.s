@@ -79,13 +79,13 @@ CopyBits:
         ; If the source is the screen, the cursor can be in the source rectangle. Hide it, so that
         ; it does not get into the copy.
         CMP.L     D6,D7
-        BNE.S     CopyBits.srcReady             ; not the screen
+        BNE.S     CopyBits.SRCOK                ; not the screen
         MOVE.L    cbSrcRect(A6),-(SP)
         MOVE.L    bounds(A2),-(SP)              ; topLeft, to change srcRect to global coordinates
         JSR       ShieldCursor(PC)
         ; Find if the destination is the current port. The test compares only the address of the
         ; dots and the top left corner of the bitmap.
-CopyBits.srcReady:
+CopyBits.SRCOK:
         MOVEA.L   cbDstBits(A6),A1
         MOVE.L    A3,D0
         BEQ.S     CopyBits.notPort              ; no current port

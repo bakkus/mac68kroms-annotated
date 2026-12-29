@@ -47,18 +47,18 @@ RectInRgn:
         MOVE.W    bottom-rirMinRect(A6),D6
         ; Look at the row. If it has no bit, go to the next v where the region changes. The rows
         ; between them are all the same.
-RectInRgn.testRow:
+RectInRgn.TESTBUF:
         MOVEA.L   scanBuf(A1),A0
         MOVE.W    D5,D0
-RectInRgn.nextLong:
+RectInRgn.NXTLONG:
         TST.L     (A0)+
-        DBNE      D0,RectInRgn.nextLong
+        DBNE      D0,RectInRgn.NXTLONG
         BNE.S     RectInRgn.true                ; a bit is 1
         MOVE.W    nextV(A1),D0
         CMP.W     D0,D6
         BLE.S     RectInRgn.exit                ; the region does not change again in the rectangle: FALSE
         JSR       SeekRgn(PC)
-        BRA.S     RectInRgn.testRow
+        BRA.S     RectInRgn.TESTBUF
 RectInRgn.true:
         ADDQ.B    #1,rirResult(A6)              ; result = TRUE
 RectInRgn.exit:

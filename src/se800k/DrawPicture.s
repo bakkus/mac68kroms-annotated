@@ -116,12 +116,12 @@ DrawPicture.savePort:
         CLR.L     (A0)+                         ; spExtra
         MOVE.L    #blackColor,(A0)+             ; fgColor
         MOVE.L    #whiteColor,(A0)+             ; bkColor
-DrawPicture.nextItem:
+DrawPicture.MORE:
         CLR.B     -(SP)                         ; room for the result
         PEA       -dpPlayState(A6)
         JSR       PicItem(PC)
         MOVE.B    (SP)+,D0
-        BNE.S     DrawPicture.nextItem          ; TRUE: there are more opcodes
+        BNE.S     DrawPicture.MORE              ; TRUE: there are more opcodes
         ; Release the regions and restore the port.
         MOVEA.L   -dpPlayState+playTheClip(A6),A0
         _DisposHandle

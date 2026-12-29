@@ -671,7 +671,7 @@ _dec2str:
         MOVEQ     #-dsMax,D2
         MOVEQ     #0,D1
         MOVE.B    (A1)+,D1                      ; D1 = number of digits in the record
-        BEQ.S     _dec2str.isError              ; none: the BEQ at .isError jumps too, because Z is 1
+        BEQ.S     _dec2str.ItsAPass             ; none: the BEQ at .ItsAPass jumps too, because Z is 1
         BTST      #$18,D4                       ; the sign
         BEQ.S     _dec2str.plus
         MOVE.B    #'-',(A0)+
@@ -685,7 +685,7 @@ _dec2str.signDone:
 _dec2str.kind:
         MOVE.B    (A1),D0                       ; first character of the digits
         CMPI.B    #'?',D0                       ; the conversion in PACK 4 had an overflow
-_dec2str.isError:
+_dec2str.ItsAPass:
         BEQ.W     DecError
         ORI.B     #$20,D0                       ; a capital becomes a small letter
         CMPI.B    #'i',D0
@@ -754,10 +754,10 @@ Hex2Bin.notZero:
         ; exponent. DecForm does not limit the digits: if the record has more, the text gets all of
         ; them. FOB2D with the same DecForm record gives the correct number.
         TST.W     D5                            ; number of digits of the DecForm record
-        BGT.S     Hex2Bin.oneDigit
+        BGT.S     Hex2Bin.DigitsOK
         MOVEQ     #1,D5                         ; 1 or more
-Hex2Bin.oneDigit:
-        MOVEQ     #1,D0
+Hex2Bin.DigitsOK:
+        MOVEQ     #1,D0                         ; the first digit
         BSR.S     AddDigits
         MOVE.W    D1,D3
         EXT.L     D3

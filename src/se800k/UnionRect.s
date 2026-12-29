@@ -69,10 +69,10 @@ Pt2Rect:
         MOVE.W    12+h(SP),D0
         MOVE.W    8+h(SP),D1
         CMP.W     D0,D1
-        BGE.S     Pt2Rect.horizSorted
+        BGE.S     Pt2Rect.HOK
         EXG       D0,D1
-Pt2Rect.horizSorted:
-        MOVE.W    D0,left(A0)
+Pt2Rect.HOK:
+        MOVE.W    D0,left(A0)                   ; the horizontal coordinates are in order
         MOVE.W    D1,right(A0)
         MOVE.W    12+v(SP),D0
         MOVE.W    8+v(SP),D1

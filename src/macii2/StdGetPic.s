@@ -32,8 +32,8 @@ StdGetPic:
         MOVEA.L   (A0),A0
         ADDA.L    D0,A0                         ; the first byte to copy
         BRA.S     StdGetPic.next
-StdGetPic.copy:
+StdGetPic.NXTBYTE:
         MOVE.B    (A0)+,(A1)+
 StdGetPic.next:
-        DBF       D1,StdGetPic.copy
+        DBF       D1,StdGetPic.NXTBYTE
         RTS

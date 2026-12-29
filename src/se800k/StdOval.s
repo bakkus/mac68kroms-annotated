@@ -39,7 +39,7 @@ StdOval.draw:
         MOVE.W    D0,-sovSize(A6)               ; oval height = height of the rectangle
         MOVE.L    A0,-(SP)                      ; for DrawArc: the rectangle
         TST.B     D7                            ; frame = 0
-        BNE.S     StdOval.solid                 ; not frame: solid
+        BNE.S     StdOval.NOTFR                 ; not frame: solid
         TST.L     rgnSave(A3)
         BEQ.S     StdOval.hollow                ; no open region
         ; Frame with an open region: add the outline to the region.
@@ -52,7 +52,7 @@ StdOval.draw:
 StdOval.hollow:
         MOVE.B    #1,-(SP)                      ; hollow = true
         BRA.S     StdOval.args
-StdOval.solid:
+StdOval.NOTFR:
         CLR.B     -(SP)                         ; hollow = false
 StdOval.args:
         MOVE.L    -sovSize(A6),-(SP)

@@ -908,9 +908,9 @@ jtDiskPrime.hasDisk:
 PrepNewDisk:
         BSR.W     FastPower                     ; motor on. For a read, only a 400K drive does not wait here: MakeSpdTbl waits
         BSR.W     Recal                         ; the head to track 0
-        BMI.S     PrepNewDisk.immOff
+        BMI.S     PrepNewDisk.DskImmOff
         BSR.W     MakeSpdTbl                    ; the speed table, or 0.8 s of delay for an 800K drive
-        BNE.S     PrepNewDisk.immOff
+        BNE.S     PrepNewDisk.DskImmOff
         MOVEQ     #wrProtAdr,D0
         BSR.W     AdrAndSense
         SPL       writeProt(A1,D1.W)            ; $FF: the disk is write-protected
@@ -924,10 +924,10 @@ PrepNewDisk:
 CkWrProt:
         ; A write to a protected disk is an error.
         BSR.W     CheckRead                     ; read?
-        BEQ.S     PrepNewDisk.power
+        BEQ.S     PrepNewDisk.RWPower
         MOVE.W    BufTgFBkNum,firstFSeq(A1)     ; the tags of a write have the number of the block in the file: this is the first one
         TST.B     writeProt(A1,D1.W)
-        BPL.S     PrepNewDisk.power
+        BPL.S     PrepNewDisk.RWPower
         MOVEQ     #wPrErr,D0
 DskRWOff:
         ; The ends of a request. After a usual request, the motor stops after 2.5 seconds. Thus the
@@ -935,7 +935,7 @@ DskRWOff:
         ; MakeSpdTbl for a new disk, it stops immediately.
         MOVE.W    pwrOffTime(A1),D2
         BRA.S     POffExit
-PrepNewDisk.immOff:
+PrepNewDisk.DskImmOff:
         MOVEQ     #0,D2                         ; stop the motor without a delay
 POffExit:
         MOVE.W    D0,-(SP)                      ; keep the result
@@ -945,7 +945,7 @@ POffExit:
 DiskErr:
         ANDI.W    #$F8FF,SR                     ; interrupts on
         BRA.W     DiskDone
-PrepNewDisk.power:
+PrepNewDisk.RWPower:
         MOVE.W    track(A1,D1.W),D6             ; the speed of the track where the head is
         BSR.W     SetSpeed
         BSR.W     RWPowerUp                     ; motor on. If it was off, wait until the speed is correct
@@ -968,15 +968,15 @@ PrepNewDisk.sides:
         LSL.W     #3,D2
         LSL.W     D4,D2                         ; D2 = 800 or 1600 blocks
         CMP.L     D2,D0                         ; is the block on the disk?
-        BLT.S     PrepNewDisk.classes
+        BLT.S     PrepNewDisk.NxtClass
 DskParmErr:
         ; A block that is not on the disk, or a request for less than one block.
         MOVEQ     #paramErr,D0
-PrepNewDisk.toRWOff:
+PrepNewDisk.ToDRWOff:
         BRA.S     DskRWOff
         ; A disk has 5 speed classes of 16 tracks, with 12, 11, 10, 9 and 8 sectors on each track.
         ; Start with the last class and go down to the class that has the block.
-PrepNewDisk.classes:
+PrepNewDisk.NxtClass:
         MOVEQ     #7,D3                         ; 7 * 16 blocks, one sector less than the last class
         LSL.W     #4,D3
         LSL.W     D4,D3
@@ -988,6 +988,7 @@ PrepNewDisk.nextClass:
         CMP.L     D2,D0
         BLT.S     PrepNewDisk.nextClass         ; the block is in a lower class
         ; Go up through the tracks of this class. D5 counts them.
+PrepNewDisk.NxtTrack:
         LSR.W     #4,D3                         ; D3 = blocks for one position of the head
         MOVEQ     #-1,D5
 PrepNewDisk.nextTrack:
@@ -1016,7 +1017,7 @@ gtResume:
         TST.B     sides(A1,D1.W)
         BNE.S     PrepNewDisk.place
         MOVEQ     #twoSideErr,D0                ; a disk with 2 sides in a drive with one head
-        BRA.S     PrepNewDisk.toRWOff
+        BRA.S     PrepNewDisk.ToDRWOff
 PrepNewDisk.place:
         MOVE.W    D5,sideTrack(A1)
         SUB.W     D2,D0                         ; D0 = number of the first sector on the track
@@ -1068,10 +1069,10 @@ PrepNewDisk.readCache:
         TST.B     DskVerify                     ; read-verify must read the disk
         BNE.S     PrepNewDisk.toReSeek
         BSR.W     CacheValid
-        BNE.W     PrepNewDisk.otherTrack        ; the cache does not have this track
+        BNE.W     PrepNewDisk.rdCacheNV         ; the cache does not have this track
         MOVE.L    D5,D2
         AND.L     tcSectMap(A1),D2              ; D2 = the necessary sectors that are in the cache
-        BEQ.W     PrepNewDisk.partly            ; none
+        BEQ.W     PrepNewDisk.rc_Cont           ; none
         MOVEQ     #2,D7
         ASL.L     #8,D7                         ; D7 = 512
         MOVE.W    D4,D0
@@ -1083,7 +1084,7 @@ PrepNewDisk.offset:
         MOVEA.L   tcBuffer(A1),A4
         ADDA.W    D0,A4                         ; A4 = the first sector in the cache: 12 bytes of tags, then 512 of data
         ; Move each sector from the cache to the caller.
-PrepNewDisk.nextCached:
+PrepNewDisk.rc_Loop:
         BTST      D4,D2
         BEQ.S     PrepNewDisk.skip
         BCLR      D4,D5                         ; not necessary from the disk
@@ -1117,19 +1118,19 @@ PrepNewDisk.skip:
         ADDA.W    #tcEntry-512,A4
         ADDQ.W    #1,D4
         SUBQ.W    #1,D3
-        BNE.S     PrepNewDisk.nextCached
+        BNE.S     PrepNewDisk.rc_Loop
         MOVE.L    D5,sectMap(A1)
-        BNE.S     PrepNewDisk.partly            ; some sectors must come from the disk
+        BNE.S     PrepNewDisk.rc_Cont           ; some sectors must come from the disk
         MOVE.L    ioNumDone(A0),D0
         CMP.L     ioByteCount(A0),D0
         BLT.W     GetTrack                      ; go to the next track
         MOVEQ     #0,D0                         ; all done, and this track did not use the disk
         BRA.W     DskRWOff
-PrepNewDisk.partly:
+PrepNewDisk.rc_Cont:
         BSR.S     TCRdEnbChk                    ; on the last track of a synchronous read, the cache gets the other sectors
         BRA.S     ReSeek
-PrepNewDisk.otherTrack:
-        BSR.S     TCRdEnbChk
+PrepNewDisk.rdCacheNV:
+        BSR.S     TCRdEnbChk                    ; the cache does not have this track
         BNE.S     ReSeek                        ; do not use the cache
         MOVE.W    drive(A1),tcDrive(A1)         ; start the cache for this track
         MOVE.W    sideTrack(A1),tcSideTrack(A1)
@@ -1218,7 +1219,7 @@ ReSeek:
 ;---------------------------------------------------------------------------------------------------
 jtReSeek:
         MOVE.B    badSpdInit(A1),badSpdCnt(A1)
-jtReSeek.seek:
+jtReSeek.ReSeek1:
         MOVE.W    sideTrack(A1),D6
         BSR.W     SonySeek                      ; move the head and set the speed
         BMI.S     jtReSeek.toRecal              ; error
@@ -1259,7 +1260,7 @@ jtReSeek.adjust:
         CLR.L     tSTblTicks(A2)                ; measure again
         ADDQ.W    #1,spdAdjCnt(A1,D1.W)
         SUBQ.B    #1,badSpdCnt(A1)
-        BPL.S     jtReSeek.seek                 ; seek again. The head is on the track, thus this only sets the new speed
+        BPL.S     jtReSeek.ReSeek1              ; seek again. The head is on the track, thus this only sets the new speed
         MOVEQ     #spdAdjErr,D0
 jtReSeek.toRecal:
         BRA.W     DoRecal
@@ -1278,7 +1279,7 @@ OnTrack1:
         MOVE.W    D2,TagData                    ; WrData writes the sector number from here
         MOVE.L    sectMap(A1),D0
         BTST      D2,D0
-        BNE.W     jtReSeek.wanted               ; this sector is necessary
+        BNE.W     jtReSeek.OTSetUp              ; this sector is necessary
         ; The request does not use this sector. Read it into the track cache, if tcRdEnable is on
         ; and the cache does not have it.
         TST.B     tcRdEnable(A1)
@@ -1345,7 +1346,7 @@ jtReSeek.toOnTrack:
         BRA.W     OnTrack
         ; The request uses this sector. The format byte shows if the disk has 2 sides: $22, or $02
         ; for one side.
-jtReSeek.wanted:
+jtReSeek.OTSetUp:
         CMPI.B    #$1F,D3
         SGT       twoSideFmt(A1,D6.W)
         SUB.W     firstSect(A1),D2              ; D2 = position of the sector in this part of the request
@@ -1362,7 +1363,7 @@ jtReSeek.wanted:
         ASL.W     #2,D1                         ; * 12: the offset in the tag buffer
         MOVE.W    D1,tagBufOS(A1)
         BSR.W     CheckRead
-        BEQ.S     jtReSeek.read                 ; a read
+        BEQ.S     jtReSeek.OTRead               ; a read
         MOVE.L    tagBufPtr(A1),D3
         BEQ.S     jtReSeek.makeTag              ; no tag buffer
         MOVEA.L   D3,A1
@@ -1379,7 +1380,7 @@ jtReSeek.write:
         BSR.W     SonyWrData
         BMI.W     AdrDtaErr
         BRA.S     jtReSeek.gotSect
-jtReSeek.read:
+jtReSeek.OTRead:
         BSR.W     xRdData                       ; the tags go to BufTgFNum
         BMI.W     AdrDtaErr
         MOVEA.L   SonyVars,A1
@@ -1977,7 +1978,7 @@ jtSeek.known:
         MOVEQ     #0,D0                         ; dirLAdr: in, to a higher track
         MOVE.W    D6,D5
         SUB.W     D7,D5                         ; D5 = number of steps, with a sign
-        BEQ.S     jtSeek.waitSpeed              ; the head is there: wait only for the speed
+        BEQ.S     jtSeek.SeekEnd1               ; the head is there: wait only for the speed
         BGT.S     jtSeek.direct                 ; to a higher track
         MOVEQ     #dirHAdr,D0                   ; out, to a lower track
         NEG.W     D5                            ; the number without its sign
@@ -2007,7 +2008,7 @@ jtSeek.settle:
         MOVE.W    headSettle(A1),D0
         MOVEQ     #5,D2                         ; 500 microseconds before the first test of /READY, but WakeSetUp makes this 1 ms
         BSR.S     WaitReady
-jtSeek.waitSpeed:
+jtSeek.SeekEnd1:
         MOVE.W    wait(A1),D0                   ; the time for the change of speed
         MOVEQ     #0,D2                         ; test /READY immediately
         BSR.S     WaitReady
@@ -3161,7 +3162,7 @@ jtWrData.waitAA:
         MOVE.B    D1,(A3)
         MOVEQ     #$B,D1                        ; the 6-bit value for the disk byte $AD, as if it were byte B
         MOVE.B    (A1)+,D2                      ; the sector number, as if it were byte C
-        BRA.S     jtWrData.next                 ; into the middle of the loop
+        BRA.S     jtWrData.WrData2              ; into the middle of the loop
         ; The tags are complete. Go on with the buffer.
 jtWrData.buffer:
         MOVEA.L   A0,A1
@@ -3188,7 +3189,7 @@ jtWrData.waitA:
         TST.B     (A4)
         BPL.S     jtWrData.serialA
         MOVE.B    0(A2,D0.W),(A3)               ; A goes out
-jtWrData.next:
+jtWrData.WrData2:
         MOVE.B    (A1)+,D0                      ; the next A
         ADDX.B    D0,D5                         ; SA = SA + A + X
         EOR.B     D7,D0                         ; A XOR SC

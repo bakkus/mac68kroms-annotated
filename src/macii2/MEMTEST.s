@@ -1944,7 +1944,7 @@ FindRAMSize:
         ; Step 1: bank A. Start with the largest chips. Tell the GLUE chip this size and look for
         ;         RAM in the upper half of the bank. If there is RAM, the size is correct. If not,
         ;         try the next size.
-        LEA       TestManager.chipSizes(PC),A0          ; the 4 sizes
+        LEA       TestManager.chipSizes(PC),A0  ; the 4 sizes
         LEA       TestManager.chipImage(PC),A3
         MOVEA.L   (A3),A4                       ; A4 = 0: an image of the RAM shows there
 TestManager.nextChips:
@@ -1963,7 +1963,7 @@ TestManager.nextChips:
         JMP       ProbeRAM(PC)
 TestManager.probedA:
         TST.L     D6
-        BEQ.S     TestManager.nextChips                 ; no RAM there: smaller chips
+        BEQ.S     TestManager.nextChips         ; no RAM there: smaller chips
 SizeMem:
         ; Step 2: the size of all RAM. SizeMem looks for RAM at each address where the RAM can end.
         ;         The first address without RAM is the size.
@@ -1974,7 +1974,7 @@ TestManager.nextSize:
         MOVE.B    (A0)+,D0                      ; the address in MB
         MOVEA.L   (A3)+,A4                      ; the address where an image can show
         CMPI.B    #$FF,(A0)
-        BNE.S     TestManager.probe                     ; not the last row
+        BNE.S     TestManager.probe             ; not the last row
         ; The last row: all 128 MB are there. The size is the largest one, and no probe is
         ; necessary.
         LSL.L     #8,D0
@@ -1988,7 +1988,7 @@ TestManager.probe:
         JMP       ProbeRAM(PC)
 TestManager.probed:
         TST.L     D6
-        BNE.S     TestManager.nextSize                  ; there is RAM: try the next size
+        BNE.S     TestManager.nextSize          ; there is RAM: try the next size
         MOVE.L    A1,D6                         ; no RAM: this address is the size
 TestManager.doneb:
         JMP       (A6)
@@ -2019,7 +2019,7 @@ ProbeRAM:
 TestManager.nextPattern:
         MOVE.L    D2,(A1)                       ; write the pattern
         TST.L     (A4)                          ; does it show at the lower address too?
-        BNE.S     TestManager.noRAM                     ; yes: only an image, no RAM
+        BNE.S     TestManager.noRAM             ; yes: only an image, no RAM
         ; Write ones to a different address. If there is no RAM, the lines of the data bus can keep
         ; the last value for a short time. The source of 1994 writes ones for the same cause
         ; (SizeMem.a:216-218, 1063). Here the TST also reads zeros after the pattern.
@@ -2041,7 +2041,7 @@ TestManager.nextPattern:
         ROR.L     #8,D1
         ROR.L     #8,D2
         CMP.B     D1,D2
-        BNE.S     TestManager.noRAM                     ; all 4 bytes are bad: no RAM
+        BNE.S     TestManager.noRAM             ; all 4 bytes are bad: no RAM
 TestManager.good:
         ROL.L     #1,D2                         ; the next pattern: each bit moves one position
         DBF       D0,TestManager.nextPattern
@@ -2232,7 +2232,7 @@ RevMod3Test:
         SWAP      D5
         SWAP      D3                            ; D3.W = the high word of the quotient
         DIVU.W    #$C,D5                        ; D5.W = the low word of the quotient
-        BNE.S     TestManager.revCount                  ; 0: borrow from the high word
+        BNE.S     TestManager.revCount          ; 0: borrow from the high word
         SUBQ.W    #1,D3
 TestManager.revCount:
         SUBQ.W    #1,D5
@@ -2447,7 +2447,7 @@ AddrLineTest:
         LEA       TestManager.imageTable(PC),A1
 TestManager.findSize:
         CMPA.L    (A1)+,A0
-        BEQ.S     TestManager.haveRow                   ; this row is for the size in A0
+        BEQ.S     TestManager.haveRow           ; this row is for the size in A0
         TST.L     (A1)+                         ; go to the next row
         CMPI.L    #$8070605,(A1)                ; the end of the table?
         BNE.S     TestManager.findSize
@@ -2455,19 +2455,19 @@ TestManager.findSize:
         BRA.W     TestManager.addrDone
 TestManager.haveRow:
         TST.L     (A1)
-        BMI.S     TestManager.noImage                   ; there must be no image at 0
+        BMI.S     TestManager.noImage           ; there must be no image at 0
         MOVEA.L   (A1),A1
         CLR.L     (A1)
         MOVE.L    #-$5A4B3C2E,(A0)              ; the pattern $A5B4C3D2, directly above the RAM
         TST.L     (A1)
-        BNE.S     TestManager.step2                     ; the image shows: good
+        BNE.S     TestManager.step2             ; the image shows: good
         MOVE.L    A0,D0                         ; no image: the error is the size
         BRA.S     TestManager.addrDone
 TestManager.noImage:
         CLR.L     $0000
         MOVE.L    #-$5A4B3C2E,(A0)
         TST.L     $0000
-        BEQ.S     TestManager.step2                     ; address 0 did not change: good
+        BEQ.S     TestManager.step2             ; address 0 did not change: good
         MOVE.L    A0,D0
         BRA.S     TestManager.addrDone
         ; A2 = the highest address to test, a power of 2. It is the start of bank B, or the middle
@@ -2491,13 +2491,13 @@ TestManager.writeUp:
         BLE.S     TestManager.writeUp
         SUBA.L    A3,A3
         MOVE.L    (A3),D0
-        BNE.S     TestManager.addrDone                  ; address 0 is not 0: a line above it is always 0
+        BNE.S     TestManager.addrDone          ; address 0 is not 0: a line above it is always 0
         MOVEQ     #4,D5
 TestManager.readUp:
         MOVEA.L   D5,A3
         MOVE.L    (A3),D0
         EOR.L     D5,D0
-        BNE.S     TestManager.addrDone                  ; the bits that are different
+        BNE.S     TestManager.addrDone          ; the bits that are different
         LSL.L     #1,D5
         CMP.L     A2,D5
         BLE.S     TestManager.readUp

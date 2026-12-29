@@ -119,11 +119,11 @@ BitBlt:
         CLR.W     D7
         MOVE.W    bbMode(A6),D0
         BTST      #2,D0
-        BEQ.S     BitBlt.notInverted
+        BEQ.S     BitBlt.MODEOK
         NOT.W     D7                            ; D7 = all ones
-BitBlt.notInverted:
+BitBlt.MODEOK:
         BTST      #3,D0
-        BEQ.S     BitBlt.source                 ; use the source
+        BEQ.S     BitBlt.DIREC                  ; use the source
         ; Pattern: expand it to 16 longs, and select the long for the first row by its local
         ;          coordinate.
         MOVE.W    bounds+left(A5),D2
@@ -136,34 +136,34 @@ BitBlt.notInverted:
         AND.W     top(A3),D7
         LSL.W     #2,D7
         MOVE.L    -bbExPat(A6,D7.W),D6
-        BRA.S     BitBlt.destination
+        BRA.S     BitBlt.NOTSRC
         ; Source: if the 2 bitmaps are the same, select the direction that reads each source word
         ;         before the copy writes to it.
-BitBlt.source:
+BitBlt.DIREC:
         MOVE.L    baseAddr(A4),D0
         CMP.L     baseAddr(A5),D0
-        BNE.S     BitBlt.align                  ; different bitmaps
+        BNE.S     BitBlt.GETSRC                 ; different bitmaps
         MOVE.W    -bbSrcV(A6),D0
         CMP.W     -bbDstV(A6),D0
-        BGT.S     BitBlt.align                  ; the copy goes up: from top to bottom is correct
-        BLT.S     BitBlt.fromBottom             ; the copy goes down: start at the bottom
+        BGT.S     BitBlt.GETSRC                 ; the copy goes up: from top to bottom is correct
+        BLT.S     BitBlt.UPSIDE                 ; the copy goes down: start at the bottom
         MOVE.W    left(A2),D0
         SUB.W     bounds+left(A4),D0
         MOVE.W    left(A3),D1
         SUB.W     bounds+left(A5),D1
         CMP.W     D1,D0
-        BGE.S     BitBlt.align                  ; the copy goes to the left, or stays at its position
+        BGE.S     BitBlt.GETSRC                 ; the copy goes to the left, or stays at its position
         NEG.W     D3                            ; the copy goes to the right: start at the right side
-        BRA.S     BitBlt.align
-BitBlt.fromBottom:
-        MOVE.W    -bbHeight(A6),D0
+        BRA.S     BitBlt.GETSRC
+BitBlt.UPSIDE:
+        MOVE.W    -bbHeight(A6),D0              ; start at the last row
         SUBQ.W    #1,D0
         ADD.W     D0,-bbSrcV(A6)
         ADD.W     D0,-bbDstV(A6)
         NEG.W     -bbSrcRow(A6)
         NEG.W     -bbDstRow(A6)
         ; D6 = the shift to the right that aligns source pixels with destination words, 0 to 15.
-BitBlt.align:
+BitBlt.GETSRC:
         MOVE.W    left(A3),D6
         SUB.W     bounds+left(A5),D6
         MOVE.W    left(A2),D1
@@ -181,7 +181,7 @@ BitBlt.align:
         ANDI.W    #$FFFE,D1                     ; an even address
         ADDA.W    D1,A4
         ; A5 = address of the first destination word.
-BitBlt.destination:
+BitBlt.NOTSRC:
         MOVE.W    left(A3),D1
         SUB.W     bounds+left(A5),D1
         MOVE.W    -bbDstV(A6),D0
@@ -214,12 +214,12 @@ BitBlt.destination:
         ADDQ.W    #2,D0
         MOVEA.W   D3,A0                         ; A0 = 2 or -2
         TST.W     D3
-        BPL.S     BitBlt.direction              ; to the right
+        BPL.S     BitBlt.DIROK                  ; to the right
         NEG.W     D0
         ADDA.W    D1,A5                         ; start at the last word
         ADDA.W    D1,A4
         EXG       D4,D5                         ; the first word is the one at the right side
-BitBlt.direction:
+BitBlt.DIROK:
         MOVE.W    -bbSrcRow(A6),-bbSrcBump(A6)
         SUB.W     D0,-bbSrcBump(A6)
         MOVEA.W   -bbDstRow(A6),A3
@@ -234,9 +234,9 @@ BitBlt.direction:
         BLE.S     BitBlt.table                  ; only one word
         LEA       BltSetup0(PC),A1
         TST.W     D3
-        BPL.S     BitBlt.rows                   ; to the right
+        BPL.S     BitBlt.NEXTROW                ; to the right
         LEA       BltLeft0(PC),A1
-        BRA.S     BitBlt.rows
+        BRA.S     BitBlt.NEXTROW
         ; The table has one word for each of the modes 0 to 3 and 8 to 11, and 8 more for rows of
         ; one word. D1 = the mode without the invert bit, plus its low 2 bits. This is 2 * the index
         ; in the table.
@@ -246,17 +246,17 @@ BitBlt.table:
         ANDI.W    #3,D0
         ADD.W     D0,D1
         TST.W     D2
-        BNE.S     BitBlt.lookUp                 ; more than one word
+        BNE.S     BitBlt.DOMAIN                 ; more than one word
         ADDI.W    #$10,D1
-BitBlt.lookUp:
-        LEA       BitBlt.modeTable(PC),A1
+BitBlt.DOMAIN:
+        LEA       BitBlt.modeTable(PC),A1       ; get the loop for the mode
         ADDA.W    0(A1,D1.W),A1
         ; The loop for all rows. On the first row, A1 can point to a setup routine. It puts the fast
         ; loop in A1.
-BitBlt.rows:
+BitBlt.NEXTROW:
         MOVE.W    -bbHeight(A6),D3
         SUBQ.W    #1,D3
-BitBlt.row:
+BitBlt.ROWLOOP:
         MOVE.W    D4,D1
         MOVE.W    -bbWordCnt(A6),D2
 BltDoRow:
@@ -265,14 +265,14 @@ BltNextSrc:
         ; In QuickDraw 1984 this is NXTSRC (BitBlt.a:339).
         ADDA.W    -bbSrcBump(A6),A4
         ADDA.W    A3,A5
-        DBF       D3,BitBlt.row
+        DBF       D3,BitBlt.ROWLOOP
         BRA.S     BltExit
 BltNextPat:
         ADDQ.W    #4,D7                         ; the next long of the pattern
         ANDI.W    #$3F,D7                       ; after 16 rows, the pattern starts again
         MOVE.L    -bbExPat(A6,D7.W),D6
         ADDA.W    A3,A5
-        DBF       D3,BitBlt.row
+        DBF       D3,BitBlt.ROWLOOP
 BltExit:
         ; In QuickDraw 1984 this is GOHOME (BitBlt.a:351).
         MOVEM.L   (SP)+,D3-D7/A2-A5
@@ -315,18 +315,18 @@ BltLeft0:
         SUBA.W    A0,A4                         ; predecrement uses addresses that are 1 word higher
         SUBA.W    A0,A5
         LSR.W     #1,D2                         ; D2 = number of longs, carry = one more word
-        BCC.S     BitBlt.leftOne                ; even
+        BCC.S     BitBlt.LONE0                  ; even
         MOVE.W    -(A4),-(A5)
         SUBQ.W    #1,D2
-        BRA.S     BitBlt.leftMore
-BitBlt.leftTwo:
+        BRA.S     BitBlt.LMORE0
+BitBlt.LTWO0:
         MOVE.L    -(A4),-(A5)
-BitBlt.leftOne:
+BitBlt.LONE0:
         MOVE.L    -(A4),-(A5)
         SUBQ.W    #2,D2
-BitBlt.leftMore:
-        BGT.S     BitBlt.leftTwo                ; 2 longs or more stay
-        BEQ.S     BitBlt.leftOne                ; 1 long stays
+BitBlt.LMORE0:
+        BGT.S     BitBlt.LTWO0                  ; 2 longs or more stay
+        BEQ.S     BitBlt.LONE0                  ; 1 long stays
         ADDA.W    A0,A4                         ; back to the address of the next word
         ADDA.W    A0,A5
         BRA.S     BltEnd0                       ; D2 is negative: BltEnd0 stops after one word
@@ -448,6 +448,7 @@ BltCopy4:
         MOVE.L    (A4)+,(A5)+
 BltCopy2:
         MOVE.L    (A4)+,(A5)+
+COPY32.COPY0:
         RTS                                     ; entry for 0 words
 
 ;---------------------------------------------------------------------------------------------------
@@ -538,7 +539,7 @@ BltWord8:
         AND.W     D5,D1                         ; one mask from the first and the last mask
         MOVE.W    D1,D5
         NOT.W     D5                            ; D5 = the pixels that stay
-COPY31.wordRow:
+COPY31.WORD8A:
         AND.W     D1,D6
         MOVE.W    (A5),D0
         AND.W     D5,D0
@@ -548,7 +549,7 @@ COPY31.wordRow:
         ADDQ.W    #4,D7                         ; the next row of the pattern
         ANDI.W    #$3F,D7
         MOVE.W    -bbExPat(A6,D7.W),D6
-        DBF       D3,COPY31.wordRow
+        DBF       D3,COPY31.WORD8A
         BRA.W     BltExit
 BltSetup8:
         ; patCopy in 2 words or more. The setup runs only for the first row.
@@ -578,9 +579,9 @@ BltFast8:
         OR.W      D1,D0
         MOVE.W    D0,(A5)+
         SUBQ.W    #1,D2
-        BEQ.S     COPY31.lastFill               ; only the last word stays
+        BEQ.S     COPY31.END8                   ; only the last word stays
         JSR       (A2)                          ; fills the full words
-COPY31.lastFill:
+COPY31.END8:
         MOVE.W    D5,D1                         ; the last word, with its mask
         AND.W     D1,D6
         NOT.W     D1

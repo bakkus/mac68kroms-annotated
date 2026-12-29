@@ -49,7 +49,7 @@ DrawArc:
         ; A negative colrBit stops the color separation. Then ColorMap does not change the mode or
         ; the pattern, and the call is not necessary.
         TST.W     colrBit(A3)
-        BMI.S     DrawArc.port
+        BMI.S     DrawArc.NOCOLOR
         MOVE.W    daMode(A6),-(SP)
         MOVE.L    daPat(A6),-(SP)
         JSR       ColorMap(PC)
@@ -57,7 +57,7 @@ DrawArc:
         MOVE.W    (SP)+,daMode(A6)
         ; From here on, A5 is the port and not the globals, but not during ShieldCursor, PatExpand
         ; and ShowCursor. A2 = clipRgn, A3 = visRgn.
-DrawArc.port:
+DrawArc.NOCOLOR:
         MOVEA.L   A3,A5
         MOVEA.L   clipRgn(A5),A2
         MOVEA.L   (A2),A2
@@ -77,24 +77,24 @@ DrawArc.port:
         CMPI.W    #rgnData,(A2)                 ; a region of 10 bytes is a rectangle
         BNE.S     DrawArc.angles                ; clipRgn is not
         CMPI.W    #rgnData,(A3)
-        BEQ.S     DrawArc.pattern               ; the 2 regions are rectangles
+        BEQ.S     DrawArc.CKPAT                 ; the 2 regions are rectangles
         MOVE.L    visRgn(A5),-(SP)
         PEA       -daMinRect(A6)
         JSR       TrimRect(PC)                  ; is the part of visRgn in daMinRect a rectangle?
         BLT.W     GOHOME_DrawArc                ; that part is empty
         BGT.S     DrawArc.angles                ; no rectangle
-DrawArc.pattern:
-        MOVEA.L   daPat(A6),A0
+DrawArc.CKPAT:
+        MOVEA.L   daPat(A6),A0                  ; is the pattern black or white?
         MOVE.L    (A0)+,D0
         CMP.L     (A0)+,D0                      ; are the 2 long words the same?
         BNE.S     DrawArc.angles
         NOT.L     D0
-        BEQ.S     DrawArc.solid                 ; all ones: black
+        BEQ.S     DrawArc.YESFLAG               ; all ones: black
         NOT.L     D0
         BNE.S     DrawArc.angles                ; not all zeros: not white
         EORI.W    #4,daMode(A6)                 ; to draw white is to draw black in the inverse mode
-DrawArc.solid:
-        ST        -daFastFlag(A6)
+DrawArc.YESFLAG:
+        ST        -daFastFlag(A6)               ; one color
         MOVEQ     #7,D0
         AND.W     daMode(A6),D0
         MOVE.B    DrawArc.map(PC,D0.W),D0
@@ -113,12 +113,12 @@ DrawArc.angles:
         CLR.B     -daSkipFlag(A6)
         MOVE.W    daArcAngle(A6),D0
         BEQ.W     GOHOME_DrawArc                ; an arc of 0 degrees
-        BPL.S     DrawArc.positive
+        BPL.S     DrawArc.POSANG
         ADD.W     D0,daStart(A6)                ; negative: start at the other end
         NEG.W     D0
         MOVE.W    D0,daArcAngle(A6)
-DrawArc.positive:
-        CMPI.W    #360,D0
+DrawArc.POSANG:
+        CMPI.W    #360,D0                       ; the angle is positive
         SLT       -daArcFlag(A6)
         BGE.W     DrawArc.ovals                 ; a full oval: line1 and line2 are not necessary
         MOVE.W    daStart(A6),D0
@@ -126,16 +126,16 @@ DrawArc.positive:
         DIVS.W    #360,D0
         SWAP      D0                            ; the remainder
         TST.W     D0
-        BPL.S     DrawArc.start
+        BPL.S     DrawArc.STARTOK
         ADDI.W    #360,D0
-DrawArc.start:
-        MOVE.W    D0,daStart(A6)
+DrawArc.STARTOK:
+        MOVE.W    D0,daStart(A6)                ; the start is from 0 to 359
         ADD.W     daArcAngle(A6),D0
         CMPI.W    #360,D0
-        BLT.S     DrawArc.stop
+        BLT.S     DrawArc.STOPOK
         SUBI.W    #360,D0
-DrawArc.stop:
-        MOVE.W    D0,-daStopAngle(A6)
+DrawArc.STOPOK:
+        MOVE.W    D0,-daStopAngle(A6)           ; the stop is from 0 to 359
         ; Find the center and the size of the rectangle.
         MOVEA.L   daDstRect(A6),A0
         MOVE.W    (A0),D0
@@ -233,12 +233,12 @@ DrawArc.flag2:
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
         BGT.S     DrawArc.ovals                 ; more than 180: it is in the two parts
-        BLT.S     DrawArc.small
+        BLT.S     DrawArc.ACUTE
         CMPI.W    #90,daStart(A6)
         SEQ       -daSkipFlag(A6)
         BRA.S     DrawArc.ovals
-DrawArc.small:
-        MOVE.W    -daFlag1(A6),D0
+DrawArc.ACUTE:
+        MOVE.W    -daFlag1(A6),D0               ; less than 180 degrees
         OR.W      -daFlag2(A6),D0
         SPL       -daSkipFlag(A6)               ; the sign is positive only if no flag is negative
         ; Prepare the outer oval.
@@ -306,9 +306,9 @@ DrawArc.cursor:
         SUB.W     D2,D0
         LSR.W     #5,D0                         ; 32 pixels for each long word
         MOVE.W    D0,-daBufSize(A6)
-DrawArc.clear:
+DrawArc.CLRMASK:
         CLR.L     -(SP)                         ; the mask is on the stack, all zeros
-        DBF       D0,DrawArc.clear
+        DBF       D0,DrawArc.CLRMASK
         MOVE.L    SP,-daMaskBuf(A6)
         ; Prepare each region that is not a rectangle. A rectangle gets a state that is correct for
         ; all rows.
@@ -394,7 +394,7 @@ SKIPSETUP_DrawArc:
         ; The fast loops ignore the pattern, but ONESLAB reads it. An odd index gives an address
         ; error there.
         CLR.W     -daPatIndex(A6)
-        BRA.W     INITONE_DrawArc.begin
+        BRA.W     INITONE_DrawArc.GOFORIT
 INITONE_DrawArc.slow:
         JSR       SlabMode(PC)                  ; copy, or, xor or bic, with mask and pattern
         MOVE.L    A4,-daModeCase(A6)
@@ -418,14 +418,14 @@ INITONE_DrawArc.expand:
         MOVE.W    D0,-daPatIndex(A6)
         ; The loop for the rows. It starts at the top of the oval, also if the first rows are above
         ; daMinRect. BumpOval calculates each edge from the edge of the row before it.
-INITONE_DrawArc.begin:
+INITONE_DrawArc.GOFORIT:
         MOVE.W    -daOuter+OVALTOP(A6),D7       ; D7 = row
 NEXTROW_DrawArc:
         CMP.W     -daSkipTop(A6),D7
-        BLT.S     INITONE_DrawArc.bump          ; in the top corners
+        BLT.S     INITONE_DrawArc.YESBUMP       ; in the top corners
         CMP.W     -daSkipBot(A6),D7
         BLT.S     INITONE_DrawArc.nobump        ; straight sides: no change
-INITONE_DrawArc.bump:
+INITONE_DrawArc.YESBUMP:
         MOVE.W    D7,-(SP)                      ; BumpOval changes D7
         MOVE.W    D7,D0
         LEA       -daOuter(A6),A3
@@ -448,12 +448,12 @@ INITONE_DrawArc.nobump:
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
         BGT.S     INITONE_DrawArc.swap          ; more than 180: the arc is in the two parts
-        BLT.S     INITONE_DrawArc.acute
+        BLT.S     INITONE_DrawArc.ACUTE1
         CMPI.W    #270,daStart(A6)
         BNE.S     INITONE_DrawArc.swap
         BRA.W     DONE_DrawArc                  ; 180 degrees from 270: only the top part
-INITONE_DrawArc.acute:
-        MOVE.W    -daFlag1(A6),D0
+INITONE_DrawArc.ACUTE1:
+        MOVE.W    -daFlag1(A6),D0               ; less than 180 degrees
         OR.W      -daFlag2(A6),D0
         BPL.W     DONE_DrawArc                  ; not in the bottom part: the arc is complete
         ; A clockwise arc goes to the right in the top part and to the left in the bottom part. Thus
@@ -690,14 +690,14 @@ SEEKMASK_DrawArc.cases:
         DC.W      SeekAB_DrawArc-SEEKMASK_DrawArc.cases ; 6  the 2 regions
 SeekA_DrawArc:
         LEA       -daStateA(A6),A1
-SEEKMASK_DrawArc.one:
+SEEKMASK_DrawArc.JSRSEEK:
         JSR       SeekRgn(PC)                   ; one region: its buffer is the mask
         MOVE.L    scanBuf(A1),-daMaskBuf(A6)
 SeekOK_DrawArc:
         RTS
 SeekB_DrawArc:
         LEA       -daStateB(A6),A1
-        BRA.S     SEEKMASK_DrawArc.one
+        BRA.S     SEEKMASK_DrawArc.JSRSEEK
 SeekAB_DrawArc:
         LEA       -daStateA(A6),A1
         JSR       SeekRgn(PC)
@@ -708,9 +708,9 @@ SeekAB_DrawArc:
         MOVEA.L   -daStateB+scanBuf(A6),A1
         MOVEA.L   -daMaskBuf(A6),A2
         MOVE.W    -daBufSize(A6),D1
-SEEKMASK_DrawArc.loop:
-        MOVE.L    (A0)+,D0
+SEEKMASK_DrawArc.ABLOOP:
+        MOVE.L    (A0)+,D0                      ; AND of 2 buffers
         AND.L     (A1)+,D0
         MOVE.L    D0,(A2)+
-        DBF       D1,SEEKMASK_DrawArc.loop
+        DBF       D1,SEEKMASK_DrawArc.ABLOOP
         RTS

@@ -56,9 +56,9 @@ StdBits:
 StdBits.topOk:
         MOVE.W    bottom(A0),D0
         CMP.W     bounds+bottom(A1),D0
-        BGE.S     StdBits.bottomOk              ; srcRect goes to the bottom of the source or below
+        BGE.S     StdBits.BOTOK                 ; srcRect goes to the bottom of the source or below
         MOVE.W    D0,bounds+bottom(A1)
-StdBits.bottomOk:
+StdBits.BOTOK:
         MOVE.W    left(A0),D0
         SUB.W     bounds+left(A1),D0
         BLE.S     StdBits.leftOk                ; srcRect starts at the left of the source or before
@@ -99,10 +99,10 @@ StdBits.rightOk:
         ADDQ.B    #1,(SP)
 StdBits.noMask:
         CMP.W     D6,D5                         ; rows of less than 8 bytes?
-        BLT.S     StdBits.putOpcode             ; yes: do not pack
+        BLT.S     StdBits.NOPACK                ; yes: do not pack
         ADDQ.B    #8,(SP)
-StdBits.putOpcode:
-        JSR       PutPicByte(PC)
+StdBits.NOPACK:
+        JSR       PutPicByte(PC)                ; the opcode
         ; Write rowBytes and bounds, the 2 rectangles, the mode and the mask region.
         PEA       rowBytes-sbBits(A6)
         MOVE.W    #$A,-(SP)
@@ -124,10 +124,10 @@ StdBits.putRows:
         MOVE.W    bounds+bottom(A2),D7
         SUB.W     bounds+top(A2),D7             ; D7 = number of rows
         CMP.W     D6,D5
-        BLT.S     StdBits.countPlain            ; rows of less than 8 bytes: do not pack
+        BLT.S     StdBits.START2                ; rows of less than 8 bytes: do not pack
         BRA.S     StdBits.countPacked
         ; Pack each row and write it, with its packed size in the byte before it.
-StdBits.nextPacked:
+StdBits.MORE1:
         MOVE.L    A3,-sbSrcPtr(A6)
         LEA       -sbPackBuf(A6),A0
         MOVE.L    A0,-sbDstPtr(A6)
@@ -145,7 +145,7 @@ StdBits.nextPacked:
         JSR       PutPicData(PC)
         ADDA.W    D4,A3                         ; next row of the source
 StdBits.countPacked:
-        DBF       D7,StdBits.nextPacked
+        DBF       D7,StdBits.MORE1
         BRA.S     StdBits.recorded
         ; Write each row without a change.
 StdBits.nextPlain:
@@ -153,8 +153,8 @@ StdBits.nextPlain:
         MOVE.W    D5,-(SP)
         JSR       PutPicData(PC)
         ADDA.W    D4,A3                         ; next row of the source
-StdBits.countPlain:
-        DBF       D7,StdBits.nextPlain
+StdBits.START2:
+        DBF       D7,StdBits.nextPlain          ; the next row
 StdBits.recorded:
         MOVEA.L   (A4),A3                       ; A3 = the port again
         ; Draw the bits in the port.
@@ -169,9 +169,9 @@ StdBits.draw:
         MOVE.L    clipRgn(A3),-(SP)
         MOVE.L    visRgn(A3),-(SP)
         MOVE.L    stbMaskRgn(A6),-(SP)
-        BNE.S     StdBits.stretch
+        BNE.S     StdBits.MASKOK
         MOVE.L    wideOpen(A4),(SP)             ; no mask: a region without limits
-StdBits.stretch:
+StdBits.MASKOK:
         JSR       StretchBits(PC)
 StdBits.exit:
         MOVEM.L   (SP)+,D3-D7/A2-A4

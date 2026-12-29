@@ -60,21 +60,22 @@ SCALE1:
         MOVE.W    bottom(A2),D2
         SUB.W     (A2),D2                       ; D2 = toSize
         CMP.W     D2,D3
-        BEQ.S     SCALE1.exit                   ; the same size: no change
+        BEQ.S     SCALE1.SCDONE                 ; the same size: no change
         MOVE.W    D3,D1
         LSR.W     #1,D1                         ; half of the divisor, to get the nearest result
         EXT.L     D1
         MOVE.W    (A0),D0
-        BGT.S     SCALE1.positive               ; more than 0
+        BGT.S     SCALE1.POS                    ; more than 0
         CLR.W     (A0)                          ; 0 or negative: 0
         RTS
-SCALE1.positive:
-        MULU.W    D2,D0
+SCALE1.POS:
+        MULU.W    D2,D0                         ; the value is positive
         ADD.L     D1,D0
         DIVU.W    D3,D0
         BNE.S     SCALE1.store
+SCALE1.MINSIZE:
         MOVEQ     #1,D0                         ; not less than 1
 SCALE1.store:
         MOVE.W    D0,(A0)
-SCALE1.exit:
+SCALE1.SCDONE:
         RTS

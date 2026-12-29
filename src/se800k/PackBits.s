@@ -39,42 +39,43 @@ PackBits:
         SUBQ.W    #1,D1                         ; D1 = bytes after the current byte
         BLT.S     PackBits.exit                 ; no bytes
         MOVE.B    (A0)+,D0                      ; D0 = the current byte
-        BRA.S     PackBits.newGroup
+        BRA.S     PackBits.START
         ; A run of equal bytes ended, but not the source. Write its count and start a new group.
-PackBits.endRun:
+PackBits.FILLOP:
         MOVE.B    -1(A0),D0                     ; the byte after the run
         SUB.W     A0,D2
         ADDQ.W    #1,D2                         ; 1 - the number of equal bytes
         MOVE.B    D2,(A2)
         ; Start of a group. D2 = low word of its source address + 1, A2 = the place of its count.
-PackBits.newGroup:
+PackBits.START:
         MOVE.W    A0,D2
         MOVEA.L   A1,A2
         CLR.B     (A1)+                         ; keep space for the count
         CMP.B     (A0),D0
-        BNE.S     PackBits.copyByte             ; not equal
+        BNE.S     PackBits.DOCOPY               ; not equal
         CMP.B     1(A0),D0
-        BNE.S     PackBits.copyByte             ; only 2 equal bytes
-        BRA.S     PackBits.run                  ; 3 equal bytes: a run
+        BNE.S     PackBits.DOCOPY               ; only 2 equal bytes
+        BRA.S     PackBits.DOFILL               ; 3 equal bytes: a run
         ; Copy bytes until 3 equal bytes follow.
-PackBits.nextCopy:
+PackBits.NXTCOPY:
         MOVE.B    (A0)+,D0
         CMP.B     (A0),D0
-        BNE.S     PackBits.copyByte
+        BNE.S     PackBits.DOCOPY
         CMP.B     1(A0),D0
-        BEQ.S     PackBits.runFound             ; 3 equal bytes: end this group
-PackBits.copyByte:
+        BEQ.S     PackBits.COPYOP               ; 3 equal bytes: end this group
+PackBits.DOCOPY:
         MOVE.B    D0,(A1)+
-        DBF       D1,PackBits.nextCopy
+        DBF       D1,PackBits.NXTCOPY
         ; The source ends in a copy group.
+PackBits.ENDCOPY:
         SUB.W     A0,D2
         NEG.W     D2                            ; number of bytes - 1
         MOVE.B    D2,(A2)
         BRA.S     PackBits.exit
         ; A run starts here. The current byte is its first byte.
-PackBits.runFound:
+PackBits.COPYOP:
         TST.W     D1
-        BEQ.S     PackBits.copyByte             ; the last byte of the source: the other 2 are not part of it
+        BEQ.S     PackBits.DOCOPY               ; the last byte of the source: the other 2 are not part of it
         SUB.W     A0,D2
         NOT.W     D2                            ; -x - 1 = NOT x: the number of copied bytes - 1
         MOVE.B    D2,(A2)
@@ -83,14 +84,14 @@ PackBits.runFound:
         CLR.B     (A1)+
         ; Find the end of the run. If the current byte is the last one of the source, the count
         ; becomes 0. That is a copy group of 1 byte, thus it is also correct.
-PackBits.run:
+PackBits.DOFILL:
         MOVE.B    D0,(A1)+
-PackBits.nextEqual:
+PackBits.NXTFILL:
         CMP.B     (A0)+,D0
-        DBNE      D1,PackBits.nextEqual
+        DBNE      D1,PackBits.NXTFILL
         BEQ.S     PackBits.lastRun              ; end of the source
         SUBQ.W    #1,D1                         ; DBNE does not count the byte that is different
-        BGE.S     PackBits.endRun               ; more source bytes
+        BGE.S     PackBits.FILLOP               ; more source bytes
 PackBits.lastRun:
         SUB.W     A0,D2
         ADDQ.W    #1,D2

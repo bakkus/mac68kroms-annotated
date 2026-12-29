@@ -1904,10 +1904,10 @@ THREE4:
         MOVEQ     #3,D3
         ROR.L     #2,D3                         ; D3 = $C0000000
         CLR.L     -(SP)                         ; space for a long
-THREE4.nextLong:
-        MOVE.L    (A0)+,D0
+THREE4.THREE4A:
+        MOVE.L    (A0)+,D0                      ; the next long word
         MOVEQ     #7,D2                         ; 8 groups of 4 dots
-THREE4.group:
+THREE4.THREE4B:
         ADD.L     D0,D0                         ; the first dot to the X flag
         ADDX.L    D1,D1                         ; and from there into the result
         ; An OR of 2 bits by addition: if one of the 2 highest bits is 1, the sum with $C0000000 has
@@ -1916,13 +1916,13 @@ THREE4.group:
         ADDX.L    D1,D1
         LSL.L     #3,D0                         ; the last bit that leaves D0 is the fourth dot
         ADDX.L    D1,D1
-        DBF       D2,THREE4.group
+        DBF       D2,THREE4.THREE4B
         MOVE.L    D1,(SP)                       ; write 3 bytes. A1 can be odd
         MOVE.B    1(SP),(A1)+
         MOVE.B    2(SP),(A1)+
         MOVE.B    3(SP),(A1)+
         CMPA.L    A2,A1
-        BCS.S     THREE4.nextLong
+        BCS.S     THREE4.THREE4A
         ADDQ.W    #4,SP
         RTS
 
@@ -1942,20 +1942,20 @@ THREE4.group:
 Half:
         MOVEQ     #3,D3
         ROR.L     #2,D3                         ; D3 = $C0000000
-Half.nextLong:
-        MOVE.L    (A0)+,D0
+Half.HALF1:
+        MOVE.L    (A0)+,D0                      ; the next long word
         MOVEQ     #7,D2                         ; 8 groups of 4 dots
-Half.group:
+Half.HALF2:
         ADD.L     D3,D0                         ; carry = OR of the 2 highest bits, see THREE4
         ADDX.W    D1,D1                         ; here .W and below .L. The result is the same, because only the low word goes out
         LSL.L     #2,D0
         ADD.L     D3,D0
         ADDX.L    D1,D1
         LSL.L     #2,D0
-        DBF       D2,Half.group
+        DBF       D2,Half.HALF2
         MOVE.W    D1,(A1)+                      ; 32 dots became 16
         CMPA.L    A2,A1
-        BCS.S     Half.nextLong
+        BCS.S     Half.HALF1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1974,17 +1974,17 @@ Half.group:
 ;---------------------------------------------------------------------------------------------------
 QRTR:
         MOVE.L    #$F0000000,D3
-QRTR.nextLong:
-        MOVE.L    (A0)+,D0
+QRTR.QRTR1:
+        MOVE.L    (A0)+,D0                      ; the next long word
         MOVEQ     #7,D2                         ; 8 groups of 4 dots
-QRTR.group:
+QRTR.QRTR2:
         ADD.L     D3,D0                         ; carry = OR of the 4 highest bits, see THREE4
         ADDX.L    D1,D1
         LSL.L     #4,D0
-        DBF       D2,QRTR.group
+        DBF       D2,QRTR.QRTR2
         MOVE.B    D1,(A1)+                      ; 32 dots became 8
         CMPA.L    A2,A1
-        BCS.S     QRTR.nextLong
+        BCS.S     QRTR.QRTR1
         RTS
 EIGHTH:
         DC.W      $263C,$FF00,$0000             ; MOVE.L #$FF000000,D3
@@ -2449,24 +2449,24 @@ Eight:
 SIXTEEN:
         MOVEQ     #-1,D1                        ; black
         MOVE.W    #$8000,D0                     ; only the mark: D0 is empty
-SIXTEEN.nextDot:
-        ADD.W     D0,D0
-        BCC.S     SIXTEEN.white                 ; a white dot
-        BNE.S     SIXTEEN.black                 ; a black dot
+SIXTEEN.SIXTENA:
+        ADD.W     D0,D0                         ; the next dot
+        BCC.S     SIXTEEN.WHITE16               ; a white dot
+        BNE.S     SIXTEEN.BLACK16               ; a black dot
         ; D0 is empty. The MOVE does not change the X flag, which has the mark. ADDX puts the mark
         ; in at the right, and the first new dot goes out at the left.
         MOVE.W    (A0)+,D0
         ADDX.W    D0,D0
-        BCS.S     SIXTEEN.black
-SIXTEEN.white:
+        BCS.S     SIXTEEN.BLACK16
+SIXTEEN.WHITE16:
         CLR.W     (A1)+
         CMPA.L    A2,A1
-        BCS.S     SIXTEEN.nextDot
+        BCS.S     SIXTEEN.SIXTENA
         RTS
-SIXTEEN.black:
+SIXTEEN.BLACK16:
         MOVE.W    D1,(A1)+
         CMPA.L    A2,A1
-        BCS.S     SIXTEEN.nextDot
+        BCS.S     SIXTEEN.SIXTENA
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2605,21 +2605,21 @@ EIGHTS:
         LSR.W     #3,D4
         SUBQ.W    #1,D4                         ; bytes for a dot, minus 1
         MOVE.W    #$8000,D0                     ; only the mark: D0 is empty, see SIXTEEN
-EIGHTS.nextDot:
-        ADD.W     D0,D0
-        BNE.S     EIGHTS.haveDot                ; the carry is a dot
+EIGHTS.EIGHTS1:
+        ADD.W     D0,D0                         ; the next dot
+        BNE.S     EIGHTS.EIGHTS2                ; the carry is a dot
         MOVE.W    (A0)+,D0
         ADDX.W    D0,D0                         ; the carry is the first dot of the new word
-EIGHTS.haveDot:
+EIGHTS.EIGHTS2:
         SCS       D1                            ; $FF for a black dot
         MOVE.W    D4,D2
-EIGHTS.nextByte:
-        MOVE.B    D1,(A1)+
+EIGHTS.EIGHTS3:
+        MOVE.B    D1,(A1)+                      ; the next byte
         CMPA.L    A2,A1
         ; This loop stops only after the end, not at the end as the other loops. It writes 1 byte
         ; too many, into the longs that StretchBits adds to the buffer.
-        DBHI      D2,EIGHTS.nextByte            ; until the dot or the row is complete
-        BLS.S     EIGHTS.nextDot                ; DBHI does not change the condition codes: the row is not complete
+        DBHI      D2,EIGHTS.EIGHTS3             ; until the dot or the row is complete
+        BLS.S     EIGHTS.EIGHTS1                ; DBHI does not change the condition codes: the row is not complete
         BRA.W     DONE_Stretch
 
 ;---------------------------------------------------------------------------------------------------
@@ -2652,24 +2652,24 @@ SHRINK:
         MOVE.W    D0,D2                         ; D2 = the current destination dot, from the left
         MOVE.W    D4,D3
         LSR.W     #1,D3                         ; start at half a dot
-SHRINK.nextDot:
-        ADD.W     D0,D0
-        BCC.S     SHRINK.white                  ; white
+SHRINK.NXTSRC1:
+        ADD.W     D0,D0                         ; the next dot of the source
+        BCC.S     SHRINK.WHITE1                 ; white
         BNE.S     SHRINK.black                  ; black
         MOVE.W    (A0)+,D0
         ADDX.W    D0,D0                         ; the first dot of the new word
-        BCC.S     SHRINK.white
+        BCC.S     SHRINK.WHITE1
 SHRINK.black:
         OR.W      D2,D1
-SHRINK.white:
+SHRINK.WHITE1:
         ADD.W     D4,D3
-        BCC.S     SHRINK.nextDot                ; the same destination dot
+        BCC.S     SHRINK.NXTSRC1                ; the same destination dot
         ROR.W     #1,D2                         ; the next one
-        BCC.S     SHRINK.nextDot                ; the word is not full
+        BCC.S     SHRINK.NXTSRC1                ; the word is not full
         MOVE.W    D1,(A1)+
         CLR.W     D1
         CMPA.L    A2,A1
-        BCS.S     SHRINK.nextDot
+        BCS.S     SHRINK.NXTSRC1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2697,36 +2697,36 @@ StretchAny:
         MOVE.W    D0,D2                         ; D2 = the current destination dot, from the left
         MOVE.W    D4,D3
         LSR.W     #1,D3                         ; start at half a dot
-StretchAny.nextSrc:
-        ADD.W     D0,D0
-        BCC.S     StretchAny.white              ; white
+StretchAny.NXTSRC2:
+        ADD.W     D0,D0                         ; the next dot of the source
+        BCC.S     StretchAny.WHITE2             ; white
         BNE.S     StretchAny.black              ; black
         MOVE.W    (A0)+,D0
         ADDX.W    D0,D0                         ; the first dot of the new word
-        BCC.S     StretchAny.white
+        BCC.S     StretchAny.WHITE2
         BRA.S     StretchAny.black
-StretchAny.blackNext:
-        ADD.W     D4,D3
-        BCS.S     StretchAny.nextSrc            ; this source dot is complete
+StretchAny.BLACKOK:
+        ADD.W     D4,D3                         ; one more destination dot for this source dot?
+        BCS.S     StretchAny.NXTSRC2            ; this source dot is complete
 StretchAny.black:
         OR.W      D2,D1
         ROR.W     #1,D2
-        BCC.S     StretchAny.blackNext          ; the word is not full
+        BCC.S     StretchAny.BLACKOK            ; the word is not full
         MOVE.W    D1,(A1)+
         CLR.W     D1
         CMPA.L    A2,A1
-        BCS.S     StretchAny.blackNext
+        BCS.S     StretchAny.BLACKOK
         RTS
-StretchAny.whiteNext:
-        ADD.W     D4,D3
-        BCS.S     StretchAny.nextSrc            ; this source dot is complete
-StretchAny.white:
+StretchAny.WHITEOK:
+        ADD.W     D4,D3                         ; one more destination dot for this source dot?
+        BCS.S     StretchAny.NXTSRC2            ; this source dot is complete
+StretchAny.WHITE2:
         ROR.W     #1,D2
-        BCC.S     StretchAny.whiteNext          ; the word is not full
+        BCC.S     StretchAny.WHITEOK            ; the word is not full
         MOVE.W    D1,(A1)+
         CLR.W     D1
         CMPA.L    A2,A1
-        BCS.S     StretchAny.whiteNext          ; if not, continue into the RTS of StretchDone
+        BCS.S     StretchAny.WHITEOK            ; if not, continue into the RTS of StretchDone
 StretchDone:
         RTS
 PIXSHRNK:

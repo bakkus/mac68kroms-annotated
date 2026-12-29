@@ -129,10 +129,10 @@ DrawLine.modeOK:
         ; size to the bottom and the right side.
         MOVEM.W   dlEnds(A6),D1-D4
         CMP.W     D3,D1
-        BLE.S     DrawLine.vertSorted
+        BLE.S     DrawLine.VOK2
         EXG       D1,D3
-DrawLine.vertSorted:
-        CMP.W     D4,D2
+DrawLine.VOK2:
+        CMP.W     D4,D2                         ; the vertical coordinates are in order
         BLE.S     DrawLine.horizSorted
         EXG       D2,D4
 DrawLine.horizSorted:
@@ -207,12 +207,12 @@ DrawLine.fastModes:
 DrawLine.select:
         MOVEM.W   dlEnds(A6),D1-D4
         CMP.W     D2,D4
-        BEQ.S     DrawLine.straight             ; vertical, or only one point
+        BEQ.S     DrawLine.HVLINE               ; vertical, or only one point
         CMP.W     D1,D3
         BGT.S     DrawLine.slanted              ; slanted, in the correct sequence
-        BLT.S     DrawLine.swapEnds             ; slanted, the second end is above the first
-DrawLine.straight:
-        TST.B     -qlFast(A6)
+        BLT.S     DrawLine.VSWAP                ; slanted, the second end is above the first
+DrawLine.HVLINE:
+        TST.B     -qlFast(A6)                   ; horizontal or vertical
         BEQ.S     DrawLine.rectangle
         CMPI.L    #$10001,pnSize(A5)            ; 1 by 1?
         BEQ.W     FASTLINE
@@ -236,7 +236,7 @@ DrawLine.rectangle:
         BRA.W     DrawLineDone
         ; The line is slanted. D1, D2 = the top end, D3, D4 = the bottom end. The next 2 tests never
         ; stop the line, because RSect found an intersection with the same box before.
-DrawLine.swapEnds:
+DrawLine.VSWAP:
         EXG       D1,D3
         EXG       D2,D4
 DrawLine.slanted:
@@ -279,7 +279,7 @@ DrawLine.slanted:
         ADD.L     D0,-qlLeftEdge(A6)
         ADD.L     D0,-qlRightEdge(A6)
         TST.L     D7
-        BMI.S     DrawLine.toLeft               ; the line goes to the left
+        BMI.S     DrawLine.NEGSLOPE             ; the line goes to the left
         SUB.L     D6,-qlLeftEdge(A6)
         CMPI.L    #$10000,D7                    ; $10000 = 1.0
         BGE.S     DrawLine.flatRight            ; flat: 1 pixel or more for each row
@@ -288,8 +288,8 @@ DrawLine.slanted:
 DrawLine.flatRight:
         SUBQ.W    #1,-qlRightEdge(A6)
         BRA.S     DrawLine.edgesReady
-DrawLine.toLeft:
-        SUB.L     D6,-qlRightEdge(A6)
+DrawLine.NEGSLOPE:
+        SUB.L     D6,-qlRightEdge(A6)           ; the line goes to the left
         CMPI.L    #-$10000,D7                   ; -1.0
         BLT.S     DrawLine.flatLeft
         ADD.L     D7,-qlRightEdge(A6)

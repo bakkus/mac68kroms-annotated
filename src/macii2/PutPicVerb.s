@@ -47,11 +47,11 @@ PutPicVerb:
         MOVEA.L   (A4),A4                       ; A4 = the last state in the picture
         MOVE.B    ppvVerb(A6),D7
         CMPI.B    #paint,D7
-        BLT.S     PutPicVerb.frame              ; frame
-        BEQ.S     PutPicVerb.paint
+        BLT.S     PutPicVerb.FRAME1             ; frame
+        BEQ.S     PutPicVerb.PAINT1
         CMPI.B    #invert,D7
         BEQ.W     PutPicVerb.exit               ; invert: no field
-        BLT.S     PutPicVerb.erase              ; erase
+        BLT.S     PutPicVerb.ERASE1             ; erase
         ; The fill pattern. UPDATEPAT gets both forms of the pattern and both opcodes, and selects.
         PEA       fillPat(A3)
         MOVE.L    fillPixPat(A3),-(SP)
@@ -61,7 +61,7 @@ PutPicVerb:
         MOVE.W    #opFillPixPat,-(SP)
         JSR       UPDATEPAT(PC)
         BRA.W     PutPicVerb.exit
-PutPicVerb.erase:
+PutPicVerb.ERASE1:
         PEA       bkPat(A3)
         MOVE.L    bkPixPat(A3),-(SP)
         PEA       picBkPat(A4)
@@ -70,10 +70,10 @@ PutPicVerb.erase:
         MOVE.W    #opBkPixPat,-(SP)
         JSR       UPDATEPAT(PC)
         BRA.S     PutPicVerb.exit
-PutPicVerb.frame:
+PutPicVerb.FRAME1:
         MOVE.L    pnSize(A3),D7
         CMP.L     picPnSize(A4),D7
-        BEQ.S     PutPicVerb.paint              ; no change
+        BEQ.S     PutPicVerb.PAINT1             ; no change
         MOVEQ     #opPnSize,D0
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
@@ -81,7 +81,7 @@ PutPicVerb.frame:
         MOVEA.L   picSave(A3),A4                ; the calls can move the record
         MOVEA.L   (A4),A4
         MOVE.L    D7,picPnSize(A4)
-PutPicVerb.paint:
+PutPicVerb.PAINT1:
         MOVE.W    pnMode(A3),D7
         CMP.W     picPnMode(A4),D7
         BEQ.S     PutPicVerb.penPat             ; no change

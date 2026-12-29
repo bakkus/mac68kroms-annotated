@@ -179,7 +179,7 @@ BitBlt:
         MOVE.W    D0,-qbDstV(A6)
         MOVE.W    -qfLocMode(A6),D2
         BTST      #3,D2                         ; the bit for a pattern
-        BEQ.S     BitBlt.source
+        BEQ.S     BitBlt.DIREC
         ; Pattern. The row depends on the vertical coordinate, thus parts that a program draws one
         ; by one fit together.
         MOVE.W    -qfPatRow(A6),D1
@@ -200,24 +200,24 @@ BitBlt.largePattern:
         BRA.W     BitBlt.destination
         ; Source: if the 2 bitmaps are the same, select the direction that reads each source long
         ;         word before the copy writes to it.
-BitBlt.source:
+BitBlt.DIREC:
         MOVE.L    baseAddr(A4),D0
         CMP.L     baseAddr(A5),D0
-        BNE.S     BitBlt.align                  ; different bitmaps
+        BNE.S     BitBlt.GETSRC                 ; different bitmaps
         MOVE.W    -qbSrcV(A6),D0
         CMP.W     -qbDstV(A6),D0
-        BGT.S     BitBlt.align                  ; the copy goes up: from top to bottom is correct
-        BLT.S     BitBlt.fromBottom             ; the copy goes down: start at the bottom
+        BGT.S     BitBlt.GETSRC                 ; the copy goes up: from top to bottom is correct
+        BLT.S     BitBlt.UPSIDE                 ; the copy goes down: start at the bottom
         MOVE.W    left(A2),D0
         SUB.W     bounds+left(A4),D0
         MOVE.W    left(A3),D1
         SUB.W     bounds+left(A5),D1
         CMP.W     D1,D0
-        BGE.S     BitBlt.align                  ; the copy goes to the left, or stays at its position
+        BGE.S     BitBlt.GETSRC                 ; the copy goes to the left, or stays at its position
         NEG.W     D3                            ; the copy goes to the right: start at the right side
-        BRA.S     BitBlt.align
-BitBlt.fromBottom:
-        MOVE.W    -qbHeight(A6),D0
+        BRA.S     BitBlt.GETSRC
+BitBlt.UPSIDE:
+        MOVE.W    -qbHeight(A6),D0              ; start at the last row
         SUBQ.W    #1,D0
         ADD.W     D0,-qbSrcV(A6)
         ADD.W     D0,-qbDstV(A6)
@@ -226,7 +226,7 @@ BitBlt.fromBottom:
         ; D6 = the offset for BFEXTU, 0 to -31: the difference of the positions of source and
         ; destination in a long word. BFEXTU then gives the 32 source bits for a full long word of
         ; the destination.
-BitBlt.align:
+BitBlt.GETSRC:
         MOVE.W    left(A3),D6
         SUB.W     bounds+left(A5),D6
         EXT.L     D6                            ; long, because a wide row has more than 32767 bits
@@ -302,12 +302,12 @@ BitBlt.masks:
         ADDQ.L    #4,D0                         ; D0 = all bytes of the row
         MOVEA.W   D3,A0                         ; A0 = 4 or -4
         TST.W     D3
-        BPL.S     BitBlt.direction              ; to the right
+        BPL.S     BitBlt.DIROK                  ; to the right
         NEG.L     D0
         ADDA.L    D1,A5                         ; start at the last long word
         ADDA.L    D1,A4
         EXG       D4,D5                         ; the first long word is the one at the right side
-BitBlt.direction:
+BitBlt.DIROK:
         MOVE.W    2-qfSrcRow(A6),-qbSrcBump(A6)
         SUB.W     D0,-qbSrcBump(A6)
         MOVEA.W   2-qfDstRow(A6),A3

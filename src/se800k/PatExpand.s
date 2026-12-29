@@ -63,8 +63,8 @@ PatExpand.normal:
         ; Size 2 by 2: a table changes 4 pixels into 8.
 PatExpand.double:
         CLR.W     D0                            ; the high byte of the index must be 0
-PatExpand.doubleRow:
-        MOVE.B    (A0)+,D0
+PatExpand.DLOOP:
+        MOVE.B    (A0)+,D0                      ; the next row
         EOR.B     D7,D0
         ROL.B     D2,D0
         MOVE.B    D0,-(SP)
@@ -75,13 +75,13 @@ PatExpand.doubleRow:
         MOVE.B    PatExpand.doubleTab(PC,D0.W),(A1)+
         MOVE.W    -2(A1),(A1)+
         MOVE.L    -4(A1),(A1)+                  ; the next row is the same
-        DBF       D1,PatExpand.doubleRow
+        DBF       D1,PatExpand.DLOOP
         BRA.S     PatExpand.done
         ; Size 2 by 2, but thin: the table puts a white pixel before each pixel.
 PatExpand.thin:
         CLR.W     D0
-PatExpand.thinRow:
-        MOVE.B    (A0)+,D0
+PatExpand.THINLP:
+        MOVE.B    (A0)+,D0                      ; the next row
         EOR.B     D7,D0
         ROL.B     D2,D0
         MOVE.B    D0,-(SP)
@@ -92,7 +92,7 @@ PatExpand.thinRow:
         MOVE.B    PatExpand.thinTab(PC,D0.W),(A1)+
         MOVE.W    -2(A1),(A1)+
         CLR.L     (A1)+                         ; the next row is white
-        DBF       D1,PatExpand.thinRow
+        DBF       D1,PatExpand.THINLP
 PatExpand.done:
         MOVEA.L   (SP)+,A4
         UNLK      A6

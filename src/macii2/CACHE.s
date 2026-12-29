@@ -163,9 +163,9 @@ VFLUSHCACHE:
         MOVEM.L   D1-D6/A0-A4,-(A6)
         ; Step 1: is it the control cache, and can the write wait?
         CMPA.L    SysCtlCPtr,A1
-        BNE.S     VFLUSHCACHE.setUp             ; a different cache: write
+        BNE.S     VFLUSHCACHE.FCSetUp           ; a different cache: write
         TST.B     CacheFlag
-        BNE.S     VFLUSHCACHE.setUp             ; the caller wants a write in all conditions
+        BNE.S     VFLUSHCACHE.FCSetUp           ; the caller wants a write in all conditions
         MOVEQ     #0,D5                         ; D5 = number of buffers that are free to use
         MOVEA.L   A1,A3                         ; the header is also the first link of the ring
         MOVEA.L   A3,A4
@@ -188,7 +188,7 @@ VFLUSHCACHE.counted:
         CMP.W     D6,D5
         BHI.W     VFLUSHCACHE.exit              ; more are free: write nothing
         ; Step 2: find the file. D3 = file number, D6.B = fork, A2 = the volume.
-VFLUSHCACHE.setUp:
+VFLUSHCACHE.FCSetUp:
         MOVE.B    D1,D5                         ; D5 = the flags
         MOVEA.L   A1,A3                         ; A3 = the queue header
         MOVE.W    D0,D1
@@ -334,7 +334,7 @@ VGETBLOCK.ownBuffer:
         BTST      #cbhempty,cobFlags(A4)
         BNE.S     VGETBLOCK.map
         CMP.L     cobFlBlk(A4),D2
-        BEQ.W     VGETBLOCK.ok                  ; it is there
+        BEQ.W     VGETBLOCK.GBExit              ; it is there
         ; Lg2Phys finds the disk block for a byte position in the file.
 VGETBLOCK.map:
         MOVEM.L   D3-D4,-(A6)
@@ -356,7 +356,7 @@ VGETBLOCK.map:
         MOVE.L    D6,cobFlBlk(A4)
         CLR.B     cobFlags(A4)                  ; not empty, not dirty
         JSR       CacheIO(PC)                   ; read. A4 is the private buffer
-        BEQ.W     VGETBLOCK.ok                  ; no error
+        BEQ.W     VGETBLOCK.GBExit              ; no error
         BSR.W     MarkEmpty                     ; the contents are not good
         BRA.W     VGETBLOCK.exit
         ; A volume: there is no file, and the block number is already the disk block.
@@ -455,7 +455,7 @@ VGETBLOCK.assign:
         ; these counts. In the Portable, a 720K or 1440K disk has no tags. The driver puts the CRC
         ; of the data and 2 status bytes into BufTgDate (jtMRdData). The write count of such a
         ; volume can thus change to an incorrect number.
-VGETBLOCK.read:
+VGETBLOCK.gbReadBlk:
         CLR.L     BufTgDate
         JSR       CacheIO(PC)
         BNE.S     VGETBLOCK.readError
@@ -478,16 +478,16 @@ VGETBLOCK.found:
         BRA.S     VGETBLOCK.exit
 VGETBLOCK.wasFree:
         BTST      #gbRead,D3
-        BNE.S     VGETBLOCK.read                ; the caller wants the contents of the disk
+        BNE.S     VGETBLOCK.gbReadBlk           ; the caller wants the contents of the disk
         ; Move the buffer to the start of the queue: it is the newest one.
 VGETBLOCK.requeue:
         JSR       DQCBuf(PC)
         MOVEA.L   A3,A0
         JSR       NQCBuf(PC)
         BTST      #gbrelease,D3
-        BEQ.S     VGETBLOCK.ok
+        BEQ.S     VGETBLOCK.GBExit
         BCLR      #cbhinuse,cbhFlags(A4)
-VGETBLOCK.ok:
+VGETBLOCK.GBExit:
         LEA       cbhData(A4),A0
         MOVEQ     #0,D0
 VGETBLOCK.exit:

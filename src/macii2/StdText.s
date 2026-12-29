@@ -167,7 +167,7 @@ StdText.size:
 StdText.extra:
         MOVE.L    spExtra(A3),D7
         CMP.L     picSpExtra(A4),D7
-        BEQ.S     StdText.ratio
+        BEQ.S     StdText.SPOK
         MOVEQ     #opSpExtra,D0
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
@@ -175,8 +175,8 @@ StdText.extra:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.L    D7,picSpExtra(A4)
-StdText.ratio:
-        MOVE.L    dtxNumer(A6),D7
+StdText.SPOK:
+        MOVE.L    dtxNumer(A6),D7               ; is the scale the same?
         MOVE.L    dtxDenom(A6),D5
         CMP.L     picTxNumer(A4),D7
         BNE.S     StdText.newRatio

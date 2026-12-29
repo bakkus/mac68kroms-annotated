@@ -57,7 +57,7 @@ RSect:
         MOVEA.L   (A1)+,A0
         MOVEM.W   (A0)+,D1-D4                   ; D1 = top, D2 = left, D3 = bottom, D4 = right
         SUBQ.W    #1,D0
-        BRA.S     RSect.checkEmpty              ; examine if the first one is empty
+        BRA.S     RSect.RTOK                    ; examine if the first one is empty
 RSect.nextRect:
         MOVEA.L   (A1)+,A0
         CMP.W     (A0)+,D1                      ; keep the larger top
@@ -73,10 +73,10 @@ RSect.leftDone:
         MOVE.W    bottom-6(A0),D3
 RSect.bottomDone:
         CMP.W     (A0)+,D4                      ; keep the smaller right side
-        BLE.S     RSect.checkEmpty
+        BLE.S     RSect.RTOK
         MOVE.W    right-8(A0),D4
-RSect.checkEmpty:
-        CMP.W     D1,D3
+RSect.RTOK:
+        CMP.W     D1,D3                         ; is the result empty?
         BLE.S     RSect.empty                   ; empty: stop immediately
         CMP.W     D2,D4
         BLE.S     RSect.empty

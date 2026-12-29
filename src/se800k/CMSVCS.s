@@ -553,6 +553,7 @@ CMMOVECN.target:
         CMPI.B    #cdrDirRec,(A1)
         BNE.S     CMMOVECN.source               ; a file has no thread
         MOVE.L    dirDirID(A1),D0
+CMMOVECN.MCUpdThd1:
         SUBA.L    A0,A0                         ; no name: only the thread
         MOVEQ     #0,D2
         JSR       LOCCREC(PC)

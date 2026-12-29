@@ -24,7 +24,7 @@ StdArc:
         MOVEM.L   D4/D7/A3-A4,-(SP)             ; StdArc does not use D4
         MOVE.B    sacVerb(A6),D7
         JSR       CheckPic(PC)                  ; A3 = port, A4 = QuickDraw globals
-        BLE.S     StdArc.draw                   ; no open picture, or pnVis is less than -1
+        BLE.S     StdArc.NOTPIC                 ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; pen and patterns that the verb uses, if they changed
         MOVEQ     #$60,D0                       ; opcodes $60-$64: arc, plus the verb
@@ -36,7 +36,7 @@ StdArc:
         JSR       PutPicWord(PC)
         MOVE.W    sacArc(A6),-(SP)              ; arcAngle
         JSR       PutPicWord(PC)
-StdArc.draw:
+StdArc.NOTPIC:
         MOVEA.L   sacRect(A6),A0
         MOVE.W    right(A0),D0
         SUB.W     left(A0),D0
@@ -47,9 +47,9 @@ StdArc.draw:
         MOVE.L    A0,-(SP)                      ; for DrawArc: the rectangle
         CLR.B     -(SP)                         ; hollow = false
         TST.B     D7
-        BNE.S     StdArc.args                   ; not frame: the full wedge
+        BNE.S     StdArc.DOIT                   ; not frame: the full wedge
         MOVE.B    #1,(SP)                       ; hollow = true
-StdArc.args:
+StdArc.DOIT:
         MOVE.L    -sacSize(A6),-(SP)            ; width and height together
         JSR       PushVerb(PC)                  ; mode and pattern for the verb in D7
         MOVE.W    sacStart(A6),-(SP)            ; startAngle

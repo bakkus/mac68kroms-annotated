@@ -69,7 +69,7 @@ CopyMask.notPort:
         ; loop runs 2 times: for region A, then for region B.
         MOVEA.L   -cmRgnA(A6),A0                ; region A
         LEA       -cmStateA(A6),A1
-CopyMask.initRgn:
+CopyMask.AGAIN:
         MOVEA.L   (A0),A0                       ; A0 = the region
         CMPI.W    #rgnData,(A0)                 ; the size of a region that is a rectangle
         SEQ       D7                            ; D7 = -1: a rectangle
@@ -78,7 +78,7 @@ CopyMask.initRgn:
         MOVE.W    -cmBufLeft(A6),D2             ; start of the buffer
         JSR       InitRgn(PC)                   ; InitRgn leaves the buffer on the stack
         TST.B     D7
-        BEQ.S     CopyMask.rgnReady             ; not a rectangle
+        BEQ.S     CopyMask.NOTRECT              ; not a rectangle
         ; A rectangle has the same dots in each row. Fill the buffer one time, and give the state
         ; record limits that stop SeekRgn from any change to the buffer.
         MOVE.W    #-$7FFF,thisV(A1)             ; the buffer is good from here ..
@@ -89,15 +89,15 @@ CopyMask.initRgn:
         MOVE.W    -cmMinRect+right(A6),D4
         SUB.W     -cmBufLeft(A6),D4             ; first dot after the rectangle
         JSR       XorSlab(PC)                   ; XorSlab sets these dots, as the buffer is 0
-CopyMask.rgnReady:
+CopyMask.NOTRECT:
         LEA       -cmStateB(A6),A0
         CMPA.L    A0,A1
-        BEQ.S     CopyMask.setDst               ; region B was the last one
+        BEQ.S     CopyMask.GETDST               ; region B was the last one
         MOVEA.L   A0,A1
         MOVEA.L   -cmRgnB(A6),A0                ; region B
-        BRA.S     CopyMask.initRgn
+        BRA.S     CopyMask.AGAIN
         ; Address of the first destination long: baseAddr + row * rowBytes + word * 2.
-CopyMask.setDst:
+CopyMask.GETDST:
         MOVE.W    rowBytes(A4),D1
         EXT.L     D1
         MOVE.L    D1,-cmDstRow(A6)

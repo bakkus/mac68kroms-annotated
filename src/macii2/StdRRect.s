@@ -38,13 +38,13 @@ StdRRect:
         ; last one in this picture.
         MOVE.L    srrOvSize(A6),D0              ; height and width together
         CMP.L     picOvSize(A0),D0
-        BEQ.S     StdRRect.rrect                ; the same
+        BEQ.S     StdRRect.OVALOK               ; the same
         MOVE.L    D0,picOvSize(A0)
         MOVE.L    D0,-(SP)                      ; for PutPicLong
         MOVEQ     #opOvSize,D0
         JSR       DPUTPICOP(PC)
         JSR       PutPicLong(PC)
-StdRRect.rrect:
+StdRRect.OVALOK:
         MOVEQ     #$40,D0                       ; opcodes $40-$44: round rectangle, plus the verb
         ADD.W     D7,D0
         MOVE.B    D0,-(SP)                      ; only the low byte: the high byte of D7 has no meaning

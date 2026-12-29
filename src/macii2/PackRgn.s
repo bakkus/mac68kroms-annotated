@@ -47,7 +47,7 @@ PackRgn.notRect:
         MOVE.W    D6,D3
 PackRgn.nextBound:
         SUBQ.W    #1,D3
-        BLT.S     PackRgn.boundsDone            ; all points are done
+        BLT.S     PackRgn.ENDSCAN               ; all points are done
         MOVE.L    (A0)+,D0
         CMP.W     D1,D0
         BGE.S     PackRgn.notLeft
@@ -58,7 +58,7 @@ PackRgn.notLeft:
         BLE.S     PackRgn.nextBound
         MOVE.W    D0,D2                         ; new largest h
         BRA.S     PackRgn.nextBound
-PackRgn.boundsDone:
+PackRgn.ENDSCAN:
         MOVE.W    D1,left-packBounds(A6)
         MOVE.W    D2,right-packBounds(A6)
         MOVE.W    v-4(A0),bottom-packBounds(A6) ; the last point
@@ -78,16 +78,16 @@ PackRgn.boundsDone:
         MOVE.W    #$7FFF,D1                     ; end mark
         BRA.S     PackRgn.newRow
         ; Write the v only if it is different from the v of the last point.
-PackRgn.nextPoint:
+PackRgn.NEXTPT:
         CMP.W     (A0)+,D0
-        BEQ.S     PackRgn.sameRow               ; the same v
+        BEQ.S     PackRgn.VSAME                 ; the same v
         MOVE.W    D1,(A1)+                      ; end mark of the row
         MOVE.W    -2(A0),D0                     ; new v
 PackRgn.newRow:
         MOVE.W    D0,(A1)+
-PackRgn.sameRow:
+PackRgn.VSAME:
         MOVE.W    (A0)+,(A1)+                   ; h
-        DBF       D6,PackRgn.nextPoint
+        DBF       D6,PackRgn.NEXTPT
         MOVE.W    D1,(A1)+                      ; end mark of the row
         MOVE.W    D1,(A1)+                      ; end mark of the region
         MOVEA.L   (A3),A0

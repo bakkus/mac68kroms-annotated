@@ -32,13 +32,13 @@ CullPoints:
         MOVE.L    A1,D5                         ; start of the list
         MOVEA.L   A1,A2                         ; A2 = destination
         BRA.S     CullPoints.check
-CullPoints.skipPair:
+CullPoints.DELETE:
         ADDQ.W    #4,A1                         ; the second point of the pair
         BRA.S     CullPoints.check
 CullPoints.nextPoint:
         MOVE.L    (A1)+,D0
         CMP.L     (A1),D0                       ; equal to the next point?
-        BEQ.S     CullPoints.skipPair
+        BEQ.S     CullPoints.DELETE
         MOVE.L    D0,(A2)+                      ; no: keep it
 CullPoints.check:
         CMPA.L    A3,A1

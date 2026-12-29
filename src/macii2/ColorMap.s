@@ -174,10 +174,11 @@ ColorMap.copy:
         MOVE.L    D7,D1
         BTST      D2,D0
         BEQ.S     ColorMap.fore0                ; foreground bit 0
+ColorMap.FORE1:
         BTST      D2,D1
         BEQ.S     ColorMap.done                 ; 1 and 0: no change
         MOVEQ     #patCopy,D3                   ; 1 and 1: all ones
-ColorMap.useBlack:
+ColorMap.USEPAT:
         MOVEA.L   GrafGlobals(A5),A0
         LEA       black(A0),A0
         MOVE.L    A0,-qfLocPat(A6)
@@ -187,7 +188,7 @@ ColorMap.fore0:
         BTST      D2,D1
         BNE.S     ColorMap.invert               ; 0 and 1: invert
         MOVEQ     #notPatCopy,D3                ; 0 and 0: all zeros
-        BRA.S     ColorMap.useBlack
+        BRA.S     ColorMap.USEPAT
 ColorMap.invert:
         EORI.W    #4,D3                         ; bit 2 of a mode inverts the source or the pattern
 ColorMap.newMode:

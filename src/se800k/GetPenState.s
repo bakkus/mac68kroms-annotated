@@ -44,9 +44,9 @@ CopyPenState:
         LEA       pnLoc(A0),A0
         MOVEA.L   4(SP),A1
         TST.W     D0                            ; which direction?
-        BNE.S     SetPenState.copy
+        BNE.S     SetPenState.NOTSET
         EXG       A0,A1                         ; to the port: the port is the destination
-SetPenState.copy:
+SetPenState.NOTSET:
         MOVE.L    (A0)+,(A1)+                   ; pnLoc
         MOVE.L    (A0)+,(A1)+                   ; pnSize
         MOVE.W    (A0)+,(A1)+                   ; pnMode

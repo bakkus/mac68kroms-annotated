@@ -125,7 +125,7 @@ PicOpClip:
         MOVE.L    playTheClip(A2),-(SP)
         ; The clip of the port = the mapped clip of the picture and the clip of the caller. The two
         ; arguments of CopyRgn are on the stack: source, destination.
-PicItem.setClip:
+PicItem.XCLIP2:
         JSR       CopyRgn(PC)
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    -piHandle1(A6),-(SP)
@@ -141,13 +141,13 @@ PicItem.setClip:
         ; Read 8, 4 or 2 bytes into the field of the port at A3.
 PicItem.get8:
         MOVEQ     #8,D6
-        BRA.W     PicItem.getField
+        BRA.W     PicItem.GETDONE
 PicItem.get4:
         MOVEQ     #4,D6
-        BRA.W     PicItem.getField
+        BRA.W     PicItem.GETDONE
 PicItem.get2:
         MOVEQ     #2,D6
-        BRA.W     PicItem.getField
+        BRA.W     PicItem.GETDONE
 PicOpFgColor:
         ; The opcodes that only change one field of the port. A3 becomes the address of the field.
         LEA       fgColor(A3),A3
@@ -164,7 +164,7 @@ PicOpTxFont:
 PicOpTxFace:
         LEA       txFace(A3),A3
         MOVEQ     #1,D6                         ; one byte
-        BRA.W     PicItem.getField
+        BRA.W     PicItem.GETDONE
 PicOpTxMode:
         LEA       txMode(A3),A3
         BRA.S     PicItem.get2
@@ -238,25 +238,25 @@ PicOpOrigin:
         ADD.W     D0,playFromRect+left(A2)
         ADD.W     D0,playFromRect+right(A2)
         ADD.W     D0,patAlign+h(A4)
-        ; The clip has a new position too. The stack gets the arguments for the CopyRgn at .setClip.
+        ; The clip has a new position too. The stack gets the arguments for the CopyRgn at .XCLIP2.
         ; The result of NewRgn is the destination, and it is also piHandle1.
         MOVE.L    playTheClip(A2),-(SP)
         CLR.L     -(SP)
         JSR       NewRgn(PC)
         MOVE.L    (SP),-piHandle1(A6)
-        BRA.W     PicItem.setClip
+        BRA.W     PicItem.XCLIP2
 PicOpLineText:
         TST.B     -piSameFlag(A6)
-        BNE.W     PicItem.text                  ; bit 3 of the opcode: text
+        BNE.W     PicItem.TEXTOP                ; bit 3 of the opcode: text
         ; Lines. $20: start and end point. $21: only the end point, from the old pen location. $22:
         ; start point and a short change. $23: only a short change.
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    playPenLoc(A2),D0
         ROR.W     #1,D7                         ; bit 0: start at the old pen location
-        BCS.S     PicItem.haveStart
+        BCS.S     PicItem.LNFROM
         BSR.W     GetLong
-PicItem.haveStart:
-        MOVE.L    D0,pnLoc(A3)
+PicItem.LNFROM:
+        MOVE.L    D0,pnLoc(A3)                  ; the start of the line
         MOVE.L    D0,-piNewPt(A6)
         MOVEA.L   piPlayState(A6),A2
         PEA       pnLoc(A3)
@@ -264,17 +264,17 @@ PicItem.haveStart:
         PEA       playToRect(A2)
         JSR       MapPt(PC)
         ROR.W     #1,D7                         ; bit 1: the short change
-        BCS.S     PicItem.shortLine
+        BCS.S     PicItem.SHORTLN
         BSR.W     GetLong
         MOVE.L    D0,-piNewPt(A6)               ; the end point
-        BRA.S     PicItem.haveEnd
-PicItem.shortLine:
+        BRA.S     PicItem.LNOK
+PicItem.SHORTLN:
         BSR.W     GETSBYTE                      ; 2 bytes with a sign: horizontal, vertical
         ADD.W     D0,-piNewPt+h(A6)
         BSR.W     GETSBYTE
         ADD.W     D0,-piNewPt(A6)
-PicItem.haveEnd:
-        MOVEA.L   piPlayState(A6),A2
+PicItem.LNOK:
+        MOVEA.L   piPlayState(A6),A2            ; the end of the line
         MOVE.L    -piNewPt(A6),playPenLoc(A2)   ; the next line can start here
         PEA       -piNewPt(A6)
         PEA       playFromRect(A2)
@@ -290,9 +290,9 @@ PicItem.callLine:
         BRA.W     PicCallProc
         ; Text. $28: a full location. $29: a horizontal change. $2A: a vertical change. $2B: the two
         ; changes. A change is 1 byte without a sign.
-PicItem.text:
+PicItem.TEXTOP:
         ANDI.W    #3,D7
-        BEQ.S     PicItem.newLoc
+        BEQ.S     PicItem.LONGTXT
         ROR.W     #1,D7                         ; bit 0: horizontal
         BCC.S     PicItem.testVert
         BSR.W     GetUByte
@@ -300,16 +300,16 @@ PicItem.text:
         ADD.W     D0,playTextLoc+h(A2)
 PicItem.testVert:
         ROR.W     #1,D7                         ; bit 1: vertical
-        BCC.S     PicItem.getText
+        BCC.S     PicItem.TEXTOP2
         BSR.W     GetUByte
         MOVEA.L   piPlayState(A6),A2
         ADD.W     D0,playTextLoc(A2)
-        BRA.S     PicItem.getText
-PicItem.newLoc:
-        BSR.W     GetLong
+        BRA.S     PicItem.TEXTOP2
+PicItem.LONGTXT:
+        BSR.W     GetLong                       ; the location has 2 words
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    D0,playTextLoc(A2)
-PicItem.getText:
+PicItem.TEXTOP2:
         BSR.W     GetUByte
         MOVE.W    D0,D6                         ; D6 = the number of characters
         PEA       -piTxData(A6)
@@ -440,10 +440,10 @@ PicOpBits:
         BSR.W     GetWord                       ; the mode
         MOVE.W    D0,-(SP)
         TST.W     D7                            ; the verb: 0 = no mask region
-        BNE.S     PicItem.mask
+        BNE.S     PicItem.USERGN
         CLR.L     -(SP)                         ; maskRgn = nil
         BRA.S     PicItem.haveMask
-PicItem.mask:
+PicItem.USERGN:
         BSR.W     PicReadRgn                    ; the region is not mapped, refer to the description
         MOVE.L    -piHandle1(A6),-(SP)
         MOVE.L    -piHandle1(A6),-piHandle2(A6) ; piHandle1 becomes the bits
@@ -455,11 +455,11 @@ PicItem.haveMask:
         MULU.W    -piSrcBits+rowBytes(A6),D5    ; D5 = the size
         MOVE.L    D5,D0
         _NewHandle
-        BEQ.W     PicItem.haveBlock
+        BEQ.W     PicItem.MEMOK
         MOVEA.L   (SP)+,A0                      ; no memory: release the mask region, or nil
         _DisposHandle
         BRA.W     PicAbort
-PicItem.haveBlock:
+PicItem.MEMOK:
         _HLock
         MOVE.L    A0,-piHandle1(A6)
         MOVEA.L   -piHandle1(A6),A0
@@ -489,10 +489,10 @@ PicItem.drawBits:
         MOVE.L    (A0),-piSrcBits(A6)           ; baseAddr
         MOVEA.L   JStdBits,A0
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     PicItem.callBits
+        BEQ.S     PicItem.BITSOK
         MOVEA.L   D0,A0
         MOVEA.L   bitsProc(A0),A0
-PicItem.callBits:
+PicItem.BITSOK:
         JSR       (A0)
         MOVEA.L   -piHandle1(A6),A0
         _HUnlock
@@ -504,7 +504,7 @@ PicOpComment:
         BSR.W     GetWord
         MOVE.W    D0,-(SP)                      ; the kind
         TST.B     D7
-        BNE.S     PicItem.longComment
+        BNE.S     PicItem.LONGCOM
         CLR.W     -(SP)                         ; no data: size 0
         CLR.L     -(SP)                         ; and a nil handle
         MOVEA.L   JStdComment,A0
@@ -514,7 +514,7 @@ PicOpComment:
         MOVEA.L   commentProc(A0),A0
 PicItem.callShort:
         BRA.W     PicCallProc
-PicItem.longComment:
+PicItem.LONGCOM:
         BSR.W     GetWord
         MOVE.W    D0,-(SP)                      ; the size
         CLR.W     D4                            ; the size word is not a part of the data
@@ -541,12 +541,12 @@ PicItem.callLong:
         MOVE.W    screenBits+rowBytes(A0),D0
         LEA       PicItem.stolenImage(PC),A0
         MOVEQ     #24,D1                        ; 25 rows
-PicItem.stolenRow:
-        MOVE.L    (A0)+,(A1)
+PicItem.LOOP1:
+        MOVE.L    (A0)+,(A1)                    ; the next row of the image
         ADDA.W    D0,A1
-        DBF       D1,PicItem.stolenRow
-PicItem.stolenStop:
-        BRA.S     PicItem.stolenStop
+        DBF       D1,PicItem.LOOP1
+PicItem.LOOP2:
+        BRA.S     PicItem.LOOP2                 ; the end: a loop without an exit
 PicItem.stolenImage:
         DC.L    $00000000                       ; ................................
         DC.L    $7EE9D200                       ; .######.###.#..###.#..#.........
@@ -574,7 +574,7 @@ PicItem.stolenImage:
         DC.L    $77451D7A                       ; .###.###.#...#.#...###.#.####.#.
         DC.L    $00000000                       ; ................................
         ; Read D6 bytes into the field of the port at A3.
-PicItem.getField:
+PicItem.GETDONE:
         MOVE.L    A3,-(SP)
         MOVE.W    D6,-(SP)
         JSR       GetPicData(PC)
@@ -670,12 +670,12 @@ GetLong:
 ;---------------------------------------------------------------------------------------------------
 PicGetRect:
         TST.B     -piSameFlag(A6)
-        BNE.S     PicGetRect.map                ; use the last rectangle again
+        BNE.S     PicGetRect.SAME1              ; use the last rectangle again
         MOVEA.L   piPlayState(A6),A2
         PEA       (A2)                          ; playTheRect
         MOVE.W    #8,-(SP)
         JSR       GetPicData(PC)
-PicGetRect.map:
+PicGetRect.SAME1:
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    (A2),-piDstRect(A6)
         MOVE.L    playTheRect+botRight(A2),-piDstRect+botRight(A6)

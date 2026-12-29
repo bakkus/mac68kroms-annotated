@@ -23,11 +23,11 @@ SeekRgn:
         CMP.W     nextV(A1),D0
         BGE.S     SeekRgn.down                  ; the row is below the buffer: go down
         CMP.W     thisV(A1),D0
-        BLT.S     SeekRgn.restart               ; the row is above the buffer: start again at the top
+        BLT.S     SeekRgn.UP                    ; the row is above the buffer: start again at the top
         CLR.W     D1                            ; from thisV to nextV - 1 the rows are the same
         RTS
         ; The data only goes down. To go up, clear the buffer and start at the first row.
-SeekRgn.restart:
+SeekRgn.UP:
         MOVEA.L   scanBuf(A1),A0
         MOVE.W    scanSize(A1),D1
 SeekRgn.nextClear:
@@ -50,17 +50,17 @@ SeekRgn.nextRow:
 SeekRgn.nextPair:
         MOVE.W    (A2)+,D3                      ; left
         CMPI.W    #$7FFF,D3                     ; end mark of the row
-        BEQ.S     SeekRgn.rowEnd
+        BEQ.S     SeekRgn.DONE1
         MOVE.W    (A2)+,D4                      ; right
         CMP.W     minH(A1),D4
         BLE.S     SeekRgn.nextPair              ; fully to the left of the limits
         CMP.W     maxH(A1),D3
         BGE.S     SeekRgn.nextPair              ; fully to the right of the limits
         CMP.W     minH(A1),D3
-        BGE.S     SeekRgn.leftOk
+        BGE.S     SeekRgn.LOK
         MOVE.W    minH(A1),D3
-SeekRgn.leftOk:
-        CMP.W     maxH(A1),D4
+SeekRgn.LOK:
+        CMP.W     maxH(A1),D4                   ; the same for the right side
         BLE.S     SeekRgn.rightOk
         MOVE.W    maxH(A1),D4
         ; Invert the bits from left to right - 1. MASKTAB has 16 words: word n has n bits set, from
@@ -85,27 +85,27 @@ SeekRgn.rightOk:
         ADDA.W    D3,A3
         LSR.W     #4,D4                         ; word number of right
         SUB.W     D3,D4                         ; number of words from the first to the last
-        BGT.S     SeekRgn.first                 ; more than one word
+        BGT.S     SeekRgn.NOTIN1                ; more than one word
         AND.W     D5,D6
         EOR.W     D6,(A3)                       ; first and last word are the same
         BRA.S     SeekRgn.nextPair
-SeekRgn.first:
+SeekRgn.NOTIN1:
         EOR.W     D5,(A3)+                      ; first word
         BRA.S     SeekRgn.middle
-SeekRgn.nextLong:
+SeekRgn.INVLONG:
         NOT.L     (A3)+                         ; 2 words between the first and the last
         ; D4 counts words, but the loop inverts longs. If the number of words between is odd, D4 is
         ; 0 at the end and one more word is necessary.
 SeekRgn.middle:
         SUBQ.W    #2,D4
-        BGT.S     SeekRgn.nextLong
-        BLT.S     SeekRgn.last                  ; no word remains
+        BGT.S     SeekRgn.INVLONG
+        BLT.S     SeekRgn.ENDWORD               ; no word remains
         NOT.W     (A3)+                         ; the odd word
-SeekRgn.last:
+SeekRgn.ENDWORD:
         EOR.W     D6,(A3)                       ; last word
         BRA.S     SeekRgn.nextPair
-SeekRgn.rowEnd:
-        MOVE.L    A2,dataPtr(A1)
+SeekRgn.DONE1:
+        MOVE.L    A2,dataPtr(A1)                ; the end of the row
         MOVE.W    (A2),nextV(A1)
         CMP.W     nextV(A1),D2
         BGE.W     SeekRgn.nextRow               ; the v that the caller wants is not above nextV: go down one more row

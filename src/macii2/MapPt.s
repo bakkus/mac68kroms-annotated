@@ -64,21 +64,21 @@ MAP1:
         MOVE.W    (A0),D0
         SUB.W     D2,D0                         ; the distance from the edge
         CMP.W     D3,D5
-        BEQ.S     MAP1.addEdge                  ; the same size: no scale
+        BEQ.S     MAP1.NOSCALE                  ; the same size: no scale
         MOVE.W    D3,D1
         LSR.W     #1,D1                         ; half of the divisor, to get the nearest result
         EXT.L     D1
         MOVE.W    D0,D2                         ; keep the sign
-        BPL.S     MAP1.positive
+        BPL.S     MAP1.NOTNEG
         NEG.W     D0
-MAP1.positive:
+MAP1.NOTNEG:
         MULU.W    D5,D0                         ; MULU and DIVU, thus the value must be positive
         ADD.L     D1,D0
         DIVU.W    D3,D0
         TST.W     D2                            ; give the sign back
-        BPL.S     MAP1.addEdge
+        BPL.S     MAP1.NOSCALE
         NEG.W     D0
-MAP1.addEdge:
-        ADD.W     D4,D0
+MAP1.NOSCALE:
+        ADD.W     D4,D0                         ; add the edge
         MOVE.W    D0,(A0)
         RTS

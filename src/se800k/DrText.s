@@ -76,12 +76,12 @@ DrText:
         ADD.W     D1,D2                         ; right side = pen + width
         MOVEQ     #7,D0
         AND.W     txMode(A3),D0                 ; mode modulo 8
-        BEQ.S     DrText.rightOK                ; srcCopy draws white pixels also, thus the width must be correct
+        BEQ.S     DrText.NOSLOP                 ; srcCopy draws white pixels also, thus the width must be correct
         CMPI.W    #3,D0
-        BGT.S     DrText.rightOK                ; not a mode from srcOr to srcBic
+        BGT.S     DrText.NOSLOP                 ; not a mode from srcOr to srcBic
         ADDI.W    #$20,D2                       ; 32 pixels more for italic and bold characters
-DrText.rightOK:
-        MOVE.W    D2,dtxTextRect+right(A6)
+DrText.NOSLOP:
+        MOVE.W    D2,dtxTextRect+right(A6)      ; the right side
         SWAP      D2
         SUB.W     fAscent(A2),D2                ; top = the base line - the ascent
         MOVE.W    D2,dtxTextRect(A6)
@@ -93,7 +93,7 @@ DrText.rightOK:
         MOVE.L    dtxNumer(A6),D0
         CMP.L     dtxDenom(A6),D0
         SNE       dtxStretch(A6)
-        BEQ.S     DrText.mapped
+        BEQ.S     DrText.NOSTRCH
         MULU.W    D0,D1
         DIVU.W    dtxDenom+h(A6),D1             ; D1 = the width after the scale
         MOVE.L    dtxPenLoc(A6),D0
@@ -114,7 +114,7 @@ DrText.rightOK:
         PEA       dtxFromRect(A6)
         PEA       dtxToRect(A6)
         JSR       MapRect(PC)                   ; does not change D1
-DrText.mapped:
+DrText.NOSTRCH:
         ADD.W     D1,pnLoc+h(A3)                ; move the pen
         TST.W     pnVis(A3)
         BLT.W     DrText.exit                   ; the pen is not visible
@@ -178,10 +178,10 @@ DrText.fast:
         MOVE.W    dtxMinRect(A6),D0             ; the top that is visible
         MOVE.W    dtxMinRect+bottom(A6),D1      ; the bottom that is visible
         SUB.W     dtxTextRect(A6),D0            ; D0 = the rows to leave out at the top
-        BNE.S     DrText.cutRows                ; the top is not visible
+        BNE.S     DrText.VCLIP                  ; the top is not visible
         CMP.W     dtxTextRect+bottom(A6),D1
         BEQ.S     DrText.allRows                ; all rows are visible
-DrText.cutRows:
+DrText.VCLIP:
         CLR.B     dtxHasHeight(A6)              ; the height table does not know the clip area
         MOVE.B    D0,dtxTopHt(A6)               ; the first row
         SUB.W     dtxMinRect(A6),D1
@@ -198,7 +198,7 @@ DrText.allRows:
         PEA       dtxMinRect(A6)
         MOVE.L    portBits+bounds(A3),-(SP)
         JSR       ShieldCursor(PC)
-        BRA.W     DrText.tables
+        BRA.W     DrText.GETPTRS
         ; The slow way. Calculate the size of the buffer. Its left side is the start of a word on
         ; the screen. Thus the copy of the characters has no shift, if there is no scale.
 DrText.slow:
@@ -256,14 +256,14 @@ DrText.stackOK:
         SUBQ.W    #1,D3
         CLR.L     -(SP)                         ; the loops write one long word too many
         MOVE.L    SP,dtxBufEnd(A6)
-DrText.clear:
+DrText.CLRLOOP:
         CLR.L     -(SP)                         ; each cycle gets and clears 4 bytes
-        DBF       D3,DrText.clear
+        DBF       D3,DrText.CLRLOOP
         MOVE.L    SP,dtxBufStart(A6)
         CLR.L     -(SP)
         ; Find the tables of the font. The location table comes after the font bitmap, then the
         ; offset and width table, and then the 2 optional tables.
-DrText.tables:
+DrText.GETPTRS:
         LEA       fRowWords+2(A2),A0
         MOVE.W    fFRectHeight(A2),D0
         MULU.W    dtxFontRow(A6),D0             ; the size of the font bitmap
@@ -298,19 +298,19 @@ DrText.noWidthTab:
         SUB.W     D1,dtxMinRect+left(A6)        ; change the left and right limits to buffer positions
         SUB.W     D1,dtxMinRect+right(A6)
         MOVEA.L   dtxText(A6),A1
-        BRA.S     DrText.nextChar               ; start with the first character
-DrText.space:
+        BRA.S     DrText.NEXTCH                 ; start with the first character
+DrText.SPACECH:
         MOVE.L    dtxSpWidth(A6),D1
         ADD.L     D1,dtxCharLoc(A6)
-DrText.skipChar:
+DrText.SKIPCH:
         SUBQ.W    #1,dtxCount(A6)               ; one character less
         BLE.W     DrText.textEnd                ; the end of the text
         ; The loop for the characters. A0 is free, A1 is the text.
-DrText.nextChar:
+DrText.NEXTCH:
         CLR.W     D0
         MOVE.B    (A1)+,D0
         CMPI.B    #$20,D0                       ; a space
-        BEQ.S     DrText.space                  ; it has no pixels
+        BEQ.S     DrText.SPACECH                ; it has no pixels
         ; Find the character in the font.
         MOVEA.L   WidthPtr,A0
         MOVE.W    D0,D4
@@ -318,21 +318,21 @@ DrText.nextChar:
         MOVE.L    0(A0,D4.W),D4                 ; D4 = the width of the character
         SUB.W     dtxFirstCh(A6),D0             ; the position in the tables
         CMP.W     dtxMaxMin(A6),D0
-        BLS.S     DrText.inFont                 ; the font has this code
+        BLS.S     DrText.OKCHAR                 ; the font has this code
 DrText.missing:
         MOVE.W    dtxMaxMin(A6),D0              ; the missing symbol comes after the last character
         ADDQ.W    #1,D0
         ADD.W     D0,D0
         MOVEA.L   dtxWidthTab(A6),A0
         MOVE.W    0(A0,D0.W),D3
-        BPL.S     DrText.haveChar               ; the font has it
-        BRA.S     DrText.nextChar               ; it does not: this branch does not count the character
-DrText.inFont:
-        ADD.W     D0,D0
+        BPL.S     DrText.NOTMISS                ; the font has it
+        BRA.S     DrText.NEXTCH                 ; it does not: this branch does not count the character
+DrText.OKCHAR:
+        ADD.W     D0,D0                         ; the font has the character
         MOVEA.L   dtxWidthTab(A6),A0
         MOVE.W    0(A0,D0.W),D3                 ; the high byte is the offset, the low byte the width
         BMI.S     DrText.missing                ; negative: the character is not in the font
-DrText.haveChar:
+DrText.NOTMISS:
         LSR.W     #8,D3                         ; the offset
         ADD.W     dtxCharLoc(A6),D3             ; D3 = the left side in the buffer
         ADD.L     D4,dtxCharLoc(A6)             ; the next character starts here
@@ -340,7 +340,7 @@ DrText.haveChar:
         MOVE.W    0(A0,D0.W),D1                 ; D1 = the left side in the font bitmap
         MOVE.W    2(A0,D0.W),D2                 ; the next entry is the right side
         SUB.W     D1,D2
-        BLE.S     DrText.skipChar               ; no pixels
+        BLE.S     DrText.SKIPCH                 ; no pixels
         ADD.W     D3,D2                         ; D2 = the right side in the buffer
         TST.B     dtxHasHeight(A6)
         BEQ.S     DrText.rowsOK
@@ -353,7 +353,7 @@ DrText.rowsOK:
         CMP.W     dtxMinRect+left(A6),D3
         BGE.S     DrText.leftOK                 ; the left side is in the clip area
         CMP.W     dtxMinRect+left(A6),D2
-        BLE.W     DrText.skipChar               ; all of it is at the left of the clip area
+        BLE.W     DrText.SKIPCH                 ; all of it is at the left of the clip area
         MOVE.W    dtxMinRect+left(A6),D0
         SUB.W     D3,D0                         ; D0 = the pixels to leave out
         ADD.W     D0,D1
@@ -400,7 +400,7 @@ DrText.clipped:
         MOVE.W    #$FF,D7
         ADD.B     dtxTopHt+1(A6),D7             ; the number of rows - 1
         ; The test reads a signed byte. Thus it finds 0 rows, and also more than 128 rows.
-        BMI.W     DrText.skipChar               ; do not draw the character
+        BMI.W     DrText.SKIPCH                 ; do not draw the character
         ; Go to the first row of this character.
         CLR.W     D0
         MOVE.B    dtxTopHt(A6),D0
@@ -412,20 +412,20 @@ DrText.clipped:
         ADDA.L    D2,A5                         ; the first row in the buffer
         ASR.W     #4,D6
         SUB.W     D1,D6
-        BEQ.S     DrText.oneWord                ; all pixels in one word
+        BEQ.S     DrText.WORD1                  ; all pixels in one word
         SUBQ.W    #1,D6
-        BEQ.S     DrText.twoWords               ; in 2 words
+        BEQ.S     DrText.LONG1                  ; in 2 words
         ADDQ.W    #1,D7                         ; the loop starts at its DBF
-        BRA.S     DrText.wideRow
+        BRA.S     DrText.WIDE1
         ; The character is in 3 words or more. This is the slow loop for wide characters.
-DrText.wideWord:
+DrText.MAIN1:
         MOVE.L    (A4),D0
         ADDQ.W    #2,A4
         LSR.L     D5,D0
         AND.W     D1,D0
         OR.W      D0,(A5)+
         MOVEQ     #-1,D1                        ; only the first word has the left mask
-        DBF       D2,DrText.wideWord
+        DBF       D2,DrText.MAIN1
         MOVE.L    (A4),D0
         LSR.L     D5,D0
         AND.W     D4,D0
@@ -434,19 +434,19 @@ DrText.wideWord:
         ADDA.W    A2,A4
         MOVEA.L   dtxDstPtr(A6),A5
         ADDA.W    A3,A5
-DrText.wideRow:
-        MOVE.L    A4,dtxSrcPtr(A6)
+DrText.WIDE1:
+        MOVE.L    A4,dtxSrcPtr(A6)              ; the next row
         MOVE.L    A5,dtxDstPtr(A6)
         MOVE.W    D3,D1                         ; the left mask
         MOVE.W    D6,D2                         ; the number of words - 2, for the DBF
-        DBF       D7,DrText.wideWord
+        DBF       D7,DrText.MAIN1
         SUBQ.W    #1,dtxCount(A6)
-        BGT.W     DrText.nextChar
+        BGT.W     DrText.NEXTCH
         BRA.W     DrText.textEnd                ; the end of the text
-DrText.twoWords:
+DrText.LONG1:
         SUBQ.W    #2,A3                         ; (A5)+ adds 2 in each row
         ; The character is in 2 words.
-DrText.twoRow:
+DrText.LONG1A:
         MOVE.L    (A4),D0
         LSR.L     D5,D0
         AND.W     D3,D0
@@ -457,23 +457,23 @@ DrText.twoRow:
         OR.W      D0,(A5)
         ADDA.W    A2,A4
         ADDA.W    A3,A5
-        DBF       D7,DrText.twoRow
+        DBF       D7,DrText.LONG1A
         SUBQ.W    #1,dtxCount(A6)
-        BGT.W     DrText.nextChar
+        BGT.W     DrText.NEXTCH
         BRA.W     DrText.textEnd
-DrText.oneWord:
+DrText.WORD1:
         AND.W     D4,D3                         ; one mask for the left and the right side
         ; The character is in one word. This is the usual condition.
-DrText.oneRow:
+DrText.WORD1B:
         MOVE.L    (A4),D0
         LSR.L     D5,D0
         AND.W     D3,D0
         OR.W      D0,(A5)
         ADDA.W    A2,A4
         ADDA.W    A3,A5
-        DBF       D7,DrText.oneRow
+        DBF       D7,DrText.WORD1B
         SUBQ.W    #1,dtxCount(A6)
-        BGT.W     DrText.nextChar
+        BGT.W     DrText.NEXTCH
         ; The end of the text. The fast way is complete. The slow way now adds the style to the
         ; buffer.
 DrText.textEnd:
@@ -490,22 +490,23 @@ DrText.style:
         MOVEA.L   (A2),A2
         MOVE.W    dtxCharLoc(A6),D7
         SUB.W     fKernMax(A2),D7               ; D7 = the pen after the text, in the buffer
+DrText.CKBOLD:
         CLR.W     D2
         MOVE.B    fmOutBold(A4),D2              ; the number of pixels
-        BRA.S     DrText.boldTest               ; 0: not bold
+        BRA.S     DrText.NXTBOLD                ; 0: not bold
         ; Bold: shift the buffer 1 pixel to the right and OR it with itself. Do this for each pixel
         ;       of bold.
-DrText.boldPixel:
+DrText.BOLDIT:
         MOVEA.L   dtxBufStart(A6),A0
         MOVE.W    dtxBufSize(A6),D1
         SUB.W     D0,D0                         ; clears the X bit
-DrText.boldLong:
-        MOVE.L    (A0),D0
+DrText.BOLDLP:
+        MOVE.L    (A0),D0                       ; the next long word
         ROXR.L    #1,D0                         ; the X bit moves a pixel from one long word to the next
         OR.L      D0,(A0)+
-        DBF       D1,DrText.boldLong            ; one cycle more than the buffer has: the empty long word at its end
-DrText.boldTest:
-        DBF       D2,DrText.boldPixel
+        DBF       D1,DrText.BOLDLP              ; one cycle more than the buffer has: the empty long word at its end
+DrText.NXTBOLD:
+        DBF       D2,DrText.BOLDIT
         ; Italic: shift each row more than the row below it. Start at the bottom.
         ; There is a bug: the loop does one cycle too many. The last row does not move, but the
         ; count is the number of all rows. The last cycle writes one row above the buffer. The empty
@@ -514,7 +515,7 @@ DrText.boldTest:
         ; loop (DrawText.a:682-712).
         CLR.W     D2
         MOVE.B    fmOutItalic(A4),D2            ; the slope: 1/16 pixels for each row
-        BEQ.S     DrText.underline              ; not italic
+        BEQ.S     DrText.CHECKUL                ; not italic
         MOVEA.L   dtxBufEnd(A6),A1
         MOVE.W    dtxBufRow(A6),D3
         SUBA.W    D3,A1                         ; the end of the row before the last row: the last row does not move
@@ -522,8 +523,8 @@ DrText.boldTest:
         SUBQ.W    #1,D3
         MOVE.W    dtxHeight(A6),D6              ; all rows: one too many
         CLR.W     D4
-        BRA.S     DrText.slantTest              ; D4 = the distance for this row, in 1/16 pixels
-DrText.slantRow:
+        BRA.S     DrText.DOSLANT                ; D4 = the distance for this row, in 1/16 pixels
+DrText.NXTROW:
         ADD.W     D2,D4
         MOVE.W    D4,D0
         LSR.W     #4,D0                         ; D0 = the distance in pixels
@@ -535,19 +536,19 @@ DrText.slantRow:
         SUBA.W    D0,A0
         SUBA.W    D0,A0
         MOVE.W    D3,D1
-DrText.slantWord:
+DrText.NXTWORD:
         MOVE.L    (A0),D0                       ; from right to left, because source and destination are the same row
         SUBQ.W    #2,A0
         LSR.L     D5,D0
         MOVE.W    D0,-(A1)
-        DBF       D1,DrText.slantWord
-DrText.slantTest:
-        DBF       D6,DrText.slantRow
+        DBF       D1,DrText.NXTWORD
+DrText.DOSLANT:
+        DBF       D6,DrText.NXTROW
         ; Underline: draw a line in row 2 below the base line. Where a character goes below the base
         ;            line, keep 1 pixel free at each side of it.
-DrText.underline:
+DrText.CHECKUL:
         TST.B     fmOutULThick(A4)
-        BEQ.W     DrText.transfer               ; no underline
+        BEQ.W     DrText.NOTUL                  ; no underline
         MOVEA.L   dtxBufStart(A6),A0
         MOVE.W    dtxBufRow(A6),D1
         MOVE.W    fAscent(A2),D0                ; the first row below the base line
@@ -558,11 +559,11 @@ DrText.underline:
         MOVEA.L   A0,A2
         ADDA.W    D1,A1
         CMPI.W    #2,D2
-        BLT.S     DrText.transfer               ; no space for an underline
-        BEQ.S     DrText.have3Rows              ; only 2 rows: A2 stays on the first one
+        BLT.S     DrText.NOTUL                  ; no space for an underline
+        BEQ.S     DrText.ONLY2                  ; only 2 rows: A2 stays on the first one
         ADDA.W    D1,A2                         ; A2 = row 3 below the base line
         ADDA.W    D1,A2
-DrText.have3Rows:
+DrText.ONLY2:
         SUBA.W    D1,SP                         ; get space for one row
         MOVE.L    A3,-(SP)
         LEA       4(SP),A3                      ; A3 = this space
@@ -570,23 +571,23 @@ DrText.have3Rows:
         SUBQ.W    #1,D1
         MOVE.W    D1,D2
         SUB.W     D0,D0
-DrText.smearRight:
+DrText.UL1:
         MOVE.L    (A0)+,D0                      ; the pixels of the 3 rows
         OR.L      (A1)+,D0
         OR.L      (A2)+,D0
         MOVE.L    D0,(A3)
         ROXR.L    #1,D0                         ; 1 pixel to the right
         OR.L      D0,(A3)+
-        DBF       D1,DrText.smearRight
+        DBF       D1,DrText.UL1
         MOVEA.L   A1,A0
         SUB.W     D0,D0
-DrText.smearLeft:
+DrText.UL2:
         MOVE.L    -(A3),D0
         ROXL.L    #1,D0                         ; 1 pixel to the left
         OR.L      (A3),D0
         NOT.L     D0                            ; the underline is where no character is near
         OR.L      D0,-(A1)                      ; row 2 below the base line
-        DBF       D2,DrText.smearLeft
+        DBF       D2,DrText.UL2
         MOVEA.L   (SP)+,A3
         ; Remove the part of the underline after the end of the text. StretchBits cuts its left
         ; side.
@@ -595,11 +596,11 @@ DrText.smearLeft:
         SUB.W     D7,D0                         ; the pixels after the text
         SUBQ.W    #1,D0
         LSR.W     #4,D0                         ; the full words
-        BRA.S     DrText.eraseTest
-DrText.eraseWord:
+        BRA.S     DrText.UL3
+DrText.ULTRIM:
         CLR.W     -(A0)
-DrText.eraseTest:
-        DBF       D0,DrText.eraseWord
+DrText.UL3:
+        DBF       D0,DrText.ULTRIM
         ADD.W     dtxBufLeft(A6),D7
         MOVE.W    D7,D0                         ; the position from the left side of the bitmap
         SUB.W     portBits+bounds+left(A3),D0
@@ -607,7 +608,7 @@ DrText.eraseTest:
         AND.W     D0,-(A0)                      ; the word where the text stops
         ; Prepare the arguments for StretchBits: a region that cuts nothing, a BitMap for the
         ; buffer, and one for the screen.
-DrText.transfer:
+DrText.NOTUL:
         MOVE.W    #rgnData,dtxFakeRgn(A6)       ; rgnSize of a rectangle
         MOVE.L    portBits+bounds(A3),dtxFakeRgn+rgnBBox(A6)
         MOVE.L    portBits+bounds+botRight(A3),dtxFakeRgn+rgnBBox+botRight(A6)
@@ -628,47 +629,47 @@ DrText.transfer:
         ; Outline and shadow: make buffer 2, with 4 rows more, and copy the text into it.
         CLR.W     D3
         MOVE.B    fmOutShadow(A4),D3            ; 1 to 3: how thick the shadow is
-        BEQ.W     DrText.characters             ; only the characters
+        BEQ.W     DrText.NOSHAD                 ; only the characters
         MOVE.W    dtxBufRow(A6),D0              ; bytes in a row = long words in 4 rows
         SUBQ.W    #1,D0
         CLR.L     -(SP)                         ; an empty long word after buffer 2. No loop writes it
         MOVE.L    SP,dtxShadowEnd(A6)
-DrText.clear4Rows:
+DrText.CLR2:
         CLR.L     -(SP)                         ; 4 empty rows
-        DBF       D0,DrText.clear4Rows
+        DBF       D0,DrText.CLR2
         MOVE.W    dtxBufSize(A6),D0
         SUBQ.W    #1,D0
         MOVEA.L   dtxBufEnd(A6),A0
-DrText.copyBuffer:
+DrText.COPYLP:
         MOVE.L    -(A0),-(SP)                   ; from the end to the start
-        DBF       D0,DrText.copyBuffer
+        DBF       D0,DrText.COPYLP
         MOVE.L    SP,dtxShadowBuf(A6)
         ; Make the pixels of buffer 2 thicker: to the right and down, each time by 1 pixel more than
         ; the shadow count.
         CLR.L     -(SP)
         ANDI.W    #3,D3                         ; from 1 to 3
         MOVE.W    D3,D2
-DrText.across:
-        MOVEA.L   dtxShadowBuf(A6),A0
+DrText.ACROSS1:
+        MOVEA.L   dtxShadowBuf(A6),A0           ; 1 pixel more to the right
         MOVE.W    dtxBufSize(A6),D1
         SUB.W     D0,D0
-DrText.acrossLong:
-        MOVE.L    (A0),D0
+DrText.ACROSS2:
+        MOVE.L    (A0),D0                       ; the next long word
         ROXR.L    #1,D0
         OR.L      D0,(A0)+
-        DBF       D1,DrText.acrossLong
-        DBF       D2,DrText.across
+        DBF       D1,DrText.ACROSS2
+        DBF       D2,DrText.ACROSS1
         MOVEA.L   dtxShadowBuf(A6),A2
-DrText.down:
+DrText.DOWN1:
         MOVEA.L   dtxShadowEnd(A6),A1           ; the destination: the last row
         MOVEA.L   A1,A0
         SUBA.W    dtxSrcBits+rowBytes(A6),A0    ; the source: one row above
-DrText.downLong:
-        MOVE.L    -(A0),D0
+DrText.DOWN2:
+        MOVE.L    -(A0),D0                      ; the next long word
         OR.L      D0,-(A1)
         CMPA.L    A2,A0
-        BGT.S     DrText.downLong               ; until the source is the first row
-        DBF       D3,DrText.down                ; D3 + 1 times
+        BGT.S     DrText.DOWN2                  ; until the source is the first row
+        DBF       D3,DrText.DOWN1               ; D3 + 1 times
         ; Draw buffer 2, moved 1 pixel up and 1 pixel to the left.
         MOVE.L    A2,dtxSrcBits(A6)
         ADDQ.W    #4,dtxSrcBits+bounds+bottom(A6) ; 4 rows more
@@ -704,7 +705,7 @@ DrText.shadowRect:
         SUBQ.W    #4,dtxSrcBits+bounds+bottom(A6)
         ; Draw the characters. After a shadow the mode is srcXor. If txMode is srcOr, the characters
         ; become white in the black shadow, and only the outline and the shadow stay.
-DrText.characters:
+DrText.NOSHAD:
         PEA       dtxSrcBits(A6)
         PEA       dtxDstBits(A6)
         PEA       dtxTextRect(A6)

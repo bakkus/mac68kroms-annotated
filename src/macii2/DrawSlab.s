@@ -43,7 +43,7 @@ DrawSlab.leftOK:
         MOVE.W    right(A3),D2
 DrawSlab.rightOK:
         CMP.W     D2,D1
-        BGE.S     DrawSlab.empty                ; no pixels are in the rectangle
+        BGE.S     DrawSlab.DONESLAB             ; no pixels are in the rectangle
         LSL.W     D0,D1                         ; pixels to bits
         LSL.W     D0,D2
         MOVE.W    D1,-(SP)                      ; keep the left bit offset
@@ -65,7 +65,7 @@ DrawSlab.rightOK:
         ADDA.W    D0,A2                         ; the first long word in the mask
         TST.W     D2
         JMP       (A4)                          ; the loop uses these condition codes
-DrawSlab.empty:
+DrawSlab.DONESLAB:
         RTS
 SlabEnd8:
         ; The loop of SLMASK8. The entry of each of the next 4 loops is at its end, at the test of

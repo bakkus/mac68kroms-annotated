@@ -33,11 +33,11 @@ PutPicVerb:
         MOVEA.L   (A4),A4                       ; A4 = the last state in the picture
         MOVE.B    ppvVerb(A6),D7
         CMPI.B    #paint,D7
-        BLT.S     PutPicVerb.frame              ; frame
-        BEQ.W     PutPicVerb.paint
+        BLT.S     PutPicVerb.FRAME1             ; frame
+        BEQ.W     PutPicVerb.PAINT1
         CMPI.B    #invert,D7
         BEQ.W     PutPicVerb.exit               ; invert: no field
-        BLT.S     PutPicVerb.erase              ; erase
+        BLT.S     PutPicVerb.ERASE1             ; erase
         ; fill: the fill pattern, opcode $0A.
         MOVE.L    fillPat(A3),D5
         MOVE.L    fillPat+4(A3),D6
@@ -54,14 +54,14 @@ PutPicVerb.newFillPat:
         JSR       PutPicPat(PC)
         BRA.W     PutPicVerb.exit
         ; erase: the background pattern, opcode $02.
-PutPicVerb.erase:
+PutPicVerb.ERASE1:
         MOVE.L    bkPat(A3),D5
         MOVE.L    bkPat+4(A3),D6
         CMP.L     picBkPat(A4),D5
-        BNE.S     PutPicVerb.newBkPat
+        BNE.S     PutPicVerb.NEWBK
         CMP.L     picBkPat+4(A4),D6
         BEQ.W     PutPicVerb.exit               ; no change
-PutPicVerb.newBkPat:
+PutPicVerb.NEWBK:
         MOVE.L    D5,picBkPat(A4)
         MOVE.L    D6,picBkPat+4(A4)
         MOVEQ     #2,D0
@@ -70,10 +70,10 @@ PutPicVerb.newBkPat:
         JSR       PutPicPat(PC)
         BRA.S     PutPicVerb.exit
         ; frame: the pen size, opcode $07. Then the same fields as for paint.
-PutPicVerb.frame:
+PutPicVerb.FRAME1:
         MOVE.L    pnSize(A3),D6
         CMP.L     picPnSize(A4),D6
-        BEQ.S     PutPicVerb.paint              ; no change
+        BEQ.S     PutPicVerb.PAINT1             ; no change
         MOVEQ     #7,D0
         JSR       DPutPicByte(PC)
         MOVE.L    D6,-(SP)
@@ -82,7 +82,7 @@ PutPicVerb.frame:
         MOVEA.L   (A4),A4
         MOVE.L    D6,picPnSize(A4)
         ; paint: the pen mode, opcode $08, and the pen pattern, opcode $09.
-PutPicVerb.paint:
+PutPicVerb.PAINT1:
         MOVE.W    pnMode(A3),D6
         CMP.W     picPnMode(A4),D6
         BEQ.S     PutPicVerb.penPat             ; no change

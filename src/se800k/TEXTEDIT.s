@@ -248,14 +248,14 @@ TextBox:
         MOVEA.L   TBText(A6),A0
         MOVE.L    TBLength(A6),D0
         BLT.W     TextBox.exit                  ; negative length: no work
-        BEQ.S     TextBox.oneLine               ; no text: only erase the box
+        BEQ.S     TextBox.NoZeroScan            ; no text: only erase the box
         ; Look for a Return character.
 TextBox.findCR:
         CMPI.B    #$D,(A0)+
         BEQ.S     TextBox.useTextEdit           ; use TextEdit
         SUBQ.L    #1,D0
         BNE.S     TextBox.findCR
-TextBox.oneLine:
+TextBox.NoZeroScan:
         SUBQ.W    #2,SP                         ; D3 = width of the text
         MOVE.L    TBText(A6),-(SP)
         CLR.W     -(SP)
@@ -5723,19 +5723,19 @@ GetForeColor:
         ; = black. Cyan ink removes red, magenta removes green, and yellow removes blue. Thus a bit
         ; that is 1 gives 0 for its part.
         BTST      #5,D0                         ; black?
-        BEQ.S     GetForeColor.shift
+        BEQ.S     GetForeColor.notBlack
         ORI.W     #$1C0,D0                      ; black = cyan + magenta + yellow
-GetForeColor.shift:
+GetForeColor.notBlack:
         LSR.W     #1,D0                         ; the 3 bits are now bits 7 to 5 of the byte
         MOVEQ     #2,D1                         ; 3 parts
-GetForeColor.nextPart:
+GetForeColor.nxtBit:
         CLR.W     (A1)                          ; 0
         LSL.B     #1,D0                         ; the next bit goes to the carry
-        BCS.S     GetForeColor.stored
+        BCS.S     GetForeColor.cmpOK
         NOT.W     (A1)                          ; no ink: $FFFF
-GetForeColor.stored:
-        ADDQ.W    #2,A1
-        DBF       D1,GetForeColor.nextPart
+GetForeColor.cmpOK:
+        ADDQ.W    #2,A1                         ; the next part of the color
+        DBF       D1,GetForeColor.nxtBit
         MOVEA.L   (SP)+,A0
         ADDQ.W    #4,SP                         ; remove the argument
         JMP       (A0)

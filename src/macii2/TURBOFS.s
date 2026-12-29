@@ -1374,12 +1374,12 @@ MountVolOnce.enqueue:
         MOVE.L    A1,vcbBufAdr(A2)
         ; Find a free volume reference number: start at -1 and count down.
         MOVEQ     #0,D0
-MountVolOnce.nextRef:
+MountVolOnce.mv_GetVRef:
         SUBQ.W    #1,D0
         MOVEM.L   D0/A2,-(SP)
         BSR.W     GetVCBRfn                     ; does a volume have this number?
         MOVEM.L   (SP)+,D0/A2
-        BEQ.S     MountVolOnce.nextRef          ; yes: try the next number
+        BEQ.S     MountVolOnce.mv_GetVRef       ; yes: try the next number
         MOVE.W    D0,vcbVRefNum(A2)
         CMPA.L    DefVCBPtr,A2
         BNE.S     MountVolOnce.readMDB          ; not the default volume
@@ -2187,14 +2187,14 @@ FlushBuffers.flushMDB:
         MOVEA.L   FCBSPtr,A1
         MOVE.W    vcbCTRef(A2),D1
         BSR.W     FClose                        ; frees the FCB of the catalog if FlushOnly is 0, and gives 0
-        BNE.S     FlushBuffers.done
+        BNE.S     FlushBuffers.flBufExit
         TST.B     FlushOnly
         BNE.S     FlushBuffers.extents
         CLR.W     vcbCTRef(A2)                  ; no catalog tree
 FlushBuffers.extents:
         MOVE.W    vcbXTRef(A2),D1
         BSR.W     FClose                        ; the same for the extents tree
-        BNE.S     FlushBuffers.done
+        BNE.S     FlushBuffers.flBufExit
         TST.B     FlushOnly
         BNE.S     FlushVCaches
         ; A bug: this is the field of the extents tree, thus it must be vcbXTRef. The code clears
@@ -2216,11 +2216,11 @@ FlushVCaches:
         MOVE.W    vcbVRefNum(A2),D0
         JSR       FlushCache(PC)
         TST.B     FlushOnly
-        BNE.S     FlushBuffers.ok               ; only write
+        BNE.S     FlushBuffers.flBufOK          ; only write
         BSR.W     DsposVBlks                    ; discard the blocks
-FlushBuffers.ok:
+FlushBuffers.flBufOK:
         MOVEQ     #0,D0                         ; no error, also if a cache routine gave one
-FlushBuffers.done:
+FlushBuffers.flBufExit:
         MOVEM.L   (A6)+,D1-D2/A1
         MOVE.L    (A6)+,-(SP)                   ; the return address
         TST.W     D0
@@ -2376,21 +2376,21 @@ FlushVFiles:
         MOVE.L    (SP)+,-(A6)                   ; the A7 stack changes during the disk access
         MOVEM.L   D1-A5,-(A6)
         BSR.W     Gt1stFCB                      ; A1 and D1 = the first FCB
-FlushVFiles.check:
+FlushVFiles.ckNxtFCB:
         TST.L     fcbFlNm(A1,D1.W)
-        BEQ.S     FlushVFiles.next              ; a free FCB
+        BEQ.S     FlushVFiles.ckNxtF1           ; a free FCB
         CMPA.L    fcbVPtr(A1,D1.W),A2
-        BNE.S     FlushVFiles.next              ; a different volume
+        BNE.S     FlushVFiles.ckNxtF1           ; a different volume
         BSR.W     TFSVCBTst
         BNE.S     FlushVFiles.flush             ; MFS has no B*-trees
         CMPI.L    #fsUsrCNID,fcbFlNm(A1,D1.W)
-        BCS.S     FlushVFiles.next              ; a B*-tree: not here
+        BCS.S     FlushVFiles.ckNxtF1           ; a B*-tree: not here
 FlushVFiles.flush:
         BSR.W     FClose                        ; write the file, or close it
         BNE.S     FlushVFiles.done              ; an error: stop
-FlushVFiles.next:
+FlushVFiles.ckNxtF1:
         BSR.W     GtNxtFCB
-        BCS.S     FlushVFiles.check             ; more FCBs
+        BCS.S     FlushVFiles.ckNxtFCB          ; more FCBs
         MOVEQ     #0,D0
 FlushVFiles.done:
         MOVEM.L   (A6)+,D1-A5
@@ -2553,36 +2553,36 @@ VDTRMV1:
         MOVEQ     #0,D3                         ; no volume name
         SUBA.L    A3,A3                         ; no WDCB
         MOVE.W    ioVRefNum(A0),D0
-        BEQ.S     VDTRMV1.default               ; 0: the default
-        BMI.S     VDTRMV1.reference             ; negative: a volume or a working directory
+        BEQ.S     VDTRMV1.dtrmDeflt             ; 0: the default
+        BMI.S     VDTRMV1.dtrmVRef              ; negative: a volume or a working directory
         BSR.W     GetVCBDrv                     ; positive: a drive
-        BRA.S     VDTRMV1.check
-VDTRMV1.reference:
+        BRA.S     VDTRMV1.dtrmGotCk
+VDTRMV1.dtrmVRef:
         CMPI.W    #WDRfnMax,D0                  ; $8001 to $F000 are working directories
         BLE.S     VDTRMV1.workDir               ; a working directory
         BSR.W     GetVCBRfn                     ; a volume
-        BRA.S     VDTRMV1.check
+        BRA.S     VDTRMV1.dtrmGotCk
 VDTRMV1.workDir:
         BSR.W     GetWDCBRfn                    ; A3 = the WDCB
-VDTRMV1.check:
-        BEQ.S     VDTRMV1.found
-VDTRMV1.noVolume:
+VDTRMV1.dtrmGotCk:
+        BEQ.S     VDTRMV1.dtrmGotVol            ; was a volume found?
+VDTRMV1.dtrmErrRTS:
         MOVEQ     #nsvErr,D0                    ; for all errors
         RTS
-VDTRMV1.default:
+VDTRMV1.dtrmDeflt:
         MOVE.L    DefVCBPtr,D0
-        BEQ.S     VDTRMV1.noVolume              ; no default volume
+        BEQ.S     VDTRMV1.dtrmErrRTS            ; no default volume
         MOVEA.L   D0,A2
         MOVEA.L   WDCBsPtr,A3
         ADDQ.L    #2,A3                         ; the first WDCB has the default directory
-VDTRMV1.found:
+VDTRMV1.dtrmGotVol:
         MOVEQ     #0,D0
         MOVE.L    A2,ReqstVol                   ; the Disk Switch and external file systems use this
         ; Is a search path permitted? If not, make an empty list.
         BTST      #noPMSP,HFSFlags
         BNE.S     VDTRMV1.noPath                ; a program has set it off with SetPMSP
         BTST      #skipPMSP,HFSFlags
-        BEQ.S     VDTRMV1.path                  ; permitted
+        BEQ.S     VDTRMV1.dtrmPath              ; permitted
 VDTRMV1.noPath:
         MOVE.L    A4,-(SP)
         MOVEA.L   PMSPPtr,A4
@@ -2592,21 +2592,21 @@ VDTRMV1.clear:
         CLR.W     (A4)+
         DBF       D0,VDTRMV1.clear
         MOVEA.L   (SP)+,A4
-VDTRMV1.ok:
+VDTRMV1.dtrmExOK:
         MOVEQ     #0,D0
         RTS
         ; A call with a directory ID is from a new program. It must not find a file in a different
         ; directory.
-VDTRMV1.path:
+VDTRMV1.dtrmPath:
         BTST      #HFSBit,ioTrap(A0)
         BEQ.S     VDTRMV1.usePath               ; an old call: use the path
         TST.L     ioDirID(A0)
-        BNE.S     VDTRMV1.ok                    ; a directory ID: do not use the path
+        BNE.S     VDTRMV1.dtrmExOK              ; a directory ID: do not use the path
 VDTRMV1.usePath:
         MOVEM.L   D2/D4/A1/A4,-(SP)
         MOVEA.L   PMSPPtr,A4
         MOVE.W    PMSPIndx(A4),D4               ; the entry for this try, 0 = there is no list
-        BGT.S     VDTRMV1.useEntry              ; a new try: use this entry
+        BGT.S     VDTRMV1.dtrmPthUse            ; a new try: use this entry
         ; The first try: make the list. Entry 1 is the given directory, or the root.
         MOVEQ     #2,D4                         ; D4 = the offset of entry 1
         MOVE.W    vcbVRefNum(A2),D2
@@ -2619,36 +2619,36 @@ VDTRMV1.root:
 VDTRMV1.entry1:
         BSR.S     AddSPEntry
         BSR.W     TFSVCBTst
-        BNE.S     VDTRMV1.endOfList             ; MFS has no directories
+        BNE.S     VDTRMV1.dtrmPthEnd            ; MFS has no directories
         ; Entry 2 is the startup directory, if BootDrive is a working directory on the same volume.
         MOVE.W    BootDrive,D0
-        BGE.S     VDTRMV1.entry3                ; a drive number: ignore it
+        BGE.S     VDTRMV1.dtrmPth3              ; a drive number: ignore it
         CMPI.W    #WDRfnMax,D0
-        BGT.S     VDTRMV1.entry3                ; a volume: ignore it
+        BGT.S     VDTRMV1.dtrmPth3              ; a volume: ignore it
         BSR.W     GetWDCBRfn                    ; this changes A2 and A3
-        BNE.S     VDTRMV1.entry3                ; not correct: ignore it
+        BNE.S     VDTRMV1.dtrmPth3              ; not correct: ignore it
         CMP.W     vcbVRefNum(A2),D2
-        BNE.S     VDTRMV1.entry3                ; a different volume
+        BNE.S     VDTRMV1.dtrmPth3              ; a different volume
         MOVE.L    WDDirID(A3),D0
         BSR.S     AddSPEntry
         ; Entry 3 is the System folder of the volume. The Finder information of the volume starts
         ; with its directory ID.
-VDTRMV1.entry3:
+VDTRMV1.dtrmPth3:
         MOVEA.L   ReqstVol,A2                   ; A2 = the volume of the call again
         MOVE.L    vcbFndrInfo(A2),D0
-        BEQ.S     VDTRMV1.endOfList             ; no System folder
+        BEQ.S     VDTRMV1.dtrmPthEnd            ; no System folder
         BSR.S     AddSPEntry
-VDTRMV1.endOfList:
+VDTRMV1.dtrmPthEnd:
         CLR.W     SPVRefNum(A4,D4.W)            ; 0 = the end of the list
         MOVEQ     #2,D4                         ; start with entry 1
         MOVE.W    D4,PMSPIndx(A4)
         MOVE.L    PMSPHook(A4),D0               ; a program can change the list
-        BEQ.S     VDTRMV1.useEntry              ; no such program
+        BEQ.S     VDTRMV1.dtrmPthUse            ; no such program
         MOVEA.L   D0,A1
         JSR       (A1)                          ; A4 = the list, D4 = the entry, A2 = the VCB, A0 = the call
         ; Put the entry into the second WDCB of the table, which has no other use. The caller uses
         ; it as if the call gave this directory.
-VDTRMV1.useEntry:
+VDTRMV1.dtrmPthUse:
         MOVE.W    SPVRefNum(A4,D4.W),D0
         BSR.W     GetVCBRfn
         BNE.S     VDTRMV1.pathDone              ; the list is empty: D0 = nsvErr
@@ -2745,12 +2745,12 @@ DtrmV2:
 VDTRMV2:
         MOVEM.L   D4-D6/A0-A1,-(SP)
         TST.L     D2
-        BEQ.S     VDTRMV2.badName               ; no name
+        BEQ.S     VDTRMV2.NoNameErr             ; no name
         MOVEA.L   D2,A4
         MOVEQ     #0,D2
         MOVEA.L   D2,A3                         ; no WDCB
         MOVE.B    (A4)+,D2                      ; D2 = the length
-        BEQ.S     VDTRMV2.badName               ; an empty name
+        BEQ.S     VDTRMV2.NoNameErr             ; an empty name
         ; Look for the first colon.
         MOVEQ     #0,D3
 VDTRMV2.scan:
@@ -2769,20 +2769,20 @@ VDTRMV2.colon:
         ADDA.L    D3,A4
         ADDQ.L    #1,A4
         TST.W     D3
-        BGT.S     VDTRMV2.byName                ; not empty: it is a volume name
+        BGT.S     VDTRMV2.VolSpcfd              ; not empty: it is a volume name
 VDTRMV2.byNumber:
         BSR.W     DtrmV1                        ; no volume name: use ioVRefNum. D3 becomes 0
-VDTRMV2.done:
+VDTRMV2.DtrmDone:
         MOVEM.L   (SP)+,D4-D6/A0-A1
         TST.W     D0
         RTS
-VDTRMV2.badName:
+VDTRMV2.NoNameErr:
         MOVEQ     #bdNamErr,D0
-        BRA.S     VDTRMV2.done
+        BRA.S     VDTRMV2.DtrmDone
         ; Compare the name with the names of all volumes.
-VDTRMV2.byName:
+VDTRMV2.VolSpcfd:
         MOVE.L    VCBQHdr+qHead,D0
-VDTRMV2.check:
+VDTRMV2.CkVol:
         BEQ.S     VDTRMV2.notFound              ; no volume with this name
         MOVEA.L   D0,A2
         LEA       vcbVN(A2),A0
@@ -2793,13 +2793,13 @@ VDTRMV2.check:
         _CmpString                              ; small and capital letters are equal
         BNE.S     VDTRMV2.next
         MOVE.L    A2,ReqstVol
-        BRA.S     VDTRMV2.done
+        BRA.S     VDTRMV2.DtrmDone
 VDTRMV2.next:
         MOVE.L    qLink(A2),D0
-        BNE.S     VDTRMV2.check
+        BNE.S     VDTRMV2.CkVol
 VDTRMV2.notFound:
         MOVEQ     #nsvErr,D0
-        BRA.S     VDTRMV2.done
+        BRA.S     VDTRMV2.DtrmDone
 SetPMSP:
         ; The SetPMSP call. It sets the search path for old programs on or off, and can install a
         ; routine that changes each new search path. In: A0 = the parameter block, with ioPMSPHook
@@ -2816,9 +2816,9 @@ VDTRMV2.setFlag:
         ; this offset is the first byte, and the routine does not read that byte. We know no
         ; interface file for Pascal or C that has this call.
         BTST      #0,D0
-        BNE.S     VDTRMV2.pmspDone              ; TRUE: on
+        BNE.S     VDTRMV2.SetPMSPOK             ; TRUE: on
         BSET      #noPMSP,HFSFlags              ; FALSE: off
-VDTRMV2.pmspDone:
+VDTRMV2.SetPMSPOK:
         MOVEQ     #0,D0                         ; no error
         BRA.W     CmdDone                       ; the end of all calls
 
@@ -2849,7 +2849,7 @@ GETVOLINFO.byNumber:
         BSR.W     DtrmV1
 GETVOLINFO.found:
         BNE.W     GETVOLINFO.done               ; no such volume
-        BRA.S     GETVOLINFO.copy
+        BRA.S     GETVOLINFO.RetVolInfo
         ; Count through the queue to the given volume.
 GETVOLINFO.byIndex:
         MOVEQ     #0,D3                         ; no volume name
@@ -2859,12 +2859,12 @@ GETVOLINFO.nextVCB:
         BEQ.W     NoSuchVolExit                 ; the end of the queue: nsvErr
         SUBQ.W    #1,D2                         ; D2 = 0: this is the volume
         MOVEA.L   D1,A2
-        BEQ.S     GETVOLINFO.copy
+        BEQ.S     GETVOLINFO.RetVolInfo
         MOVE.L    qLink(A2),D1
         BRA.S     GETVOLINFO.nextVCB
         ; Copy 34 bytes from vcbCrDate to vcbFreeBks. They have the same sequence in the parameter
         ; block.
-GETVOLINFO.copy:
+GETVOLINFO.RetVolInfo:
         MOVEQ     #$20,D0                       ; from the last word to the first
 GETVOLINFO.copyWord:
         MOVE.W    vcbCrDate(A2,D0.W),ioVCrDate(A0,D0.W)
@@ -2898,23 +2898,23 @@ GETVOLINFO.filesOpen:
 GETVOLINFO.files:
         SUBA.L    A3,A3                         ; no WDCB
         TST.W     ioVolIndex(A0)
-        BGT.S     GETVOLINFO.refNum             ; by index: the root
+        BGT.S     GETVOLINFO.retVRef            ; by index: the root
         TST.W     D3
-        BNE.S     GETVOLINFO.refNum             ; by name: the root
+        BNE.S     GETVOLINFO.retVRef            ; by name: the root
         MOVE.W    ioVRefNum(A0),D1
-        BGT.S     GETVOLINFO.refNum             ; a drive: the root
+        BGT.S     GETVOLINFO.retVRef            ; a drive: the root
         BLT.S     GETVOLINFO.negative           ; a volume or a working directory
         MOVEQ     #2,D1                         ; 0: the default directory, which is the first WDCB
         BRA.S     GETVOLINFO.workDir
 GETVOLINFO.negative:
         CMPI.W    #WDRfnMax,D1
-        BGT.S     GETVOLINFO.refNum             ; a volume: the root
+        BGT.S     GETVOLINFO.retVRef            ; a volume: the root
         SUBI.W    #WDRfnMin,D1                  ; D1 = the offset of the WDCB
 GETVOLINFO.workDir:
         MOVEA.L   WDCBsPtr,A3
         ADDA.W    D1,A3                         ; A3 = the WDCB, for an external file system
         BSR.W     ExtOffLinCk                   ; external or offline?
-        BNE.S     GETVOLINFO.refNum             ; yes: do not read the catalog
+        BNE.S     GETVOLINFO.retVRef            ; yes: do not read the catalog
         MOVEM.L   A0-A1,-(A6)
         MOVEA.L   WDCBsPtr,A1
         MOVE.L    WDDirID(A1,D1.W),D0
@@ -2927,12 +2927,12 @@ GETVOLINFO.workDir:
         MOVE.W    dirVal(A1),D0                 ; number of items in the directory
         MOVEM.L   (A6)+,A0-A1
         MOVE.W    D0,ioVNmFls(A0)
-        BRA.S     GETVOLINFO.refNum
+        BRA.S     GETVOLINFO.retVRef
 GETVOLINFO.keepCount:
         MOVEM.L   (A6)+,A0-A1
         ; Give the volume reference number to the caller. But if the caller gave a volume or a
         ; working directory, do not change the number.
-GETVOLINFO.refNum:
+GETVOLINFO.retVRef:
         TST.W     D3
         BNE.S     GETVOLINFO.setRef             ; a name: ioVRefNum was not used
         TST.W     ioVRefNum(A0)
@@ -2943,6 +2943,7 @@ GETVOLINFO.name:
         BSR.W     XferVName                     ; give the name of the volume
         ; Subtract the blocks of the 2 B*-trees from the volume size. Then size minus free space is
         ; the space that files use.
+GETVOLINFO.retAlBks:
         BSR.W     TFSVCBTst
         BNE.S     GETVOLINFO.oldOrNew           ; MFS has no B*-trees
         MOVE.W    vcbXTAlBks(A2),D0
@@ -2961,7 +2962,7 @@ GETVOLINFO.oldOrNew:
         BHI.S     GETVOLINFO.oldDone
         MOVE.W    D0,ioVFrBlk(A0)
 GETVOLINFO.oldDone:
-        BRA.S     GETVOLINFO.external
+        BRA.S     GETVOLINFO.GVIDone
         ; HGetVInfo: more fields. The caller always gets the volume reference number.
 GETVOLINFO.hfsCall:
         MOVE.W    vcbVRefNum(A2),ioVRefNum(A0)
@@ -2975,7 +2976,7 @@ GETVOLINFO.hfsCall:
         CLR.L     ioVDirCnt(A0)
         MOVE.W    #1,ioVDirCnt+2(A0)
         BSR.W     TFSVCBTst
-        BNE.S     GETVOLINFO.ok                 ; MFS: complete
+        BNE.S     GETVOLINFO.TGVIOK             ; MFS: complete
         MOVE.L    vcbVolBkUp(A2),ioVBkup(A0)
         MOVE.W    vcbVSeqNum(A2),ioVSeqNum(A0)
         MOVE.L    vcbWrCnt(A2),ioVWrCnt(A0)
@@ -2989,13 +2990,13 @@ GETVOLINFO.hfsCall:
         MOVEA.L   (SP)+,A0
         ; If the volume has an external file system, extFSErr sends the call to that system.
         ; ReqstVol tells it which volume.
-GETVOLINFO.external:
+GETVOLINFO.GVIDone:
         MOVE.L    A2,ReqstVol
         BSR.W     TFSVCBTst
-        BNE.S     GETVOLINFO.ok                 ; MFS: no test for an external system
+        BNE.S     GETVOLINFO.TGVIOK             ; MFS: no test for an external system
         BSR.W     CkExtFS
         BNE.S     GETVOLINFO.done
-GETVOLINFO.ok:
+GETVOLINFO.TGVIOK:
         MOVEQ     #0,D0                         ; no error
 GETVOLINFO.done:
         BRA.W     CmdDone                       ; the end of all calls
@@ -3636,18 +3637,18 @@ CkWDRefNum:
         CMP.W     (A1),D1                       ; the first word is the size of the array
         ; The compare has no sign. Thus each number outside the array goes to the error here, also a
         ; volume number, -1 for example.
-        BCC.S     CkWDRefNum.done               ; after the end: error
+        BCC.S     CkWDRefNum.WDRfnCkExit        ; after the end: error
         SUBQ.W    #2,D1                         ; the size word is not part of a block
         DIVU.W    #WDCBLen,D1
         SWAP      D1                            ; the remainder
         TST.W     D1
-        BNE.S     CkWDRefNum.done               ; not the start of a block: error
+        BNE.S     CkWDRefNum.WDRfnCkExit        ; not the start of a block: error
         MOVE.L    (SP),D1
         SUBI.W    #WDRfnMin,D1
         TST.L     WDVCBPtr(A1,D1.W)             ; a closed WD has no VCB
-        BEQ.S     CkWDRefNum.done               ; closed: error
+        BEQ.S     CkWDRefNum.WDRfnCkExit        ; closed: error
         MOVEQ     #0,D0
-CkWDRefNum.done:
+CkWDRefNum.WDRfnCkExit:
         MOVE.L    (SP)+,D1
         TST.W     D0
         RTS
@@ -3709,18 +3710,18 @@ MV_GetMFSMap:
         MOVE.L    A0,vcbMAdr(A2)
         MOVEQ     #2,D3                         ; the master directory block is block 2 of the volume
         ; Copy the map. It can continue in the blocks that follow.
-CkWDRefNum.copyMap:
+CkWDRefNum.moveMapIn:
         MOVE.W    0(A5,D7.W),(A0)+
         ADDQ.W    #2,D7                         ; next word of the disk block
         SUBQ.W    #2,D2                         ; number of bytes that remain
         BLE.S     CkWDRefNum.mapIn              ; all of the map is here
         CMPI.W    #$200,D7                      ; end of the disk block?
-        BCS.S     CkWDRefNum.copyMap
+        BCS.S     CkWDRefNum.moveMapIn
         ADDQ.W    #1,D3                         ; next disk block
         BSR.W     MFSVolRead                    ; A5 = its buffer
         BNE.S     MFSMtErr                      ; an error of GetBlock
         MOVEQ     #0,D7                         ; start of the new block
-        BRA.S     CkWDRefNum.copyMap
+        BRA.S     CkWDRefNum.moveMapIn
         ; The map and the VCB go to the disk together. If the number of free blocks is different,
         ; the disk has damage.
 CkWDRefNum.mapIn:
@@ -3935,7 +3936,7 @@ MFSFlush:
         ; Make the first block: the volume data from the VCB, then the map.
         MOVEQ     #2,D3                         ; the master directory block
         BSR.W     MFSMapRead                    ; A5 = a buffer. No read, because the code fills all of it
-        BNE.S     MFSFlush.exit
+        BNE.S     MFSFlush.MFSFlExit
         JSR       MarkA5Block(PC)
         MOVEQ     #vcbDILen/2-1,D0              ; words of volume data
         MOVEA.L   A5,A1
@@ -3947,19 +3948,19 @@ MFSFlush.copyInfo:
         MOVEA.L   vcbMAdr(A2),A0
         MOVE.W    vcbMLen(A2),D2
         MOVEQ     #MpTblStr,D7                  ; the map starts after the volume data
-MFSFlush.copyMap:
+MFSFlush.mvMpOut:
         MOVE.W    (A0)+,0(A5,D7.W)
         ADDQ.W    #2,D7
         SUBQ.W    #2,D2                         ; number of bytes that remain
         BLE.S     MFSFlush.fill                 ; all of the map is out
         CMPI.W    #$200,D7                      ; end of the disk block?
-        BCS.S     MFSFlush.copyMap
+        BCS.S     MFSFlush.mvMpOut
         ADDQ.W    #1,D3                         ; next disk block
         BSR.W     MFSMapRead                    ; A5 = its buffer
-        BNE.S     MFSFlush.exit
+        BNE.S     MFSFlush.MFSFlExit
         JSR       MarkA5Block(PC)
         MOVEQ     #0,D7
-        BRA.S     MFSFlush.copyMap
+        BRA.S     MFSFlush.mvMpOut
 MFSFlush.fill:
         CMPI.W    #$200,D7                      ; clear the end of the last block
         BCC.S     MFSFlush.caches
@@ -3968,19 +3969,19 @@ MFSFlush.fill:
         BRA.S     MFSFlush.fill
 MFSFlush.caches:
         BSR.W     FlushBuffers                  ; write the cache buffers of this volume
-        BNE.S     MFSFlush.exit                 ; does not branch: for MFS, FlushBuffers always gives 0
+        BNE.S     MFSFlush.MFSFlExit            ; does not branch: for MFS, FlushBuffers always gives 0
 MFSFlush.clean:
         CLR.B     vcbFlags(A2)                  ; no more changes
         TST.B     FlushOnly
-        BNE.S     MFSFlush.ok                   ; the volume stays mounted
+        BNE.S     MFSFlush.MFSFlOK              ; the volume stays mounted
         TST.W     vcbDrvNum(A2)
         BEQ.S     MFSFlush.dropVCB              ; off-line: the map is already released
         BSR.W     DisposeMFSMap                 ; release the map
 MFSFlush.dropVCB:
         BSR.W     DsposVCB                      ; remove the VCB from the queue
-MFSFlush.ok:
+MFSFlush.MFSFlOK:
         MOVEQ     #0,D0
-MFSFlush.exit:
+MFSFlush.MFSFlExit:
         MOVEM.L   (A6)+,D1-A5
         MOVE.L    (A6)+,-(SP)                   ; back to the A7 stack
         TST.W     D0
@@ -4177,7 +4178,7 @@ FOpen1:
         BSR.S     Gt1stFCB
 VFILEOPEN.findFCB:
         TST.L     fcbFlNm(A1,D1.W)              ; a free FCB has the file number 0
-        BEQ.S     VFILEOPEN.freeFCB             ; found
+        BEQ.S     VFILEOPEN.ChkVol              ; found
         BSR.S     GtNxtFCB
         BCS.S     VFILEOPEN.findFCB
         MOVEQ     #tmfoErr,D0                   ; all FCBs are in use
@@ -4186,7 +4187,7 @@ VFILEOPEN.error:
 VFILEOPEN.exit:
         BRA.W     CmdDone                       ; end of the file call
         ; Find the file. D1 becomes the address of the FCB, and FndFilName keeps it.
-VFILEOPEN.freeFCB:
+VFILEOPEN.ChkVol:
         MOVE.W    D1,ioRefNum(A0)               ; the offset is the reference number
         ADD.L     A1,D1
         BSR.W     FndFilName                    ; A2 = VCB, A5 = the catalog record, A4 and D2 = the name, D6 = the directory
@@ -4675,11 +4676,11 @@ FndFilSpc.blockRead:
         MOVEQ     #0,D0
 FndFilSpc.nextEntry:
         TST.B     flFlags(A5,D0.W)
-        BEQ.S     FndFilSpc.space               ; no more entries in this block
+        BEQ.S     FndFilSpc.blkOpnng            ; no more entries in this block
         BSR.S     GtNxEntry
         BCS.S     FndFilSpc.nextEntry           ; one more entry is possible in this block
-FndFilSpc.space:
-        MOVE.W    D0,D4
+FndFilSpc.blkOpnng:
+        MOVE.W    D0,D4                         ; D0 = the end of the last entry
         ADD.W     D5,D4
         CMPI.W    #bufSiz,D4
         ; The entry must end before the end of the block. If it ends at the last byte, the code also
@@ -4967,9 +4968,9 @@ RENAME:
         BSR.W     DtrmV3                        ; volume of the old name
         BNE.S     RENAME.fail                   ; no such volume
         CMPA.L    A1,A2
-        BEQ.S     RENAME.sameVolume             ; the same volume
+        BEQ.S     RENAME.NmOK                   ; the same volume
         TST.W     D7
-        BEQ.S     RENAME.sameVolume             ; the new name has no volume name: use the volume of the old name
+        BEQ.S     RENAME.NmOK                   ; the new name has no volume name: use the volume of the old name
 RENAME.badName:
         MOVEQ     #bdNamErr,D0                  ; a file cannot go to a different volume or directory
 RENAME.fail:
@@ -4978,7 +4979,7 @@ RENAME.fail:
         MOVEQ     #dupFNErr,D0
 RENAME.exit:
         BRA.W     CmdDone                       ; end of the file call
-RENAME.sameVolume:
+RENAME.NmOK:
         BSR.W     CVFlgs                        ; can we write on the volume?
         BNE.S     RENAME.fail                   ; it has a lock
         BSR.W     TFSVCBTst
@@ -5959,7 +5960,7 @@ GETFILEINFO.checkVolume:
         CMPI.L    #fsRtDirID,D6
         BNE.W     GETFILEINFO.exit
         TST.W     D1
-        BGT.W     GETFILEINFO.mfsByIndex        ; MFS file by index
+        BGT.W     GETFILEINFO.GtMFlIBI          ; MFS file by index
         ; Make a false record for the root directory of an MFS volume. Its fields come from the VCB.
         ; An empty name on an HFS volume can also come here, because of the error at VFNDFILNAME.
         ; FndFN2 then gives bdNamErr, and the low byte of the address of the name is 0. A name of
@@ -6082,7 +6083,7 @@ GETFILEINFO.copyName:
         ; the same sequence. Thus one loop copies all of them.
 GETFILEINFO.haveRecord:
         BTST      #hfsReq,HFSFlags
-        BNE.S     GETFILEINFO.catalog           ; _GetCatInfo
+        BNE.S     GETFILEINFO.XferCInfo         ; _GetCatInfo
         CMPI.B    #cdrFilRec,(A5)
         BNE.S     GETFILEINFO.notFound          ; _GetFileInfo does not give directories
         LEA       ioFlAttrib(A0),A4
@@ -6123,7 +6124,7 @@ GETFILEINFO.noError:
         MOVEQ     #0,D0
         BRA.W     GETFILEINFO.exit
         ; Copy all data for _GetCatInfo.
-GETFILEINFO.catalog:
+GETFILEINFO.XferCInfo:
         LEA       ioFlAttrib(A0),A4
         CMPI.B    #cdrFilRec,(A5)
         BNE.S     GETFILEINFO.directory
@@ -6242,7 +6243,7 @@ GETFILEINFO.mfsReturn:
         JMP       (A3)
         ; _GetFileInfo or _GetCatInfo by index on an MFS volume. The VCB keeps the last block and
         ; the index of its first file. Thus a loop through all files does not start again each time.
-GETFILEINFO.mfsByIndex:
+GETFILEINFO.GtMFlIBI:
         CMP.W     vcbNmFls(A2),D1
         BHI.S     GETFILEINFO.mfsNoFile         ; the volume does not have so many files
         MOVE.W    vcbBlLn(A2),D5
@@ -6270,7 +6271,7 @@ GETFILEINFO.mfsEntry:
         TST.B     flFlags(A5,D0.W)
         BEQ.S     GETFILEINFO.mfsNext           ; no more files in this block
         CMP.W     D7,D1
-        BEQ.S     GETFILEINFO.mfsGot            ; this is the file
+        BEQ.S     GETFILEINFO.GotMIndFile       ; this is the file
         ADDQ.W    #1,D7
         BSR.W     GtNxEntry
         BCS.S     GETFILEINFO.mfsEntry
@@ -6280,7 +6281,7 @@ GETFILEINFO.mfsNext:
 GETFILEINFO.mfsNoFile:
         MOVEQ     #fnfErr,D0
         BRA.W     CmdDone
-GETFILEINFO.mfsGot:
+GETFILEINFO.GotMIndFile:
         LEA       0(A5,D0.W),A5
         LEA       flNam(A5),A3
         MOVE.L    ioFileName(A0),D0
@@ -6691,7 +6692,7 @@ FILEWRITE.inFile:
         MOVE.L    D5,D4
         ADD.L     D7,D4
         CMP.L     fcbEOF(A1,D1.W),D4
-        BLS.S     FILEWRITE.write               ; the end of the file does not change
+        BLS.S     FILEWRITE.SameLen             ; the end of the file does not change
         SUB.L     fcbPLen(A1,D1.W),D4
         BLS.S     FILEWRITE.newEnd              ; the allocated space is sufficient
         BSR.W     Alloc                         ; get all D4 bytes, or give an error
@@ -6702,7 +6703,7 @@ FILEWRITE.newEnd:
         ADD.L     D7,D4
         MOVE.L    D4,fcbEOF(A1,D1.W)
         ; If the mark is not at the start of a block, write the first part through the cache.
-FILEWRITE.write:
+FILEWRITE.SameLen:
         MOVE.W    D5,D0
         ANDI.W    #$1FF,D0
         BEQ.S     FILEWRITE.blocks              ; at the start of a block
@@ -7909,13 +7910,13 @@ AllocSt:
         MOVE.L    D6,D4                         ; only as much as the disk has
 GtNxBlk.enough:
         CMP.L     D0,D4
-        BCC.S     GtNxBlk.add
+        BCC.S     GtNxBlk.FigEndBlk
         MOVEQ     #dskFulErr,D0
 GtNxBlk.exit:
         MOVEM.L   (SP)+,D1-D5/D7-A3
         RTS
         ; Find the last block of the file. A file with no blocks gets its first one.
-GtNxBlk.add:
+GtNxBlk.FigEndBlk:
         MOVE.L    fcbPLen(A1,D1.W),D2
         MOVEQ     #0,D6                         ; bytes added
         MOVE.W    fcbSBlk(A1,D1.W),D3
@@ -7925,7 +7926,7 @@ GtNxBlk.add:
         MOVE.W    D5,D3
         MOVEQ     #1,D5                         ; 1 = the last block of a file
         BSR.W     SubMrk
-        BRA.S     GtNxBlk.added
+        BRA.S     GtNxBlk.AlCkDone
 GtNxBlk.nextLink:
         MOVE.W    D5,D3
 GtNxBlk.follow:
@@ -7934,7 +7935,7 @@ GtNxBlk.follow:
         BNE.S     GtNxBlk.nextLink
         ; Add one block. The block directly after the last one is best. If it is not free, look for
         ; a large free area.
-GtNxBlk.addBlock:
+GtNxBlk.AlNxtBlk:
         CMP.W     vcbNmAlBlks(A2),D3
         BHI.S     GtNxBlk.search                ; the last block of the volume
         ADDQ.W    #1,D3
@@ -7949,12 +7950,12 @@ GtNxBlk.link:
         MOVE.W    D5,D3
         MOVEQ     #1,D5                         ; and the new one is the last
         BSR.S     SubMrk
-GtNxBlk.added:
-        ADD.L     D7,D6
+GtNxBlk.AlCkDone:
+        ADD.L     D7,D6                         ; the file has one block more
         ADD.L     D7,D2
         SUBQ.W    #1,vcbFreeBks(A2)
         CMP.L     D6,D4
-        BHI.S     GtNxBlk.addBlock              ; not sufficient
+        BHI.S     GtNxBlk.AlNxtBlk              ; not sufficient
         MOVE.L    D2,fcbPLen(A1,D1.W)
         BSR.W     MarkVCB                       ; the volume must go to the disk
         MOVEQ     #0,D0
@@ -7996,7 +7997,7 @@ GetFreeBk.sized:
         CLR.W     -(SP)                         ; the start of the largest area
         ; The 3 bytes of 2 links are AA AB BB. For link A, A1 stays at the middle byte. Link B uses
         ; it again.
-GetFreeBk.nextBlock:
+GetFreeBk.Scan4Free:
         MOVE.B    (A1)+,D1
         LSL.W     #8,D1
         BCHG      #0,D5
@@ -8025,7 +8026,7 @@ GetFreeBk.inUse:
         MOVEQ     #0,D3
 GetFreeBk.more:
         CMP.W     A3,D0
-        BLS.S     GetFreeBk.nextBlock
+        BLS.S     GetFreeBk.Scan4Free
 GetFreeBk.exit:
         MOVE.W    (SP)+,D5
         MOVEM.L   (SP)+,D0-D4/D6/A1/A3

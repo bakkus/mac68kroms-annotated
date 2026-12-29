@@ -797,7 +797,7 @@ OPEN.noBase:
 OPEN.lock:
         MOVEA.L   (A2),A1
         BTST      #dNeedLock,dCtlFlags(A1)
-        BEQ.S     OPEN.permission
+        BEQ.S     OPEN.FoundUnit
         MOVEA.L   (A1),A0
         BTST      #dRAMBased,dCtlFlags+1(A1)
         BEQ.S     OPEN.lockDCE
@@ -808,7 +808,7 @@ OPEN.lockDCE:
         ; Step 6. Examine the permission. It is an error to ask for a read or write that the driver
         ; does not have. The OR and the EOR find the bits that are in ioPermssn and not in
         ; dCtlFlags.
-OPEN.permission:
+OPEN.FoundUnit:
         MOVEA.L   D5,A0
         MOVE.W    D4,ioRefNum(A0)
         MOVEQ     #-$17,D0                      ; openErr

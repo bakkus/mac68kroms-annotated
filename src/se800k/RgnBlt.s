@@ -74,7 +74,7 @@ RgnBlt:
         CMPI.W    #rgnData,(A3)
         BNE.S     RgnBlt.useMask
         CMPI.W    #rgnData,(A2)
-        BEQ.S     RgnBlt.useBitBlt
+        BEQ.S     RgnBlt.OKRECT
         MOVE.L    rbRgnB(A6),-(SP)
         PEA       -rbMinRect(A6)
         JSR       TrimRect(PC)
@@ -83,7 +83,7 @@ RgnBlt:
         ; One rectangle. Move the top left corner of the source as much as the clip moved the corner
         ; of the destination. BitBlt uses only this corner, thus the bottom and right side stay
         ; without a value.
-RgnBlt.useBitBlt:
+RgnBlt.OKRECT:
         MOVEA.L   rbSrcRect(A6),A2
         LEA       -rbSrcRect2(A6),A0
         MOVEA.L   rbDstRect(A6),A3
@@ -224,7 +224,7 @@ INITONE_RgnBlt.mode:
         ADDA.W    0(A0,D2.W),A0
         MOVE.L    A0,-rbModeCase(A6)
         BTST      #3,D2                         ; from a pattern?
-        BEQ.S     INITONE_RgnBlt.source         ; no, from a source bitmap
+        BEQ.S     INITONE_RgnBlt.USESRC         ; no, from a source bitmap
         ; Pattern: make 16 rows of 32 pixels from it, aligned to the local coordinates and
         ; not to the
         ;          rectangle. PatExpand also inverts it with D7. After that, D7 is free for the row
@@ -241,7 +241,7 @@ INITONE_RgnBlt.mode:
         ; Source: if source and destination are in the same bitmap, they can overlap, for example
         ;         when a window scrolls. Find a direction that reads each long word before it writes
         ;         there.
-INITONE_RgnBlt.source:
+INITONE_RgnBlt.USESRC:
         MOVEA.L   rbDstRect(A6),A1
         MOVEA.L   rbSrcRect(A6),A2
         MOVEA.L   rbSrcBits(A6),A3
@@ -340,14 +340,14 @@ NEXTSRC_RgnBlt:
         ; Source modes come here after each row.
         MOVE.L    -rbSrcRow(A6),D0
         ADD.L     D0,-rbSrcAddr(A6)
-        BRA.S     INITONE_RgnBlt.next
+        BRA.S     INITONE_RgnBlt.BUMPV
 NEXTPAT_RgnBlt:
         ; Pattern modes come here after each row.
         ADDQ.W    #4,D7                         ; next of the 16 pattern rows
         ANDI.W    #$3F,D7                       ; after row 15 comes row 0
         MOVE.L    -rbExPat(A6,D7.W),D6
-INITONE_RgnBlt.next:
-        MOVE.L    -rbDstRow(A6),D0
+INITONE_RgnBlt.BUMPV:
+        MOVE.L    -rbDstRow(A6),D0              ; the next row
         ADD.L     D0,-rbDstAddr(A6)
         MOVE.W    -rbVert(A6),D0
         ADD.W     -rbVBump(A6),D0               ; up or down
@@ -400,15 +400,15 @@ SEEKMASK_RgnBlt.cases:
         DC.W      SeekABC_RgnBlt-SEEKMASK_RgnBlt.cases ; 14  all 3
 SeekA_RgnBlt:
         LEA       -rbStateA(A6),A1
-        BRA.S     SEEKMASK_RgnBlt.one
+        BRA.S     SEEKMASK_RgnBlt.JMPSEEK
 SeekB_RgnBlt:
         LEA       -rbStateB(A6),A1
-        BRA.S     SEEKMASK_RgnBlt.one
+        BRA.S     SEEKMASK_RgnBlt.JMPSEEK
 SeekC_RgnBlt:
         LEA       -rbStateC(A6),A1
         ; One region: SeekRgn writes into the mask. CRECT_RgnBlt put this address there, thus the
         ;             MOVE is not necessary.
-SEEKMASK_RgnBlt.one:
+SEEKMASK_RgnBlt.JMPSEEK:
         MOVE.L    -rbMaskBuf(A6),scanBuf(A1)
         JMP       SeekRgn(PC)                   ; its RTS returns to RgnBlt
 SeekAB_RgnBlt:
@@ -421,7 +421,7 @@ SeekAB_RgnBlt:
         BEQ.S     SeekOK_RgnBlt                 ; no: the mask stays correct
         MOVEA.L   -rbStateA+scanBuf(A6),A0
         MOVEA.L   -rbStateB+scanBuf(A6),A1
-        BRA.S     SEEKMASK_RgnBlt.and2
+        BRA.S     SEEKMASK_RgnBlt.CPY2BUF
 SeekAC_RgnBlt:
         LEA       -rbStateA(A6),A1
         JSR       SeekRgn(PC)
@@ -432,7 +432,7 @@ SeekAC_RgnBlt:
         BEQ.S     SeekOK_RgnBlt                 ; no change
         MOVEA.L   -rbStateA+scanBuf(A6),A0
         MOVEA.L   -rbStateC+scanBuf(A6),A1
-        BRA.S     SEEKMASK_RgnBlt.and2
+        BRA.S     SEEKMASK_RgnBlt.CPY2BUF
 SeekBC_RgnBlt:
         LEA       -rbStateB(A6),A1
         JSR       SeekRgn(PC)
@@ -444,14 +444,14 @@ SeekBC_RgnBlt:
         MOVEA.L   -rbStateB+scanBuf(A6),A0
         MOVEA.L   -rbStateC+scanBuf(A6),A1
         ; 2 regions: mask = region 1 AND region 2.
-SEEKMASK_RgnBlt.and2:
+SEEKMASK_RgnBlt.CPY2BUF:
         MOVEA.L   -rbMaskBuf(A6),A2
         MOVE.W    -rbBufSize(A6),D1
-SEEKMASK_RgnBlt.loop2:
-        MOVE.L    (A0)+,D0
+SEEKMASK_RgnBlt.BCLOOP:
+        MOVE.L    (A0)+,D0                      ; AND of 2 buffers
         AND.L     (A1)+,D0
         MOVE.L    D0,(A2)+
-        DBF       D1,SEEKMASK_RgnBlt.loop2
+        DBF       D1,SEEKMASK_RgnBlt.BCLOOP
 SeekOK_RgnBlt:
         RTS
 SeekABC_RgnBlt:
@@ -464,20 +464,20 @@ SeekABC_RgnBlt:
         LEA       -rbStateC(A6),A1
         JSR       SeekRgn(PC)
         OR.W      (SP)+,D1
-        BEQ.S     SEEKMASK_RgnBlt.same          ; no change
+        BEQ.S     SEEKMASK_RgnBlt.ABCDONE       ; no change
         ; 3 regions: mask = region A AND region B AND region C.
         MOVEA.L   -rbStateA+scanBuf(A6),A0
         MOVEA.L   -rbStateB+scanBuf(A6),A1
         MOVEA.L   -rbStateC+scanBuf(A6),A2
         MOVEA.L   -rbMaskBuf(A6),A3
         MOVE.W    -rbBufSize(A6),D1
-SEEKMASK_RgnBlt.loop3:
-        MOVE.L    (A0)+,D0
+SEEKMASK_RgnBlt.ABCLOOP:
+        MOVE.L    (A0)+,D0                      ; AND of 3 buffers
         AND.L     (A1)+,D0
         AND.L     (A2)+,D0
         MOVE.L    D0,(A3)+
-        DBF       D1,SEEKMASK_RgnBlt.loop3
-SEEKMASK_RgnBlt.same:
+        DBF       D1,SEEKMASK_RgnBlt.ABCLOOP
+SEEKMASK_RgnBlt.ABCDONE:
         RTS
 RgnBltModes:
         ; The loops of RgnBlt for one row. The index is the mode without bit 2 (bit 2 only inverts),

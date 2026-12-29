@@ -22,8 +22,8 @@ StuffHex:
         ADDQ.W    #8,SP
         MOVE.B    (A0)+,D2
         ANDI.W    #$FE,D2                       ; an even number of digits
-        BEQ.S     StuffHex.done                 ; none
-StuffHex.nextByte:
+        BEQ.S     StuffHex.ENDHEX               ; none
+StuffHex.HEXLOOP:
         BSR.S     NextHex
         MOVE.B    D0,D1
         BSR.S     NextHex
@@ -31,8 +31,8 @@ StuffHex.nextByte:
         ADD.B     D0,D1
         MOVE.B    D1,(A1)+
         SUBQ.W    #2,D2
-        BNE.S     StuffHex.nextByte
-StuffHex.done:
+        BNE.S     StuffHex.HEXLOOP
+StuffHex.ENDHEX:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -50,8 +50,8 @@ StuffHex.done:
 NextHex:
         MOVE.B    (A0)+,D0
         CMPI.B    #$39,D0                       ; '9'
-        BLE.S     NextHex.digit                 ; a digit: the low 4 bits are the number
+        BLE.S     NextHex.SMALL                 ; a digit: the low 4 bits are the number
         ADDI.B    #9,D0                         ; A is $41 and a is $61: add 9 to get 10 in the low 4 bits
-NextHex.digit:
+NextHex.SMALL:
         ANDI.B    #$F,D0
         RTS

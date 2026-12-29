@@ -28,10 +28,10 @@ InitOval:
         MOVE.W    (A0),(A1)                     ; OVALTOP = top
         MOVE.W    bottom(A0),OVALBOT(A1)
         TST.W     D2
-        BPL.S     InitOval.height
+        BPL.S     InitOval.OK1
         CLR.W     D2                            ; the minimum is 0
-InitOval.height:
-        TST.W     D1
+InitOval.OK1:
+        TST.W     D1                            ; the same for the height
         BPL.S     InitOval.limits
         CLR.W     D1
 InitOval.limits:

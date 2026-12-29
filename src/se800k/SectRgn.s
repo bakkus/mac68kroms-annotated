@@ -110,35 +110,35 @@ DoRgnOp.copyA:
         MOVE.L    A2,-(SP)                      ; srcRgnA
         MOVE.L    A4,-(SP)                      ; dstRgn
         JSR       CopyRgn(PC)
-        BRA.S     DoRgnOp.toExit
+        BRA.S     DoRgnOp.JDONE
 DoRgnOp.setEmpty:
         MOVE.L    A4,-(SP)
         JSR       SetEmptyRgn(PC)
-        BRA.S     DoRgnOp.toExit
+        BRA.S     DoRgnOp.JDONE
         ; Easy case 2: A minus B, where B is empty. The result is A.
 DoRgnOp.notSame:
         MOVEA.L   (A2),A0                       ; A0 = data of A
         MOVEA.L   (A3),A1                       ; A1 = data of B
         CMP.W     D7,D5
-        BGT.S     DoRgnOp.unionOrXor            ; union or exclusive OR
-        BLT.S     DoRgnOp.trySect               ; intersection
+        BGT.S     DoRgnOp.UNIXOR                ; union or exclusive OR
+        BLT.S     DoRgnOp.BBOXES                ; intersection
         MOVE.W    rgnBBox+left(A1),D0
         CMP.W     rgnBBox+right(A1),D0
         BGE.S     DoRgnOp.copyA                 ; B is empty
         ; Easy case 3: intersection or difference, and the bounds do not touch. The intersection is
         ; empty, the difference is A.
-DoRgnOp.trySect:
+DoRgnOp.BBOXES:
         PEA       rgnBBox(A0)
         PEA       rgnBBox(A1)
         MOVE.W    D7,-(SP)                      ; 2 rectangles
         PEA       -dopMinRect(A6)               ; the intersection of the bounds
         JSR       RSect(PC)
-        BNE.S     DoRgnOp.touch                 ; the bounds touch
+        BNE.S     DoRgnOp.NOTEMPTY              ; the bounds touch
         TST.W     D5                            ; intersection?
         BEQ.S     DoRgnOp.setEmpty
         BRA.S     DoRgnOp.copyA
         ; Easy case 4: the intersection of 2 rectangles. RSect calculated it above.
-DoRgnOp.touch:
+DoRgnOp.NOTEMPTY:
         MOVEA.L   (A2),A0
         MOVEA.L   (A3),A1
         TST.W     D5
@@ -151,11 +151,11 @@ DoRgnOp.touch:
         MOVE.L    A4,-(SP)                      ; dstRgn
         PEA       -dopMinRect(A6)
         JSR       RectRgn(PC)
-DoRgnOp.toExit:
+DoRgnOp.JDONE:
         BRA.S     DoRgnOp.exit                  ; the exit is too far for the short branches above
         ; Easy case 5: union or exclusive OR, and one region is empty. The result is the other
         ; region.
-DoRgnOp.unionOrXor:
+DoRgnOp.UNIXOR:
         MOVE.W    rgnBBox+left(A1),D0
         CMP.W     rgnBBox+right(A1),D0
         BGE.S     DoRgnOp.copyA                 ; B is empty

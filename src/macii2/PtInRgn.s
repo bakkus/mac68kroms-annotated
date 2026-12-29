@@ -44,14 +44,14 @@ PtInRgn.notRect:
 PtInRgn.nextRow:
         CMP.W     (A0)+,D2                      ; v of the row
         BLT.S     PtInRgn.done                  ; below the pixel: end
-PtInRgn.nextPoint:
+PtInRgn.NEXTHOR:
         MOVE.W    (A0)+,D0                      ; h
         CMPI.W    #$7FFF,D0                     ; end mark of the row
         BEQ.S     PtInRgn.nextRow
         CMP.W     D1,D0
-        BGT.S     PtInRgn.nextPoint             ; to the right of the pixel: ignore the point
+        BGT.S     PtInRgn.NEXTHOR               ; to the right of the pixel: ignore the point
         NOT.W     D3                            ; change the state
-        BRA.S     PtInRgn.nextPoint
+        BRA.S     PtInRgn.NEXTHOR
 PtInRgn.done:
         NEG.B     D3                            ; -1 becomes 1, TRUE in Pascal
         MOVE.B    D3,pigResult(A6)

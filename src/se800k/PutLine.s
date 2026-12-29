@@ -42,15 +42,15 @@ PutLine:
         ; smaller distance + 1.
         MOVE.W    D2,D0
         SUB.W     D4,D0
-        BPL.S     PutLine.widthKnown
+        BPL.S     PutLine.DHPOS
         NEG.W     D0
-PutLine.widthKnown:
-        MOVE.W    plPt1+v(SP),D1
+PutLine.DHPOS:
+        MOVE.W    plPt1+v(SP),D1                ; D0 = the width
         SUB.W     plPt2+v(SP),D1
-        BPL.S     PutLine.heightKnown
+        BPL.S     PutLine.DVPOS
         NEG.W     D1
-PutLine.heightKnown:
-        CMP.W     D1,D0
+PutLine.DVPOS:
+        CMP.W     D1,D0                         ; D1 = the height
         BLE.S     PutLine.smaller
         MOVE.W    D1,D0
 PutLine.smaller:
@@ -82,10 +82,10 @@ PutLine.sizeGood:
         MOVE.W    D4,(A3)+
         BRA.S     PutLine.saveIndex
 PutLine.slanted:
-        BGT.S     PutLine.sorted                ; pt1 is at the top
+        BGT.S     PutLine.NOSWAP                ; pt1 is at the top
         EXG       D1,D3
         EXG       D2,D4
-PutLine.sorted:
+PutLine.NOSWAP:
         MOVE.W    D1,D6                         ; D6 = the row
         ; D7 = slope, the horizontal change for each row, a Fixed number.
         CLR.L     -(SP)                         ; space for the result
@@ -121,21 +121,21 @@ PutLine.toLeft:
 PutLine.adjusted:
         MOVE.W    D2,D5                         ; D5 = the coordinate at the last point
         ; For each row: if the integer part changed, add the 2 ends of a horizontal step.
-PutLine.nextRow:
+PutLine.LOOP:
         SWAP      D1
         CMP.W     D1,D5
-        BEQ.S     PutLine.noStep                ; no step in this row
+        BEQ.S     PutLine.NOCHNG                ; no step in this row
         MOVE.W    D6,(A3)+                      ; from the last coordinate
         MOVE.W    D5,(A3)+
         MOVE.W    D1,D5
         MOVE.W    D6,(A3)+                      ; to the new one
         MOVE.W    D5,(A3)+
-PutLine.noStep:
-        SWAP      D1
+PutLine.NOCHNG:
+        SWAP      D1                            ; the next row
         ADDQ.W    #1,D6
         ADD.L     D7,D1
         CMP.W     D6,D3                         ; at the bottom?
-        BNE.S     PutLine.nextRow
+        BNE.S     PutLine.LOOP
         ; The last step goes to the accurate end of the line. Thus lines that touch at an end make a
         ; closed outline.
         CMP.W     D4,D5

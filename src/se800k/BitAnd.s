@@ -72,12 +72,12 @@ BitOr:
 BitShift:
         MOVEA.L   (SP)+,A0
         MOVE.W    (SP)+,D1
-        BPL.S     BitShift.left                 ; positive: to the left
+        BPL.S     BitShift.SHLEFT               ; positive: to the left
         NEG.W     D1
         MOVE.L    (SP)+,D0
         LSR.L     D1,D0
         BRA.S     BitOpDone
-BitShift.left:
+BitShift.SHLEFT:
         MOVE.L    (SP)+,D0
         LSL.L     D1,D0
 BitOpDone:

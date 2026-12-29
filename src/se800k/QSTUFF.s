@@ -69,7 +69,7 @@ Dequeue.next:
         BRA.S     Dequeue.done
 Dequeue.found:
         CMPA.L    A2,A3
-        BNE.S     Dequeue.inside                ; it is not the first element
+        BNE.S     Dequeue.QUNLINK               ; it is not the first element
         MOVE.L    (A2),qHead(A1)                ; remove the first element
         BNE.S     Dequeue.removed               ; there are more elements
         CLR.L     qTail(A1)                     ; the queue is empty
@@ -79,7 +79,7 @@ Dequeue.done:
         MOVEM.L   (SP)+,A2-A3
         MOVE.W    (SP)+,SR
         RTS
-Dequeue.inside:
+Dequeue.QUNLINK:
         MOVE.L    (A3),(A2)                     ; the element before it points to the element after it
         CMPA.L    qTail(A1),A3
         BNE.S     Dequeue.removed               ; it is not the last element

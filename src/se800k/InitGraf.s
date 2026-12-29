@@ -23,10 +23,10 @@ InitGraf:
         CLR.B     QDExist                       ; 0: QuickDraw is ready
         LEA       lastGrafGlob(A4),A0
         LEA       thePort+4(A4),A1
-InitGraf.clear:
+InitGraf.CLRLP:
         CLR.W     (A0)+                         ; thePort also becomes 0: no port
         CMPA.L    A1,A0
-        BNE.S     InitGraf.clear
+        BNE.S     InitGraf.CLRLP
         ; Make wideOpen, a region with all coordinates. It is a handle that the Memory Manager does
         ; not know: the master pointer and the data are in the globals.
         LEA       wideData(A4),A4

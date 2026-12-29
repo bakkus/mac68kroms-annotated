@@ -260,14 +260,14 @@ TextBox:
         MOVEA.L   TBText(A6),A0
         MOVE.L    TBLength(A6),D0
         BLT.W     TextBox.exit                  ; negative length: no work
-        BEQ.S     TextBox.oneLine               ; no text: only erase the box
+        BEQ.S     TextBox.NoZeroScan            ; no text: only erase the box
         ; Look for a Return character.
 TextBox.findCR:
         CMPI.B    #$D,(A0)+
         BEQ.S     TextBox.useTextEdit           ; use TextEdit
         SUBQ.L    #1,D0
         BNE.S     TextBox.findCR
-TextBox.oneLine:
+TextBox.NoZeroScan:
         SUBQ.W    #2,SP                         ; D3 = width of the text
         MOVE.L    TBText(A6),-(SP)
         CLR.W     -(SP)

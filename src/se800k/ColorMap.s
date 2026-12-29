@@ -28,27 +28,28 @@ ColorMap:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         MOVE.L    A0,D0
-        BEQ.S     ColorMap.done                 ; no port
+        BEQ.S     ColorMap.COLOROK              ; no port
         BTST      #0,D0
-        BNE.S     ColorMap.done                 ; an odd address is not a port
+        BNE.S     ColorMap.COLOROK              ; an odd address is not a port
         MOVE.W    colrBit(A0),D2
-        BMI.S     ColorMap.done                 ; negative: no color
+        BMI.S     ColorMap.COLOROK              ; negative: no color
         MOVE.W    8+20(SP),D3                   ; the mode
         MOVEQ     #3,D0                         ; bits 0-1: 0 = copy, 1 = OR, 2 = XOR, 3 = BIC
         AND.W     D3,D0
         BEQ.S     ColorMap.copy
         CMPI.W    #2,D0
-        BEQ.S     ColorMap.done
-        BGT.S     ColorMap.bic
+        BEQ.S     ColorMap.COLOROK
+        BGT.S     ColorMap.BICMODE
         ; An OR mode uses only the foreground color.
+ColorMap.ORMODE:
         MOVE.L    fgColor(A0),D1
 ColorMap.testBit:
         BTST      D2,D1
-        BNE.S     ColorMap.done                 ; the mode is correct for this plane
+        BNE.S     ColorMap.COLOROK              ; the mode is correct for this plane
         EORI.W    #2,D3                         ; OR becomes BIC, BIC becomes OR
         BRA.S     ColorMap.newMode
         ; A BIC mode uses only the background color.
-ColorMap.bic:
+ColorMap.BICMODE:
         MOVE.L    bkColor(A0),D1
         NOT.L     D1                            ; the test for BIC is the opposite
         BRA.S     ColorMap.testBit
@@ -58,23 +59,24 @@ ColorMap.copy:
         MOVE.L    bkColor(A0),D1
         BTST      D2,D0
         BEQ.S     ColorMap.fore0                ; foreground bit 0
+ColorMap.FORE1:
         BTST      D2,D1
-        BEQ.S     ColorMap.done                 ; 1 and 0: no change
+        BEQ.S     ColorMap.COLOROK              ; 1 and 0: no change
         MOVEQ     #patCopy,D3                   ; 1 and 1: all ones
-ColorMap.useBlack:
+ColorMap.USEPAT:
         MOVEA.L   GrafGlobals(A5),A0
         LEA       black(A0),A0
         MOVE.L    A0,4+20(SP)                   ; the pattern
         BRA.S     ColorMap.newMode
 ColorMap.fore0:
         BTST      D2,D1
-        BNE.S     ColorMap.invert               ; 0 and 1: invert
+        BNE.S     ColorMap.INVMODE              ; 0 and 1: invert
         MOVEQ     #notPatCopy,D3                ; 0 and 0: all zeros
-        BRA.S     ColorMap.useBlack
-ColorMap.invert:
+        BRA.S     ColorMap.USEPAT
+ColorMap.INVMODE:
         EORI.W    #4,D3                         ; bit 2 of a mode inverts the source or the pattern
 ColorMap.newMode:
         MOVE.W    D3,8+20(SP)
-ColorMap.done:
+ColorMap.COLOROK:
         MOVEM.L   (SP)+,D0-D3/A0
         RTS

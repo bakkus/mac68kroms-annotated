@@ -85,13 +85,13 @@ MakeMask:
         MOVEA.L   mkDstPtr(A6),A2
         MOVEQ     #-1,D0
         MOVE.W    mkHeight(A6),D3
-CalcMask.blackRow:
+CalcMask.BLACK1:
         MOVE.W    D5,D2
-CalcMask.blackWord:
+CalcMask.BLACK2:
         MOVE.W    D0,(A2)+
-        DBF       D2,CalcMask.blackWord
+        DBF       D2,CalcMask.BLACK2
         ADDA.W    D1,A2
-        DBF       D3,CalcMask.blackRow
+        DBF       D3,CalcMask.BLACK1
         ; For SeedFill, put paint on the seed dot.
         MOVE.W    mkSeedV(A6),D0
         BLT.S     CalcMask.noSeed               ; no seed
@@ -107,14 +107,14 @@ CalcMask.blackWord:
 CalcMask.noSeed:
         MOVE.L    mkEdge(A6),D6
         MOVE.W    D5,D1
-CalcMask.edgeWord:
-        MOVE.W    D6,-(SP)
-        DBF       D1,CalcMask.edgeWord
+CalcMask.NEXTBUF:
+        MOVE.W    D6,-(SP)                      ; one word of the edge
+        DBF       D1,CalcMask.NEXTBUF
         MOVEA.L   mkSrcPtr(A6),A0
         MOVEA.L   mkDstPtr(A6),A2
         ; Each cycle starts here. A0 = source row, A2 = destination row, and A1 = the row before it
         ; in the direction of the cycle.
-CalcMask.nextPass:
+CalcMask.NXTPASS:
         SF        D7                            ; D7 = 0: no change
         MOVE.W    mkHeight(A6),D4
         MOVEA.L   SP,A1                         ; before the first row, there is the edge
@@ -123,72 +123,72 @@ CalcMask.nextPass:
 CalcMask.nextRow:
         MOVE.L    D6,D1                         ; at the left of the row, there is the edge
         MOVE.W    D5,D3
-CalcMask.rightWord:
-        MOVE.W    (A2),D1
-        BNE.S     CalcMask.rightWork            ; not full of paint
+CalcMask.RNEXT:
+        MOVE.W    (A2),D1                       ; the next word at the right
+        BNE.S     CalcMask.RDSTOK               ; not full of paint
         ADDQ.W    #2,A0
         ADDQ.W    #2,A1
         ADDQ.W    #2,A2
         SWAP      D1                            ; all paint: go to the next word
-        DBF       D3,CalcMask.rightWord
-        BRA.W     CalcMask.leftHalf             ; end of the row
-CalcMask.rightWork:
+        DBF       D3,CalcMask.RNEXT
+        BRA.W     CalcMask.LSMEAR               ; end of the row
+CalcMask.RDSTOK:
         MOVE.W    (A0)+,D2                      ; D2 = the source
         AND.W     (A1)+,D1                      ; paint from the row before
         OR.W      D2,D1                         ; but black dots get no paint
-        BRA.S     CalcMask.rightTry
+        BRA.S     CalcMask.RSTART
         ; Move the paint one dot to the right, until this makes no change. LSR.L also moves the
         ; lowest bit of the high word into this word.
-CalcMask.rightMore:
+CalcMask.RMORE:
         MOVE.W    D0,D1
-CalcMask.rightTry:
+CalcMask.RSTART:
         MOVE.L    D1,D0
         LSR.L     #1,D0                         ; the dots one to the right
         AND.W     D1,D0                         ; a dot gets paint from its left side
         OR.W      D2,D0                         ; but not a black dot
         CMP.W     D1,D0
-        BNE.S     CalcMask.rightMore            ; a change: again
+        BNE.S     CalcMask.RMORE                ; a change: again
         CMP.W     (A2),D1
-        BEQ.S     CalcMask.rightSame            ; the same as before this cycle
+        BEQ.S     CalcMask.RSAME                ; the same as before this cycle
         ST        D7                            ; something changed: one more cycle is necessary
-CalcMask.rightSame:
+CalcMask.RSAME:
         MOVE.W    D1,(A2)+
         SWAP      D1                            ; this result is for the word at the right
-        DBF       D3,CalcMask.rightWord
+        DBF       D3,CalcMask.RNEXT
         ; Back to the left, in the same row. The high word of D1 is now the word at the right. ROL.L
         ; moves its highest bit into bit 0.
-CalcMask.leftHalf:
+CalcMask.LSMEAR:
         MOVE.L    D6,D1
         MOVE.W    D5,D3
-CalcMask.leftWord:
-        MOVE.W    -(A2),D1
-        BNE.S     CalcMask.leftWork             ; not full of paint
+CalcMask.LNEXT:
+        MOVE.W    -(A2),D1                      ; the next word at the left
+        BNE.S     CalcMask.LDSTOK               ; not full of paint
         SUBQ.W    #2,A0
         SUBQ.W    #2,A1
         SWAP      D1
-        DBF       D3,CalcMask.leftWord
+        DBF       D3,CalcMask.LNEXT
         BRA.S     CalcMask.rowDone              ; start of the row
-CalcMask.leftWork:
+CalcMask.LDSTOK:
         MOVE.W    -(A0),D2
         AND.W     -(A1),D1                      ; paint from the row before
         OR.W      D2,D1                         ; but black dots get no paint
-        BRA.S     CalcMask.leftTry
-CalcMask.leftMore:
+        BRA.S     CalcMask.LSTART
+CalcMask.LMORE:
         MOVE.W    D0,D1
-CalcMask.leftTry:
+CalcMask.LSTART:
         MOVE.L    D1,D0
         ROL.L     #1,D0
         AND.W     D1,D0                         ; a dot gets paint from its right side
         OR.W      D2,D0
         CMP.W     D1,D0
-        BNE.S     CalcMask.leftMore             ; a change: again
+        BNE.S     CalcMask.LMORE                ; a change: again
         CMP.W     (A2),D1
-        BEQ.S     CalcMask.leftSame             ; the same
+        BEQ.S     CalcMask.LSAME                ; the same
         ST        D7                            ; one more cycle is necessary
         MOVE.W    D1,(A2)
-CalcMask.leftSame:
+CalcMask.LSAME:
         SWAP      D1
-        DBF       D3,CalcMask.leftWord
+        DBF       D3,CalcMask.LNEXT
 CalcMask.rowDone:
         ADDA.W    mkSrcRow(A6),A0
         ADDA.W    mkDstRow(A6),A2
@@ -202,20 +202,20 @@ CalcMask.rowDone:
         ADDA.W    mkSrcRow(A6),A0
         ADDA.W    mkDstRow(A6),A2               ; back to the last row
         TST.B     D7
-        BNE.W     CalcMask.nextPass             ; a change: one more cycle
+        BNE.W     CalcMask.NXTPASS              ; a change: one more cycle
         ; CalcMask is complete. For SeedFill, invert the result: 1 = paint.
         TST.W     D6
         BPL.S     CalcMask.exit                 ; edge = 0: CalcMask
         MOVE.W    -mkDstBump(A6),D1
         MOVEA.L   mkDstPtr(A6),A2
         MOVE.W    mkHeight(A6),D3
-CalcMask.invertRow:
+CalcMask.INVERT1:
         MOVE.W    D5,D2
-CalcMask.invertWord:
+CalcMask.INVERT2:
         NOT.W     (A2)+
-        DBF       D2,CalcMask.invertWord
+        DBF       D2,CalcMask.INVERT2
         ADDA.W    D1,A2
-        DBF       D3,CalcMask.invertRow
+        DBF       D3,CalcMask.INVERT1
 CalcMask.exit:
         MOVEA.L   -mkSaveStk(A6),SP             ; removes the edge row too
         MOVEM.L   (SP)+,D3-D7/A2-A4

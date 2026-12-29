@@ -70,13 +70,13 @@ PutRgn.notRect:
         LEA       rgnData(A0),A0
 PutRgn.nextRow:
         MOVE.L    (A0)+,D7                      ; v and the first h
-PutRgn.nextPair:
+PutRgn.NXTHOR:
         MOVE.L    D7,(A1)+                      ; left point
         MOVE.W    (A0)+,D7                      ; right h
         MOVE.L    D7,(A1)+                      ; right point
         MOVE.W    (A0)+,D7                      ; left h of the next pair
         CMPI.W    #$7FFF,D7                     ; end mark of the row
-        BNE.S     PutRgn.nextPair
+        BNE.S     PutRgn.NXTHOR
         CMPI.W    #$7FFF,(A0)                   ; end mark of the region
         BNE.S     PutRgn.nextRow
 PutRgn.done:

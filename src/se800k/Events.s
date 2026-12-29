@@ -73,14 +73,14 @@ Events.findFree:
         CMP.W     (A0),D1
         DBEQ      D2,Events.findFree
         LEA       EventQueue,A1                 ; LEA does not change the condition codes
-        BEQ.S     Events.haveBuffer             ; the buffer is free
+        BEQ.S     Events.GotEvtElement          ; the buffer is free
         ; No free buffer. Remove the first event. If the queue has more than one, its last element
         ; does not change.
         MOVEA.L   qHead(A1),A0
         MOVE.L    (A0),qHead(A1)
         ADDQ.L    #evtQWhat,A0
-Events.haveBuffer:
-        MOVE.W    (SP)+,(A0)
+Events.GotEvtElement:
+        MOVE.W    (SP)+,(A0)                    ; a free buffer
         MOVE.L    (SP)+,evtMessage(A0)
         BSR.S     FillRecord                    ; the time, the mouse and the modifiers
         SUBQ.L    #evtQWhat,A0

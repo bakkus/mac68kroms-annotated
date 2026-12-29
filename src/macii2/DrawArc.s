@@ -211,11 +211,11 @@ DrawArc.pattern:
         CMP.L     (A0)+,D0                      ; are the 2 long words the same?
         BNE.S     DrawArc.angles
         NOT.L     D0
-        BEQ.S     DrawArc.solid                 ; all ones: black
+        BEQ.S     DrawArc.YESFLAG               ; all ones: black
         NOT.L     D0
         BNE.S     DrawArc.angles                ; not all zeros: not white
         EORI.W    #4,-qfLocMode(A6)             ; white: the opposite mode with black gives the same
-DrawArc.solid:
+DrawArc.YESFLAG:
         ST        -qaFast(A6)                   ; the loops are fast: no mask and no pattern
         MOVEQ     #7,D0
         AND.W     -qfLocMode(A6),D0
@@ -234,12 +234,12 @@ DrawArc.angles:
         CLR.B     -qaSkipFlag(A6)
         MOVE.W    daArcAngle(A6),D0
         BEQ.W     GOHOME_DrawArc                ; an arc of 0 degrees
-        BPL.S     DrawArc.positive
+        BPL.S     DrawArc.POSANG
         ADD.W     D0,daStart(A6)                ; negative: start at the other end
         NEG.W     D0
         MOVE.W    D0,daArcAngle(A6)
-DrawArc.positive:
-        CMPI.W    #360,D0
+DrawArc.POSANG:
+        CMPI.W    #360,D0                       ; the angle is positive
         SLT       -qaArcFlag(A6)
         BGE.W     DrawArc.ovals                 ; a full oval: line1 and line2 are not necessary
         MOVE.W    daStart(A6),D0
@@ -247,16 +247,16 @@ DrawArc.positive:
         DIVS.W    #360,D0
         SWAP      D0                            ; the remainder
         TST.W     D0
-        BPL.S     DrawArc.start
+        BPL.S     DrawArc.STARTOK
         ADDI.W    #360,D0
-DrawArc.start:
-        MOVE.W    D0,daStart(A6)
+DrawArc.STARTOK:
+        MOVE.W    D0,daStart(A6)                ; the start is from 0 to 359
         ADD.W     daArcAngle(A6),D0
         CMPI.W    #360,D0
-        BLT.S     DrawArc.stop
+        BLT.S     DrawArc.STOPOK
         SUBI.W    #360,D0
-DrawArc.stop:
-        MOVE.W    D0,-qaStopAngle(A6)
+DrawArc.STOPOK:
+        MOVE.W    D0,-qaStopAngle(A6)           ; the stop is from 0 to 359
         ; Find the center and the size of the rectangle.
         MOVEA.L   daDstRect(A6),A0
         MOVE.W    (A0),D0
@@ -351,12 +351,12 @@ DrawArc.flag2:
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
         BGT.S     DrawArc.ovals                 ; more than 180: it is in the two parts
-        BLT.S     DrawArc.small
+        BLT.S     DrawArc.ACUTE
         CMPI.W    #90,daStart(A6)
         SEQ       -qaSkipFlag(A6)
         BRA.S     DrawArc.ovals
-DrawArc.small:
-        MOVE.W    -qaFlag1(A6),D0
+DrawArc.ACUTE:
+        MOVE.W    -qaFlag1(A6),D0               ; less than 180 degrees
         OR.W      -qaFlag2(A6),D0
         SPL       -qaSkipFlag(A6)               ; the sign is positive only if no flag is negative
         ; Prepare the outer oval.
@@ -444,9 +444,9 @@ NOTSCREEN_DrawArc:
         LSL.W     D5,D0                         ; * the depth
         SUBQ.W    #1,D0
         MOVE.W    D0,-qfBufSize(A6)
-DrawArc.clear:
+DrawArc.CLRMASK:
         CLR.L     -(SP)                         ; the mask is on the stack
-        DBF       D0,DrawArc.clear
+        DBF       D0,DrawArc.CLRMASK
         MOVE.L    SP,-qfRgnBuf(A6)
         ; Prepare each region that is not a rectangle. A rectangle gets a state that is correct for
         ; all rows.
@@ -587,10 +587,10 @@ INITONE_DrawArc.begin:
         MOVE.W    D7,-qfVert(A6)
 NEXTROW_DrawArc:
         CMP.W     -qaSkipTop(A6),D7
-        BLT.S     INITONE_DrawArc.bump          ; in the top corners
+        BLT.S     INITONE_DrawArc.YESBUMP       ; in the top corners
         CMP.W     -qaSkipBot(A6),D7
         BLT.S     INITONE_DrawArc.nobump        ; straight sides: no change
-INITONE_DrawArc.bump:
+INITONE_DrawArc.YESBUMP:
         MOVE.W    D7,-(SP)                      ; BumpOval changes D7
         MOVE.W    D7,D0
         LEA       -qaOuter(A6),A3

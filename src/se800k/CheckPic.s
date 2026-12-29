@@ -79,7 +79,7 @@ CheckPic.clip:
         MOVE.L    picClipRgn(A4),-(SP)
         JSR       EqualRgn(PC)
         TST.B     (SP)+
-        BNE.S     CheckPic.record               ; no change
+        BNE.S     CheckPic.CLIPOK               ; no change
         ; The arguments of CopyRgn. A4 is not correct after the calls.
         MOVE.L    clipRgn(A3),-(SP)
         MOVE.L    picClipRgn(A4),-(SP)
@@ -88,7 +88,7 @@ CheckPic.clip:
         MOVE.L    clipRgn(A3),-(SP)
         JSR       PutPicRgn(PC)
         JSR       CopyRgn(PC)                   ; picClipRgn = clipRgn
-CheckPic.record:
+CheckPic.CLIPOK:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals again
         MOVEQ     #1,D0                         ; flags = GT
 CheckPic.exit:

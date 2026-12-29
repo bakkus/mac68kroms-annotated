@@ -37,7 +37,7 @@ DrawSlab.leftOK:
         MOVE.W    right(A3),D2
 DrawSlab.rightOK:
         CMP.W     D2,D1
-        BGE.S     DrawSlab.empty                ; no pixels are in the rectangle
+        BGE.S     DrawSlab.DONESLAB             ; no pixels are in the rectangle
         ; Get the masks for the edges and the number of words.
         MOVEQ     #$F,D3
         MOVE.W    D1,D0
@@ -55,7 +55,7 @@ DrawSlab.rightOK:
         ADDA.W    D0,A2                         ; the first word in the mask
         TST.W     D2
         JMP       (A4)                          ; the loop uses these condition codes
-DrawSlab.empty:
+DrawSlab.DONESLAB:
         RTS
 SlabCopyLast:
         ; The 4 loops for the modes have their entry at the end, at the test of the number of words.
@@ -216,17 +216,17 @@ SlabMode.loops:                                 ; the distance back to each loop
 ; Apple: QuickDraw/Classic/Util.m.a:820-831
 ;---------------------------------------------------------------------------------------------------
 FAST8:
-        BEQ.S     FAST8.oneWord                 ; all pixels are in one word
+        BEQ.S     FAST8.MERGE8                  ; all pixels are in one word
         OR.W      D1,(A1)+
         SUBQ.W    #2,D2
-        BLT.S     FAST8.lastWord                ; no full word
+        BLT.S     FAST8.LAST8                   ; no full word
         MOVEQ     #-1,D1
-FAST8.fullWord:
+FAST8.LOOP8:
         MOVE.W    D1,(A1)+
-        DBF       D2,FAST8.fullWord
-FAST8.oneWord:
+        DBF       D2,FAST8.LOOP8
+FAST8.MERGE8:
         AND.W     D1,D3                         ; after the loop, D1 is all ones: no change to D3
-FAST8.lastWord:
+FAST8.LAST8:
         OR.W      D3,(A1)+
         RTS
 
@@ -241,17 +241,17 @@ FAST8.lastWord:
 ; Apple: QuickDraw/Classic/Util.m.a:834-845
 ;---------------------------------------------------------------------------------------------------
 FAST10:
-        BEQ.S     FAST10.oneWord                ; all pixels are in one word
+        BEQ.S     FAST10.MERGE10                ; all pixels are in one word
         EOR.W     D1,(A1)+
         SUBQ.W    #2,D2
-        BLT.S     FAST10.lastWord               ; no full word
-FAST10.fullWord:
+        BLT.S     FAST10.LAST10                 ; no full word
+FAST10.LOOP10:
         NOT.W     (A1)+
-        DBF       D2,FAST10.fullWord
-        BRA.S     FAST10.lastWord
-FAST10.oneWord:
-        AND.W     D1,D3
-FAST10.lastWord:
+        DBF       D2,FAST10.LOOP10
+        BRA.S     FAST10.LAST10
+FAST10.MERGE10:
+        AND.W     D1,D3                         ; one word: use the two masks
+FAST10.LAST10:
         EOR.W     D3,(A1)+
         RTS
 
@@ -266,18 +266,18 @@ FAST10.lastWord:
 ; Apple: QuickDraw/Classic/Util.m.a:848-861
 ;---------------------------------------------------------------------------------------------------
 FAST11:
-        BEQ.S     FAST11.oneWord                ; all pixels are in one word
+        BEQ.S     FAST11.MERGE11                ; all pixels are in one word
         NOT.W     D1
         AND.W     D1,(A1)+
         SUBQ.W    #2,D2
-        BLT.S     FAST11.lastWord               ; no full word
-FAST11.fullWord:
+        BLT.S     FAST11.LAST11                 ; no full word
+FAST11.LOOP11:
         CLR.W     (A1)+
-        DBF       D2,FAST11.fullWord
-        BRA.S     FAST11.lastWord
-FAST11.oneWord:
-        AND.W     D1,D3
-FAST11.lastWord:
+        DBF       D2,FAST11.LOOP11
+        BRA.S     FAST11.LAST11
+FAST11.MERGE11:
+        AND.W     D1,D3                         ; one word: use the two masks
+FAST11.LAST11:
         NOT.W     D3
         AND.W     D3,(A1)+
         RTS

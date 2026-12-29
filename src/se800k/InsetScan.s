@@ -26,39 +26,39 @@
 ;---------------------------------------------------------------------------------------------------
 InsetScan:
         TST.W     D2
-        BLT.S     InsetScan.larger              ; negative: larger
-InsetScan.smaller:
-        CMPI.W    #$7FFF,(A0)
+        BLT.S     InsetScan.OUTSET              ; negative: larger
+InsetScan.INSET:
+        CMPI.W    #$7FFF,(A0)                   ; each part becomes smaller
         BEQ.S     InsetScan.end
         MOVE.W    (A0)+,D0                      ; left
         MOVE.W    (A0)+,D1                      ; right
         ADD.W     D2,D0
         SUB.W     D2,D1
         CMP.W     D1,D0
-        BGE.S     InsetScan.smaller             ; no width: this part goes away
+        BGE.S     InsetScan.INSET               ; no width: this part goes away
         MOVE.W    D0,(A2)+
         MOVE.W    D1,(A2)+
-        BRA.S     InsetScan.smaller
-InsetScan.larger:
+        BRA.S     InsetScan.INSET
+InsetScan.OUTSET:
         MOVEA.W   #-$7FFF,A1                    ; A1 = right side of the last part
         BRA.S     InsetScan.check
-InsetScan.nextPart:
+InsetScan.OUTLOOP:
         MOVE.W    (A0)+,D0                      ; left
         MOVE.W    (A0)+,D1                      ; right
         ADD.W     D2,D0                         ; D2 is negative: left goes to the left
         SUB.W     D2,D1                         ; right goes to the right
         CMP.W     A1,D0
-        BGT.S     InsetScan.newPart             ; a space remains between the last part and this part
+        BGT.S     InsetScan.OUTOK               ; a space remains between the last part and this part
         SUBQ.W    #2,A2                         ; they touch: write over the last right side
-        BRA.S     InsetScan.putRight
-InsetScan.newPart:
-        MOVE.W    D0,(A2)+
-InsetScan.putRight:
-        MOVE.W    D1,(A2)+
+        BRA.S     InsetScan.OUTOK2
+InsetScan.OUTOK:
+        MOVE.W    D0,(A2)+                      ; a new part
+InsetScan.OUTOK2:
+        MOVE.W    D1,(A2)+                      ; its right side
         MOVEA.W   D1,A1
 InsetScan.check:
         CMPI.W    #$7FFF,(A0)
-        BNE.S     InsetScan.nextPart
+        BNE.S     InsetScan.OUTLOOP
 InsetScan.end:
         MOVE.W    #$7FFF,(A2)+                  ; end mark
         RTS

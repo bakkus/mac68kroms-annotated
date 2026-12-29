@@ -811,8 +811,8 @@ FmtFreqTbl:
 ;---------------------------------------------------------------------------------------------------
 SpdSeek:
         MOVE.B    badSpdInit(A1),badSpdCnt(A1)  ; for 8 new tries
-SpdSeek.try:
-        MOVE.W    sideTrack(A1),D6
+SpdSeek.CkDrift:
+        MOVE.W    sideTrack(A1),D6              ; one more try
         BSR.W     FmtVerSeek
         BSR.W     xGetDrv1
         MOVE.W    0(A1,D1.W),D6                 ; the track, or a negative error code
@@ -846,7 +846,7 @@ SpdSeek.adjust:
         SUB.W     D0,-(A2)                      ; correct the speed code of the class
         CLR.L     tSTblTicks(A2)                ; time of the last check = 0: not valid
         SUBQ.B    #1,badSpdCnt(A1)
-        BPL.S     SpdSeek.try
+        BPL.S     SpdSeek.CkDrift
 
 ;---------------------------------------------------------------------------------------------------
 ; SpdSeekErr                                                                                $03D574
@@ -900,7 +900,7 @@ FormatTrack.write:
         BEQ.S     FormatTrack.check             ; no error
         BSR.W     toEmptyPD
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
-        BRA.W     FormatTrack.exit              ; a write error: stop
+        BRA.W     FormatTrack.FTExit            ; a write error: stop
         ; Interrupts are off until here, thus this is the first mark after the end of the write.
         ; RdAddr calls GetDrv1, thus its count starts at the correct value: 1468 for an 800K drive
         ; or a SuperDrive, 1500 for a 400K drive. In the first SE, RdAddr gets an incorrect A1 and
@@ -928,28 +928,28 @@ FormatTrack.checked:
         BMI.S     FormatTrack.short
         EXT.L     D2
         DIVU.W    sectCnt(A1),D2                ; divide it by the number of sectors
-        BEQ.S     FormatTrack.sideDone          ; no change
+        BEQ.S     FormatTrack.FTExitOK          ; no change
         SUBQ.W    #1,D2
-        BEQ.S     FormatTrack.sideDone          ; only 1 for each sector: no change
+        BEQ.S     FormatTrack.FTExitOK          ; only 1 for each sector: no change
         ADDQ.W    #1,(A0)                       ; next time 1 more
-FormatTrack.sideDone:
-        BSR.W     xGetDrv1
+FormatTrack.FTExitOK:
+        BSR.W     xGetDrv1                      ; this side is complete
         BSET      #3,sideTrack(A1)              ; bit 11 of the word: side 1
         BNE.S     FormatTrack.good              ; side 1 is complete
         TST.B     twoSided(A1)
         BNE.S     FormatTrack                   ; format side 1
 FormatTrack.good:
         CLR.W     DskErr
-FormatTrack.exit:
+FormatTrack.FTExit:
         MOVE.W    DskErr,D0
         RTS
 FormatTrack.short:
         ADDQ.W    #1,D2
-        BEQ.S     FormatTrack.sideDone          ; only one sync group less: good
+        BEQ.S     FormatTrack.FTExitOK          ; only one sync group less: good
 FormatTrack.smaller:
         SUBQ.W    #1,(A0)
         CMPI.W    #minSync,(A0)
-        BLT.S     FormatTrack.exit              ; a smaller gap is not possible: an error
+        BLT.S     FormatTrack.FTExit            ; a smaller gap is not possible: an error
         BRA.S     FormatTrack.write
 
 ;---------------------------------------------------------------------------------------------------
@@ -1013,7 +1013,7 @@ DoFormat.wait2:
         DBF       D2,DoFormat.pair
         DBF       D3,DoFormat.group
         ; The gap before a sector.
-DoFormat.sector:
+DoFormat.WrNxtSect:
         MOVE.W    D1,D3
 DoFormat.gap:
         MOVEA.L   A1,A2
@@ -1059,7 +1059,7 @@ DoFormat.end:
         MOVE.B    (A2)+,(A3)
         DBF       D2,DoFormat.end
         SUBQ.W    #1,D0
-        BGT.S     DoFormat.sector
+        BGT.S     DoFormat.WrNxtSect
         MOVE.B    (A4),D0                       ; the state of the IWM
         MOVEQ     #0,D2
         BTST      #6,D0                         ; bit 6 = 0: the IWM had no byte to write
@@ -1164,11 +1164,11 @@ CtlVerify.power:
         MOVEQ     #4,D2                         ; 5 speed classes
         MOVE.W    #$7F,D4                       ; sector map: 7 bits, but 8 after the next instructions
         MOVEQ     #79,D6
-CtlVerify.class:
+CtlVerify.NxtVClass:
         LSL.W     #1,D4                         ; one sector more for each class
         ADDQ.W    #1,D4
         MOVEQ     #$F,D3                        ; 16 tracks in a class
-CtlVerify.track:
+CtlVerify.NxtVTrk:
         MOVEM.L   D2-D6,-(SP)
         BSR.W     FmtVerSeek
         MOVEM.L   (SP)+,D2-D6
@@ -1184,8 +1184,8 @@ CtlVerify.gcr:
 CtlVerify.tested:
         BNE.S     CtlVerify.exit
         SUBQ.W    #1,D6
-        DBF       D3,CtlVerify.track
-        DBF       D2,CtlVerify.class
+        DBF       D3,CtlVerify.NxtVTrk
+        DBF       D2,CtlVerify.NxtVClass
 CtlVerify.exit:
         BRA.W     FmtVerExit
 
@@ -1218,13 +1218,13 @@ VerTrack:
         MOVE.W    D3,smTries(A0)                ; the number of tries for side 0
         MOVE.L    (A0)+,(A0)+                   ; the same 2 words for side 1
         BCLR      #3,sideTrack(A1)              ; side 0
-VerTrack.next:
+VerTrack.VTLoop:
         MOVE.L    D1,D6                         ; jtRdAddr changes D1
         BSR.W     RdAddrSetup
         BPL.S     VerTrack.mark                 ; a good address mark
         BSR.S     toEmptyPD
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
-        BRA.S     VerTrack.exit
+        BRA.S     VerTrack.VTExit
 VerTrack.mark:
         LEA       sectSave(A1),A0
         MOVE.W    D2,(A0)+
@@ -1243,30 +1243,30 @@ VerTrack.read:
         BSR.W     RdData
         BSR.S     toEmptyPD
         TST.W     D0
-        BNE.S     VerTrack.exit                 ; an error
+        BNE.S     VerTrack.VTExit               ; an error
         LEA       sectSave(A1),A0
         MOVE.W    (A0)+,D2
         MOVE.W    (A0),D0
         BCLR      D2,D0                         ; this sector is good
         MOVE.W    D0,(A0)+
-        BEQ.S     VerTrack.sideDone             ; all sectors are good
+        BEQ.S     VerTrack.VTExitOK             ; all sectors are good
 VerTrack.tries:
         SUBQ.W    #1,(A0)
-        BNE.S     VerTrack.next
+        BNE.S     VerTrack.VTLoop
         MOVEQ     #verErr,D0
-        BRA.S     VerTrack.exit
-VerTrack.sideDone:
-        BSR.W     xGetDrv1
+        BRA.S     VerTrack.VTExit
+VerTrack.VTExitOK:
+        BSR.W     xGetDrv1                      ; this side is complete
         TST.B     twoSideFmt(A1,D1.W)
         BEQ.S     VerTrack.good                 ; a disk with one side
         BSET      #3,sideTrack(A1)              ; side 1
         BNE.S     VerTrack.good                 ; side 1 is complete
         ADDQ.W    #2,A0                         ; to the map and the tries for side 1
         MOVE.L    (A0),-(A0)                    ; copy them to the place for side 0
-        BRA.S     VerTrack.next
+        BRA.S     VerTrack.VTLoop
 VerTrack.good:
         MOVEQ     #0,D0
-VerTrack.exit:
+VerTrack.VTExit:
         ANDI.W    #$F8FF,SR                     ; let interrupts occur again
         MOVEM.L   (SP)+,D2-D6
         TST.W     D0

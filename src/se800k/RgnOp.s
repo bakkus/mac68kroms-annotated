@@ -70,16 +70,16 @@ RgnOp.haveProc:
         SUB.L     HeapEnd,D0                    ; free bytes between the heap and the stack
         SUBI.L    #$400,D0
         CMPI.L    #$C8,D0                       ; 200 bytes or more are free
-        BGE.S     RgnOp.divide
+        BGE.S     RgnOp.STKOK1
         MOVE.W    #$28,D0                       ; too small: 40 bytes for each buffer, with no more checks
-        BRA.S     RgnOp.allocate
-RgnOp.divide:
+        BRA.S     RgnOp.ALLOC
+RgnOp.STKOK1:
         DIVS.W    #5,D0
-        BVC.S     RgnOp.even                    ; no overflow: the result fits into a word
+        BVC.S     RgnOp.STKOK2                  ; no overflow: the result fits into a word
         MOVE.W    #$7530,D0                     ; the result is above 32767: 30000 bytes for each buffer
-RgnOp.even:
-        BCLR      #0,D0
-RgnOp.allocate:
+RgnOp.STKOK2:
+        BCLR      #0,D0                         ; an even number of bytes
+RgnOp.ALLOC:
         SUBA.W    D0,SP
         MOVE.L    SP,-ropScan1(A6)
         SUBA.W    D0,SP
@@ -200,14 +200,14 @@ UPDATEA.changes:
         MOVEA.L   -ropBufPtr(A6),A1
         MOVEA.L   -ropBufLimit(A6),A2
         MOVE.L    -ropVert(A6),D0
-        BRA.S     UPDATEA.checkSpace
+        BRA.S     UPDATEA.OUTTEST
 UPDATEA.nextPair:
         MOVE.W    (A0)+,D0                      ; left h
         MOVE.L    D0,(A1)+
         MOVE.W    (A0)+,D0                      ; right h
         MOVE.L    D0,(A1)+
-UPDATEA.checkSpace:
-        CMPA.L    A2,A1
+UPDATEA.OUTTEST:
+        CMPA.L    A2,A1                         ; is there space in the buffer?
         BCS.S     UPDATEA.spaceOk               ; there is space for 2 more points
         TST.B     ropCanGrow(A6)
         BEQ.W     RgnOpFull                     ; not permitted: stop with the points that are there

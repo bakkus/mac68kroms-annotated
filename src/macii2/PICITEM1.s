@@ -925,12 +925,12 @@ GETSBYTE:
 ;---------------------------------------------------------------------------------------------------
 PicGetRect:
         TST.B     -cpiSameFlag(A6)
-        BNE.S     PicGetRect.map                ; use the last rectangle again
+        BNE.S     PicGetRect.SAME1              ; use the last rectangle again
         MOVEA.L   piPlayState(A6),A2
         PEA       (A2)                          ; playTheRect
         MOVE.W    #8,-(SP)
         JSR       GetPicData(PC)
-PicGetRect.map:
+PicGetRect.SAME1:
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    (A2),-piDstRect(A6)
         MOVE.L    playTheRect+botRight(A2),-piDstRect+botRight(A6)

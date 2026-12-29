@@ -31,7 +31,7 @@ DoLine:
         MOVE.L    16+4(SP),D7                   ; D7 = the new point, above 4 saved registers
         MOVE.L    pnLoc(A3),D6                  ; D6 = the start of the line
         TST.L     polySave(A3)
-        BEQ.S     DoLine.noPoly                 ; no open polygon
+        BEQ.S     DoLine.NOTPOLY                ; no open polygon
         MOVEA.L   thePoly(A4),A1
         MOVEA.L   (A1),A0
         MOVE.W    (A0),D0                       ; D0 = polySize, the first free byte
@@ -44,15 +44,15 @@ DoLine.putPoint:
         ADDQ.W    #4,D0
         MOVE.W    D0,(A0)                       ; the new polySize
         CMP.W     polyMax(A4),D0                ; is the block full?
-        BLT.S     DoLine.toDraw
+        BLT.S     DoLine.SIZEOK
         ADDI.W    #$100,polyMax(A4)             ; make it larger by 64 points
         MOVE.L    A1,-(SP)
         MOVE.W    polyMax(A4),-(SP)
         JSR       SetHSize(PC)
-DoLine.toDraw:
+DoLine.SIZEOK:
         BRA.S     DoLine.draw
-DoLine.noPoly:
-        TST.L     rgnSave(A3)
+DoLine.NOTPOLY:
+        TST.L     rgnSave(A3)                   ; no open polygon
         BEQ.S     DoLine.draw                   ; no open region
         MOVE.L    D6,-(SP)
         MOVE.L    D7,-(SP)

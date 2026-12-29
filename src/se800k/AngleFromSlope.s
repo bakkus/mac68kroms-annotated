@@ -59,9 +59,9 @@ Continue:
         MOVE.W    #180,D0                       ; a positive slope: 180 - angle
         SUB.W     D1,D0
         TST.B     D2
-        BPL.S     Continue.result
+        BPL.S     Continue.DONE
         MOVE.W    D1,D0                         ; a negative slope: the angle
-Continue.result:
+Continue.DONE:
         MOVE.L    (SP)+,(SP)                    ; the return address goes to the position of the parameter
         MOVE.W    D0,4(SP)                      ; the function result is above it
         RTS

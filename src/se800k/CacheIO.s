@@ -152,7 +152,7 @@ VBASICIO.wait:
 RWReturn:
         ; In Apple's source this is RWRTS (CacheIO.a:287).
         ; This RTS goes back to the program. If RWIOComp continued the File Manager, the RTS goes to
-        ; .restore. After the BEQ in RWIOComp, it ends the completion routine.
+        ; .RWCont2. After the BEQ in RWIOComp, it ends the completion routine.
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -172,7 +172,7 @@ RWIOComp:
         BEQ.S     RWReturn                      ; the trap did not return: VBASICIO continues
 RWCont:
         MOVEM.L   D4-D7/A4-A6,-(SP)             ; an interrupt routine must not change these registers
-        PEA       RWIOComp.restore(PC)          ; the RTS of the File Manager comes to .restore
+        PEA       RWIOComp.RWCont2(PC)          ; the RTS of the File Manager comes to .RWCont2
 RWGetStack:
         ; In Apple's source this is RWCont1 (CacheIO.a:299).
         MOVEA.L   HFSStkPtr,A6
@@ -187,7 +187,7 @@ RWGetStack:
 RWIOComp.setFlags:
         TST.W     D0
         RTS
-RWIOComp.restore:
+RWIOComp.RWCont2:
         MOVEM.L   (SP)+,D4-D7/A4-A6
         RTS
 

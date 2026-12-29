@@ -39,7 +39,7 @@ ClosePoly:
         MOVE.W    (A0)+,D3                      ; h of the first point
         MOVE.W    D3,D4
         SUBQ.W    #1,D6
-        BRA.S     ClosePoly.count
+        BRA.S     ClosePoly.RIGHTOK
 ClosePoly.nextPoint:
         MOVE.W    (A0)+,D0                      ; v
         CMP.W     D1,D0
@@ -56,9 +56,9 @@ ClosePoly.notBelow:
         MOVE.W    D0,D3                         ; new left
 ClosePoly.notLeft:
         CMP.W     D4,D0
-        BLE.S     ClosePoly.count
+        BLE.S     ClosePoly.RIGHTOK
         MOVE.W    D0,D4                         ; new right
-ClosePoly.count:
+ClosePoly.RIGHTOK:
         DBF       D6,ClosePoly.nextPoint
         MOVEA.L   (A4),A0                       ; the polygon
         LEA       polyBBox(A0),A0

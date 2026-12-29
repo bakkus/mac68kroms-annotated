@@ -44,7 +44,7 @@ PtToAngle:
         ASR.W     #1,D0                         ; horizontal center
         MOVE.W    ptaPoint+h(A6),D7
         SUB.W     D0,D7                         ; D7 = dh, positive = to the right
-        BNE.S     PtToAngle.slope
+        BNE.S     PtToAngle.DHOK
         ; The point is directly above or below the center.
         TST.W     D1
         BLE.S     PtToAngle.zero                ; above it, or the center: 0
@@ -52,7 +52,7 @@ PtToAngle:
         BRA.S     PtToAngle.store
         ; The angle is that of the slope dh/dv, multiplied by height / width. This makes the sides
         ; of the rectangle equal, as DrawArc does in the opposite direction.
-PtToAngle.slope:
+PtToAngle.DHOK:
         CLR.L     -(SP)
         MOVE.W    D7,-(SP)
         MOVE.W    D1,-(SP)

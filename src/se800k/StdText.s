@@ -54,11 +54,11 @@
 ; For all other text, DrText gets a buffer on the stack. If the stack is too small, it divides the
 ; text into 2 parts, and calls DrText for each part. It draws the characters into the buffer. Then
 ; it adds bold, italic, underline, and outline or shadow, in this sequence. StretchBits moves the
-; buffer to the port. The loop .nextChar draws the characters in the 2 conditions. Without a buffer,
+; buffer to the port. The loop .NEXTCH draws the characters in the 2 conditions. Without a buffer,
 ; dtxBufStart is an address in the bitmap.
 ;
 ; WHERE TO START. Read CallText, StdTxMeas and TextWidth first. Then read DrText up to .fast, and
-; its loop from .nextChar to .textEnd. The styles start at .style.
+; its loop from .NEXTCH to .textEnd. The styles start at .style.
 ;
 ; FAULTS. StdText has a fault.
 
@@ -76,7 +76,7 @@
 ; The short opcodes for the position have a bug. One SUB.L subtracts the vertical and the horizontal
 ; coordinate together. If h was negative for the last text and is 0 or more for this one, the low
 ; word gives a borrow to the high word. Then the vertical distance in the picture is 1 too small.
-; DrawPicture adds it to the last position (PicItem, .text) and draws the text 1 pixel too high,
+; DrawPicture adds it to the last position (PicItem, .TEXTOP) and draws the text 1 pixel too high,
 ; until a text has the full position. A text that is not below the last one has no error: the
 ; distance is then negative, and the routine records the full position.
 ;
@@ -151,7 +151,7 @@ StdText.size:
 StdText.extra:
         MOVE.L    spExtra(A3),D7
         CMP.L     picSpExtra(A4),D7
-        BEQ.S     StdText.ratio
+        BEQ.S     StdText.SPOK
         MOVEQ     #opSpExtra,D0
         BSR.S     JDPutPicByte
         MOVE.L    D7,-(SP)
@@ -159,8 +159,8 @@ StdText.extra:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.L    D7,picSpExtra(A4)
-StdText.ratio:
-        MOVE.L    dtxNumer(A6),D7
+StdText.SPOK:
+        MOVE.L    dtxNumer(A6),D7               ; is the scale the same?
         MOVE.L    dtxDenom(A6),D5
         CMP.L     picTxNumer(A4),D7
         BNE.S     StdText.newRatio
@@ -225,22 +225,22 @@ StdTextShort:
         ; Use the shortest of the 3 opcodes.
         MOVE.L    D5,D0
         ANDI.L    #$FF0000,D0                   ; the vertical distance
-        BNE.S     JPutPicLong.vertical
+        BNE.S     JPutPicLong.DV
         MOVEQ     #opDHText,D0                  ; 0: only the horizontal distance
         BSR.S     JDPutPicByte
         BRA.S     JPutPicLong.putLast
-JPutPicLong.vertical:
+JPutPicLong.DV:
         TST.B     D5                            ; the horizontal distance
         BNE.S     JPutPicLong.both
         MOVEQ     #opDVText,D0                  ; 0: only the vertical distance
         BSR.S     JDPutPicByte
-        BRA.S     JPutPicLong.putV
+        BRA.S     JPutPicLong.SHARE1
 JPutPicLong.both:
         MOVEQ     #opDHDVText,D0
         BSR.S     JDPutPicByte
         MOVE.B    D5,D0
         BSR.S     JDPutPicByte                  ; the horizontal distance
-JPutPicLong.putV:
+JPutPicLong.SHARE1:
         SWAP      D5                            ; the vertical distance to the low word
 JPutPicLong.putLast:
         MOVE.B    D5,D0

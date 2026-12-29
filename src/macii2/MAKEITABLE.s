@@ -302,7 +302,7 @@ SeedITable.spread:
         LEA       0(A3,D1.L*2),A0               ; A0 = the cell from the queue
         MOVE.W    (A0),D4                       ; its color
         BTST      #7,0(A0,D5.L*2)               ; one side on the blue axis: bit 15 = no color. The edge has 0 in this bit
-        BEQ.S     SeedITable.blueOther         ; it has a color, or it is edge
+        BEQ.S     SeedITable.blueOther          ; it has a color, or it is edge
         MOVE.W    D4,0(A0,D5.L*2)               ; give it the color
         CMPA.L    A4,A5                         ; end of the queue: go to its start
         BNE.S     SeedITable.queueBlue

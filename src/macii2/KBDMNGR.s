@@ -1642,10 +1642,10 @@ GetADBInfo:
 ;---------------------------------------------------------------------------------------------------
 SetADBInfo:
         BSR.S     FindFDBInfo
-        BNE.S     SetADBInfo.done               ; no such device
+        BNE.S     SetADBInfo.DoneSet            ; no such device
         MOVE.L    (A0)+,fDBCRA(A1)
         MOVE.L    (A0),fDBOpData(A1)
-SetADBInfo.done:
+SetADBInfo.DoneSet:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
