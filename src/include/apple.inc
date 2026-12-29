@@ -113,7 +113,6 @@ AuxCtlHead              EQU     $CD4      ; ToolEqu.a:772
 AuxWinHead              EQU     $CD0      ; ToolEqu.a:748
 auxWinSize              EQU     $1C       ; ToolEqu.a:747
 AVBufA                  EQU     $EFFFFE   ; HardwareEqu.a:392
-AVBufB                  EQU     $EFE1FE   ; HardwareEqu.a:393
 awCTable                EQU     $8        ; ToolEqu.a:742
 awOwner                 EQU     $4        ; ToolEqu.a:741
 aWrCmd                  EQU     $3        ; SysEqu.a:1262
@@ -348,7 +347,7 @@ dACKRd                  EQU     $200      ; HardwarePrivateEqu.a:3065
 dataPtr                 EQU     $4        ; ColorEqu.a:122
 dataSize                EQU     $8        ; ResourceMgrPriv.a:184
 dataVerErr              EQU     -$44      ; SysErr.a:147
-DBase                   EQU     $DFE1FF   ; HardwarePrivateEqu.a:3047
+Date                    EQU     $5        ; ROMEqu.a:147
 dbDataAreaAddr          EQU     $6        ; ApplDeskBus.a:28
 dBoxProc                EQU     $1        ; ToolEqu.a:145
 dbServiceRtPtr          EQU     $2        ; ApplDeskBus.a:27
@@ -859,7 +858,6 @@ HFSStkPtr               EQU     $36E      ; FSPrivate.a:106
 HFSStkTop               EQU     $36A      ; FSPrivate.a:105
 HFSTagData              EQU     $38A      ; FSEqu.a:23
 hFstFree                EQU     $8        ; SysEqu.a:1104
-hiIntMask               EQU     $300      ; HardwareEqu.a:325
 hitCtlMsg               EQU     $1        ; ToolEqu.a:666
 hotSpot                 EQU     $40       ; QuickEqu.a:97
 HSCache                 EQU     $B80      ; ResourceMgrPriv.a:396  low memory: the first key of the preload format, or the size that SuperLoad reads
@@ -1260,6 +1258,7 @@ memPurErr               EQU     -$70      ; SysErr.a:204
 memROZErr               EQU     -$63      ; SysErr.a:200
 memROZWarn              EQU     -$63      ; SysErr.a:198
 memWZErr                EQU     -$6F      ; SysErr.a:203
+menu1Size               EQU     $6        ; Private.a:482  the menu list: the size of its header, before the first menu
 menuBlkSize             EQU     $E        ; ToolEqu.a:223
 menuData                EQU     $E        ; ToolEqu.a:222
 menuDefHandle           EQU     $6        ; ToolEqu.a:220
@@ -1721,8 +1720,6 @@ scCommErr               EQU     $2        ; SCSIEqu.a:28
 scComp                  EQU     $8        ; SCSIEqu.a:80
 scCompareErr            EQU     $6        ; SCSIEqu.a:32
 scComplPhaseErr         EQU     $A        ; SCSIEqu.a:46
-SCCRBase                EQU     $9FFFF8   ; HardwareEqu.a:396
-SCCWBase                EQU     $BFFFF9   ; HardwareEqu.a:397
 scDefaultID             EQU     $7        ; SCSIEqu.a:57
 sCDR                    EQU     $0        ; HardwareEqu.a:223
 scInc                   EQU     $1        ; SCSIEqu.a:73
@@ -1744,11 +1741,9 @@ scsiComplete            EQU     $4        ; SCSIEqu.a:137
 SCSIDrvrs               EQU     $B2E      ; SCSIEqu.a:24
 scsiGet                 EQU     $1        ; SCSIEqu.a:134
 scsiRBlind              EQU     $8        ; SCSIEqu.a:141
-SCSIRd                  EQU     $5FF000   ; HardwareEqu.a:501
 scsiRead                EQU     $5        ; SCSIEqu.a:138
 scsiSelAtn              EQU     $B        ; SCSIEqu.a:144
 scsiSelect              EQU     $2        ; SCSIEqu.a:135
-SCSIWr                  EQU     $5FF001   ; HardwareEqu.a:502
 scSize                  EQU     $A        ; SCSIEqu.a:70
 sCSR                    EQU     $40       ; HardwareEqu.a:252
 scStop                  EQU     $7        ; SCSIEqu.a:79
@@ -1868,6 +1863,7 @@ SysParam                EQU     $1F8      ; SysEqu.a:999
 SysResName              EQU     $AD8      ; ToolEqu.a:53
 systemVersion           EQU     $4        ; SysEqu.a:861
 SysVolCPtr              EQU     $37C      ; FSPrivate.a:128
+SysZoneSize             EQU     $1800     ; MemoryMgrPriv.a:89  the length of the first heap
 T1Arbitrate             EQU     $B3F      ; Private.a:189
 TAB10SZ                 EQU     9         ; FPBD.a:450  number of rows in the table of the powers of 10
 tachAdr                 EQU     $E        ; SonyEqu.a:492
@@ -2042,7 +2038,6 @@ vACR                    EQU     $1600     ; HardwareEqu.a:125
 value                   EQU     $0        ; QuickEqu.a:208
 vAsyncPatch             EQU     $6F8      ; SerialHALEqu.h:292. Address of trap $A0BE in the trap table. 6 parts of the serial driver call it. In this ROM it is an empty routine
 VAVBufA                 EQU     $310      ; LAPvars2.a:91  .MPP variables: the address of VIA register A. Bit 7 = 0 if the modem port has a byte
-VBase                   EQU     $EFE1FE   ; HardwareEqu.a:391
 VBL20                   EQU     20        ; vardefs2.a:102  .MPP: ticks between two passes of its timer task
 VBL60                   EQU     60        ; PatchPlusROM.a:1382  .ATP: ticks between two passes of its timer task
 vblAddr                 EQU     $6        ; SysEqu.a:1048

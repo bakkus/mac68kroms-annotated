@@ -7,8 +7,9 @@
 ; through the jumps at the start of Screen.s.
 ;
 ; WHICH MACHINE. SetXOBox reads bit 3 of VIA register A. It is 0 in a Classic, and BoxFlag then
-; becomes 11 (boxMacClassic). The other routines examine BoxFlag. Without this value, PWMStore and
-; DriveSel do the same as the ROM of the SE FDHD. Thus the ROM can also operate in that machine.
+; becomes 11 (boxMacClassic). CkIntf, PWMStore, DriveSel and OpenXODrivers examine BoxFlag. Without
+; this value, PWMStore and DriveSel do the same as the ROM of the SE FDHD. Thus the ROM can also
+; operate in that machine.
 ;
 ; THE DISK DRIVER. A Classic has one internal drive, and 2 signals of the SE for the disk drives
 ; have a different use.
@@ -20,7 +21,8 @@
 ; THE DRIVERS. OpenXODrivers opens .Sound, and in a Classic also these:
 ;
 ;     .Screen     -52   InstallScreen. The brightness, in Screen.s
-;     .netBOOT    -50   CallNetBoot. The start from a server, in NetBoot.s
+;     .netBOOT    -50   CallNetBoot. The start from a server, in NetBoot.s. Only if a bit
+;                       of the parameter RAM is 1: see InstallNetBoot
 ;     .EDisk      -53   InstallEDisk. The ROM disk, in EDisk.s. Only for a start from it: see
 ;                       WantsEDisk
 ;
@@ -185,7 +187,7 @@ CkIntf.done:
 ; RWPowerUp, because that routine can wait: see WakeUp in the disk driver.
 ;
 ; In:    SonyVars: drive
-; Out:   track.W  the error of SetChipMode, if there is one
+; Out:   D0.W, track.W  0, or the negative error code of SetChipMode or jtSeek
 ; Uses:  D0-D2, D4-D7, A0-A2, A4-A6
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
@@ -260,7 +262,7 @@ DriveSel.done:
 ;
 ; Opens the drivers of the Classic. The first is .Sound, as in the SE. Only in a Classic, .Screen,
 ; .netBOOT and .EDisk come after it. The driver .EDisk opens only if the user wants to start from
-; the ROM disk.
+; the ROM disk. InstallNetBoot tells when .netBOOT opens.
 ;
 ; Then the routine writes the description of the machine to 3 variables of Apple's universal ROM. It
 ; does this in an SE too. The ROM does not read these variables.
@@ -301,7 +303,8 @@ OpenXODrivers.info:
 ;
 ; In:    A0.L  a parameter block
 ; Out:   D0.W  the result
-; Uses:  D0, A1, and what _Open changes. A0 only after a failed test of the handle
+; Uses:  D0, A1, and what the open routine of the driver changes. A0 only after a failed test of
+;        the handle
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 InstallScreen:
@@ -338,7 +341,8 @@ InstallScreen.failed:
 ;
 ; In:    A0.L  a parameter block
 ; Out:   D0.W  the result
-; Uses:  D0, A1, and what _Open changes. A0 only after a failed test of the handle
+; Uses:  D0, A1, and what the open routine of the driver changes. A0 only after a failed test of
+;        the handle
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 InstallEDisk:
@@ -370,7 +374,8 @@ InstallEDisk.failed:
 ;---------------------------------------------------------------------------------------------------
 ; CallNetBoot                                                                               $03F8DA
 ;
-; Calls InstallNetBoot, which opens .netBOOT if the parameter RAM permits it, and keeps A0.
+; Calls InstallNetBoot, which opens .netBOOT if the parameter RAM permits it. If only the keys
+; Command-Option-N-B are down, it does not open it. The routine keeps A0.
 ;
 ; In:    A0.L  a parameter block
 ; Out:   D0.W  the result of InstallNetBoot

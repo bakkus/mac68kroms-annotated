@@ -3,9 +3,10 @@
 ; $01AF1C-$01B11A
 ;
 ; This table tells the Resource Manager which resources are in the ROM. Their data is in the files
-; from PACK5.s to CursFont.s, in the same order as here. The header of the ROM has the
-; offset of the table at ROMRsrcStart ($1A). ROZInit and ReDoMap in ResourceMgr.s copy the
-; map to RAM and give each resource a handle.
+; from _PACK_5_.s to _FONT_521_.s, in the same order as here. The header of the ROM has the offset
+; of the table at ROMRsrcStart ($1A). ROZInit and ReDoMap in RMGR.s copy the map to RAM and give
+; each resource a handle. In the Classic, the entry of bbmc 0 has no data: the code of NetBoot.s is
+; at its address.
 ;
 ; After the System file is open, a usual _GetResource does not find these resources. The caller must
 ; set RomMapInsert before the call. The System file can also remove entries from the copy in RAM
@@ -148,4 +149,3 @@ rom.nSound:
         DC.B      6,'.Sound'
 rom.nXPP:
         DC.B      4,'.XPP'
-rom.end:

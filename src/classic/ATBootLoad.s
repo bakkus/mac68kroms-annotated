@@ -4,7 +4,7 @@
 ;
 ; This module has 2 parts of the driver .ATBOOT, and the header is in ATBoot.s. The first
 ; part is the C code for the Control calls. The second part is assembler code from a later version
-; of AppleTalk, and the Open routine of the driver calls it.
+; of AppleTalk. The Open routine of the driver calls it if there is a resource 'lmgr'.
 ;
 ; THE IMAGE. DOATCONTROL gets the calls from .netBOOT (NetBoot.s). Code 1 loads the image:
 ;
@@ -32,7 +32,8 @@
 ; STRANGE. compare_signature has 7 instructions with no use. They write the new value into the copy
 ; of the parameter RAM.
 ;
-; FAULTS. lapLoadDriver has a fault if a driver is not there.
+; FAULTS. lapLoadDriver has a fault if a driver is not there. get_the_image can lose the memory
+; of an image, and DOATCONTROL copies more bytes than the server gives.
 
 ;---------------------------------------------------------------------------------------------------
 ; compare_signature                                                                         $0218A2
@@ -161,7 +162,7 @@ copy_userName.count:
         BEQ.S     copy_userName.counted
         MOVE.B    D7,D0
         ADDQ.B    #1,D7
-        CMPI.B    #$1F,D0                       ; stop after 31 characters
+        CMPI.B    #$1F,D0                       ; stop after 32 characters. The length becomes 31 below
         BLT.S     copy_userName.count
 copy_userName.counted:
         CMPI.B    #$1F,D7
@@ -247,7 +248,7 @@ get_the_image.timeOK:
         JSR       get_image(PC)
         MOVE.W    D0,D7
         LEA       $1C(SP),SP
-        BNE.W     get_the_image.end             ; no image
+        BNE.W     get_the_image.end             ; an error. After atTimedOut, the image that is not complete stays in memory
         ; Make the hash value of the image without its last 64 bytes. They have the hash value of
         ; the image itself.
         MOVEQ     #0,D0
@@ -326,7 +327,8 @@ get_the_image.exit:
 ; the code of the image, which mounts the system volume. The routine also counts the errors, if the
 ; server number is not 0 and bvNoGuest is 0. After 6 errors it clears the server number and the name
 ; of the user, and writes 'PWD PWD ' for the hash value. The next search then has no server number
-; and no user name. The parameter RAM does not change, only the copy in memory.
+; and no user name. The parameter RAM does not change, only the copy in memory. Code 1 copies
+; ioReqCount bytes to ioBuffer. The reply has only the first 428 of them.
 ;
 ;     csCode  name in Apple's source  work
 ;     1       getBootBlocks           load and start the image, copy the boot blocks to ioBuffer
@@ -540,7 +542,7 @@ DoOpenLap.exit:
 ; In:    D1.L  the value from the parameter RAM
 ;        A3.L  the variables of the LAP Manager
 ; Out:   lapPRAM of the port has the value, or 0 after an error
-; Uses:  D0-D3, A0, A1, A3, and what the 'atlk' code changes
+; Uses:  D0-D3, A0, A3, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:163
 ; Apple: OS/NetBoot/NetBootlmgr.a:163-175
 ;---------------------------------------------------------------------------------------------------
@@ -564,7 +566,7 @@ ATlkInit.installed:
 ;
 ; In:    none
 ; Out:   none
-; Uses:  D0, D1, D4, A0, A1, A3, and what the 'atlk' code changes
+; Uses:  D0, D1, D4, A0, A3, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:186
 ; Apple: OS/NetBoot/NetBootlmgr.a:186-194
 ;---------------------------------------------------------------------------------------------------
@@ -584,9 +586,9 @@ InstallE:
 ; Installs the 'atlk' resource 1, which is the code for LocalTalk at the printer port. If there is
 ; no such resource, the code in .MPP does the work.
 ;
-; In:    A3.L  the variables of the LAP Manager
+; In:    none
 ; Out:   none
-; Uses:  D0, D1, D4, A0, A1, and what the 'atlk' code changes
+; Uses:  D0, D1, D4, A0, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:214
 ; Apple: OS/NetBoot/NetBootlmgr.a:214-225
 ;---------------------------------------------------------------------------------------------------
@@ -610,7 +612,7 @@ InstallPrintAtlk.exit:
 ;
 ; In:    D0.W  ID of the resource
 ; Out:   A0.L  its handle, or 0
-; Uses:  D0, A0, A1
+; Uses:  D0, A0, and what ResErrProc changes
 ; Name:  Apple, NetBootlmgr.a:239
 ; Apple: OS/NetBoot/NetBootlmgr.a:239-248
 ;---------------------------------------------------------------------------------------------------
@@ -664,8 +666,8 @@ InstallTheAtlk.install:
 ;        D4.W  number of the port, or -1 if this Macintosh is not a bridge
 ; Out:   D0.W  0 or an error, and the condition codes for it
 ;        D1.L  the value. If D0 is 0, the parameter RAM has it now
-;        D2.W  0, or the error of the 'atlk' code
-; Uses:  D0-D3, A0, A1, and what the 'atlk' code changes
+;        D2.W  the same value as D0.W
+; Uses:  D0-D3, A0, and what the 'atlk' code changes
 ; Name:  Apple, NetBootlmgr.a:300
 ; Apple: OS/NetBoot/NetBootlmgr.a:300-325
 ;---------------------------------------------------------------------------------------------------

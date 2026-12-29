@@ -47,10 +47,11 @@
 ;     Steven H Flowers, Frank J Leahy, Rich D Castro, Dave A Holzer, Cary R Clark, Ed M Tecot, Marjorie B Kaptanoglu,
 ;     Larry A Kenyon, Ernie H Beernink, C.S. "Tony" Leung.
 ; The comments below 'Ghosts in the ROM' on nycresistor.com have the same names. One comment is from
-; Ernie Beernink. Some of these persons are in the pictures of resource 'bbmc' ($01D91C).
-; TJ and TAJ can be the same person, because no ROM that we have contains T J and TAJ.
-; A likely name for PWD in the list of the Plus is Patrick Dyson. Changes in the file system have
-; these initials from May 1985 (OS/HFS/TFS.a:115-145). The Plus has the date 1985-11-06 after its
+; Ernie Beernink. Some of these persons are in the pictures of resource 'bbmc' ($01D91C). TJ and TAJ
+; can be the same person, because no ROM that we have contains T J and TAJ in the text at its end. A
+; likely name for PWD in the list of the Plus is Patrick Dyson. Changes in the file system have
+; these initials from December 1984 (OS/HFS/VSM.a:48, OS/HFS/TFS.a:115-150). The
+; Plus has the date 1985-11-06 after its
 ; list. The files that Patrick Dyson wrote in 1989 also have notes with PWD
 ; (OS/NetBoot/Hash/Hash.c:6-16).
         DC.B      'L'

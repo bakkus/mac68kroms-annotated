@@ -8,12 +8,12 @@
 ;
 ; THE JUMPS. Other modules call the new code through the 6 jumps at the start:
 ;
-;     eBurnInCheck      SelfTest.s             the burn-in
-;     eSetXOBox         StartInit.s            the type of the machine
-;     eCkIntf           SonyDriver.s           is the drive one that the machine can use?
-;     ePWMStore         SonyDriver.s           the disk speed, not in a Classic
-;     eDriveSel         SonyDriver.s           the internal drive, not in a Classic
-;     eOpenXODrivers    BootSetup.s            the drivers .Screen, .netBOOT and .EDisk
+;     eBurnInCheck      MEMTEST.s              the burn-in
+;     eSetXOBox         InitGlobalVars.s       the type of the machine
+;     eCkIntf           _DRVR_4_.Sony.s        is the drive one that the machine can use?
+;     ePWMStore         _DRVR_4_.Sony.s        the disk speed, not in a Classic
+;     eDriveSel         _DRVR_4_.Sony.s        the internal drive, not in a Classic
+;     eOpenXODrivers    InitIOMgr.s            the drivers .Screen, .netBOOT and .EDisk
 ;
 ; The 6 jumps after them, from xoGetDrv1 to xoInvalTrkCache, go back to the disk driver.
 ;
@@ -22,8 +22,8 @@
 ; 400K drive. In the Classic the same signal controls the brightness. Thus ScreenPutBright writes
 ; a value into the 370 low bytes of the sound buffer.
 ;
-; .SCREEN. OpenXODrivers opens the driver at the start, with reference number -52. The control
-; panel Brightness calls it. The driver has no read, no write and no close.
+; .SCREEN. In a Classic, OpenXODrivers opens the driver at the start, with reference number -52. The
+; control panel Brightness calls it. The driver has no read, no write and no close.
 ;
 ;     open             sets the brightness from byte $80 of the parameter RAM
 ;     status  $5301    ScreenGetBright     the brightness, 0 to 255
@@ -229,7 +229,8 @@ ScreenCtlTbl:
 ; user saved. A value that is too dark for a start becomes $A6: with it the user can find the
 ; control panel.
 ;
-; Two faults. There is no test of the result of NewPtr. And the code removes the 2 bytes of the
+; Two faults. There is no test of the result of NewPtr: without memory, the variables are at
+; address 0, the position of the exception vectors. And the code removes the 2 bytes of the
 ; buffer from the stack before it reads the saved value there. An interrupt between these 2
 ; instructions puts its return address into the same place. Then the byte is $E0, from the address
 ; $43E09C or $43E09E, and the brightness is $E0. The saved value does not change.

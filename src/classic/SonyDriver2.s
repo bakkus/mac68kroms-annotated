@@ -2,7 +2,7 @@
 ; The second part of the disk driver .Sony, and a routine for the power-on tests (Drivers/Sony)
 ; $03D000-$03E000
 ;
-; The first part of the disk driver is SonyDriver.s. The start of that file
+; The first part of the disk driver is _DRVR_4_.Sony.s. The start of that file
 ; tells about the full driver, with its calls, its variables, its waits and the 2 modes of the chip.
 ; The first SE has all the code of its driver in one file.
 ;
@@ -23,10 +23,11 @@
 ;
 ; FORMAT. CtlFormat is control call 6. csParam selects the format:
 ;
-;     0    MFM: the format that the disk has. GCR: 2 sides, if the drive has 2 heads
-;     1    400K, or 1440K on a 2 MB disk
-;     2    800K
-;     3    720K
+;     0    MFM: the format that the disk has.
+;          GCR: 2 sides, if the drive has 2 heads. On a 2 MB disk: 1440K.
+;     1    400K, or 1440K on a 2 MB disk in a SuperDrive.
+;     2    800K, or 400K in a drive with 1 head.
+;     3    720K.
 ;
 ; The routine goes from track 0 to track 79. SpdSeek moves the head. FormatTrack writes a GCR track
 ; on 1 or 2 sides, and mFmtTrack in the other part writes an MFM track.
@@ -47,10 +48,10 @@
 ; 22, 21 and 23 give these to a program. For an HD20, the calls 21 and 22 go to ctlDCDIcon in the
 ; other part. The driver finds the table through drvTblPtr. Thus a different table can replace it.
 ;
-; SELF-TEST. ReadRAMBanks at the end is not a part of the driver. StartTest1 in SelfTest.s
+; SELF-TEST. ReadRAMBanks at the end is not a part of the driver. StartTest1 in MEMTEST.s
 ; jumps to it before the first test of the RAM.
 ;
-; FAULTS. SpdSeek and FormatTrack have faults.
+; FAULTS. CtlFormat, SpdSeek, CtlVerify and FormatTrack have faults.
 
 ejtRdAddr:
         ; The entries for the first part of the driver. The last one is for the self-test.
@@ -167,13 +168,13 @@ jtSetUpPoll:
 ; into RdAddr.
 ;
 ; In:    A1  SonyVars; sideTrack = the side and the track
-; Out:   see jtRdAddr
+; Out:   see jtRdAddr, jtMRdAddr
 ; Uses:  D0-D5, A0, A2-A6, DskRtnAdr
 ; Name:  Apple, SonyRead.a:160
 ; Apple: Drivers/Sony/SonyRead.a:160-167
 ;---------------------------------------------------------------------------------------------------
 RdAddrSetup:
-        MOVEQ     #8,D0                         ; 2 return addresses are above the data that the stack collects
+        MOVEQ     #8,D0                         ; 2 return addresses are on the stack. They come off before the serial data
         BSR.S     SetUpPoll
         MOVEQ     #rdDtaAdr,D0                  ; the data of side 0
         BTST      #3,sideTrack(A1)              ; bit 11 of the word is the side
@@ -377,8 +378,10 @@ RdData:
 ; + B, C = byte XOR SB, SC = SC + C. Each addition also adds the X flag: for SA, this is the bit
 ; that went around in SC, for SB the carry of SA, and for SC the carry of SB.
 ;
-; All this occurs while the sector goes by, with 16 microseconds for each disk byte. There is no
-; time to test for illegal disk bytes. The checksum finds them.
+; All this occurs while the sector goes by, with 16 microseconds for each disk byte. The loops do
+; not test for illegal disk bytes. The checksum finds them. There is time for a test: 4 disk bytes
+; are 501 clock cycles. The compare loop uses 340 of them or less for 4 bytes, without wait states.
+; The 4 tests add 44.
 ;
 ; In:    A0        buffer for 512 bytes
 ;        A1        DtaMks
@@ -581,7 +584,7 @@ jtRdData.toDiff:
         ADDX.B    D1,D7
         SUBQ.W    #3,D4
         BRA.S     jtRdData.verify
-        ; Read the 3 parts of the checksum, again as 4 disk bytes. Here is time to test for illegal
+        ; Read the 3 parts of the checksum, again as 4 disk bytes. Here the code tests for illegal
         ; bytes: their table value is $FF.
 jtRdData.checksum:
         TST.B     (A5)                          ; serial data?
@@ -676,11 +679,15 @@ AdrMkTbl:
 ; Control call 6: formats the disk in a drive. csParam tells the format:
 ;
 ;     0  an MFM disk keeps its format. A GCR disk gets 2 sides if the drive has 2 heads, thus a
-;        400K disk becomes an 800K disk
+;        400K disk becomes an 800K disk. A 2 MB disk with a GCR format becomes a 1440K disk
 ;     1  400K on a 1 MB disk, or 1440K on a 2 MB disk
-;     2  800K, on a 1 MB disk
+;     2  800K, on a 1 MB disk. A drive with 1 head makes a 400K disk
 ;     3  720K, on a 1 MB disk in a SuperDrive
 ;
+; The first read or write of a disk finds its type: 1 MB or 2 MB, GCR or MFM. A format before that
+; uses the type of the disk before it.
+;
+; Only a SuperDrive on a SWIM finds a 2 MB disk. With a different drive, 1 is always 400K.
 ; The data of all sectors is 0 on a GCR disk, and $F6 on an MFM disk. The routine gives wPrErr for a
 ; disk with write protection. The driver of the first SE does not look (SonyFormat.a:63).
 ;
@@ -803,7 +810,7 @@ FmtFreqTbl:
 ; Apple: Drivers/Sony/SonyFormat.a:220-230, without the part for the speed
 ;---------------------------------------------------------------------------------------------------
 SpdSeek:
-        MOVE.B    badSpdInit(A1),badSpdCnt(A1)  ; the number of tries
+        MOVE.B    badSpdInit(A1),badSpdCnt(A1)  ; for 8 new tries
 SpdSeek.try:
         MOVE.W    sideTrack(A1),D6
         BSR.W     FmtVerSeek
@@ -864,10 +871,11 @@ SpdSeekXit:
 ; FormatTrack                                                                               $03D57C
 ;
 ; Formats a track, on one side or on 2. After the write, it reads the first address mark that comes.
-; That must be sector 0, and the gap before it must be as long as the others. If there is too little
-; gap, the last sector can overwrite the first one. The routine then decreases the number of sync
-; groups and writes the track again. The gap can also be longer than necessary by 2 sync groups or
-; more for each sector. Then the next side gets one sync group more before each sector.
+; That must be sector 0. The gap before it can have one sync group less than the others, but not 2.
+; If there is too little gap, the last sector can overwrite the first one. The routine then
+; decreases the number of sync groups and writes this side again. The gap can also be longer than
+; necessary by 2 sync groups or more for each sector. Then the next side gets one sync group more
+; before each sector.
 ;
 ; In:    A1    SonyVars. sideTrack = side 0 and the track, twoSided, gapSync = sync groups before
 ;        each sector
@@ -1133,6 +1141,11 @@ FillInMarks.sector:
 ; Control call 5: reads all sectors of a disk, from track 79 to track 0, to see if the format is
 ; good.
 ;
+; There is a fault here. If the position of the head is not known, as for a new disk, the first seek
+; stops at track 0. VerTrack does not compare the track. Thus the routine reads track 0 and not
+; track 79, and gives no error for a bad track 79 of a GCR disk. For an MFM disk, mVerTrack compares
+; the track, thus a good disk gives verErr.
+;
 ; In:    A1, D1.W  SonyVars and the offset of the drive in it
 ; Out:   D0.W      result. The driver ends at POffExit
 ; Uses:  D0-D7, A0-A6, and what the driver and the completion routine change
@@ -1181,7 +1194,7 @@ CtlVerify.exit:
 ;
 ; Reads each sector of a track, on one side or on 2. It reads the sectors in the order in which they
 ; come, and marks each one in a bit map. The sector is good if it has no error. The routine does not
-; examine the data.
+; compare the data, but RdData examines the checksum.
 ;
 ; The number of tries is 4 times the number of sectors, as one count for each side. Each sector that
 ; the routine finds uses one try, also a good one. A read error ends the routine immediately.
@@ -1284,8 +1297,8 @@ toEmptyPD:
 ; In:    D6.W  track
 ;        A1    SonyVars
 ; Out:   track(A1,D1.W) of the drive  the track, or a negative error code. D0 does not have the
-;        error code
-; Uses:  D0-D2, D5-D7, A0-A2, A4-A6, and what the Time Manager tasks change
+;        error code. The caller does not get an initIWMErr from SetParams
+; Uses:  D0-D2, D4-D7, A0-A2, A4-A6, and what the Time Manager tasks change
 ; Name:  Apple, SonyFormat.a:723
 ; Apple: Drivers/Sony/SonyFormat.a:723-733
 ;---------------------------------------------------------------------------------------------------
@@ -1331,7 +1344,7 @@ SyncCallGo:
 ;
 ; In:    A1  SonyVars
 ; Out:   none
-; Uses:  D0-D2, D5, A0-A2, A4, and what the Time Manager tasks change
+; Uses:  D0-D2, D4, D5, A0-A2, A4, and what the Time Manager tasks change
 ; Name:  Apple, SonyFormat.a:735
 ; Apple: Drivers/Sony/SonyFormat.a:735-736
 ;---------------------------------------------------------------------------------------------------

@@ -1308,7 +1308,7 @@ tmExcp                  EQU     24        ; bit of D7: an exception occurred (ex
 tmLoop                  EQU     29        ; bit of D7: after an error, repeat the test forever (loop of Apple) (our name)
 tmMaxLoad               EQU     $53       ; the largest time in ms for one load of VIA timer 2: 83 * 783 is less than 65536 (our name)
 tmMsgQ                  EQU     16        ; bit of D7: a message is ready to be sent (MsgQ of Apple, STEqu.a:140) (our name)
-tmNMI                   EQU     25        ; bit of D7: the user pushed the programmer's button (nmi of Apple) (our name)
+tmNMI                   EQU     25        ; bit of D7: interrupt level 7 occurred, in the Mac II from the programmer's button (nmi of Apple) (our name)
 tmNoSleep               EQU     18        ; bit of D7: 1 = the Test Manager does not put the machine to sleep. Only the Portable uses it (nosleep of Apple) (our name)
 tmPerMs                 EQU     $30F      ; cycles of VIA timer 2 in 1 ms (783) (our name)
 tmPram                  EQU     30        ; bit of D7: write the results to the parameter RAM (pram of Apple) (our name)

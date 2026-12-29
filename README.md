@@ -13,7 +13,13 @@ The goal is to cover all the 68k ROMs, one at a time:
 
 The annotation was written with AI (Claude) and checked against the ROM bytes, Apple's documentation and [other references](#references). It is not perfect: if you find a mistake, open a PR.
 
-To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and which file covers what. The SE FDHD and the Classic have only the files that differ from the SE, and take the others from `src/se800k`.
+To read a ROM, start with its `rom.s`, for example [`src/se800k/rom.s`](src/se800k/rom.s). It explains the conventions and lists the files by subject. The SE FDHD and the Classic have only the files that differ from the SE, and take the others from `src/se800k`.
+
+## Files
+
+The source files follow Apple's official ROM maps: each module in the map is one file with the name of that module, and `rom.s` includes the files in ROM order. Only upper and lower case can differ, because the maps have most names in capitals.
+
+The maps do not cover everything. For example, they leave out much of the code that was new in the Classic. A file for such a part has `not in Apple's map` beside its line in `rom.s`. The SE FDHD has no map of its own, so its files follow the map of the SE.
 
 ## Build
 

@@ -334,6 +334,9 @@ _HandleZone MACRO
 _RecoverHandle MACRO
         DC.W    $A128\1
         ENDM
+_PPostEvent MACRO
+        DC.W    $A12F\1
+        ENDM
 _GetTrapAddress MACRO
         DC.W    $A146\1
         ENDM
@@ -1839,6 +1842,9 @@ _Debugger MACRO
         ENDM
 _DisposPixMap MACRO
         DC.W    $AA04\1
+        ENDM
+_DeviceLoop MACRO
+        DC.W    $ABCA\1
         ENDM
 _DebugStr MACRO
         DC.W    $ABFF\1

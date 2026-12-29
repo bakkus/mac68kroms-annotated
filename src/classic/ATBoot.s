@@ -40,7 +40,7 @@
 
 ATBOOT:
         ; The driver .ATBOOT, the protocol driver for AppleTalk. .netBOOT makes control calls to
-        ; it. The other calls do nothing.
+        ; it. The read, write and status calls do nothing.
         DC.W      $4400                         ; drvrFlags: dNeedLock, dCtlEnable
         DC.W      0                             ; drvrDelay: no periodic call
         DC.W      0                             ; drvrEMask: no events
@@ -509,7 +509,7 @@ send_wksURequestPacket:
 ;        $14(SP).L  the maximum number of replies, in the low word
 ;        $18(SP).L  0 = synchronous, in the low byte
 ;        $1C(SP).L  the time between two packets in units of 8 ticks, in the low byte
-;        $20(SP).L  the number of packets, in the low byte
+;        $20(SP).L  the number of packets, in the low byte. 0 = 256
 ; Out:   D0.W  the result of .MPP
 ; Uses:  D0, D1, A0, A1
 ; Name:  Apple, GetServer.c:193
@@ -1046,8 +1046,8 @@ sendImageRequest.size:
 ;
 ; Gets a boot image from a server. It finds the server, sends it the user request, and then asks for
 ; the blocks of the image. BootListen puts the blocks into memory in the interrupt. This routine
-; only sends a new request for the blocks that are not there, when no packet came for some time.
-; During this time, the 3 icons show the progress.
+; only sends a new request for the blocks that are not there. It does this when no packet came for
+; some time, or no new block for 50 times as long. During this time, the 3 icons show the progress.
 ;
 ; The time without a packet (atlRetrans) starts at 1/8 of giTimeout. After the first request without
 ; a result it is 2 * atlRoundTrip, and after each more of them it doubles. The routine stops when
@@ -1072,7 +1072,7 @@ sendImageRequest.size:
 ;        $14(SP).L  where to write the address of the image
 ;        $18(SP).L  where to write the address of the server
 ;        $1C(SP).L  where to write the user reply, atReplySize bytes
-; Out:   D0.L  0, atTooBig, atNotFound, atTimedOut, or an error of .MPP
+; Out:   D0.L  0, atTooBig, atNotFound, atTimedOut, portInUse, portNotCf, or an error of .MPP
 ;        The memory of the image  the caller must release it. After atTimedOut too, the caller gets
 ;        its address
 ; Uses:  D0-D2, D4, A0, A1. After an error of .MPP also A5
@@ -1188,8 +1188,8 @@ get_image.haveSocket:
         MOVEQ     #-1,D0
         CMP.L     giServer(A6),D0
         BEQ.W     get_image.notFound
-        ; The image must have at most 4,088 blocks, and must not be larger than 1/4 of the memory
-        ; below BufPtr.
+        ; The maximum is 4,088 blocks, but the test uses only the low word of the number - 1. The
+        ; blocks without the last one must not be larger than 1/4 of the memory below BufPtr.
         MOVE.W    giListen+atlPacket+atrBlockSize(A6),giListen+atlBlockSize(A6)
         MOVE.L    giListen+atlPacket+atrImageSize(A6),D0
         SUBQ.L    #1,D0
@@ -1402,8 +1402,9 @@ BootStorage:
 ; For a packet of type 7 it returns without a call of ReadRest. The routine discards all other
 ; packets, and blocks from a different server, of a different image, or with a number that is too
 ; high. This test uses signed numbers. Thus it accepts the block numbers $8000 to $FFFF. Such a
-; packet writes to an incorrect address, and sets a bit after the end of the bitmap. With blocks of
-; 512 bytes, block $8000 + n goes to the address of block n, because the 68000 has 24 address bits.
+; packet writes to an incorrect address, and sets a bit after the end of the bitmap, if that bit is
+; 0. With blocks of 512 bytes, block $8000 + n goes to the address of block n, because the 68000 has
+; 24 address bits.
 ;
 ; A fault: for a block that is there already, the routine calls DOIMAGEDATA before ReadRest. The
 ;          trap _TickCount there changes D1 to 0 and A1 to an address below SP. ReadRest must
@@ -1421,7 +1422,7 @@ BootStorage:
 ; Uses:  D0-D3, A0, A1, A3-A5
 ; Name:  Apple, NewProto.a:45
 ; Apple: OS/NetBoot/NewProto.a:45-208
-; Doc:   Inside Macintosh, "The AppleTalk Manager", "Writing Protocol Handlers"
+; Doc:   Inside Macintosh, "The AppleTalk Manager", "Writing Socket Listeners"
 ;---------------------------------------------------------------------------------------------------
 BootListen:
         MOVEM.L   D4-D7,-(SP)
@@ -1454,8 +1455,8 @@ BootListen.haveNode:
         MOVE.W    (SP)+,D0                      ; the type and the version
         MOVE.L    (SP)+,D5
         SWAP      D5                            ; for a block: the block number in the high word, the image number in the low word
-        ; A fault: if the receiver lost a byte directly after these 6 bytes, ReadPacket gives an
-        ; error, but D3 is 0. The code does not see that error.
+        ; A fault: the frame can end, or the receiver can miss a byte, directly after these 6 bytes.
+        ; ReadPacket then gives an error, but D3 is 0. The code does not see that error.
         TST.W     D3
         BNE.W     BootListen.exit               ; an error: .MPP finished the packet
         MOVE.B    D0,D3

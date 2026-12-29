@@ -1,0 +1,29 @@
+; MOVE.s
+; Moves the pen by a distance
+;
+; The start of StdLine.s also tells about this file.
+
+;---------------------------------------------------------------------------------------------------
+; MOVE
+;
+; Moves the pen by a distance. It does not draw.
+;
+; PROCEDURE Move(dh, dv: INTEGER)
+;
+; In:    6(SP).W  horizontal distance
+;        4(SP).W  vertical distance
+; Out:   none
+; Uses:  D0, D1, A0, A1
+; Apple: QuickDraw/Classic/Lines.m.a:196-212
+; Map:   MOVE and MOOV
+;---------------------------------------------------------------------------------------------------
+MOVE:
+MOOV:
+        MOVEA.L   (SP)+,A0
+        MOVE.W    (SP)+,D0                      ; vertical
+        MOVE.W    (SP)+,D1                      ; horizontal
+        MOVEA.L   (A5),A1
+        MOVEA.L   (A1),A1
+        ADD.W     D0,pnLoc+v(A1)
+        ADD.W     D1,pnLoc+h(A1)
+        JMP       (A0)

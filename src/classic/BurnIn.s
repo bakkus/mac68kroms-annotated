@@ -20,7 +20,7 @@
 ;     8     8     BISWIM     1 TestSWIM
 ;
 ; The first column is the bit in the mask of the tests. The tests of the ROM and the RAM are in
-; ClockPRAM.s. All others are here. The self-test of the start does not use them.
+; MEMTEST.s. All others are here. The self-test of the start does not use them.
 ;
 ; HOW A TEST RETURNS. A6 has the return address, and not the stack. The result is in D6: 0 = no
 ; error. BIRdXByte and BIWrXByte, which read and write one byte of the parameter RAM, use the same
@@ -28,11 +28,11 @@
 ;
 ; THE RESULTS. The parameter RAM has the number of cycles, the mask of the tests, the counters,
 ; and the last error code with its test. The table is at BurnIn. A cycle continues after a
-; failure. At the end the code goes to the Test Manager in SelfTest.s. A test computer on
+; failure. At the end the code goes to the Test Manager in MEMTEST.s. A test computer on
 ; the serial port can then read the results.
 ;
 ; FAULTS. SCCLoopChannel reads the length of its first delay from the RAM. SCCTestRegister writes
-; only 0 to register 15.
+; only 0 to register 15. SWIMModeErr can replace the error code of the test before it.
 
 ;---------------------------------------------------------------------------------------------------
 ; BurnIn                                                                                    $03E9F6
@@ -43,7 +43,7 @@
 ; with a copy of the data. The parameter RAM has all data of the burn-in. It stays there without
 ; power, thus a board can stop and start again. Step 3 reads $CC to $D9 into the frame:
 ;        $C8  4 bytes  'chin'
-;        $CC  word     number of cycles to run
+;        $CC  word     number of cycles to run, 0 to $8000. A larger number gives no cycle
 ;        $CE  word     one bit for each test to run
 ;        $D0  word     one bit for each test that failed
 ;        $D2  word     number of cycles that are complete
@@ -54,7 +54,7 @@
 ;        $DC  long     its error code. The frame is at $3DE to $3FF, in the part of the exception
 ;        vectors that is free. At the end the code goes to the Test Manager, which sends a message
 ;        to a test computer each second.
-;
+; Name:  ours (Apple: RBIMgr, USTPram.a:211, a later form with other code)
 ;---------------------------------------------------------------------------------------------------
 BurnIn:
         ; Step 1: find the size of the RAM.
@@ -799,7 +799,7 @@ SCCRegTest.registersExit:
 ; Out:   D6.L is 0, or an error code: 1 = no first interrupt, 2 = no second one, 3 = too slow, 4 =
 ;        too fast.
 ; Uses:  D0-D3, D6, A0-A3
-; Apple: OS/StartMgr/USTNonCritTsts.a:1061-1138 (SCCTimerTest).
+; Apple: OS/StartMgr/USTNonCritTsts.a:1061-1138 (SCCTimerTest, for more machines).
 ;---------------------------------------------------------------------------------------------------
 SCCTimerTest:
         MOVE.W    SR,-(SP)
@@ -873,7 +873,7 @@ SCCTimerInt.notFirst:
         ADDQ.W    #1,D1
         MOVE.L    A0,-(SP)
         LEA       VBase,A0
-        TST.B     vIER(A0)                      ; a read of the VIA takes 1 pulse of its slow clock: a delay
+        TST.B     vIER(A0)                      ; a read of the VIA waits for its slow clock: a delay
         TST.B     vIFR(A0)
         MOVEA.L   (SP)+,A0
         RTE
@@ -932,10 +932,10 @@ SCCRegsB:
 ; VIATest                                                                                   $03EFCE
 ;
 ; Test 4 of the burn-in: timer 1, timer 2 and the vertical retrace interrupt of the VIA. The test
-; starts the 2 timers and waits for 10 vertical retraces, 166 ms. VIATestInt counts the interrupts.
-; In part 1, timer 1 starts again after each period, and there must be 128 to 207 of its interrupts.
-; In part 2 it gives only one interrupt. Timer 2 gives one interrupt in each part. The test returns
-; with the interrupt mask at level 3, not at 7.
+; starts the 2 timers and waits for 10 vertical retraces, 150 to 166 ms. VIATestInt counts the
+; interrupts. In part 1, timer 1 starts again after each period, and there must be 128 to 207 of its
+; interrupts. In part 2 it gives only one interrupt. Timer 2 gives one interrupt in each part. The
+; test returns with the interrupt mask at level 3, not at 7.
 ;
 ; In:    A6 is the return address.
 ; Out:   D6.L is 0, or the step that failed:
@@ -1272,13 +1272,14 @@ PramTest.restored:
 ;        $05xx00yy   setup register
 ;        $06xx0000   mode register: a bit does not become 0
 ;        $07xx00yy   mode register: a bit does not become 1
-;        $08xx01yy   mode register: the old value does not come back
+;        $08xx01yy   mode register: the old value does not come back. After an error of
+;                    code 6 or 7, the low word also has the bits of that error
 ; Uses:  D0-D4, D6, A0-A2, A5
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2280-2472, 2586-2777, 2821-2823.
 ;---------------------------------------------------------------------------------------------------
 TestSWIM:
         MOVE.W    SR,-(SP)
-        ORI.W     #$300,SR                      ; interrupts off
+        ORI.W     #$300,SR                      ; no interrupts from the VIA or the SCC
         LEA       DBase,A0
         LEA       VBase,A2
         ADDA.W    #vBufA,A2                     ; an access to the VIA is the delay for the chip
@@ -1409,7 +1410,7 @@ TestSWIM.valueRead:
 ;        D6.L  an error code, or no change
 ; Uses:  D0-D3, D6
 ; Name:  ours. Apple: USTNonCritTsts.a:2586 (SetupRegTest)
-; Apple: OS/StartMgr/USTNonCritTsts.a:2586-2629
+; Apple: OS/StartMgr/USTNonCritTsts.a:2586-2629, 2634-2645, 2664-2707
 ;---------------------------------------------------------------------------------------------------
 SWIMSetupTest:
         MOVE.B    rSetup(A0),D3
@@ -1515,7 +1516,7 @@ SWIMSetupErr:
 ;
 ; An error exit of TestSWIM: a bit of the mode register does not become 0.
 ;
-; In:    D0.B  the value of the chip
+; In:    D0.B  the value of the chip, without bit 6
 ; Out:   D6.L  $06xx0000
 ; Uses:  D1, D2, D6
 ; Name:  ours. Apple: USTNonCritTsts.a:2728 (WrZeroErr)
@@ -1553,7 +1554,8 @@ SWIMOneErr:
 ; An error exit of TestSWIM: the old value of the mode register does not come back.
 ;
 ; In:    D3.B  the old value. The high byte is 1, from the test of the data lines
-; Out:   D6.L  $08xx01yy
+; Out:   D6.L  $08xx01yy. After SWIMZeroErr or SWIMOneErr, the low word also
+;              has the bits of that error
 ; Uses:  D6
 ; Name:  ours. Apple: USTNonCritTsts.a:2744 (StatusRegErr)
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2744-2749
@@ -1576,7 +1578,7 @@ SWIMModeErr:
 ;        D6.L  0 or an error code
 ;        A6.L  the return address of TestSWIM
 ;        (SP).W  the old status register
-; Out:   D6.L  the same, or $08xx01yy
+; Out:   D6.L  the same, or $08xx01yy from SWIMModeErr
 ; Uses:  D1, D2, D6, SR
 ; Name:  ours. Apple: USTNonCritTsts.a:2752 (RestoreModeReg)
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2752-2777
@@ -1649,6 +1651,7 @@ BIRdClkByte.clockBit:
 ; In:    D1.B is the address, D2.B the byte, A6 the return address.
 ; Out:   D4.W has the sum with this byte.
 ; Uses:  D0-D2, D4, A0, A5, A6
+; Name:  ours (Apple: RTCWrXByte, ClockPRAMPrimitives.a:439-450, other code, the same command)
 ;---------------------------------------------------------------------------------------------------
 BIWrXByte:
         MOVEA.L   A6,A5
@@ -1682,11 +1685,12 @@ BIWrXByte.writeDone:
 ; BIRdXByte                                                                                 $03F61A
 ;
 ; Reads one byte from the parameter RAM. The command is that of BIWrXByte, with bit 7 of its first
-; byte set.
+; byte set. For an address from $80 on, bit 7 of the second byte is also 1.
 ;
-; In:    D1.L is the address (0 to 255), A6 the return address.
+; In:    D1.W is the address (0 to 255), A6 the return address.
 ; Out:   D1.W and D2.W are the byte. The high word of D2 does not change, and D1 gets it too.
 ; Uses:  D0-D3, A0, A3, A6
+; Name:  ours (Apple: RTCRdXByte, ClockPRAMPrimitives.a:410-419, other code, the same command)
 ;---------------------------------------------------------------------------------------------------
 BIRdXByte:
         MOVEA.L   A6,A3

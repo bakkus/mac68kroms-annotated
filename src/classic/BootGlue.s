@@ -1,5 +1,6 @@
 ; BootGlue.s
-; Library code: long arithmetic, glue for the traps, AppleTalk (Libs/InterfaceSrcs/OSTraps.a, pi*.a)
+; Library code: long arithmetic, glue for the traps, AppleTalk, old bytes of a picture
+; (Libs/InterfaceSrcs/OSTraps.a, pi*.a)
 ; $021DF0-$022924
 ;
 ; This module has the library routines that the linker added to the C code of .netBOOT and .ATBOOT.
@@ -28,6 +29,7 @@
 ; listener to .MPP, and the list of handles is always empty.
 ;
 ; FAULTS. glUnsignedMod can give an incorrect result if it divides by more than $40000000.
+; CalcCheckSum gives an incorrect sum for a datagram without data.
 
 ;---------------------------------------------------------------------------------------------------
 ; glLongMulArgs                                                                             $021DF0
@@ -754,7 +756,8 @@ PCloseSkt:
 ;                                     can have one
 ;                 $1E wdsPointer.L    the write data structure. BuildDDPwds makes it
 ; Out:   $A(SP).W  0, ddpSktErr: the socket is not open, ddpLenErr: too much data, noBridgeErr: a
-;                  different network and no bridge, or excessCollsns: as for PWriteLAP
+;                  different network, no bridge, and sysNetNum is not 0, or excessCollsns: as for
+;                  PWriteLAP
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:160
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:160-162
@@ -774,8 +777,9 @@ PWriteDDP:
 ;
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block:
-;                 $1C interval.B    the time between two packets, in units of 8 ticks
-;                 $1D count.B       the number of packets
+;                 $1C interval.B    the time between two packets, in units of 8 ticks. From
+;                                    128 on, the first time is incorrect: see NBPStart
+;                 $1D count.B       the number of packets. 0 = 256
 ;                 $1E ntQElPtr.L    the element for the names table, with the name and the socket.
 ;                                   .MPP uses this memory until PRemoveName
 ;                 $22 verifyFlag.B  not 0 = make sure that the name is new
@@ -797,14 +801,15 @@ PRegisterName:
 ;
 ; Control call 251 to .MPP, lookupName: finds the names on the network that agree with a name, and
 ; their addresses. .MPP sends the question again after each interval and collects the answers in the
-; buffer. The call ends when it has maxToGet names, when the buffer is full, or after the last
-; packet. If no node answers, the result is 0 and numGotten is 0. .ATBOOT finds its server with this
-; call.
+; buffer. The call ends when it has maxToGet names, when no byte of the buffer is free, or after the
+; last packet. If no node answers, the result is 0 and numGotten is 0. .ATBOOT finds its server with
+; this call.
 ;
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block:
-;                 $1C interval.B     the time between two packets, in units of 8 ticks
-;                 $1D count.B        the number of packets
+;                 $1C interval.B     the time between two packets, in units of 8 ticks. From
+;                                    128 on, the first time is incorrect: see NBPStart
+;                 $1D count.B        the number of packets. 0 = 256
 ;                 $1E entityPtr.L    object, type and zone. '=' = each object or type, '*' = this
 ;                 zone
 ;                 $22 retBuffPtr.L   the buffer. NBPExtract reads it
@@ -831,8 +836,9 @@ PLookupName:
 ;
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block:
-;                 $1C interval.B     the time between two packets, in units of 8 ticks
-;                 $1D count.B        the number of packets
+;                 $1C interval.B     the time between two packets, in units of 8 ticks. From
+;                                    128 on, the first time is incorrect: see NBPStart
+;                 $1D count.B        the number of packets. 0 = 256
 ;                 $1E entityPtr.L    object, type and zone
 ;                 $22 confirmAddr.L  the address: network, node, socket
 ; Out:   $A(SP).W  0, nbpNoConfirm: no answer, nbpConfDiff: the name has a different socket,
@@ -944,7 +950,8 @@ POpenATPSkt:
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block:
 ;                 $1C atpSocket.B  the socket
-; Out:   $A(SP).W  0, badATPSkt: .ATP did not open it, or noDataArea: no send block is free
+; Out:   $A(SP).W  0, badATPSkt: .ATP did not open it, noDataArea: no send block is free, or an
+;                  error of closeSkt
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:193
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:193-195
@@ -971,7 +978,7 @@ PCloseATPSkt:
 ;                 $24 reqPointer.L  the request
 ;                 $28 bdsPointer.L  the buffers for the response (BDS)
 ;                 $2C numOfBuffs.B  their number, maximum 8
-;                 $2D timeoutVal.B  the time until the next try, in seconds
+;                 $2D timeoutVal.B  the time until the next try, in seconds. 0 = no next try
 ;                 $2F retryCount.B  the number of tries after the first. 255 = no limit
 ; Out:   $A(SP).W  0, reqFailed: no full response after the last try, tooManyReqs: 12 calls are
 ;                  active, ddpLenErr: too much data, noDataArea: no send block is free,
@@ -1064,7 +1071,8 @@ PSendResponse:
 ;                 $2E transID.W     the transaction ID of the request
 ; Out:   $A(SP).W  0, badATPSkt, badBuffNum: rspNum is above 7, ddpLenErr: too much data,
 ;        noDataArea:
-;                  no send block is free, or noSendResp: there was no PSendResponse before
+;                  no send block is free, or noSendResp: an exactly-once request that had no
+;                  PSendResponse before
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:205
 ; Apple: Libs/InterfaceSrcs/nAppleTalk.a:205-207
@@ -1130,6 +1138,7 @@ PRelRspCB:
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block, as for PSendRequest, and:
 ;                 $1C atpSocket.B  the socket that sends
+;                 $2D timeoutVal.B  0 = the next try after 256 seconds. Then no time between tries
 ;                 $30 2 bytes for .ATP: its timer for this call
 ; Out:   $A(SP).W  as for PSendRequest, or badATPSkt: .ATP did not open the socket. Here tooManyReqs
 ;                  is for the number of calls at this socket. .ATP calculates the limit from the
@@ -1194,7 +1203,7 @@ PKillGetReq:
 ;
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block, with ioRefNum:
-;                 $1E aspTimeout.B   the time until the next try, in seconds
+;                 $1E aspTimeout.B   the time until the next try, in seconds. 0 = no next try
 ;                 $1F aspRetry.B     the number of tries after the first
 ;                 $20 serverAddr.L   the server: network, node, socket
 ;                 $24 scbPointer.L   $C0 bytes for the session control block. .XPP uses them until
@@ -1279,7 +1288,8 @@ glASPGetParms:
 ;---------------------------------------------------------------------------------------------------
 ; glASPCloseAll                                                                             $022092
 ;
-; Control call 247 to .XPP, closeAll: closes the sessions of all programs, one after the other. The
+; Control call 247 to .XPP, closeAll: closes the sessions of all programs, one after the other. It
+; does not end if it comes to a session that a glASPCloseSession call closes at that time. The
 ; routine has no caller.
 ;
 ; In:    4(SP).B  not 0 = asynchronous
@@ -1328,6 +1338,7 @@ glASPUserWrite:
 ;        6(SP).L  the parameter block, with ioRefNum:
 ;                 $1C sessRefnum.W  the number of the session
 ;                 $1E aspTimeout.B  the time until the next try, in seconds. The tries have no limit
+;                                   0: see PNSendRequest
 ;                 $20 cbSize.W      the size of the command, maximum 578 bytes
 ;                 $22 cbPtr.L       the command
 ;                 $26 rbSize.W      the size of the buffer for the reply
@@ -1355,7 +1366,7 @@ glASPUserCommand:
 ;
 ; In:    4(SP).B  not 0 = asynchronous
 ;        6(SP).L  the parameter block, with ioRefNum:
-;                 $1E aspTimeout.B  the time until the next try, in seconds
+;                 $1E aspTimeout.B  the time until the next try, in seconds. 0 = no next try
 ;                 $1F aspRetry.B    the number of tries after the first
 ;                 $20 serverAddr.L  the server: network, node, socket
 ;                 $26 rbSize.W      the size of the buffer
@@ -1388,7 +1399,8 @@ glASPGetStatus:
 ;                 $2C afpAddrBlock.L    the server: network, node, socket
 ;                 $30 afpSCBPtr.L       memory for the session control block
 ;                 $34 afpAttnRoutine.L  the attention routine, or 0
-; Out:   $A(SP).W  0, afpParmErr: a bad command code, or an error of the session calls
+; Out:   $A(SP).W  0, afpParmErr: a bad command code or cbSize = 0, controlErr: a login
+;                  with cbSize above 578, or an error of the session calls
 ;        $12 cmdResult.L  the result of the server
 ; Uses:  D0, D1, A0, A1, and what the driver changes
 ; Name:  Apple, nAppleTalk.a:262
@@ -1415,6 +1427,8 @@ MPPCtlCall:
 ; An asynchronous call returns immediately, and the result 0 shows only that the driver has the
 ; call. ioResult is 1 until the call ends. Then it has the real result, and the driver calls the
 ; routine at ioCompletion.
+;
+; If the driver is not open, each call gives badUnitErr, notOpenErr or controlErr.
 ;
 ; In:    D0.W     the code of the call
 ;        4(SP).B  not 0 = asynchronous
@@ -1833,7 +1847,8 @@ SocketListener.exit:
 ; CalcCheckSum                                                                              $022432
 ;
 ; Calculates the checksum of a datagram with a long header, and compares it. The checksum starts at
-; the network number of the destination and includes the data.
+; the network number of the destination and includes the data. If there is no data, the sum is
+; incorrect: see DoCheckSum.
 ;
 ; In:    A0.L  the AppleTalk record
 ;        A2.L  the variables of .MPP
@@ -1865,7 +1880,7 @@ CalcCheckSum.compare:
 ; Adds bytes to a DDP checksum. After each byte the sum rotates left by 1 bit.
 ;
 ; In:    A1.L  the bytes
-;        D1.W  their number, not 0
+;        D1.W  their number. 0 gives 65536 bytes
 ;        D3.W  the sum
 ; Out:   D3.W  the new sum
 ; Uses:  D0, D1, D3, A1
@@ -1962,8 +1977,8 @@ DDPOpenSocket.done:
 ;---------------------------------------------------------------------------------------------------
 ; DDPCloseSocket                                                                            $0224F2
 ;
-; Closes a DDP socket. If the socket is in the table of the glue, the routine also releases the
-; memory of all reads that wait for a packet.
+; Closes a DDP socket. The table of the glue can have reads of this socket that wait for a packet.
+; The routine puts their memory into the list for RemoveHdlBlks.
 ;
 ; In:    4(SP).W  the socket number
 ; Out:   6(SP).W  0 or an error of .MPP

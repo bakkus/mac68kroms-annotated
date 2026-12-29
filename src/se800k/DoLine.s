@@ -1,0 +1,68 @@
+; DoLine.s
+; Draws one line for StdLine and for the lines of a polygon, and moves the pen to its end
+;
+; The start of StdLine.s also tells about this file.
+;
+; FAULTS. DoLine has a fault.
+
+;---------------------------------------------------------------------------------------------------
+; DoLine
+;
+; Draws one line for StdLine and for the lines of a polygon, and moves the pen to its end. If a
+; polygon or region is open, the routine also saves the line there.
+;
+; If a polygon is open, the line goes into the polygon and not into an open region.
+;
+; There is a fault. The size of a polygon is a signed word, and no code here examines its limit.
+; When the size is more than 32767, the index is negative, and the next point goes to memory before
+; the block.
+;
+; In:    4(SP).L  the new point
+; Out:   none
+; Uses:  D0-D2, A0, A1
+; Apple: QuickDraw/Classic/Lines.m.a:216-270
+;---------------------------------------------------------------------------------------------------
+DoLine:
+        MOVEM.L   D6-D7/A3-A4,-(SP)
+        MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
+        MOVEA.L   (A4),A3                       ; A3 = the port
+        MOVE.L    16+4(SP),D7                   ; D7 = the new point, above 4 saved registers
+        MOVE.L    pnLoc(A3),D6                  ; D6 = the start of the line
+        TST.L     polySave(A3)
+        BEQ.S     DoLine.noPoly                 ; no open polygon
+        MOVEA.L   thePoly(A4),A1
+        MOVEA.L   (A1),A0
+        MOVE.W    (A0),D0                       ; D0 = polySize, the first free byte
+        CMPI.W    #polyPoints,D0                ; no points at this time?
+        BNE.S     DoLine.putPoint
+        MOVE.L    D6,0(A0,D0.W)                 ; the first line: also save its start
+        ADDQ.W    #4,D0
+DoLine.putPoint:
+        MOVE.L    D7,0(A0,D0.W)
+        ADDQ.W    #4,D0
+        MOVE.W    D0,(A0)                       ; the new polySize
+        CMP.W     polyMax(A4),D0                ; is the block full?
+        BLT.S     DoLine.toDraw
+        ADDI.W    #$100,polyMax(A4)             ; make it larger by 64 points
+        MOVE.L    A1,-(SP)
+        MOVE.W    polyMax(A4),-(SP)
+        JSR       SetHSize(PC)
+DoLine.toDraw:
+        BRA.S     DoLine.draw
+DoLine.noPoly:
+        TST.L     rgnSave(A3)
+        BEQ.S     DoLine.draw                   ; no open region
+        MOVE.L    D6,-(SP)
+        MOVE.L    D7,-(SP)
+        MOVE.L    rgnBuf(A4),-(SP)
+        PEA       rgnIndex(A4)
+        PEA       rgnMax(A4)
+        JSR       PutLine(PC)                   ; add the inversion points of the line
+DoLine.draw:
+        MOVE.L    D6,-(SP)
+        MOVE.L    D7,-(SP)
+        JSR       DrawLine(PC)
+        MOVE.L    D7,pnLoc(A3)                  ; the pen always moves
+        MOVEM.L   (SP)+,D6-D7/A3-A4
+        MOVE.L    (SP)+,(SP)                    ; remove the argument
+        RTS

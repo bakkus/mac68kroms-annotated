@@ -6,7 +6,7 @@
 ; table with the offset of each block.
 ;
 ; The last 124 bytes are not a part of the disk. The ROM of the SE has the same bytes at the same
-; address, as the end of its last picture (Pictures.s of the SE).
+; address, as the end of its last picture (_bbmc_0_.s of the SE).
 
 ROMDiskBlocks2:
         ; Block 591: resources of System. 5 or 9 bits.

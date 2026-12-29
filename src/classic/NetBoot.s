@@ -29,17 +29,17 @@
 ;
 ; ERRORS. A negative error of .ATBOOT becomes offLinErr, the error of a drive without a disk. The
 ; Start Manager then reads the drive again after the other drives. A positive error, or no protocol
-; driver, becomes noDriveErr.
+; driver, becomes noDriveErr. The Start Manager reads the drive again after this error too.
 ;
 ; PARAMETER RAM. get_PRAM reads a record of 72 bytes, which is in 5 parts (pRamTable). It has the
 ; type of the system, the protocol, the last error, the flags, and the data for AppleTalk. The ROM
-; never sets the flags. InitUtil clears the record if the parameter RAM is not good, and the network
-; start is then off. The driver .EDisk writes different data into the last 2 parts (SavePrepBlock).
-; A program must set bit 7 of byte 7. 5thColumn, a test tool of Apple of 1990, can do this. A second
-; computer sends the full record through AppleTalk, and the tool writes the 5 parts. It also reads
-; the last errors of .netBOOT and .ATBOOT. The Developer Notes of the Macintosh LC and IIsi tell
-; about a control panel for a subsequent system. This control panel is not known. Apple calls the
-; last part the server name of Spectre in 1993 (OS/TrapDispatcher/Dispatch.a:22).
+; never sets the flags. InitUtil clears the record if the sign 'Bugs' is not in the parameter RAM.
+; The network start is then off. The driver .EDisk writes different data into the last 2 parts
+; (SavePrepBlock). A program must set bit 7 of byte 7. 5thColumn, a test tool of Apple of 1990, can
+; do this. A second computer sends the full record through AppleTalk, and the tool writes the 5
+; parts. It also reads the last errors of .netBOOT and .ATBOOT. The Developer Notes of the Macintosh
+; LC and IIsi tell about a control panel for a subsequent system. This control panel is not known.
+; Apple calls the last part the server name of Spectre in 1993 (OS/TrapDispatcher/Dispatch.a:22).
 ;
 ; THE SYSTEM. System 7.0.1 and 7.1.1 have a second part of the network start
 ; (OS/StartMgr/Boot3.a:1612-1639 of Apple). It reads the default start-up device in the parameter
@@ -57,7 +57,7 @@
 ; arguments use a long.
 ;
 ; FAULTS. These routines have faults: InstallNetBoot, DoATBootOpen, FindNRemoveDrive,
-; FindNOpenDriver, netBOOTDoRead and myExtFSFilter.
+; FindNOpenDriver, netBOOTDoRead, myExtFSFilter and myGrowZone.
 
         ; The block header of resource 'bbmc' 0, the same 8 bytes as in the ROM of the SE. There, the
         ; 4 pictures come after it. The Classic has no pictures, but its resource map has the entry
@@ -198,7 +198,7 @@ DoDrvrOpen.error:
 ;
 ; A fault: the driver also stays in unit 50 if its open gives an error (see DoDrvrOpen). Thus the
 ;          first call gives 0, but the next call gives -51 as for a good open. The Start Manager
-;          reads the drive again in the next search, because its NeverAgain has no effect. The open
+;          reads the drive again in the next search, because BootMask has no bit for it. The open
 ;          does not occur again, but get_image tries to open .MPP again.
 ;
 ; In:    4(SP).L  a parameter block. The routine does not use it
@@ -252,7 +252,7 @@ netBOOT:
 ;
 ; The open routine of .netBOOT. It makes the variables and calls netBOOTDoOpen, which puts a drive
 ; into the drive queue. If the driver has its variables, it does nothing. .ATBOOT opens .netBOOT
-; again to get its reference number.
+; again to get its reference number. The driver is then open, and _Open does not call this routine.
 ;
 ; The routine ignores the result of netBOOTDoOpen. If there is no memory for the drive, the driver
 ; stays open without a drive.
@@ -323,7 +323,7 @@ NBClose:
         MOVE.L    dCtlStorage(A1),D1
         BEQ.S     NBAnRTS                       ; no variables: the driver is closed
         MOVE.L    A1,-(SP)
-        MOVE.W    dCtlRefNum(A1),D0             ; the high word of this long is not known. netBOOTDoClose reads only the low word
+        MOVE.W    dCtlRefNum(A1),D0             ; the high word is 0 from GoDriver. netBOOTDoClose reads only the low word
         MOVE.L    D0,-(SP)
         MOVE.L    D1,-(SP)
         JSR       netBOOTDoClose(PC)
@@ -389,7 +389,7 @@ NBRead:
         BRA.W     NBGoHome
 NBRead.go:
         MOVE.L    dCtlStorage(A1),D1
-        BEQ.S     NBGoHome                      ; the driver has no variables. The code sets no error in D0
+        BEQ.S     NBGoHome                      ; the driver has no variables. D0 is 0 from GoDriver: the read ends with no error
         MOVEM.L   A0-A1,-(SP)
         MOVEA.L   SysZone,A1
         MOVE.L    A1,TheZone                    ; all memory comes from the system heap
@@ -807,7 +807,8 @@ netBOOTDoClose.free:
 ; that the file system can mount.
 ;
 ; A negative error of the protocol driver becomes offLinErr: the Start Manager tries the drive
-; again. A positive error, or no protocol driver, becomes noDriveErr.
+; again. A positive error, or no protocol driver, becomes noDriveErr. The Start Manager reads the
+; drive again after each of the 2 errors.
 ;
 ; A fault: the hook goes in although the second call gives an error. The next read then saves the
 ;          address of myExtFSFilter as the old hook. The hook of an external file system, if one was
@@ -881,7 +882,7 @@ netBOOTDoRead.result:
         BEQ.S     netBOOTDoRead.done
         MOVE.W    D7,nbLastError(A4)
         BLE.S     netBOOTDoRead.tryAgain
-        MOVEQ     #noDriveErr,D0                ; more than 0: do not try again
+        MOVEQ     #noDriveErr,D0                ; more than 0. The Start Manager tries again after this error too
         BRA.S     netBOOTDoRead.setError
 netBOOTDoRead.tryAgain:
         MOVEQ     #offLinErr,D0                 ; negative: try again
@@ -1070,12 +1071,12 @@ pdbzero.exit:
 ; drive of .netBOOT has a file system number that is not 0, thus the file system sends its MountVol
 ; to this routine. The routine tells the protocol driver to mount the system disk. The disk of that
 ; driver then takes the place of the .netBOOT drive, below the same drive number, and the hook
-; removes itself.
+; removes itself. If the protocol driver gives an error, the hook stays.
 ;
 ; Three details are wrong or not safe. The routine accepts only drive 4, although AddMyDrive can
 ; give a different number. It does not call the old hook for the calls of other file systems. And
-; for a MountVol of another drive it changes D0 to the drive number. The file system then uses this
-; number as the result.
+; for a MountVol of another drive it changes D0 to the drive number. The file system puts this
+; number into ioResult and waits until ioResult is 0 or less. Thus the call does not return.
 ;
 ; In:    A0.L  the parameter block of the file call
 ;        D0.W  extFSErr
@@ -1167,11 +1168,17 @@ myExtFSFilter.exit:
 ; after the system heap, and it is empty at this time. Thus the procedure can move the end of the
 ; system heap up. It adds the size that is necessary and 16 KB, but stays 8 KB below BufPtr.
 ;
+; There are 2 faults. The stack is at the middle of the RAM, below this limit, and the procedure
+; does not look at it. And the limit has no space for the application heap that SetApplBase makes.
+; With each fault, that heap ends before it starts, and the count of its free bytes is negative. The
+; computer stops with system error 33 ($00B044). Without this error, the result at the limit is 12
+; and not 0, because bkLim is 12 bytes below the new end.
+;
 ; SetApplBase makes a new application heap after the system heap. The procedure then writes the
 ; system heap into TheZone and ApplZone. The default heap thus stays the system heap.
 ;
 ; In:    4(SP).L  the number of bytes that the Memory Manager needs
-; Out:   (SP).L   the number of bytes that the heap got. 0 = no more space
+; Out:   (SP).L   the number of bytes from bkLim to the new end. At the limit it is 12
 ;        TheZone, ApplZone  the system heap
 ;        HeapEnd  its new end
 ; Uses:  D0, D1, A0, A1

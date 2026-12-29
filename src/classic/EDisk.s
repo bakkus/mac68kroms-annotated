@@ -3,7 +3,7 @@
 ; $03E1BE-$03E9F6
 ;
 ; .EDisk makes the ROM disk a drive that the File Manager can use. The disk is in ROMDisk.s
-; and ROMDisk2.s. OpenXODrivers opens the driver only if the user holds Command-Option-X-O
+; and ROMDisk2.s. In a Classic, OpenXODrivers opens it only if the user holds Command-Option-X-O
 ; at the start, or if the ROM disk is the default start-up device. The reference number is -53.
 ;
 ; Gary Davidian wrote the driver for the RAM and ROM disks of the Macintosh Portable. This version
@@ -45,8 +45,9 @@
 ;
 ; FindDQE finds the drive for each call, but not for an unknown csCode. EDiskFinish ends each call.
 ;
-; FAULTS. EDiskPrime, EDiskStatus and EDiskVerify have faults. EDiskFormat gives no error,
-; although it cannot change the disk. EDiskOpen stores a random value as the size of a RAM disk.
+; FAULTS. EDiskPrime, EDiskStatus, EDiskVerify and CreateEDrive have faults. EDiskFormat gives no
+; error, although it cannot change the disk. EDiskOpen stores a random value as the size of a RAM
+; disk, and does not test if there is memory for its variables.
 
 EDiskDRVR:
         ; The header of the driver .EDisk. InstallEDisk puts its address into a DCE.
@@ -111,7 +112,7 @@ EDiskInit2:
 ;
 ; In:    A0.L  the parameter block
 ;        A1.L  the DCE
-; Out:   D0.W, ioResult  0, or openErr if there is no ROM disk
+; Out:   D0.W, ioResult  0, or openErr if the routine makes no drive
 ; Uses:  D0-D4, D7, A1-A4, A6
 ; Name:  Apple, EDiskDriver.a:284
 ; Apple: Drivers/EDisk/EDiskDriver.a:284-383 (later, with RAM disks)
@@ -160,7 +161,7 @@ EDiskOpen.findOurs:
         CMP.W     dQRefNum(A0),D7
         BNE.S     EDiskOpen.findOurs
         ; Make the variables.
-        MOVE.L    #edVarSize,D0                 ; no test of the result
+        MOVE.L    #edVarSize,D0                 ; no test of the result: without memory, the variables are at address 0
         _NewPtrSysClear
         MOVEA.L   A0,A2
         MOVE.L    A2,dCtlStorage(A1)
@@ -168,8 +169,8 @@ EDiskOpen.findOurs:
         MOVE.W    EDiskOpen.rts(PC),edFindPatch(A2) ; an RTS: there is no patch yet
         MOVE.W    EDiskOpen.rts(PC),edPrimePatch(A2) ; the same
         MOVE.L    D6,edRAMSize(A2)              ; a fault: D6 has no value here
-        ; Call the poll task 8 times. It believes a disk only after 3 equal polls, and then it gets
-        ; the addresses from the header.
+        ; Call the poll task 8 times. edInserted starts with $55, thus its last 3 bits are 1 after
+        ; the second poll. Then the task gets the addresses from the header.
         LEA       EDiskPollTask(PC),A4
         MOVEQ     #7,D4
 EDiskOpen.poll:
@@ -203,7 +204,8 @@ EDiskOpen.rts:
 ;        A6.L  the next table
 ; Uses:  D0, D7, A0, A3, A4, A6
 ; Name:  Apple, EDiskDriver.a:409
-; Apple: Drivers/EDisk/EDiskDriver.a:409-459 (later)
+; Apple: Drivers/EDisk/EDiskDriver.a:409-459 (later. It also keeps the size of the RAM disk
+;        and disables writes)
 ;---------------------------------------------------------------------------------------------------
 CreateEDrive:
         BEQ.S     CreateEDrive.next
@@ -231,7 +233,7 @@ CreateEDrive.address:
         MOVE.B    #$55,(A0)                     ; edInserted: 0 and 1 in turn, as if the disk is not stable
         ADDQ.W    #6,A0                         ; A0 = the drive queue element
         ADDQ.W    #1,qType(A0)                  ; 1: the size of the drive has 32 bits
-        ADDQ.W    #1,edInstalled(A0)
+        ADDQ.W    #1,edInstalled(A0)            ; a fault: a word. This byte stays 0, and the next byte becomes 1
         MOVE.L    D7,D0
         SWAP      D0                            ; drive number in the high word, reference number in the low word
         _AddDrive
@@ -785,7 +787,7 @@ EDiskFormat.nextPiece:
         MOVEQ     #4,D0                         ; TestManager command 4: the values are in registers
         MOVE.L    #$501,D7                      ; test 5, the fast RAM test from the top down, 1 time
         CMPA.L    A1,A4
-        BLT.S     EDiskFormat.clear             ; the piece is past the end of the disk: stop
+        BLT.S     EDiskFormat.clear             ; the piece ends after the end of the disk: stop. The code does not test the rest
         DC.W      $A06B                         ; _TestManager
         MOVEA.L   A1,A0                         ; the next piece starts here
         BRA.S     EDiskFormat.nextPiece
