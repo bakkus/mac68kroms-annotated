@@ -66,7 +66,7 @@ _CDEF_1_:
 ; contrlData. CalcIBox calculates it again to draw, for the hit test and for the message for its
 ; region. MoveSBar and ThumbSBar use the region as it is.
 ;
-; Name:  ours
+; Name:  ours, CDEF1 in ScrollBarCDEF.a:165
 ; In:    $E(SP).W  variant: 0 or 1
 ;        $A(SP).L  control handle
 ;        8(SP).W  message, 0 to 8. There is no test: for 9 the routine takes an address from the
@@ -491,7 +491,7 @@ DrawArrowBox.plot:
 ; Copies an image of 16 by 16 points to the current port. _CopyBits changes the size of the image if
 ; the box has another size.
 ;
-; Name:  ours
+; Name:  ours, PlotSymbol in ScrollBarCDEF.a:1678
 ; In:    A1.L  image
 ;        D0.W  transfer mode
 ;        TempRect  destination

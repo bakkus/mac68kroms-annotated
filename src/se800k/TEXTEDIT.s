@@ -1360,7 +1360,9 @@ teDoBye:
 ;        teSelRect  rectangle of the part
 ; Out:   none. teSelRect has its initial value again.
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
-; Name:  ours
+; Name:  ours, DoErase in StyledTextEdit.a:2254
+; Apple: Toolbox/TextEdit/StyledTextEdit.a:2254-2295. In 1994 it erases the full part in the mode
+;        srcXor, and also the last column of the character
 ;---------------------------------------------------------------------------------------------------
 EraseTextLine:
         MOVE.W    teSelRect+left(A3),-(SP)

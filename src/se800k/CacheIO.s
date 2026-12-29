@@ -66,12 +66,14 @@ WriteBlock:
         MOVE.W    cbhFRefNum(A4),D1
         BEQ.S     WriteBlock.tags               ; no file
 WriteFBlk:
+        ; In Apple's source this is WrBlkCom (CacheIO.a:148).
         MOVEA.L   FCBSPtr,A1
         MOVE.L    cbhFlBlk(A4),D0               ; for a file: the tag has the file block
 WriteBlock.tags:
         BSR.W     SetUpTags
         MOVEQ     #1,D1                         ; 1 = write
 SetUpIO:
+        ; In Apple's source this is RWSetUp (CacheIO.a:157).
         ; Fill the parameter block of the File Manager. There is only one, because the File Manager
         ; does one call at a time.
         LEA       Params,A0
@@ -148,6 +150,7 @@ VBASICIO.wait:
         BSET      #hfsContd,HFSFlags
         BNE.S     RWGetStack                    ; the driver is ready: continue here. D0 comes from the trap, not from the driver, thus an error of the driver is lost
 RWReturn:
+        ; In Apple's source this is RWRTS (CacheIO.a:287).
         ; This RTS goes back to the program. If RWIOComp continued the File Manager, the RTS goes to
         ; .restore. After the BEQ in RWIOComp, it ends the completion routine.
         RTS
@@ -171,6 +174,7 @@ RWCont:
         MOVEM.L   D4-D7/A4-A6,-(SP)             ; an interrupt routine must not change these registers
         PEA       RWIOComp.restore(PC)          ; the RTS of the File Manager comes to .restore
 RWGetStack:
+        ; In Apple's source this is RWCont1 (CacheIO.a:299).
         MOVEA.L   HFSStkPtr,A6
         MOVEM.L   (A6)+,D1-A5                   ; the registers of the File Manager routine
         MOVE.L    (A6)+,-(SP)                   ; its return address
@@ -219,6 +223,7 @@ RdBlocks:
 VRDBLOCKS:
         MOVEQ     #0,D0                         ; 0 = read
 RdWrBlocks:
+        ; In Apple's source this is RWBlksSub (CacheIO.a:351).
         MOVE.L    (SP)+,-(A6)
         MOVEM.L   D1-A5,-(A6)
         MOVEA.L   ioBuffer(A0),A5

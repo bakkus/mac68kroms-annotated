@@ -346,6 +346,7 @@ PicOpRect:
 PicItem.callRect:
         BRA.W     PicCallProc
 PicOpRRect:
+        ; In QuickDraw 1984 this is RRECTOP (Pictures.a:917).
         ; Opcodes $40 to $47, round rectangle.
         MOVE.B    D7,-(SP)                      ; the verb
         BSR.W     PicGetRect
@@ -370,6 +371,7 @@ PicOpOval:
 PicItem.callOval:
         BRA.W     PicCallProc
 PicOpArc:
+        ; In QuickDraw 1984 this is ARCOP (Pictures.a:947).
         ; Opcodes $60 to $67, arc.
         MOVE.B    D7,-(SP)                      ; the verb
         BSR.W     PicGetRect

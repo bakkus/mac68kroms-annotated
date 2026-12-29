@@ -270,6 +270,7 @@ PrLowExit:
         ADDA.W    #ioQElSize,SP
         MOVE.W    D0,PrintErr
 PrResultExit:
+        ; In Apple's source this is GlueOut (PrintGlue.a:546).
         ; The exit of the calls that can have a function result. The result is at the top of the
         ; stack. Copy it to its position after the arguments.
         MOVEQ     #0,D1

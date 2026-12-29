@@ -2587,7 +2587,7 @@ NBPInit.noSocket:
 ; Out:   the driver completes the call through IODone with 0, or cbNotFound if the request is not
 ;        active
 ; Uses:  D0-D3, A0, A1, A3, and what the driver and the completion routines change
-; Map:   NBPKill
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 NBPKill:
         ; killNBP: end a request that is active. The other request gets reqAborted.
@@ -2697,7 +2697,7 @@ NBPRegister.add:
 ; In:    none
 ; Out:   the driver completes the call through IODone
 ; Uses:  D0, D1, A0, A1, and what the driver and the completion routine change
-; Map:   NBPNoErr
+; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 NBPNoErr:
         CLR.W     D0

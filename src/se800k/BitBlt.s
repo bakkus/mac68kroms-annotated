@@ -262,6 +262,7 @@ BitBlt.row:
 BltDoRow:
         JMP       (A1)
 BltNextSrc:
+        ; In QuickDraw 1984 this is NXTSRC (BitBlt.a:339).
         ADDA.W    -bbSrcBump(A6),A4
         ADDA.W    A3,A5
         DBF       D3,BitBlt.row
@@ -273,6 +274,7 @@ BltNextPat:
         ADDA.W    A3,A5
         DBF       D3,BitBlt.row
 BltExit:
+        ; In QuickDraw 1984 this is GOHOME (BitBlt.a:351).
         MOVEM.L   (SP)+,D3-D7/A2-A5
         UNLK      A6
         MOVEA.L   (SP)+,A0
@@ -553,6 +555,7 @@ BltSetup8:
         LEA       BltFast8(PC),A1
         LEA       FILLBIG(PC),A2
 BltSetupLoop:
+        ; In QuickDraw 1984 this is CALCLP (BitBlt.a:604).
         ; Select how to do the full words, for copy, fill and invert. D2 = number of words after the
         ; first. The last of these has a mask, thus there are D2 - 1 full words.
         ; More than 32: A2 stays at COPYBIG, FILLBIG or XORBIG. If not: A2 = the entry for D2 - 1

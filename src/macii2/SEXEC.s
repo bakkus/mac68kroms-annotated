@@ -34,7 +34,7 @@ SEXEC:
 ; Out:   D0           0, smCodeRevErr or smCPUErr. The condition codes agree with it
 ;        A2           the first instruction, if D0 is 0
 ; Uses:  D0, A1, A2
-; Name:  ours
+; Name:  ours, Revision2 in SlotMgr.a:1019
 ; Apple: OS/SlotMgr/SlotMgr.a:1003-1048 (Revision2)
 ; Doc:   Designing Cards and Drivers, page 8-3
 ;---------------------------------------------------------------------------------------------------

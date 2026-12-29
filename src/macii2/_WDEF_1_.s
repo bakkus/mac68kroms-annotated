@@ -211,7 +211,7 @@ RDocCalcEntry:
 ; In:    none
 ; Out:   none
 ; Uses:  none
-; Map:   RDocDone
+; Name:  ours, DoneDoc in RoundedWDEF.a:283
 ; Apple: Toolbox/WindowMgr/RoundedWDEF.a:283 (DoneDoc)
 ;---------------------------------------------------------------------------------------------------
 RDocDone:

@@ -166,6 +166,7 @@ RgnOpBoth:
         BEQ.W     RgnOpDone                     ; the two regions are at their end: ready
         BSR.S     UPDATEA
 RgnOpStepB:
+        ; In QuickDraw 1984 this is UPDATEB (RgnOp.a:174).
         ; Get the next row of B, as UPDATEA does it for A.
         MOVE.W    -ropNextB(A6),-ropVert(A6)
         MOVEA.L   A4,A0

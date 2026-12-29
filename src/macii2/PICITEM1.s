@@ -571,6 +571,7 @@ PicOpRRects: CMPI.W    #4,D7
         MOVEQ     #0,D1
         BRA.W     PicSkipObject
 PicOpRRect:
+        ; In QuickDraw 1984 this is RRECTOP (Pictures.a:917).
         MOVE.B    D7,-(SP)
         BSR.W     PicGetRect
         MOVEA.L   piPlayState(A6),A2
@@ -1028,9 +1029,11 @@ PicReadBlock:
         _HUnlock
         RTS
 PicCallProc:
+        ; In QuickDraw 1984 this is CALL0 (Pictures.a:1281).
         JSR       (A0)
         BRA.S     PicDone
 PicCallKill:
+        ; In QuickDraw 1984 this is CALL1 (Pictures.a:1284).
         JSR       (A0)
         BRA.S     PicKill1
 KILL2:

@@ -106,7 +106,7 @@ KBDMNGR:
 ; Out:   the device table is complete, and the first poll is active
 ; Uses:  D0, D1, A0-A2, SR (the interrupt mask becomes 0)
 ; Apple: OS/ADBMgr/ADBMgr.a:814-830
-; Name:  ours
+; Name:  ours, the second part of ReInit in ADBMgr.a:808
 ;---------------------------------------------------------------------------------------------------
 ADBReInitCore:
         BSET      #fDBQEmpty,fDBFlag(A3)
@@ -135,7 +135,7 @@ ADBReInitCore.wait:
 ; In:    A3.L  the ADB variables
 ; Uses:  D0, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1012-1015
-; Name:  ours
+; Name:  ours. Apple: InitDevT, ADBMgr.a:848. There the scan is one routine, and not a chain
 ;---------------------------------------------------------------------------------------------------
 ADBBusReset:
         LEA       fDBPBuff(A3),A0               ; the manager has a buffer for the data that comes
@@ -150,6 +150,7 @@ ADBBusReset:
         BSR.W     ADBState0                     ; state 0: it is a command
         RTS
 ADBPollAddr:
+        ; In Apple's source this is PollNext (ADBMgrPatch.a:976).
         ; This is link 2 of the chain. It sends Talk register 3 to the address in initAddr, which
         ; starts at 0.
         LEA       ADBPollDone(PC),A0            ; next: look at the data that comes back
@@ -167,7 +168,7 @@ ADBPollAddr:
 ; In:    A3.L  the ADB variables. initAddr is the address, fDBByte1 is the handler ID of the device
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:852-917
-; Name:  ours
+; Name:  ours, a part of InitDevT in ADBMgr.a:848
 ;---------------------------------------------------------------------------------------------------
 ADBPollDone:
         BTST      #auTimeout,fDBAuFlag(A3)
@@ -210,6 +211,7 @@ ADBPollDone.nextAddr:
 ADBPollDone.pass:
         ST        initAddr(A3)                  ; the next step adds 1: address 0
 ADBMoveNext:
+        ; In Apple's source this is ChgNext (ADBMgr.a:906).
         ADDQ.B    #1,initAddr(A3)
         BSR.W     GNextAddr                     ; D0 = the next address that has a device
         BPL.S     ADBPollDone.move
@@ -246,7 +248,7 @@ ADBPollDone.done:
 ; In:    A3.L  the ADB variables. initAddr is the initial address
 ; Uses:  D0, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:924-925
-; Name:  ours
+; Name:  ours. Apple: MovAddr, ADBMgr.a:919
 ;---------------------------------------------------------------------------------------------------
 ADBMoveAsk:
         LEA       ADBMoveOldDone(PC),A0         ; next: look at the data that comes back
@@ -263,7 +265,7 @@ ADBMoveAsk:
 ; In:    A3.L  the ADB variables. initAddr is the initial address, newAddr the new one
 ; Uses:  D0-D3, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:931-941
-; Name:  ours
+; Name:  ours. Apple: MovBack, ADBMgr.a:927
 ;---------------------------------------------------------------------------------------------------
 ADBMoveOldDone:
         BTST      #auTimeout,fDBAuFlag(A3)
@@ -286,7 +288,7 @@ ADBMoveOldDone.alone:
 ; In:    A3.L  the ADB variables. newAddr is the new address
 ; Uses:  D0, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:947-948
-; Name:  ours
+; Name:  ours. Apple: CKNewAdr, ADBMgr.a:943
 ;---------------------------------------------------------------------------------------------------
 ADBMoveAskNew:
         LEA       ADBMoveNewDone(PC),A0         ; next: look at the data that comes back
@@ -303,7 +305,7 @@ ADBMoveAskNew:
 ; In:    A3.L  the ADB variables. newAddr is the new address
 ; Uses:  D0-D3, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:955-962
-; Name:  ours
+; Name:  ours. Apple: AddEntry, ADBMgr.a:950
 ;---------------------------------------------------------------------------------------------------
 ADBMoveNewDone:
         BTST      #auTimeout,fDBAuFlag(A3)
@@ -324,7 +326,7 @@ ADBMoveNewDone.next:
 ;        D2.W  offset of the byte after the new entry
 ; Uses:  D0-D3
 ; Apple: OS/ADBMgr/ADBMgr.a:975-1001, CopyEntry
-; Name:  ours
+; Name:  ours, CopyEntry in ADBMgr.a:975
 ;---------------------------------------------------------------------------------------------------
 ADBCopyEntry:
         MOVEQ     #0,D0
@@ -365,7 +367,7 @@ ADBCopyEntry.found:
 ;        A3.L  the ADB variables
 ; Uses:  D0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1027-1029, TalkR3
-; Name:  ours
+; Name:  ours, TalkR3 in ADBMgr.a:1027
 ;---------------------------------------------------------------------------------------------------
 ADBTalkR3:
         MOVE.L    A0,adbComp(A3)
@@ -392,7 +394,7 @@ ADBTalkR3:
 ; Uses:  D0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1042-1056, ListenR3
 ; Doc:   Inside Macintosh: Devices (1994), page 5-13, table 5-4
-; Name:  ours
+; Name:  ours, ListenR3 in ADBMgr.a:1042
 ;---------------------------------------------------------------------------------------------------
 ADBListenR3:
         MOVE.L    A0,adbComp(A3)
@@ -1234,7 +1236,7 @@ KbdDrvr:
 ; Out:   KeyMap, KbdType and KbdLast are for this keyboard
 ; Uses:  D0-D3, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1300-1372, KeyIn
-; Name:  ours
+; Name:  ours, KeyIn in ADBMgr.a:1300
 ;---------------------------------------------------------------------------------------------------
 KbdKeyIn:
         CMPI.B    #$FF,D0
@@ -1311,7 +1313,7 @@ KbdKeyIn.char2:
 ;        address of the keyboard, KeyLast.W has the key code and the low byte of the character
 ; Uses:  D0, D1, A0
 ; Apple: OS/ADBMgr/ADBMgr.a:1389-1412, PostIt, and 1416-1490, FoundEx
-; Name:  ours
+; Name:  ours, PostIt in ADBMgr.a:1389
 ;---------------------------------------------------------------------------------------------------
 KbdPostIt:
         ROR.W     #8,D0                         ; make the message: move the 2 bytes of the character apart
@@ -1602,6 +1604,7 @@ GetIndADB:
         MOVEQ     #0,D0
         MOVE.B    fDBAddr(A1),D0
 ADBLoadInfo:
+        ; In Apple's source this is LoadBuf (ADBMgr.a:237).
         MOVE.B    (A1),(A0)+                    ; devType
         MOVE.B    fDBOAddr(A1),(A0)+            ; origADBAddr
         MOVE.L    fDBCRA(A1),(A0)+              ; dbServiceRtPtr

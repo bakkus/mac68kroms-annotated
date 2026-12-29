@@ -66,7 +66,7 @@ _WDEF_1_:
 ;        4(SP).L  parameter: a part number for draw, a point for hit test
 ; Out:   $10(SP).L  result, 0 if the message has none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change, but not D3-D5, A3 and A4
-; Name:  ours
+; Name:  ours, WDEF1 in RoundedWDEF.a:114
 ; Apple: Toolbox/WindowMgr/RoundedWDEF.a:150-274. That version also has code for color.
 ;---------------------------------------------------------------------------------------------------
 RDocMain:

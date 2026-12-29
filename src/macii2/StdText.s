@@ -94,6 +94,7 @@ StdText:
         LINK.W    A6,#-4                        ; 4 bytes that no code uses (TXLOC of Apple)
         MOVEM.L   D5-D7/A3-A4,-(SP)
 StdTextLoop:
+        ; In QuickDraw 1984 this is TXTLOOP (Text.a:59).
         MOVE.W    dtxCount(A6),D6
         BLE.W     StdTextDone                   ; no characters
         ; Use at most 255 characters in this part.

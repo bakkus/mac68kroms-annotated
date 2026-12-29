@@ -63,6 +63,7 @@ InsetScan.end:
         MOVE.W    #$7FFF,(A2)+                  ; end mark
         RTS
 XorScanSame:
+        ; In QuickDraw 1984 this is EQUAL (RgnOp.a:429).
         ; A part of XorScan: two equal h values cancel each other. If they are the end marks, the
         ; end is above.
         CMPI.W    #$7FFF,D0

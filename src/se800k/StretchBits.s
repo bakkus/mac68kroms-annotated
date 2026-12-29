@@ -366,6 +366,7 @@ INITONE_Stretch.nextDst:
 sbModeJump:
         JMP       (A0)
 sbNextRow:
+        ; In QuickDraw 1984 this is NEXTDST (Stretch.a:466).
         MOVE.L    -sbDstRow(A6),D0
         ADD.L     D0,-sbDstAddr(A6)
 INITONE_Stretch.noDraw:

@@ -2389,6 +2389,7 @@ DlgDrawItem.replace:
         _HUnlock
         BRA.S     DlgDrawItem.rescan
 DlgDisposeItem:
+        ; In Apple's source this is DispItem (DialogMgr.a:2536).
         ; Operation DispSw: release the text handle or the color icon of an item. Pictures and black
         ; and white icons stay for the Resource Manager. The handle becomes 0, if it is no control.
         ROR.W     #3,D0                         ; bit 2, ctrlItem, goes to the carry
@@ -2777,6 +2778,7 @@ DlgSetUpText:
         MOVEM.L   D0-D5/A0-A2/A4,-(SP)
         ST        D5                            ; change the TextEdit record too
 DlgSetUpCmn:
+        ; In Apple's source this is setupcommon (DialogMgr.a:2945).
         BSR.W     DlgSavePort
         MOVEA.L   (A5),A0                       ; the globals of QuickDraw
         MOVEA.L   (A0),A4                       ; thePort: the dialog

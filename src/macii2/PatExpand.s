@@ -66,7 +66,7 @@ PatExpand.haveSize:
 ;        D7.L  -1 = invert the pattern, 0 = do not
 ; Out:   the memory at qfExPat(A6), and qfPatRow, qfPatHMask, qfPatVMask
 ; Uses:  D0-D2, A0, A1
-; Name:  ours
+; Name:  ours, PSHARE in Patterns.a:699
 ; Apple: QuickDraw/Patterns.a:699-819
 ;---------------------------------------------------------------------------------------------------
 ExpandOldPattern:

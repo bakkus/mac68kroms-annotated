@@ -818,7 +818,6 @@ ORFCommon:
         _StripAddress                           ; remove flags from the high byte
         CMP.L     A1,D0
         BEQ.S     ORFCommon.open                ; the pointer has no flags: a usual name
-L_012684:
         MOVE.L    A1,D0
         BTST      #0,D0                         ; a block always has an even address
         BNE.S     ORFCommon.open
@@ -1418,7 +1417,7 @@ CmpFrmMem.last:
 ;        the registers of VCMPFRM
 ; Out:   A1, D4, D5  changed
 ; Uses:  D4, D5, A1
-; Name:  ours
+; Name:  ours, @8 in ResourceMgr.a:2822
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:2822-2823
 ;---------------------------------------------------------------------------------------------------
 CopyOverReadAhead:

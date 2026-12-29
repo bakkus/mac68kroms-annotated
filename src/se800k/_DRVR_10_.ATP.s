@@ -538,7 +538,7 @@ ATPExitHop:
 ; Finds the block of an exactly-once transaction in avRspCBs. It compares rcSocket, rcAddr and
 ; rcTID.
 ;
-; Name:  ours
+; Name:  ours, LookRspCB in PatchIIROM.a:5415 (for the Mac II)
 ; In:    A2.L  the ATP variables
 ;        D0.W  the transaction ID
 ;        D1.B  the socket here

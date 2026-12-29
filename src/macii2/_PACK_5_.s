@@ -527,7 +527,7 @@ SCALBXX:
         BCLR      #7,(A3)                       ; Y = |power|
         BSR.S     VSMAXINT
         BGE.S     SCALBXX.second                ; not more than 32767: one step
-        PEA       L_0292A2(PC)
+        PEA       FPKMAXINT(PC)
         PEA       (A3)
         MOVE.W    #FOSUB,-(SP)                  ; Y = Y - 32767
         _FP68K
@@ -539,7 +539,7 @@ SCALBXX.first:
 SCALBXX.second:
         BSR.S     VSMAXINT
         BGE.S     SCALBXX.rest
-        PEA       L_0292A2(PC)                  ; more than 32767 again: use 32767
+        PEA       FPKMAXINT(PC)                 ; more than 32767 again: use 32767
         BRA.S     SCALBXX.convert
 SCALBXX.rest:
         PEA       (A3)
@@ -582,7 +582,7 @@ SCALEINT:
 ;---------------------------------------------------------------------------------------------------
 VSMAXINT:
         PEA       -elCellY(A6)
-        PEA       L_0292A2(PC)                  ; 32767
+        PEA       FPKMAXINT(PC)                 ; 32767
         MOVE.W    #FOCMP,-(SP)
         _FP68K
         RTS
@@ -660,7 +660,7 @@ VSMAXINT.general:
         PEA       -elCellW(A6)
         CLR.W     -(SP)
         _FP68K
-        PEA       L_029298(PC)                  ; 2.0
+        PEA       FPK2(PC)                      ; 2.0
         PEA       (A4)
         MOVE.W    #FODIV,-(SP)
         _FP68K
@@ -720,7 +720,7 @@ LOGAPPROX.normal:
         MOVEA.L   A4,A0
         LEA       -elCellX(A6),A1               ; X = s
         BSR.W     A0TOA1
-        PEA       L_029298(PC)                  ; 2.0
+        PEA       FPK2(PC)                      ; 2.0
         PEA       (A4)
         CLR.W     -(SP)                         ; s = s + 2
         _FP68K
@@ -1012,7 +1012,7 @@ EXPAPPROX.calc:
         PEA       -elCellX(A6)
         MOVE.W    #FOSUB,-(SP)                  ; X = Q - t * P
         _FP68K
-        PEA       L_029298(PC)                  ; 2.0
+        PEA       FPK2(PC)                      ; 2.0
         PEA       (A4)
         MOVE.W    #FOMUL,-(SP)
         _FP68K
@@ -1227,7 +1227,7 @@ XPWRY.negative:
         BNE.S     XPWRY.notDefined              ; yes, y is not an integer: error
         ; Is y odd? Divide it by 2 and make an integer from it again. If this sets the Inexact flag,
         ; y is odd. Keep the flags in cell J, because the next steps change them.
-        PEA       L_029298(PC)
+        PEA       FPK2(PC)
         PEA       (A1)
         MOVE.W    #FODIV,-(SP)
         _FP68K                                  ; W = y / 2
@@ -2100,9 +2100,9 @@ FPK0:
         DC.W      $0000,$0000,$0000,$0000,$0000 ; 0
 FPKM0:
         DC.W      $8000,$0000,$0000,$0000,$0000 ; -0
-L_029298:
+FPK2:
         DC.W      $4000,$8000,$0000,$0000,$0000 ; 2
-L_0292A2:
+FPKMAXINT:
         DC.W      $400D,$FFFE,$0000,$0000,$0000 ; 32767, the largest step for one FOSCALB operation
 FPKINF:
         DC.W      $7FFF,$0000,$0000,$0000,$0000 ; infinity

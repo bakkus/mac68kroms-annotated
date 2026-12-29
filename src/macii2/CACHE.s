@@ -810,6 +810,7 @@ VTRASHBLOCKS.trash:
         BSR.W     MarkEmpty
         BRA.S     VTRASHBLOCKS.next
 TrashExit:
+        ; In Apple's source this is tbExit (Cache.a:960).
         MOVEM.L   (SP)+,D0-D6/A0-A4
         RTS
 

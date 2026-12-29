@@ -37,7 +37,7 @@
 ; In:    4(SP).W  number of the package, 0 to 15
 ; Out:   the handle, in AppPacks or App2Packs. The routine removes the argument.
 ; Uses:  D0, A0
-; Name:  Apple, PackageMgr.a:126
+; Name:  Apple, PackageMgr.a:138
 ; Map:   INITPACK and PACKDISPATCHER
 ; Apple: Toolbox/PackageMgr.a:138-158
 ;---------------------------------------------------------------------------------------------------

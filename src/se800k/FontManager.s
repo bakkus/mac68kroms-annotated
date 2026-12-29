@@ -428,7 +428,7 @@ DerefResource:
 ; In:    A0    the handle
 ; Out:   A0    the data. The Z flag is always 0
 ; Uses:  A0, and what ResErrProc changes
-; Name:  ours
+; Name:  ours, in DeRefResource, FontMgr.a:1287
 ; Apple: Toolbox/FontMgr/FontMgrPatch.a:554-565
 ;---------------------------------------------------------------------------------------------------
 LoadPurgedFont:

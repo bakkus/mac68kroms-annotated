@@ -1462,7 +1462,7 @@ CancelActivate:
 ; Out:   none
 ; Uses:  D1
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:1734-1740
-; Name:  ours
+; Name:  ours, @1 in CancelActivate, WindowMgr.a:1733
 ;---------------------------------------------------------------------------------------------------
 CancelOneEvent:
         MOVE.L    (A0),D1

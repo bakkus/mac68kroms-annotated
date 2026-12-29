@@ -344,7 +344,8 @@ glNewPtrSysClear:
 ; In:    4(SP).L  the block
 ; Out:   MemErr   0 or an error
 ; Uses:  D0, A0, A1
-; Name:  ours
+; Name:  Apple, DisposPtr
+; Apple: Libs/InterfaceSrcs/OSTraps.a:3146-3151. There it does not write MemErr
 ;---------------------------------------------------------------------------------------------------
 glDisposPtr:
         MOVEA.L   (SP)+,A1

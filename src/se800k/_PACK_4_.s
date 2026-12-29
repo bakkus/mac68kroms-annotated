@@ -2311,7 +2311,7 @@ CLASSFIN.high:
 ;        D2.B  decreased by D0
 ;        A4    after the last character that it read
 ; Uses:  D0-D2, D5, A4
-; Name:  ours
+; Name:  ours, @35 in FPBD.a:130
 ; Apple: Toolbox/SANE/FPBD.a:130-145
 ;---------------------------------------------------------------------------------------------------
 GetHexits:
@@ -2343,7 +2343,7 @@ GetHexits.next:
 ;        A3      frame of D2B
 ; Out:   through DBSTORE: the result at LKADR1(A6)
 ; Uses:  D0-D7, A0-A4, A6
-; Name:  ours
+; Name:  ours, @39 in FPBD.a:150
 ; Apple: Toolbox/SANE/FPBD.a:150-177
 ;---------------------------------------------------------------------------------------------------
 StoreNaN:
@@ -2775,7 +2775,7 @@ B2D:
 ; Out:   A1  after the 8 characters
 ;        D4  does not change
 ; Uses:  D0, D1, A1
-; Name:  ours
+; Name:  ours, @31 in FPBD.a:884
 ; Apple: Toolbox/SANE/FPBD.a:884-899
 ;---------------------------------------------------------------------------------------------------
 PutHexits:

@@ -80,7 +80,7 @@ _WDEF_0_:
 ;        grow
 ; Out:   $10(SP).L  result, 0 if the message has none
 ; Uses:  D0-D2, A0, and what the grafProcs of the ports change
-; Name:  ours
+; Name:  ours, WDEFStart in StandardWDEF.a:401
 ; Apple: Toolbox/WindowMgr/StandardWDEF.a:401-602. That version also has code for color.
 ;---------------------------------------------------------------------------------------------------
 WDef0Main:

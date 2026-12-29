@@ -105,6 +105,7 @@
 ; FAULTS. TestManager and ClkWpOff have faults.
 
 MEMTEST:
+        ; In Apple's source this is TMVectors (USTStartUp.a:447).
         ; The exception vectors for the power-on tests and the Test Manager. StartTest1 puts the
         ; address of this table into VBR. Thus the handlers below operate from the first test,
         ; before the RAM is good. After its tests, StartTest1 copies the table to address 0 and sets
@@ -628,6 +629,7 @@ TstExcpEnd:
 TstMmuAccess.wait:
         BRA.S     TstMmuAccess.wait             ; until the power is off
 TstException:
+        ; In Apple's source this is ExceptionHandler (USTStartUp.a:694).
         BSET      #tmExcp,D7
         BTST      #tmNMI,D7
         BEQ.S     TstMmuAccess.continue         ; not the programmer's button
@@ -1030,6 +1032,7 @@ TestManager.nextCycle:
         SUBQ.B    #1,D7
         BNE.S     TestManager.cycle
 TMTestsDone:
+        ; In Apple's source this is StopTest (USTTestMgr.a:540).
         BTST      #tmPram,D7
         BEQ.S     TestManager.noStore
         LEA       TestManager.noStore(PC),A6
@@ -1046,6 +1049,7 @@ TestManager.maskRequest:
         MOVEA.L   tmReqHigh(A0),A1
         MOVEA.L   tmReqLow(A0),A0
 TMMaskCycle:
+        ; In Apple's source this is cmd6 (USTTestMgr.a:571).
         ; Commands 5 and 6: bits 8-15 of D7 are the tests 0-7. Do each test that has its bit, in
         ; this order. An error ends the cycle, and the tests after it do not start.
         BTST      #8,D7                         ; D7 = the mask, the flags and the number of cycles
@@ -1151,10 +1155,12 @@ TestManager.leave:
         MOVEM.L   (SP)+,D0-A6
         RTS
 TMIntsOff:
+        ; In Apple's source this is cmd2 (USTTestMgr.a:488).
         MOVE.W    (SP)+,D0                      ; ignore the saved SR: it stays $2500
         BRA.S     TestManager.leave
         DC.L      $44414832                     ; the characters 'DAH2'
 TMSerial:
+        ; In Apple's source this is TMEntry0 (USTTestMgr.a:1124).
         MOVEQ     #0,D6                         ; no error, no flags
         MOVEQ     #0,D7
 TMENTRY1:
@@ -2545,6 +2551,7 @@ NoTest:                                         ; Test 7 of the Test Manager: no
         MOVEQ     #0,D6                         ; no error
         JMP       (A6)
 NumCritTests:
+        ; In Apple's source this is MaxTest (USTTestMgr.a:1028).
         DC.W      8                             ; the number of tests in TJump
 TJump:
         DC.W      FindRAMSize-TJump             ; test 0: the size of the RAM

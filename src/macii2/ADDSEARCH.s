@@ -37,6 +37,7 @@ ADDSEARCH:
 ADDSEARCH.exit:
         JMP       (ZA0,D2.L)
 AddProcNoMem:
+        ; In Apple's source this is ProcMemFailure (ColorMgr.a:2237).
         MOVE.W    #cNoMemErr,QDErr
         BRA.S     ADDSEARCH.exit
 

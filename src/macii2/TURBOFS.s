@@ -1331,6 +1331,7 @@ MountVolOnce:
         BSR.W     FSQueueSync                   ; wait for the calls before this one
         ST        NewMount                      ; a new volume, until we know better
 MtVolStart:
+        ; In Apple's source this is mv_Start (TFSVOL.a:432).
         MOVEQ     #paramErr,D0
         MOVE.W    ioDrvNum(A0),D2
         BLE.S     MountVolOnce.error            ; not a drive number
@@ -1641,6 +1642,7 @@ MtVolDamaged:
 MtVolFreeFCBs:
         BSR.W     DsposFCBs
 MountFreeBlocks:
+        ; In Apple's source this is MtVolEr1 (TFSVOL.a:647).
         BSR.W     DsposVBlks
 MtVolFail:
         TST.B     NewMount
@@ -2200,6 +2202,7 @@ FlushBuffers.extents:
         ; the same error.
         CLR.W     vcbCTRef(A2)
 FlushVCaches:
+        ; In Apple's source this is flVCaches (TFSVOL.a:1239).
         ; Write the 3 caches. The volume cache, which has the MDB, is the last one.
         MOVEQ     #0,D1                         ; no flags
         ST        CacheFlag                     ; write to the disk immediately
@@ -3738,7 +3741,7 @@ MFSMtErr:
 ; In:    A2  the VCB
 ; Out:   none
 ; Uses:  none
-; Name:  ours
+; Name:  ours, MDspsMap in MFSVOL.a:150
 ; Apple: OS/HFS/MFSVOL.a:150-155
 ;---------------------------------------------------------------------------------------------------
 DisposeMFSMap:

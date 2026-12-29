@@ -144,6 +144,7 @@ COPYPMAP:
         MOVE.L    (A1)+,(A2)+                   ; bounds, top and left
         MOVE.L    (A1)+,(A2)+                   ; bounds, bottom and right
 CopyPMapRest:
+        ; In Apple's source this is COPYREST (ColorAsm.a:774).
         MOVE.L    (A1)+,(A2)+                   ; pmVersion and pmPackType
         MOVE.L    (A1)+,(A2)+                   ; pmPackSize
         MOVE.L    (A1)+,(A2)+                   ; pmHRes

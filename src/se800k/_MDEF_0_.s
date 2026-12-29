@@ -65,7 +65,7 @@ _MDEF_0_:
 ; While the mouse is above or below the menu, each choose message scrolls it by the height of an
 ; item without an icon.
 ;
-; Name:  ours
+; Name:  ours, StartMDEF in StandardMDEF.a:406
 ; In:    $14(SP).W  message: 0 = draw, 1 = choose, all others = calculate the size
 ;        $10(SP).L  menu handle
 ;        $C(SP).L  address of the menu rectangle
@@ -572,7 +572,7 @@ DrawMenu.line:
 ; more than 255, and the next MOVE.B keeps the high byte of D1. A1 of the next item is then 256 too
 ; high, and the routine does not find the items after it correctly.
 ;
-; Name:  ours
+; Name:  ours, GETITEMRECORD in StandardMDEF.a:2404
 ; In:    A0.L  menu record
 ;        D0.W  item number
 ;        A6.L  frame of the MDEF, with the sizes from GetSizes, for DoCalcMsg

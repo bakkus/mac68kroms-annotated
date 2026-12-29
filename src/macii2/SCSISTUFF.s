@@ -217,8 +217,7 @@ SCSIOffsets:
 ; In:    none
 ; Out:   does not return
 ; Uses:  D0
-; Name:  ours
-; Map:   SCSIBadCall
+; Name:  ours (Apple: ROMUnimp, PatchIIROM.a:1086. Later Unimplemented, SCSIMgrOld.a:234)
 ;---------------------------------------------------------------------------------------------------
 SCSIBadCall:
         MOVEQ     #dsCoreErr,D0
@@ -235,7 +234,7 @@ SCSIBadCall.forever:
 ; Out:   none
 ; Uses:  D0, D2-D7, A0, A2-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSIInstall
+; Name:  Apple, PatchPlusROM.a:4162
 ;---------------------------------------------------------------------------------------------------
 DoSCSIInstall:
         BRA.S     SCSINoArgs
@@ -250,7 +249,7 @@ DoSCSIInstall:
 ; Out:   ssaResult(A6).W  the 2 registers
 ; Uses:  D0, D2-D7, A0, A2-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSIStat
+; Name:  Apple, SCSIMgrOld.a:261
 ;---------------------------------------------------------------------------------------------------
 DoSCSIStat:
         MOVE.B    sBSR(A3),ssaResult(A6)
@@ -269,7 +268,7 @@ DoSCSIStat:
 ; Out:   srsetResult(A6).W  0
 ; Uses:  D0, D2-D7, A0, A2-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSIReset
+; Name:  Apple, SCSIMgrOld.a:283
 ;---------------------------------------------------------------------------------------------------
 DoSCSIReset:
         BSR.W     SCSIBusReset
@@ -321,7 +320,7 @@ DoSCSIGet.getDone:
 ; Out:   sslResult(A6).W  0, or scCommErr. After an error the bus is free for the next SCSIGet
 ; Uses:  D0-D7, A0, A2-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSISelect
+; Name:  Apple, SCSIMgrOld.a:371
 ;---------------------------------------------------------------------------------------------------
 DoSCSISelect:
         MOVEQ     #0,D0
@@ -350,7 +349,7 @@ DoSCSISelect.selDone:
 ;                         can have the bus
 ; Uses:  D0-D7, A0, A2-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSICmd
+; Name:  Apple, SCSIMgrOld.a:399
 ;---------------------------------------------------------------------------------------------------
 DoSCSICmd:
         MOVEA.L   scdBuffer(A6),A2
@@ -531,7 +530,7 @@ DoSCSIRead.tibDone:
 ; Out:   scoResult(A6).W   0, scCommErr, scPhaseErr, or scComplPhaseErr
 ; Uses:  D0-D7, A0-A4, A6. D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
 ; Apple: OS/SCSIMgr/SCSIMgrOld.a:603-657
-; Map:   DoSCSIComplete
+; Name:  Apple, SCSIMgrOld.a:603
 ;---------------------------------------------------------------------------------------------------
 DoSCSIComplete:
         MOVE.W    D7,-(SP)                      ; (SP) = result: no error
@@ -579,7 +578,7 @@ DoSCSIComplete.complDone:
 ; Out:   smiResult(A6).W  0, scCommErr or scPhaseErr. After an error there is no message
 ; Uses:  D0-D7, A0-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSIMsgIn
+; Name:  Apple, SCSIMgrOld.a:668
 ;---------------------------------------------------------------------------------------------------
 DoSCSIMsgIn:
         BSR.W     SCSIGetMessage
@@ -600,7 +599,7 @@ DoSCSIMsgIn.msgDone:
 ; Out:   smoResult(A6).W  0, scCommErr or scPhaseErr
 ; Uses:  D0-D7, A0, A2-A4, A6.
 ;        D2-D7, A2-A4 and A6 get the values that SCSIMgr saved
-; Map:   DoSCSIMsgOut
+; Name:  Apple, SCSIMgrOld.a:688
 ;---------------------------------------------------------------------------------------------------
 DoSCSIMsgOut:
         MOVE.W    smoMessage(A6),D2
@@ -1117,7 +1116,7 @@ SCSICmpLoop:
 ;        D0.L  0
 ; Out:   D0.L  0, or scCompareErr
 ; Uses:  D0-D2, D5, A2
-; Name:  ours
+; Name:  ours (Apple: ROMBlCmp1, PatchIIROM.a:1088)
 ;---------------------------------------------------------------------------------------------------
 SCSICompare:
         DBF       D2,SCSICmpLoop
@@ -1138,7 +1137,7 @@ SCSICompare:
 ;        D2.L  number of bytes, not 0
 ; Out:   none
 ; Uses:  D1, D2, D5, A2
-; Name:  ours (Apple: FastRead, SCSIMgrHW.a:1208)
+; Name:  ours (Apple: ROMBlRd1, PatchIIROM.a:1089. Later FastRead, SCSIMgrHW.a:1208)
 ; Doc:   Guide to the Macintosh Family Hardware, second edition, chapter 11
 ;---------------------------------------------------------------------------------------------------
 SCSIReadFast:
@@ -1193,7 +1192,7 @@ SCSIReadFast.rest:
 ;        D2.L  number of bytes, not 0
 ; Out:   none
 ; Uses:  D1, D2, D5, A2
-; Name:  ours (Apple: FastWrite, SCSIMgrHW.a:861)
+; Name:  ours (Apple: ROMBlWr1, PatchIIROM.a:1090. Later FastWrite, SCSIMgrHW.a:861)
 ;---------------------------------------------------------------------------------------------------
 SCSIWriteFast:
         MOVEQ     #3,D5
@@ -1354,7 +1353,7 @@ SCSIBusDelay.wait:
 ;        A3.L  SCSI chip
 ; Out:   none
 ; Uses:  D0, D5
-; Name:  ours
+; Name:  ours, later ResetBus in SCSIMgrNew.a:244
 ;---------------------------------------------------------------------------------------------------
 SCSIBusReset:
         MOVE.W    TimeDBRA,D0
@@ -1387,7 +1386,7 @@ SCSIBusReset.ready:
 ; Out:   D0.L  0, or scCommErr after the time limit. Z flag agrees
 ; Uses:  D0, D1, D5
 ; Apple: OS/SCSIMgr/SCSIMgrOld.a:943-956
-; Map:   wfbsy
+; Name:  Apple, SCSIMgrOld.a:943
 ;---------------------------------------------------------------------------------------------------
 wfbsy:
         MULU.W    TimeSCSIDB,D1                 ; TimeSCSIDB is the count for 1 ms

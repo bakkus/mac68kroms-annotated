@@ -70,6 +70,7 @@ GetRect_StdArc:
         MOVEA.L   D0,A0
         JMP       (A0)
 DrawPart_StdArc:
+        ; In QuickDraw 1984 this is NOTPIC (Arcs.a:55).
         ; In: D7.B the verb, A3 the port, A4 the globals, A6 the frame of StdArc. It changes D0-D2,
         ;     A0 and A1.
         MOVEA.L   sacRect(A6),A0

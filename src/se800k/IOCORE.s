@@ -154,7 +154,7 @@ IODone:
 ;        D0.W  the result
 ; Out:   none
 ; Uses:  D0, D1, A0, and what the driver and the completion routine change, but not A1
-; Name:  ours
+; Name:  ours, @1 in IODone, DeviceMgr.a:380
 ; Apple: OS/DeviceMgr.a:380-395
 ;---------------------------------------------------------------------------------------------------
 FinishRequest:

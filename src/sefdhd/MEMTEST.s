@@ -81,6 +81,7 @@
 ; FAULTS. TstBusError, TestManager, TMRestart, TMPutNBytes, SizeMem and ExtRAMTest have faults.
 
 MEMTEST:
+        ; In Apple's source this is TMVectors (USTStartUp.a:447).
         ; The exception vectors for the power-on tests and the Test Manager, $000-$0FF. Vectors
         ; 13-14 and 48-58 are for a 68020, an FPU and a PMMU.
         ; The addresses are absolute: the ROM is at $400000. StartTest1 copies the table to address
@@ -598,6 +599,7 @@ TstMmuIllegal:
 TstMmuAccess:
         MOVE.W    #$FF20,D7
 TstException:
+        ; In Apple's source this is ExceptionHandler (USTStartUp.a:694).
         BSET      #tmExcp,D7
         BTST      #tmNMI,D7
         BEQ.S     TstMmuAccess.continue         ; not interrupt level 7
@@ -904,6 +906,7 @@ TestManager.nextCycle:
         SUBQ.B    #1,D7
         BNE.S     TestManager.cycle
 TMTestsDone:
+        ; In Apple's source this is StopTest (USTTestMgr.a:540).
         BTST      #tmPram,D7
         BEQ.S     TestManager.noStore
         LEA       TestManager.noStore(PC),A6
@@ -920,6 +923,7 @@ TestManager.maskRequest:
         MOVEA.L   tmReqHigh(A0),A1
         MOVEA.L   tmReqLow(A0),A0
 TMMaskCycle:
+        ; In Apple's source this is cmd6 (USTTestMgr.a:571).
         ; Commands 5 and 6: bits 8-15 of D7 are the tests 0-7. Do each test that has its bit, in
         ; this order. An error ends the cycle, and the tests after it do not start.
         BTST      #8,D7
@@ -1053,9 +1057,11 @@ TMLeave.registers:
         MOVEM.L   (SP)+,D0-A6
         RTS
 TMIntsOff:
+        ; In Apple's source this is cmd2 (USTTestMgr.a:488).
         MOVE.W    (SP)+,D0                      ; ignore the saved SR: it stays $2700
         BRA.S     TMLeave.registers
 TMSerial:
+        ; In Apple's source this is TMEntry0 (USTTestMgr.a:1124).
         MOVEQ     #0,D6                         ; no error, no flags
         MOVEQ     #0,D7
 
@@ -1823,7 +1829,7 @@ TMStoreResults:
 ;        A4    the return address. The code uses no stack
 ; Out:   D6 and D7 do not change. Each makes one full turn
 ; Uses:  D0-D5, A0, A5, A6
-; Name:  ours
+; Name:  ours, the last part of StoreResults in USTTestMgr.a:873
 ; Apple: OS/StartMgr/USTTestMgr.a:857-940, the part after ClkWpOff
 ;---------------------------------------------------------------------------------------------------
 StoreResultBytes:
@@ -1877,7 +1883,7 @@ StoreResultBytes.sentD5:
 ;        A6    the return address. The code uses no stack
 ; Out:   none
 ; Uses:  D0, D1, A0
-; Name:  ours
+; Name:  ours, SendToClk in ClockPRAMPrimitives.a:583
 ; Apple: OS/IoPrimitives/ClockPRAMPrimitives.a:583-595, SendToClk, does the same with the same
 ;        method
 ;---------------------------------------------------------------------------------------------------
@@ -2626,6 +2632,7 @@ NoTest:
         MOVEQ     #0,D6
         JMP       (A6)
 NumCritTests:
+        ; In Apple's source this is MaxTest (USTTestMgr.a:1028).
         DC.W      8                             ; the number of tests in TJump
 TJump:
         DC.W      SizeMem-TJump                 ; test 0: the size of the RAM

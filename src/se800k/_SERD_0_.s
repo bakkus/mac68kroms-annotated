@@ -913,6 +913,7 @@ InstllLBuf:
         LEA       svLocalBuf(A2),A4
         MOVEQ     #svLclBufSize,D1
 SerUseBuf:
+        ; Apple's patches call this FinishCall9 (PatchIIROM.a:3766).
         LEA       svInBufPtr(A2),A3
         MOVE.L    A4,(A3)+
         MOVE.W    D1,(A3)+                      ; svBufSize
@@ -1512,7 +1513,7 @@ SerInRoom.exit:
 ;
 ; Gives one input byte to the read request of the program.
 ;
-; Name:  ours
+; Name:  ours. Apple: ROM_toStash, PatchIIciROM.a:4586, the same code in the IIci
 ; In:    A1.L  DCE of the input driver
 ;        D0.B  the byte
 ; Out:   D0.W  negative: the request is complete. The flags have the same result

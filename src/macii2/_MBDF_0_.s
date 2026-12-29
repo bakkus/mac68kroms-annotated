@@ -1425,7 +1425,7 @@ MakeMRect.ready:
 ; more than 255, and the next MOVE.B keeps the high byte of D1. Thus the step from the next item is
 ; 256 bytes too long.
 ;
-; Name:  ours
+; Name:  ours, GetItemRecord in StandardMBDF.a:2364
 ; In:    A0.L  menu record
 ;        D0.W  item number
 ; Out:   A0.L  text of the item, or 0 = no such item
@@ -1473,7 +1473,6 @@ GetMDItem.found:
 ; Out:   -mbfHeight(A6).W  the height of a line: ascent + descent + leading
 ; Uses:  D0-D2, A0-A2, and what the grafProcs of the port change
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:2500-2511
-; Map:   GetSizes
 ;---------------------------------------------------------------------------------------------------
 GetSizes:
         LEA       -mbfFontInfo(A6),A2
@@ -1649,7 +1648,7 @@ RestoreBitsBar:
 ; Copies the pixels that SaveDemBits kept back to the screen, and releases the 2 blocks of the copy.
 ; The color table is that of the screen, thus it stays.
 ;
-; Name:  ours
+; Name:  ours, made from SaveDemBits in StandardMBDF.a:2549
 ; In:    4(SP).L  handle of the PixMap. The caller removes it
 ;        A0.L  the same handle
 ;        A2.L  the color port of the Window Manager

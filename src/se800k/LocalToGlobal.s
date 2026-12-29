@@ -98,6 +98,7 @@ SubPt:
         MOVEM.L   D0-D2/A1,-(SP)
         MOVEQ     #1,D2                         ; subtract
 AddSubPt:
+        ; In QuickDraw 1984 this is SHARE2 (GrafAsm.a:280).
         MOVEA.L   $14(SP),A1                    ; the destination, above 4 registers and the return address
         MOVE.W    20+4+v(SP),D0
         MOVE.W    20+4+h(SP),D1
@@ -105,6 +106,7 @@ AddSubPt:
         MOVEM.L   (SP)+,D0-D2/A1
         MOVE.L    (SP)+,(SP)                    ; the return address moves up 4 bytes
 QDPop4:
+        ; In QuickDraw 1984 this is SHARE3 (GrafAsm.a:286).
         MOVE.L    (SP)+,(SP)                    ; the end of 6 routines: remove 4 bytes of arguments
         RTS
 

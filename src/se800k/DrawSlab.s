@@ -63,6 +63,7 @@ SlabCopyLast:
         ; adds the right mask. A negative number ends the loop.
         AND.W     D3,D1                         ; the last word: use the right mask also
 SlabCopyNext:
+        ; In QuickDraw 1984 this is NEXT8 (Util.a:691).
         MOVE.W    D6,D0
         AND.W     (A2)+,D1                      ; D1 = the pixels to change
         AND.W     D1,D0
@@ -94,8 +95,10 @@ SlabCopy:
         BEQ.S     SlabCopyLast
         RTS                                     ; the row is complete
 SlabOrLast:
+        ; In QuickDraw 1984 this is END9 (Util.a:709).
         AND.W     D3,D1
 SlabOrNext:
+        ; In QuickDraw 1984 this is NEXT9 (Util.a:710).
         AND.W     D6,D1
         AND.W     (A2)+,D1
         OR.W      D1,(A1)+
@@ -119,8 +122,10 @@ SlabOr:
         BEQ.S     SlabOrLast
         RTS
 SlabXorLast:
+        ; In QuickDraw 1984 this is END10 (Util.a:724).
         AND.W     D3,D1
 SlabXorNext:
+        ; In QuickDraw 1984 this is NEXT10 (Util.a:725).
         AND.W     D6,D1
         AND.W     (A2)+,D1
         EOR.W     D1,(A1)+
@@ -144,8 +149,10 @@ SlabXor:
         BEQ.S     SlabXorLast
         RTS
 SlabBicLast:
+        ; In QuickDraw 1984 this is END11 (Util.a:739).
         AND.W     D3,D1
 SlabBicNext:
+        ; In QuickDraw 1984 this is NEXT11 (Util.a:740).
         AND.W     D6,D1
         AND.W     (A2)+,D1
         NOT.W     D1

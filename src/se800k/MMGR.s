@@ -156,7 +156,7 @@ InitMenus:
 ; is not 0, the Menu Manager is active and the routine stops. InitApplZone sets MenuList to 0 when
 ; _Launch makes a new application heap. _Chain keeps the list.
 ;
-; Name:  ours
+; Name:  ours, CreateMenuList in MenuMgr.a:475
 ; In:    none
 ; Out:   MenuList, MenuFlash, MBarEnable, MBarHook, MenuHook, barFlash  initial values
 ; Uses:  D0, D1, A0, A1, and what the menu bar definition routine and ResErrProc change
@@ -417,6 +417,7 @@ DeleteMenu.moveDown:
 DeleteMenu.shorter:
         SUBQ.W    #mlEntrySize,(A1)             ; one less menu
 MenuExit2:
+        ; In Apple's source this is TwoBytExit (MenuMgr.a:753).
         ; The end of routines with 2 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #2,SP
@@ -828,7 +829,7 @@ MenuSelect.deskAccessory:
 ; Removes the open menu from the screen. The MBDF has a copy of the pixels that were behind the
 ; menu, if there was memory for it. If not, it draws the windows in that area again.
 ;
-; Name:  ours
+; Name:  ours. Apple: RestoreBits, MenuMgr.a:2522
 ; In:    D4.W  offset of the menu in the menu list. The MBDF also gets the high word of D4, but
 ;        MenuSelect does not set it
 ; Out:   none

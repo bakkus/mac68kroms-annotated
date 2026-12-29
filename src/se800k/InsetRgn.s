@@ -113,7 +113,7 @@ HINSET.count:
 ;
 ; The end of InsetRgn. It releases the buffer for the points.
 ;
-; Name:  ours
+; Name:  ours, DONE in Regions.m.a:605
 ; In:    A3  handle of the buffer
 ;        A6  frame of InsetRgn
 ; Out:   returns to the caller of InsetRgn

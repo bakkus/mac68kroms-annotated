@@ -54,7 +54,7 @@ _CDEF_0_:
 ; messages have an effect: draw, hit test, and calculate the region. For all the others it returns
 ; immediately.
 ;
-; Name:  ours
+; Name:  ours, CDEF0 in ButtonCDEF.a:101
 ; In:    $E(SP).W  variant: 0 = button, 1 = check box, 2 = radio button. Plus 8: use the font of
 ;        the window, not the system font
 ;        $A(SP).L  control handle

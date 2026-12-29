@@ -606,7 +606,7 @@ SCSISendCmd.exit:
 ; Out:   D0.W  0, or scPhaseErr, scCompareErr, scBusTOErr, scCommErr. Z flag agrees
 ;        D2.L  number of bytes, as before
 ; Uses:  D0, D1, D5, D6, A0, A2
-; Name:  ours
+; Name:  ours (Apple: ROMDataXfer, PatchSEROM.a:1342)
 ; Doc:   Inside Macintosh: Devices, Using the SCSI Manager (polled and blind transfers)
 ;---------------------------------------------------------------------------------------------------
 SCSITransfer:
@@ -765,7 +765,7 @@ SCSITransfer.return:
 ;        A6.L  frame of the SCSI Manager
 ; Out:   D0.L  scBusTOErr, or scPhaseErr if the device is in a different phase
 ; Uses:  D0, D2, A1. D2 and A1 get the values that SCSITransfer saved
-; Name:  ours
+; Name:  ours (Apple: BusErrHandler, PatchSEROM.a:1751)
 ; Doc:   Guide to the Macintosh Family Hardware, second edition, page 126
 ;---------------------------------------------------------------------------------------------------
 SCSIBusErr:
@@ -794,7 +794,7 @@ SCSICmpLoop:
 ;        D0.L  0
 ; Out:   D0.L  0, or scCompareErr
 ; Uses:  D0-D2, D5, A2
-; Name:  ours
+; Name:  ours (Apple: ROMBlCmp1 for the Mac II, PatchIIROM.a:1088)
 ;
 ;---------------------------------------------------------------------------------------------------
 SCSICompare:
@@ -818,7 +818,7 @@ SCSICompare:
 ;        D7.L  0: bit number 0
 ; Out:   none
 ; Uses:  D1, D2, D5, D6, A2
-; Name:  ours
+; Name:  ours (Apple: ROMBlRd1 for the Mac II, PatchIIROM.a:1089)
 ;---------------------------------------------------------------------------------------------------
 SCSIReadFast:
         ; MOVE.L must have an even address. If A2 is odd, move one byte first.
@@ -891,7 +891,7 @@ SCSIReadFast.rest:
 ;        D7.L  0: bit number 0
 ; Out:   none
 ; Uses:  D1, D2, D5, D6, A2
-; Name:  ours
+; Name:  ours (Apple: ROMBlWr1 for the Mac II, PatchIIROM.a:1090)
 ;---------------------------------------------------------------------------------------------------
 SCSIWriteFast:
         MOVE.L    A2,D5
@@ -1088,7 +1088,7 @@ SCSIBusDelay.wait:
 ;        A3.L  SCSI chip
 ; Out:   none
 ; Uses:  D0, D5
-; Name:  ours
+; Name:  ours, later ResetBus in SCSIMgrNew.a:244
 ;---------------------------------------------------------------------------------------------------
 SCSIBusReset:
         MOVE.W    TimeDBRA,D0

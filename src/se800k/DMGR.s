@@ -2047,6 +2047,7 @@ DlgDrawItem.replace:
         _HUnlock
         BRA.S     DlgDrawItem.rescan
 DlgDisposeItem:
+        ; In Apple's source this is DispItem (DialogMgr.a:2536).
         ; Operation DispSw: release the text handle of an item. Icons and pictures stay in memory
         ; for the Resource Manager. The handle in the list becomes 0, if it is no control.
         ROR.W     #3,D0                         ; bit 2, ctrlItem, goes to the carry

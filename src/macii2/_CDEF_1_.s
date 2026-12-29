@@ -546,7 +546,7 @@ DrawArrowBox.plot:
 ; Copies an image of 16 by 16 points to the current port. _CopyBits changes the size of the image if
 ; the box has another size.
 ;
-; Name:  ours
+; Name:  ours, PlotSymbol in ScrollBarCDEF.a:1678
 ; In:    A1.L  image
 ;        D0.W  transfer mode
 ;        TempRect  destination

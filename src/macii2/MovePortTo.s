@@ -41,7 +41,7 @@ MovePortTo:
 ;        D1.W  the vertical offset
 ; Out:   A0.L  the address after bounds
 ; Uses:  A0
-; Name:  ours
+; Name:  ours, OFSPORT in GrafAsm.a:799
 ; Apple: QuickDraw/GrafAsm.a:799
 ;---------------------------------------------------------------------------------------------------
 OfsPortBounds:

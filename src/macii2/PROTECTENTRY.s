@@ -24,12 +24,14 @@ PROTECTENTRY:
 PROTECTENTRY.exit:
         RTD       #4
 TableBitProtErr:
+        ; In Apple's source this is ProtErr (ColorMgr.a:2118).
         ; SetTableBit comes here after an error. The return address of SetTableBit is on the stack.
         ; The code removes it and returns from PROTECTENTRY or RESERVEENTRY, which have the same
         ; arguments.
         MOVE.W    #cProtectErr,QDErr
         BRA.S     PROTECTENTRY.leave
 TableBitRangeErr:
+        ; In Apple's source this is RangeErr (ColorMgr.a:2122).
         MOVE.W    #cRangeErr,QDErr
 PROTECTENTRY.leave:
         ADDQ.W    #4,SP

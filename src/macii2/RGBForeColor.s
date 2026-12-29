@@ -29,6 +29,7 @@ RGBForeColor:
         MOVEQ     #fgColor,D0
         MOVEQ     #rgbFgColor,D1
 SetPortColor:
+        ; In Apple's source this is SHARE (ColorMgr.a:1509).
         MOVEA.L   4(SP),A1                      ; the color
         MOVEA.L   (A5),A0                       ; QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort

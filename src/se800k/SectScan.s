@@ -53,6 +53,7 @@ DiffScan:
 UnionScan:
         MOVEQ     #-1,D2                        ; A inverted
 NotBScan:
+        ; In QuickDraw 1984 this is UNION2 (RgnOp.a:319).
         MOVEQ     #-1,D3                        ; B inverted
 MergeScans:
         MOVE.W    (A0)+,D0                      ; next h of A

@@ -1232,7 +1232,7 @@ BlitHierArrow:
 ; more than 255, and the next MOVE.B keeps the high byte of D1. Thus the step from the next item is
 ; 256 bytes too long.
 ;
-; Name:  ours
+; Name:  ours, GETITEMRECORD in StandardMDEF.a:2404
 ; In:    A0.L  menu record
 ;        D0.W  item number
 ; Out:   A0.L  text of the item, or 0 = no such item
@@ -1293,7 +1293,6 @@ MDEFGetItem.found:
 ; Out:   menuWidth and menuHeight of the menu. Without items, they are 0
 ; Uses:  D0-D2, D5-D7, A0-A2, A4, and what ResErrProc and the grafProcs of the port change
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:2605-2733
-; Map:   DoCalcMsg
 ;---------------------------------------------------------------------------------------------------
 DoCalcMsg:
         SUBQ.W    #4,SP                         ; space for the port of the caller

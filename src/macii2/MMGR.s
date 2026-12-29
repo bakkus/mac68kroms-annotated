@@ -184,7 +184,7 @@ InitMenus:
 ; In:    MenuList  0 or -1 if there is no list
 ; Out:   MenuList, MenuCInfo  the new list and the new color table
 ; Uses:  D0, D1, A0, A1, and what the menu bar definition routine and ResErrProc change
-; Name:  ours
+; Name:  ours, CreateMenuList in MenuMgr.a:475
 ; Apple: Toolbox/MenuMgr/MenuMgr.a:475-509 (CreateMenuList)
 ;---------------------------------------------------------------------------------------------------
 MakeMenuList:
@@ -634,6 +634,7 @@ DeleteMenu.remove:
         MOVEQ     #0,D1                         ; of all titles
         BSR.W     CallMBarProc
 MenuExit2:
+        ; In Apple's source this is TwoBytExit (MenuMgr.a:753).
         ; The end of routines with 2 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #2,SP
@@ -876,7 +877,7 @@ DisableItem:
         ; necessary, because the offsets of the 2 parts of the list start at the same place.
         BSR.S     GetA0List                     ; A0 = the list
         MOVEA.L   menuHoH(A0,D5.W),A1           ; the handle of the menu
-        BRA.S     L_010DAA                      ; continue in GetMenuPtr
+        BRA.S     MenuFromHandle                ; continue in GetMenuPtr
 
 ;---------------------------------------------------------------------------------------------------
 ; GetMenuPtr                                                                                $010DA4
@@ -894,7 +895,7 @@ DisableItem:
 GetMenuPtr:
         BSR.S     GetA0List
         MOVEA.L   0(A0,D5.W),A1
-L_010DAA:
+MenuFromHandle:
         TST.L     (A1)                          ; is the menu in memory?
         BEQ.S     ListPurged
         MOVEA.L   (A1),A0

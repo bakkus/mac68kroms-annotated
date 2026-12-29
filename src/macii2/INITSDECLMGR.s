@@ -45,7 +45,7 @@ INITSDECLMGR:
 ;                     condition codes agree with it
 ;        siCPUByteLanes, siTopOfROM   if D0 is 0: the 4 bits, and the low byte of A5
 ; Uses:  D0, D1, D7, A1
-; Name:  ours
+; Name:  ours, later GetByteLane in SlotMgrInit.a:795
 ; Apple: OS/SlotMgr/SlotMgrInit.a:776-828 (GetByteLane), in different code
 ;---------------------------------------------------------------------------------------------------
 CkByteLane:
@@ -105,7 +105,7 @@ CkByteLaneExit:
 ; Out:   D0.W         0, or the error: smFormatErr, smRevisionErr, smNoDir (no list), or smResrvErr
 ;                     (a field is not 0). The condition codes agree with it
 ; Uses:  D0, D1
-; Name:  ours
+; Name:  ours, later VerifyFormat in SlotMgrInit.a:842
 ; Apple: OS/SlotMgr/SlotMgrInit.a:830-869 (VerifyFormat), in different code
 ; Doc:   Inside Macintosh V-450
 ;---------------------------------------------------------------------------------------------------
@@ -156,7 +156,7 @@ CkFormatBlock.done:
 ; Out:   D0.W         0, or smCRCFail. After a bus error: smUnExBusErr. The condition codes agree
 ;                     with it
 ; Uses:  D0, D1, D7, A1
-; Name:  ours
+; Name:  ours, later VerifyCRC in SlotMgrInit.a:895
 ; Apple: OS/SlotMgr/SlotMgrInit.a:871-957 (VerifyCRC), in different code
 ; Doc:   Designing Cards and Drivers, page 8-7
 ;---------------------------------------------------------------------------------------------------

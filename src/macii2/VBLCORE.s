@@ -13,7 +13,7 @@
 ; In:    A0    the queue element: vblAddr, vblCount and vblPhase
 ; Out:   D0.L  noErr, or vTypErr if qType is not vType
 ; Uses:  D0-D2, A1
-; Name:  Apple, VerticalRetraceMgr.a:79
+; Name:  Apple, VerticalRetraceMgr.a:118
 ; Map:   VINSTALL and VBLCORE
 ; Apple: OS/VerticalRetraceMgr.a:87-157
 ;---------------------------------------------------------------------------------------------------

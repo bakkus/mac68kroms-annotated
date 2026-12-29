@@ -872,6 +872,7 @@ FixDiv:
         BSR.S     StdEntry
         MOVEQ     #$11,D3                       ; bits: 1 integer, 16 fraction, 1 more, less 1 for DBF
 divCommon:
+        ; In Apple's source this is comDiv (Munger.a:934).
         BSR.S     fixArgs                       ; D1 = y, D2 = x, D6 = sign
         MOVEQ     #0,D0                         ; D0 = quotient
         TST.L     D1
@@ -1122,6 +1123,7 @@ FracSin:
         BSR.W     StdEntry
         MOVEQ     #0,D6                         ; D6 = the octant
 sinCosCommon:
+        ; In Apple's source this is FSin2 (Munger.a:1242).
         MOVE.L    fxmLast(A6),D3
         BPL.S     FracSin.reduce
         TST.L     D6                            ; a negative angle

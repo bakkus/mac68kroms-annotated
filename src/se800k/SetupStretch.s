@@ -105,7 +105,7 @@ SetupStretch.lessWide:
 ;        A2.L  end of the destination row
 ; Out:   none
 ; Uses:  A0, A1
-; Name:  ours
+; Name:  ours (ONE of Apple)
 ; Apple: QuickDraw 1984: Stretch.a:816-820 (there the local label ONE)
 ;
 ;---------------------------------------------------------------------------------------------------
@@ -577,7 +577,7 @@ SHRINK.white:
 ;        D4.W  source width / destination width, * 65536
 ; Out:   none
 ; Uses:  D0-D3, A0, A1
-; Name:  ours
+; Name:  ours (STRETCH of Apple, later STRCH)
 ; Apple: QuickDraw 1984: Stretch.a:1125-1159 (there the local label STRETCH)
 ;---------------------------------------------------------------------------------------------------
 StretchAny:
@@ -626,7 +626,7 @@ StretchAny.white:
 ; In:    none
 ; Out:   none
 ; Uses:  none
-; Name:  ours
+; Name:  ours (DONE of Apple)
 ; Apple: QuickDraw 1984: Stretch.a:1159 (there the local label DONE)
 ;
 ;---------------------------------------------------------------------------------------------------

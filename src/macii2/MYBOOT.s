@@ -388,7 +388,7 @@ BootMe.retry:
 ;        D7.B  0 = no alerts
 ; Out:   none
 ; Uses:  none
-; Name:  ours
+; Name:  Apple, Boot3.a:2661
 ;---------------------------------------------------------------------------------------------------
 BootAlert:
         TST.B     D7
@@ -405,7 +405,7 @@ BootAlert.exit:
 ; In:    D0.W  the ID: 0 = the alerts of the start, 2 = the alerts for the time after the start
 ; Out:   D0.L  the handle, or 0. The condition codes agree with it
 ; Uses:  D0-D2, A0, A1
-; Name:  ours
+; Name:  ours, LoadDSAT in Boot3.a:1849
 ;---------------------------------------------------------------------------------------------------
 LoadAlertTable:
         CLR.L     -(SP)                         ; space for the result
@@ -445,7 +445,7 @@ FindBootFile:
 ;        A6.L  as in BootMe
 ; Out:   as LoadBootFile
 ; Uses:  D0, D2-D4, D6, A0-A2
-; Name:  ours
+; Name:  ours, LoadBelowBufPtr in Boot3.a:2695
 ;---------------------------------------------------------------------------------------------------
 LoadDebugger:
         MOVEQ     #0,D3
@@ -468,7 +468,7 @@ LoadDebugger:
 ;              read error gives 0 and sets Z
 ;        A1.L  the address of the data
 ; Uses:  D0, D2, D4, D6, A0-A2
-; Name:  ours
+; Name:  ours. Apple: LoadBelowBufPtrCommon, Boot3.a:2698, only for the memory below BufPtr
 ;---------------------------------------------------------------------------------------------------
 LoadBootFile:
         LEA       MyIOPBA6(A6),A0

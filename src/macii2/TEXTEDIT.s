@@ -4027,7 +4027,6 @@ PasteTextScrap.exit:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5080-5085
 ; Doc:   Inside Macintosh V, TextEdit, TEStylPaste
-; Map:   iTEStylPaste
 ;---------------------------------------------------------------------------------------------------
 iTEStylPaste:
         MOVEQ     #1,D7                         ; with the styles of the scrap
@@ -5217,7 +5216,6 @@ RecalStStarts.done:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:6633-6667. The later SetRsrved, with the style for an
 ;        empty selection, is not in this ROM.
 ; Doc:   Inside Macintosh V, TextEdit, TESetStyle and The Null-Style Record
-; Map:   iTESetStyle
 ;---------------------------------------------------------------------------------------------------
 iTESetStyle:
         TST.W     teSize(A3)
@@ -5472,7 +5470,6 @@ SetHiteAscent:
 ; Out:   the 3 VAR arguments
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7025-7086
-; Map:   iTEGetStyle
 ;---------------------------------------------------------------------------------------------------
 iTEGetStyle:
         TST.W     teSize(A3)
@@ -5669,7 +5666,6 @@ CheckMatch.done:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7302-7334
 ; Doc:   Inside Macintosh V, TextEdit, TEReplaceStyle
-; Map:   iTEReplaceStyle
 ;---------------------------------------------------------------------------------------------------
 iTEReplaceStyle:
         TST.W     teSize(A3)
@@ -5755,7 +5751,6 @@ TEGetOffset:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7386-7395
 ; Doc:   Inside Macintosh V, TextEdit, GetStylHandle
-; Map:   iGetStylHandle
 ;---------------------------------------------------------------------------------------------------
 iGetStylHandle:
         CLR.L     (A2)
@@ -5780,7 +5775,6 @@ iGetStylHandle.exitGet:
 ; Out:   none
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7407-7418
-; Map:   iSetStylHandle
 ;---------------------------------------------------------------------------------------------------
 iSetStylHandle:
         TST.W     teSize(A3)

@@ -271,7 +271,7 @@ BINoTest:
 ;              StartUpROMTest (exclusive OR)
 ;        btTestID, btResult
 ; Uses:  D0-D6, A0-A2
-; Name:  ours
+; Name:  ours, BIRomTest in USTPram.a:1133
 ;---------------------------------------------------------------------------------------------------
 BIROM:
         MOVEQ     #0,D6
@@ -309,7 +309,7 @@ BIROM.store:
 ; Out:   D6.L  0, or the error code: a mask of the bad data lines
 ;        btTestID, btResult
 ; Uses:  D0-D6, A0-A4
-; Name:  ours
+; Name:  ours, BIRamTest in USTPram.a:1179
 ;---------------------------------------------------------------------------------------------------
 BIRAM:
         MOVEQ     #0,D6

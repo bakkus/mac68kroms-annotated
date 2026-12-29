@@ -705,6 +705,7 @@ GetCtlMax:
 SetCtlValue:
         MOVEQ     #contrlValue,D0
 SetCtlWord:
+        ; In Apple's source this is SetCtlCommon (ControlMgr.a:1097).
         ; D0 = offset of the word to set. SetCtlMin and SetCtlMax also come here. After a new
         ; minimum or maximum, the value must again be in its range.
         MOVE.L    A3,-(SP)
@@ -834,7 +835,7 @@ DragControl:
 ; Uses:  D0-D2, A0, A1, and what the control definition, the actionProc, the routines in DragHook
 ;        and DeskHook, an FKEY resource, ResErrProc, EjectNotify, the window definition functions,
 ;        the grafProcs of the port and the JGNEFilter procedure change
-; Name:  ours
+; Name:  ours, DragCon1 in ControlMgr.a:1201
 ; Apple: Toolbox/ControlMgr/ControlMgr.a:1201-1311 (there its name is DragCon1)
 ;---------------------------------------------------------------------------------------------------
 DragControlOrThumb:

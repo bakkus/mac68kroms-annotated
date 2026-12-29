@@ -291,6 +291,7 @@ SeedITable.queue:
 SeedITable.exit:
         RTS
 SpreadITable:
+        ; In Apple's source this is QVille (ColorMgr.a:690).
         ; Move the colors through the box. A1 = where the next entry comes from the queue. D5, D6
         ; and D7 = the distance to a cell beside it on the blue, green and red axis.
         MOVEA.L   -mitQStart(A6),A1
@@ -408,10 +409,12 @@ SeedITable.packNext:
         _DisposPtr
         MOVE.L    -mitZone(A6),TheZone
 MakeITableExit:
+        ; In Apple's source this is MITDone (ColorMgr.a:787).
         MOVEM.L   (SP)+,D3-D7/A2-A5
         UNLK      A6
         RTD       #$A
 MakeITableFail:
+        ; In Apple's source this is MakeIErr (ColorMgr.a:794).
         ; No memory for the queue or the box: D0 = cTempMemErr. A patch of Apple gives this error in
         ; QDErr and does not stop the system (Patches/PatchIIROM.a:638-639).
         JSR       ([$1524.W,ZA0,ZA0.W])         ; _SysError
