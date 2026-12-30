@@ -6,6 +6,7 @@ The goal is to cover all the 68k ROMs, one at a time:
 
 | ROM | Mac released | Checksum | Source | Status |
 |---|---|---|---|---|
+| Macintosh 512K | 1984 | `28BA4E50` | [`src/mac512k`](src/mac512k) | work in progress |
 | Macintosh SE | 1987 | `B2E362A8` | [`src/se800k`](src/se800k) | published |
 | Macintosh II (version 2) | 1987 | `9779D2C4` | [`src/macii2`](src/macii2) | published |
 | Macintosh SE FDHD | 1989 | `B306E171` | [`src/sefdhd`](src/sefdhd) | published |
@@ -57,6 +58,7 @@ The original ROMs are available at <https://archive.org/details/macroms>.
 
 | ROM | Date | Size | Checksum | MD5 |
 |---|---|---|---|---|
+| `mac512k` | 1984-10 | 64 KB | `28BA4E50` | `db7e6d3205a2b48023fba5aa867ac6d6` |
 | `se800k` | 1987-03 | 256 KB | `B2E362A8` | `9fb38bdcc0d53d9d380897ee53dc1322` |
 | `macii2` | 1987-12 | 256 KB | `9779D2C4` | `66223be1497460f1e60885eeb35e03cc` |
 | `sefdhd` | 1989-08 | 256 KB | `B306E171` | `886444d7abc1185112391b8656c7e448` |
