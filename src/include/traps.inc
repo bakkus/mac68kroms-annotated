@@ -421,11 +421,17 @@ _PurgeSpace MACRO
 _NewEmptyHandle MACRO
         DC.W    $A166\1
         ENDM
+_Gestalt MACRO
+        DC.W    $A1AD\1
+        ENDM
 _HOpen MACRO
         DC.W    $A200\1
         ENDM
 _HGetVInfo MACRO
         DC.W    $A207\1
+        ENDM
+_HUnmountVol MACRO
+        DC.W    $A20E\1
         ENDM
 _AllocContig MACRO
         DC.W    $A210\1
@@ -436,8 +442,17 @@ _HSetVol MACRO
 _SetOSTrapAddress MACRO
         DC.W    $A247\1
         ENDM
+_StripText MACRO
+        DC.W    $A256\1
+        ENDM
 _HFSDispatch MACRO
         DC.W    $A260\1
+        ENDM
+_IdleUpdate MACRO
+        DC.W    $A285\1
+        ENDM
+_SleepQInstall MACRO
+        DC.W    $A28A\1
         ENDM
 _NewPtrClear MACRO
         DC.W    $A31E\1
@@ -448,8 +463,32 @@ _NewHandleClear MACRO
 _GetOSTrapAddress MACRO
         DC.W    $A346\1
         ENDM
+_NewGestalt MACRO
+        DC.W    $A3AD\1
+        ENDM
+_UpperText MACRO
+        DC.W    $A456\1
+        ENDM
+_InsXTime MACRO
+        DC.W    $A458\1
+        ENDM
+_IdleState MACRO
+        DC.W    $A485\1
+        ENDM
+_SleepQRemove MACRO
+        DC.W    $A48A\1
+        ENDM
 _NewPtrSys MACRO
         DC.W    $A51E\1
+        ENDM
+_ReplaceGestalt MACRO
+        DC.W    $A5AD\1
+        ENDM
+_StripUpperText MACRO
+        DC.W    $A656\1
+        ENDM
+_SerialPower MACRO
+        DC.W    $A685\1
         ENDM
 _NewPtrSysClear MACRO
         DC.W    $A71E\1

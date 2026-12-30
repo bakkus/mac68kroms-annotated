@@ -165,7 +165,9 @@ MinusOne                EQU     $0A06     ; SysEqu.a:822
 RestProc                EQU     $0A8C     ; SysEqu.a:200
 DSErrCode               EQU     $0AF0     ; SysEqu.a:1144
 ROMMapHndl              EQU     $0B06     ; SysEqu.a:233
+NTSC                    EQU     $0B3E     ; SysEqu.a:227
 BNMQHd                  EQU     $0B60     ; SysEqu.a:1349
+IntlSpec                EQU     $0BA0     ; SysEqu.a:946
 HiHeapMark              EQU     $0BAE     ; SysEqu.a:404
 SegHiEnable             EQU     $0BB2     ; SysEqu.a:1295
 SCSIBase                EQU     $0C00     ; SysEqu.a:59
@@ -195,6 +197,7 @@ VIA2                    EQU     $0CEC     ; SysEqu.a:100
 WarmStart               EQU     $0CFC     ; SysEqu.a:108
 TimeDBRA                EQU     $0D00     ; SysEqu.a:111
 TimeSCCDB               EQU     $0D02     ; SysEqu.a:112
+PmgrBase                EQU     $0D18     ; SysEqu.a:114
 AGBHandle               EQU     $0D1C     ; AtalkPrivateEQU.a:109  handle of the AppleTalk global block (16 bytes, allocated by .XPP), or -1
 TableSeed               EQU     $0D20     ; SysEqu.a:116
 SRsrcTblPtr             EQU     $0D24     ; SysEqu.a:117
