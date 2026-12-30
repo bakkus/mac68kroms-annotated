@@ -32,23 +32,23 @@ InitOval:
         CLR.W     D2                            ; the minimum is 0
 InitOval.OK1:
         TST.W     D1                            ; the same for the height
-        BPL.S     InitOval.limits
+        BPL.S     InitOval.OK2
         CLR.W     D1
-InitOval.limits:
-        MOVE.W    right(A0),D0
+InitOval.OK2:
+        MOVE.W    right(A0),D0                  ; the width of the rectangle
         SUB.W     left(A0),D0
         CMP.W     D0,D2
-        BLE.S     InitOval.limits2              ; the width is in the limit
+        BLE.S     InitOval.OK3                  ; the width is in the limit
         MOVE.W    D0,D2
-InitOval.limits2:
-        MOVE.W    bottom(A0),D0
+InitOval.OK3:
+        MOVE.W    bottom(A0),D0                 ; the height of the rectangle
         SUB.W     (A0),D0
         CMP.W     D0,D1
-        BLE.S     InitOval.edges                ; the height is in the limit
+        BLE.S     InitOval.OK4                  ; the height is in the limit
         MOVE.W    D0,D1
         ; The edges are Fixed numbers. They start at the centers of the corner ovals, which are the
         ; same point for a full oval.
-InitOval.edges:
+InitOval.OK4:
         MOVE.W    right(A0),RIGHTMOSTEDGE(A1)
         CLR.W     RIGHTMOSTEDGE+2(A1)
         MOVE.W    left(A0),LEFTMOSTEDGE(A1)

@@ -16,7 +16,7 @@
 ; A CGrafPort keeps the color itself and the pixel value for TheGDevice. A GrafPort can keep only
 ; one of the 8 colors of the first QuickDraw, and gets the one that RGB2OLD selects.
 ;
-; RGBBACKCOLOR comes in at SetPortColor with the 2 fields for the background.
+; RGBBACKCOLOR comes in at SHARE_RGBForeColor with the 2 fields for the background.
 ;
 ; In:    4(SP).L  address of the RGBColor
 ;        (A5).L   address of the QuickDraw globals
@@ -28,17 +28,16 @@
 RGBForeColor:
         MOVEQ     #fgColor,D0
         MOVEQ     #rgbFgColor,D1
-SetPortColor:
-        ; In Apple's source this is SHARE (ColorMgr.a:1509).
+SHARE_RGBForeColor:
         MOVEA.L   4(SP),A1                      ; the color
         MOVEA.L   (A5),A0                       ; QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort
         PEA       0(A0,D0.W)                    ; the address of the pixel value, for the end
         TST.W     portBits+rowBytes(A0)
-        BMI.S     RGBForeColor.colorPort        ; a CGrafPort
+        BMI.S     RGBForeColor.NEWPORT          ; a CGrafPort
         JSR       RGB2OLD(PC)
-        BRA.S     RGBForeColor.store            ; D0 = the color for a GrafPort
-RGBForeColor.colorPort:
+        BRA.S     RGBForeColor.DONE             ; D0 = the color for a GrafPort
+RGBForeColor.NEWPORT:
         MOVE.L    (A1),0(A0,D1.W)               ; red and green
         MOVE.W    blue(A1),blue(A0,D1.W)
         ; COLOR2INDEX gets a copy of the color on the stack.
@@ -49,8 +48,8 @@ RGBForeColor.colorPort:
         JSR       ([$16CC.W,ZA0,ZA0.W])         ; _Color2Index
         MOVE.L    (SP)+,D0                      ; the pixel value
         ADDQ.W    #6,SP                         ; remove the copy
-RGBForeColor.store:
-        MOVEA.L   (SP)+,A0
+RGBForeColor.DONE:
+        MOVEA.L   (SP)+,A0                      ; store the pixel value
         MOVE.L    D0,(A0)
         RTD       #4
 
@@ -80,12 +79,12 @@ RGB2OLD:
         MOVE.W    (A1)+,D1                      ; blue
         LSL.L     #1,D1
         SWAP      D1                            ; D1 = the number of the color
-        LEA       RGB2OLD.oldColors(PC),A0
+        LEA       RGB2OLD.MapTBL(PC),A0
         MOVEQ     #0,D0
         MOVE.W    0(A0,D1.W*2),D0               ; D0 = the color for a GrafPort
         RTS
         ; The colors of the first QuickDraw. The index is 4 * red + 2 * green + blue.
-RGB2OLD.oldColors:
+RGB2OLD.MapTBL:
         DC.W      blackColor                    ; 0: no part is on
         DC.W      blueColor                     ; 1: blue
         DC.W      greenColor                    ; 2: green
@@ -112,4 +111,4 @@ RGB2OLD.oldColors:
 RGBBACKCOLOR:
         MOVEQ     #bkColor,D0
         MOVEQ     #rgbBkColor,D1
-        BRA.S     SetPortColor
+        BRA.S     SHARE_RGBForeColor

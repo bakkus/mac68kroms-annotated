@@ -108,13 +108,13 @@ ReadParam:
 ;---------------------------------------------------------------------------------------------------
 XferPRam:
         MOVEQ     #20-1,D2
-XferPRam.next:
+XferPRam.XPLoop:
         LSR.L     #1,D0                         ; the next bit of the mask goes to the carry
         BCC.S     XferPRam.skip                 ; 0: do not copy this byte
         MOVE.B    (A1),(A0)+
 XferPRam.skip:
         ADDQ.L    #1,A1                         ; the source moves on for each bit
-        DBF       D2,XferPRam.next
+        DBF       D2,XferPRam.XPLoop
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -223,14 +223,14 @@ CmpString:
         MOVE.W    D0,D2
         SWAP      D0
         CMP.W     D0,D2
-        BNE.S     CmpString.different           ; different lengths: not equal
+        BNE.S     CmpString.CSQuickNE           ; different lengths: not equal
         SWAP      D0                            ; put the lengths back in order
         BSR.S     RelString
         BPL.S     CmpString.done                ; 0 or 1 is the result: the flags show it
         NEG.L     D0                            ; -1 becomes 1
 CmpString.done:
         RTS
-CmpString.different:
+CmpString.CSQuickNE:
         MOVEQ     #1,D0
         RTS
 
@@ -258,19 +258,19 @@ RelString:
         MOVE.W    D0,D2
         SWAP      D0
         CMP.W     D0,D2                         ; length 2 - length 1
-        BEQ.S     RelString.test
-        BHI.S     RelString.secondLonger
+        BEQ.S     RelString.ICLoopEntry
+        BHI.S     RelString.ICStr1Long
         MOVEQ     #1,D4                         ; string 1 is longer
         MOVE.W    D2,D0
         CMP.W     D4,D4                         ; only to set Z: the loop starts with its test
-        BRA.S     RelString.test
-RelString.secondLonger:
+        BRA.S     RelString.ICLoopEntry
+RelString.ICStr1Long:
         MOVEQ     #-1,D4
         CMP.W     D4,D4                         ; only to set Z
-        BRA.S     RelString.test
+        BRA.S     RelString.ICLoopEntry
         ; Compare the weights of the next byte of each string. A weight is a word: the base letter
         ; is in the high byte.
-RelString.next:
+RelString.ICLoopTop:
         MOVEQ     #0,D2                         ; D2 must be a full index
         MOVE.B    (A0)+,D2
         BSR.S     Canonizer
@@ -281,18 +281,18 @@ RelString.next:
         BSR.S     Canonizer
         ADD.W     D2,D2
         CMP.W     0(A3,D2.W),D3
-RelString.test:
-        DBNE      D0,RelString.next             ; stop at a difference or at the end
+RelString.ICLoopEntry:
+        DBNE      D0,RelString.ICLoopTop        ; stop at a difference or at the end
         ; DBNE does not change the flags, thus they show the last compare.
-        BEQ.S     RelString.lengths             ; no difference: the lengths give the result
-        BHI.S     RelString.firstLarger         ; string 1 has the larger weight
+        BEQ.S     RelString.ICEqual             ; no difference: the lengths give the result
+        BHI.S     RelString.ICHigh              ; string 1 has the larger weight
         MOVEQ     #-1,D0
-        BRA.S     RelString.exit
-RelString.firstLarger:
+        BRA.S     RelString.ICExit
+RelString.ICHigh:
         MOVEQ     #1,D4
-RelString.lengths:
+RelString.ICEqual:
         MOVE.L    D4,D0                         ; sets N and Z for the caller
-RelString.exit:
+RelString.ICExit:
         BRA.S     ExtString
 
 ;---------------------------------------------------------------------------------------------------
@@ -311,13 +311,13 @@ RelString.exit:
 ;---------------------------------------------------------------------------------------------------
 Canonizer:
         TST.W     D1
-        BPL.S     Canonizer.case                ; keep the mark
+        BPL.S     Canonizer.dontStrip           ; keep the mark
         MOVE.B    StripTab(PC,D2.W),D2
-Canonizer.case:
-        TST.B     D1
-        BMI.S     Canonizer.done                ; do not change small letters
+Canonizer.dontStrip:
+        TST.B     D1                            ; change to a capital letter?
+        BMI.S     Canonizer.dontUpper           ; do not change small letters
         MOVE.B    0(A2,D2.W),D2
-Canonizer.done:
+Canonizer.dontUpper:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -367,13 +367,13 @@ ExtString:
 ;---------------------------------------------------------------------------------------------------
 UprString:
         BSR.S     EntString
-        BRA.S     UprString.test                ; a length of 0 is possible
-UprString.next:
+        BRA.S     UprString.USLoopEntry         ; a length of 0 is possible
+UprString.USLoopTop:
         MOVE.B    (A0),D2                       ; the high byte of D2 stays 0
         BSR.S     Canonizer
         MOVE.B    D2,(A0)+
-UprString.test:
-        DBF       D0,UprString.next
+UprString.USLoopEntry:
+        DBF       D0,UprString.USLoopTop
         MOVEQ     #0,D0                         ; not an error code
         BRA.S     ExtString
 StripTab:
@@ -547,7 +547,7 @@ InitUtil:
         MOVEQ     #0,D0
         ; Examine the first 20 bytes.
         CMPI.B    #$A8,(A1)                     ; the sign of good data
-        BEQ.S     InitUtil.extended             ; good
+        BEQ.S     InitUtil.CkNewPram            ; good
         MOVE.W    #prInitErr,(SP)
         MOVEQ     #20/4-1,D1
         LEA       PRAMInit(PC),A0
@@ -556,15 +556,15 @@ InitUtil.copyDefaults:
         DBF       D1,InitUtil.copyDefaults
         BSR.W     WriteSysParam                 ; and to the chip
         ; Examine the other bytes, if the chip has them.
-InitUtil.extended:
+InitUtil.CkNewPram:
         BTST      #6,HWCfgFlags                 ; hwCbClock: does the chip have 256 bytes?
-        BEQ.S     InitUtil.done                 ; a chip with 20 bytes
+        BEQ.S     InitUtil.ClkXit               ; a chip with 20 bytes
         LEA       GetParam,A0                   ; a work area
         MOVE.L    #$4000C,D0                    ; 4 bytes from address $0C
         _ReadXPRam
         MOVE.L    #'NuMc',D1
         CMP.L     (A0),D1
-        BEQ.S     InitUtil.done                 ; good
+        BEQ.S     InitUtil.ClkXit               ; good
         MOVE.W    #prInitErr,(SP)
         MOVE.L    D1,(A0)
         MOVE.L    #$4000C,D0                    ; write the sign
@@ -595,7 +595,7 @@ InitUtil.copyTable:
         LEA       Scratch20,A0
         _WriteXPRam
         MOVEM.L   (SP)+,A1
-InitUtil.done:
+InitUtil.ClkXit:
         MOVE.W    (SP)+,D0
         BNE.S     InitUtil.exit                 ; there were default values: the bit stays 0
         BSET      #5,HWCfgFlags                 ; the parameter RAM was good
@@ -635,19 +635,19 @@ ReadTime:
         ; go from $9D down to $81.
         ; The chapter gives only $8D-$81 for the time. From $9D to $91, bit 4 is also 1, and this
         ; code uses the result as the same 4 bytes.
-ReadTime.try:
+ReadTime.RetryLoop:
         MOVEQ     #$FFFFFF9D,D1
         MOVEQ     #8-1,D5
         LEA       GetParam,A2
         MOVEA.L   A2,A3
-ReadTime.nextByte:
+ReadTime.ReadLoop:
         JSR       ClkRW(PC)
         MOVE.B    D2,(A2)+
         SUBQ.B    #4,D1                         ; the next lower byte of the time
-        DBF       D5,ReadTime.nextByte
+        DBF       D5,ReadTime.ReadLoop
         CMPM.L    (A3)+,(A3)+                   ; compare the 2 values
         BEQ.S     ReadTime.done                 ; equal: good
-        DBF       D4,ReadTime.try
+        DBF       D4,ReadTime.RetryLoop
         MOVEQ     #clkRdErr,D0
 ReadTime.done:
         MOVE.L    GetParam,Time                 ; good or bad

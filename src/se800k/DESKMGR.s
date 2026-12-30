@@ -75,31 +75,31 @@ DESKMGR:
         _GetPort
         MOVE.W    (A3),D0                       ; type of the event
         CMPI.W    #$C,D0
-        BCC.S     deskDoneSEvt                  ; types 12 to 15 are for the application
+        BCC.S     DoneSEvt                      ; types 12 to 15 are for the application
         ADD.W     D0,D0
-        LEA       deskEvtTable(PC),A0
+        LEA       EvtDTable(PC),A0
         ADDA.W    0(A0,D0.W),A0
 deskEvtJump:
         JMP       (A0)
-deskEvtTable:
-        DC.W    deskDoneSEvt-deskEvtTable       ; 0 null event: no work
-        DC.W    deskDoneSEvt-deskEvtTable       ; 1 mouse down: FindWindow and SystemClick do this
-        DC.W    deskIfTopWants-deskEvtTable     ; 2 mouse up
-        DC.W    deskIfTopWants-deskEvtTable     ; 3 key down
-        DC.W    deskIfTopWants-deskEvtTable     ; 4 key up
-        DC.W    deskIfTopWants-deskEvtTable     ; 5 auto-key
-        DC.W    deskSysUpdate-deskEvtTable      ; 6 update
-        DC.W    deskDiskHandler-deskEvtTable    ; 7 disk inserted
-        DC.W    deskSysUpdate-deskEvtTable      ; 8 activate
-        DC.W    deskDoneSEvt-deskEvtTable       ; 9 not used: no work
-        DC.W    deskIfTopWants-deskEvtTable     ; 10 network
-        DC.W    deskIfTopWants-deskEvtTable     ; 11 device driver
+EvtDTable:
+        DC.W    DoneSEvt-EvtDTable              ; 0 null event: no work
+        DC.W    DoneSEvt-EvtDTable              ; 1 mouse down: FindWindow and SystemClick do this
+        DC.W    IfTopWants-EvtDTable            ; 2 mouse up
+        DC.W    IfTopWants-EvtDTable            ; 3 key down
+        DC.W    IfTopWants-EvtDTable            ; 4 key up
+        DC.W    IfTopWants-EvtDTable            ; 5 auto-key
+        DC.W    SysUpdate-EvtDTable             ; 6 update
+        DC.W    DiskHandler-EvtDTable           ; 7 disk inserted
+        DC.W    SysUpdate-EvtDTable             ; 8 activate
+        DC.W    DoneSEvt-EvtDTable              ; 9 not used: no work
+        DC.W    IfTopWants-EvtDTable            ; 10 network
+        DC.W    IfTopWants-EvtDTable            ; 11 device driver
 
 ;---------------------------------------------------------------------------------------------------
 ; DoneSysEvt                                                                                $010258
 ;
-; Ends SystemEvent with the result 1. The entry after it, deskDoneSEvt, keeps the result as it is.
-; The part deskIfTopWants gives the key, mouse-up, network (type 10) and driver events to the DA in
+; Ends SystemEvent with the result 1. The entry after it, DoneSEvt, keeps the result as it is.
+; The part IfTopWants gives the key, mouse-up, network (type 10) and driver events to the DA in
 ; front.
 ;
 ; In:    A3.L  the event
@@ -111,12 +111,12 @@ deskEvtTable:
 ;---------------------------------------------------------------------------------------------------
 DoneSysEvt:
         ADDQ.B    #1,$10(SP)                    ; result: the system used the event
-deskDoneSEvt:
+DoneSEvt:
         _SetPort                                ; the port from the start of SystemEvent
         MOVEA.L   (SP)+,A3
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
-deskIfTopWants:
+IfTopWants:
         ; Keys and equivalent events: for the front window, if it is the window of a DA.
         ; A bug: there is no test for no window. A0 is then 0, and SearchWindow reads the word at
         ;        $6C, a part of an interrupt vector. This word is positive for an address of the ROM
@@ -126,11 +126,11 @@ deskIfTopWants:
         _FrontWindow
         MOVEA.L   (SP)+,A0
         BSR.S     SearchWindow
-        BNE.S     deskDoneSEvt                  ; no DA
+        BNE.S     DoneSEvt                      ; no DA
         MOVE.W    (A3),D0
         MOVE.W    dCtlEMask(A1),D1              ; the events that the driver wants
         BTST      D0,D1
-        BEQ.S     deskDoneSEvt                  ; not this one: it is for the application
+        BEQ.S     DoneSEvt                      ; not this one: it is for the application
         BSR.S     SendDrvrMsg
         BRA.S     DoneSysEvt
 
@@ -149,7 +149,7 @@ deskIfTopWants:
 ;---------------------------------------------------------------------------------------------------
 SearchWindow:
         MOVE.W    windowKind(A0),D0
-        BPL.S     SearchWindow.notFound         ; a window of the application
+        BPL.S     SearchWindow.noGoodSearch     ; a window of the application
         NOT.W     D0
         ASL.W     #2,D0                         ; unit number * 4
         MOVEA.L   UTableBase,A0
@@ -157,7 +157,7 @@ SearchWindow:
         MOVEA.L   (A0),A1
         MOVEQ     #0,D0                         ; Z set: found
         RTS
-SearchWindow.notFound:
+SearchWindow.noGoodSearch:
         MOVEQ     #-1,D0                        ; Z clear
         RTS
 
@@ -217,15 +217,15 @@ SendDCommon:
 SendRunMsg:
         MOVEQ     #accRun,D0
         BRA.S     SendDCommon
-deskSysUpdate:
+SysUpdate:
         ; Update and activate events. The event has the window, thus the window does not have to be
         ; in front.
         MOVEA.L   evtMessage(A3),A0             ; the window
         BSR.S     SearchWindow
-        BNE.S     deskDoneSEvt                  ; a window of the application
+        BNE.S     DoneSEvt                      ; a window of the application
         BSR.S     SendDrvrMsg
         BRA.S     DoneSysEvt
-deskDiskHandler:
+DiskHandler:
         ; A disk event. If the high word of the message is 0, there is a new disk in the drive. If
         ; not, the disk driver found the eject signal of the drive.
         TST.W     evtMessage(A3)
@@ -242,7 +242,7 @@ SendRunMsg.newDisk:
         _MountVol
         ADDA.W    #$18,SP
         MOVE.W    D0,evtMessage(A3)             ; the application finds the error from _MountVol here
-        BRA.W     deskDoneSEvt                  ; the event also goes to the application
+        BRA.W     DoneSEvt                      ; the event also goes to the application
 
 ;---------------------------------------------------------------------------------------------------
 ; SystemClick                                                                               $0102F2
@@ -274,10 +274,10 @@ SystemClick:
         MOVEA.L   windowDef(A4),A3              ; A3 = handle of the window definition procedure
         MOVE.L    $1C(SP),D4                    ; D4 = the event
         MOVE.L    A4,D0
-        BEQ.W     SystemClick.desktop           ; a click on the desktop
+        BEQ.W     SystemClick.CheckDeskHook     ; a click on the desktop
         MOVEA.L   A4,A0
         BSR.W     SearchWindow
-        BNE.S     SystemClick.done              ; not a window of a DA
+        BNE.S     SystemClick.DoneSClick        ; not a window of a DA
         ; A bug: D3 keeps the address of the device control entry, not its handle. The calls below
         ;        can move the entry, because the entry of a driver without dNeedLock has no lock
         ;        here. The patches and the 1994 source of Apple keep the handle
@@ -305,21 +305,21 @@ SystemClick:
         JSR       (A0)
         BCLR      #7,(A3)                       ; unlock it
         MOVE.L    (SP)+,D0
-        BEQ.S     SystemClick.done              ; 0: in no part
+        BEQ.S     SystemClick.DoneSClick        ; 0: in no part
         SUBQ.W    #2,D0
-        BEQ.S     SystemClick.drag              ; 2: in the title bar
+        BEQ.S     SystemClick.DragClick         ; 2: in the title bar
         SUBQ.W    #2,D0
-        BEQ.S     SystemClick.closeBox          ; 4: in the close box
+        BEQ.S     SystemClick.GoAwayClick       ; 4: in the close box
         ; In the content, the size box or the zoom box: for the DA, if its window is in front.
         CLR.L     -(SP)
         _FrontWindow
         MOVE.L    (SP)+,D0
         CMP.L     A4,D0
-        BNE.S     SystemClick.notInFront
+        BNE.S     SystemClick.NotFrontMost
         MOVEA.L   D4,A3                         ; the event
         MOVEA.L   D3,A1
         BSR.W     SendDrvrMsg
-SystemClick.done:
+SystemClick.DoneSClick:
         _SetPort
         MOVEM.L   (SP)+,D3-D4/A3-A4
         MOVEA.L   (SP)+,A0
@@ -327,9 +327,9 @@ SystemClick.done:
         JMP       (A0)
         ; A click on the desktop. The hook gets the full desktop without the windows as its clip
         ; region.
-SystemClick.desktop:
+SystemClick.CheckDeskHook:
         TST.L     DeskHook
-        BEQ.S     SystemClick.done              ; no hook
+        BEQ.S     SystemClick.DoneSClick        ; no hook
         MOVE.L    WMgrPort,-(SP)
         _SetPort
         MOVE.L    GrayRgn,-(SP)
@@ -340,37 +340,37 @@ SystemClick.desktop:
         MOVEA.L   DeskHook,A1
         MOVEQ     #-1,D0                        ; -1 tells the hook that this is a click, not a draw request
         JSR       (A1)
-        BRA.S     SystemClick.done
-SystemClick.notInFront:
+        BRA.S     SystemClick.DoneSClick
+SystemClick.NotFrontMost:
         MOVE.L    A4,-(SP)
         _SelectWindow
-        BRA.S     SystemClick.done
-SystemClick.drag:
+        BRA.S     SystemClick.DoneSClick
+SystemClick.DragClick:
         MOVE.L    A4,-(SP)
         MOVEA.L   D4,A0
         MOVE.L    evtMouse(A0),-(SP)
         MOVEA.L   (A5),A0                       ; QuickDraw globals of the application
         PEA       screenBits+6(A0)              ; screenBits.bounds, the limit for the mouse
         _DragWindow
-        BRA.S     SystemClick.done
-SystemClick.closeBox:
+        BRA.S     SystemClick.DoneSClick
+SystemClick.GoAwayClick:
         CLR.W     -(SP)
         MOVE.L    A4,-(SP)
         MOVEA.L   D4,A0
         MOVE.L    evtMouse(A0),-(SP)
         _TrackGoAway
         TST.B     (SP)+
-        BEQ.S     SystemClick.done              ; the user released the button at a different position
+        BEQ.S     SystemClick.DoneSClick        ; the user released the button at a different position
         MOVEA.L   D3,A1
         MOVE.L    CloseOrnHook,D0
-        BNE.S     SystemClick.callHook          ; a special close procedure
+        BNE.S     SystemClick.DoCloseHook       ; a special close procedure
         MOVE.W    dCtlRefNum(A1),-(SP)
         _CloseDeskAcc
-        BRA.S     SystemClick.done
-SystemClick.callHook:
+        BRA.S     SystemClick.DoneSClick
+SystemClick.DoCloseHook:
         MOVEA.L   D0,A0                         ; A1 = the device control entry
         JSR       (A0)
-        BRA.S     SystemClick.done
+        BRA.S     SystemClick.DoneSClick
 
 ;---------------------------------------------------------------------------------------------------
 ; SystemTask                                                                                $0103C6
@@ -389,28 +389,28 @@ SystemClick.callHook:
 SystemTask:
         MOVEM.L   D3/A3,-(SP)
         BSET      #7,TaskLock                   ; a DA can call SystemTask again, for example through ModalDialog
-        BNE.W     SystemTask.done               ; a call is in progress: no work
+        BNE.W     SystemTask.TaskDone           ; a call is in progress: no work
         SUBQ.W    #4,SP
         MOVE.L    SP,-(SP)
         _GetPort
         CLR.L     -(SP)
         _FrontWindow
         MOVE.L    (SP)+,D0
-        BEQ.S     SystemTask.allDrivers         ; no window
+        BEQ.S     SystemTask.NotSWindow         ; no window
         MOVEA.L   D0,A0
         BSR.W     SearchWindow
-        BNE.S     SystemTask.allDrivers         ; not a window of a DA
+        BNE.S     SystemTask.NotSWindow         ; not a window of a DA
         BTST      #7,dCtlFlags+1(A1)            ; bit 7: the driver is busy
-        BNE.S     SystemTask.allDrivers
+        BNE.S     SystemTask.NotSWindow
         MOVEQ     #accCursor,D0
         BSR.W     SendDCommon
         ; Look at all entries of the unit table.
-SystemTask.allDrivers:
+SystemTask.NotSWindow:
         MOVEA.L   UTableBase,A3
         MOVE.W    UnitNtryCnt,D3                ; D3 = number of entries
-SystemTask.nextDriver:
+SystemTask.SysTLoop:
         MOVE.L    (A3)+,D0
-        BEQ.S     SystemTask.skip               ; no driver in this entry
+        BEQ.S     SystemTask.NextTSys           ; no driver in this entry
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A1
         MOVE.W    dCtlFlags(A1),D0
@@ -418,22 +418,22 @@ SystemTask.nextDriver:
         ; is not busy (bit 7).
         ANDI.W    #$20A0,D0
         CMPI.W    #$2020,D0
-        BNE.S     SystemTask.skip
+        BNE.S     SystemTask.NextTSys
         MOVEQ     #0,D0
         MOVE.W    dCtlDelay(A1),D0              ; the interval in ticks
-        BEQ.S     SystemTask.run                ; 0: call it each time
+        BEQ.S     SystemTask.DoItNow            ; 0: call it each time
         ADD.L     dCtlCurTicks(A1),D0           ; time of the last call
         CMP.L     Ticks,D0
-        BGT.S     SystemTask.skip               ; not at this time
+        BGT.S     SystemTask.NextTSys           ; not at this time
         MOVE.L    Ticks,dCtlCurTicks(A1)
-SystemTask.run:
+SystemTask.DoItNow:
         BSR.W     SendRunMsg
-SystemTask.skip:
+SystemTask.NextTSys:
         SUBQ.W    #1,D3
-        BGT.S     SystemTask.nextDriver
+        BGT.S     SystemTask.SysTLoop
         _SetPort
         CLR.B     TaskLock
-SystemTask.done:
+SystemTask.TaskDone:
         MOVEM.L   (SP)+,D3/A3
         RTS
 
@@ -461,23 +461,23 @@ SystemMenu:
 SystemMenu.find:
         MOVEA.L   UTableBase,A2
         MOVE.W    UnitNtryCnt,D2                ; number of entries in the unit table
-SystemMenu.nextDriver:
+SystemMenu.SMLoop:
         MOVE.L    (A2)+,D0
-        BEQ.S     SystemMenu.skip               ; no driver in this entry
+        BEQ.S     SystemMenu.NextSM             ; no driver in this entry
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A1
         BTST      #dOpened,dCtlFlags+1(A1)      ; the driver is open
-        BEQ.S     SystemMenu.skip
+        BEQ.S     SystemMenu.NextSM
         CMP.W     dCtlMenu(A1),D1
-        BNE.S     SystemMenu.skip
+        BNE.S     SystemMenu.NextSM
         MOVEA.L   $C(SP),A3                     ; the argument: the menu result
         MOVEQ     #accMenu,D0
         BSR.W     SendDCommon
-        BRA.S     SystemMenu.done
-SystemMenu.skip:
+        BRA.S     SystemMenu.DoneSM
+SystemMenu.NextSM:
         SUBQ.W    #1,D2
-        BGT.S     SystemMenu.nextDriver
-SystemMenu.done:
+        BGT.S     SystemMenu.SMLoop
+SystemMenu.DoneSM:
         MOVEM.L   (SP)+,A2-A3
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
@@ -501,15 +501,15 @@ SystemEdit:
         _GetPort
         _FrontWindow
         MOVE.L    (SP)+,D0
-        BEQ.S     SystemEdit.done               ; no window
+        BEQ.S     SystemEdit.DoneSEdit          ; no window
         MOVEA.L   D0,A0
         BSR.W     SearchWindow
-        BNE.S     SystemEdit.done               ; not a window of a DA
+        BNE.S     SystemEdit.DoneSEdit          ; not a window of a DA
         MOVE.W    8(SP),D0
         ADDI.W    #accUndo,D0                   ; the control codes have the same order as the commands
         BSR.W     SendDCommon
         ADDQ.B    #1,$A(SP)
-SystemEdit.done:
+SystemEdit.DoneSEdit:
         _SetPort
         BRA.S     twoByteExit                   ; remove 1 word of arguments
 
@@ -536,7 +536,7 @@ OpenDeskAcc:
         CLR.L     ioMix(SP)
         MOVEA.L   SP,A0
         _Open
-        BNE.S     OpenDeskAcc.done              ; no such driver, or error
+        BNE.S     OpenDeskAcc.DoneOpenDAcc      ; no such driver, or error
         MOVE.W    ioRefNum(SP),D0
         MOVE.W    D0,$28(SP)
         NOT.W     D0                            ; unit number
@@ -545,12 +545,12 @@ OpenDeskAcc:
         MOVEA.L   0(A1,D0.W),A1                 ; handle of the device control entry
         MOVEA.L   (A1),A1
         MOVE.L    dCtlWindow(A1),D0
-        BEQ.S     OpenDeskAcc.done              ; the DA has no window
+        BEQ.S     OpenDeskAcc.DoneOpenDAcc      ; the DA has no window
         MOVE.L    D0,-(SP)
         MOVE.L    D0,-(SP)
         _SelectWindow
         _ShowWindow
-OpenDeskAcc.done:
+OpenDeskAcc.DoneOpenDAcc:
         ADDA.W    #$20,SP
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS

@@ -112,142 +112,142 @@ BlockMove.upCount:
         ANDI.W    #$1F,D0                       ; the last 0 to 31 bytes
         SUBI.W    #$20,D0
         ; D0 = the bytes left - 32, from -32 to -1. The table has 32 branches of 2 bytes and ends at
-        ; .up30. Thus the jump goes back from the end of the table. Entry n copies n bytes.
+        ; .TailInc30. Thus the jump goes back from the end of the table. Entry n copies n bytes.
         ADD.W     D0,D0
 BMUpJump:
-        JMP       BlockMove.up30(PC,D0.W)
-BlockMove.up28:
+        JMP       BlockMove.TailInc30(PC,D0.W)
+BlockMove.TailInc28:
         MOVE.L    (A0)+,(A1)+                   ; 28 bytes left
-BlockMove.up24:
+BlockMove.TailInc24:
         MOVE.L    (A0)+,(A1)+                   ; 24 bytes left
-BlockMove.up20:
+BlockMove.TailInc20:
         MOVE.L    (A0)+,(A1)+                   ; 20 bytes left
-BlockMove.up16:
+BlockMove.TailInc16:
         MOVE.L    (A0)+,(A1)+                   ; 16 bytes left
-BlockMove.up12:
+BlockMove.TailInc12:
         MOVE.L    (A0)+,(A1)+                   ; 12 bytes left
-BlockMove.up8:
+BlockMove.TailInc08:
         MOVE.L    (A0)+,(A1)+                   ; 8 bytes left
-BlockMove.up4:
+BlockMove.TailInc04:
         MOVE.L    (A0)+,(A1)+                   ; 4 bytes left
-BlockMove.up0:
+BlockMove.TailInc00:
         MOVEQ     #0,D0                         ; no bytes left
         RTS
 BMUpLeft0:
-        BRA.S     BlockMove.up0
+        BRA.S     BlockMove.TailInc00
 BMUpLeft1:
-        BRA.S     BlockMove.up1
+        BRA.S     BlockMove.TailInc01
 BMUpLeft2:
-        BRA.S     BlockMove.up2
+        BRA.S     BlockMove.TailInc02
 BMUpLeft3:
-        BRA.S     BlockMove.up3
+        BRA.S     BlockMove.TailInc03
 BMUpLeft4:
-        BRA.S     BlockMove.up4
+        BRA.S     BlockMove.TailInc04
 BMUpLeft5:
-        BRA.S     BlockMove.up5
+        BRA.S     BlockMove.TailInc05
 BMUpLeft6:
-        BRA.S     BlockMove.up6
+        BRA.S     BlockMove.TailInc06
 BMUpLeft7:
-        BRA.S     BlockMove.up7
+        BRA.S     BlockMove.TailInc07
 BMUpLeft8:
-        BRA.S     BlockMove.up8
+        BRA.S     BlockMove.TailInc08
 BMUpLeft9:
-        BRA.S     BlockMove.up9
+        BRA.S     BlockMove.TailInc09
 BMUpLeft10:
-        BRA.S     BlockMove.up10
+        BRA.S     BlockMove.TailInc10
 BMUpLeft11:
-        BRA.S     BlockMove.up11
+        BRA.S     BlockMove.TailInc11
 BMUpLeft12:
-        BRA.S     BlockMove.up12
+        BRA.S     BlockMove.TailInc12
 BMUpLeft13:
-        BRA.S     BlockMove.up13
+        BRA.S     BlockMove.TailInc13
 BMUpLeft14:
-        BRA.S     BlockMove.up14
+        BRA.S     BlockMove.TailInc14
 BMUpLeft15:
-        BRA.S     BlockMove.up15
+        BRA.S     BlockMove.TailInc15
 BMUpLeft16:
-        BRA.S     BlockMove.up16
+        BRA.S     BlockMove.TailInc16
 BMUpLeft17:
-        BRA.S     BlockMove.up17
+        BRA.S     BlockMove.TailInc17
 BMUpLeft18:
-        BRA.S     BlockMove.up18
+        BRA.S     BlockMove.TailInc18
 BMUpLeft19:
-        BRA.S     BlockMove.up19
+        BRA.S     BlockMove.TailInc19
 BMUpLeft20:
-        BRA.S     BlockMove.up20
+        BRA.S     BlockMove.TailInc20
 BMUpLeft21:
-        BRA.S     BlockMove.up21
+        BRA.S     BlockMove.TailInc21
 BMUpLeft22:
-        BRA.S     BlockMove.up22
+        BRA.S     BlockMove.TailInc22
 BMUpLeft23:
-        BRA.S     BlockMove.up23
+        BRA.S     BlockMove.TailInc23
 BMUpLeft24:
-        BRA.S     BlockMove.up24
+        BRA.S     BlockMove.TailInc24
 BMUpLeft25:
-        BRA.S     BlockMove.up25
+        BRA.S     BlockMove.TailInc25
 BMUpLeft26:
-        BRA.S     BlockMove.up26
+        BRA.S     BlockMove.TailInc26
 BMUpLeft27:
-        BRA.S     BlockMove.up27
+        BRA.S     BlockMove.TailInc27
 BMUpLeft28:
-        BRA.S     BlockMove.up28
+        BRA.S     BlockMove.TailInc28
 BMUpLeft29:
-        BRA.S     BlockMove.up29
+        BRA.S     BlockMove.TailInc29
 BMUpLeft30:
-        BRA.S     BlockMove.up30
+        BRA.S     BlockMove.TailInc30
 BMUpLeft31:
-        BRA.S     BlockMove.up31
-BlockMove.up30:
+        BRA.S     BlockMove.TailInc31
+BlockMove.TailInc30:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up26:
+BlockMove.TailInc26:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up22:
+BlockMove.TailInc22:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up18:
+BlockMove.TailInc18:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up14:
+BlockMove.TailInc14:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up10:
+BlockMove.TailInc10:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up6:
+BlockMove.TailInc06:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up2:
+BlockMove.TailInc02:
         MOVE.W    (A0)+,(A1)+
         MOVEQ     #0,D0
         RTS
-BlockMove.up31:
+BlockMove.TailInc31:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up27:
+BlockMove.TailInc27:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up23:
+BlockMove.TailInc23:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up19:
+BlockMove.TailInc19:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up15:
+BlockMove.TailInc15:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up11:
+BlockMove.TailInc11:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up7:
+BlockMove.TailInc07:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up3:
+BlockMove.TailInc03:
         MOVE.W    (A0)+,(A1)+
-BlockMove.up1:
+BlockMove.TailInc01:
         MOVE.B    (A0)+,(A1)+
         MOVEQ     #0,D0
         RTS
-BlockMove.up29:
+BlockMove.TailInc29:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up25:
+BlockMove.TailInc25:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up21:
+BlockMove.TailInc21:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up17:
+BlockMove.TailInc17:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up13:
+BlockMove.TailInc13:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up9:
+BlockMove.TailInc09:
         MOVE.L    (A0)+,(A1)+
-BlockMove.up5:
+BlockMove.TailInc05:
         MOVE.L    (A0)+,(A1)+
         MOVE.B    (A0)+,(A1)+
         MOVEQ     #0,D0
@@ -325,139 +325,139 @@ BlockMove.downCount:
         ; The same jump back from the end of the table.
         ADD.W     D0,D0
 BMDownJump:
-        JMP       BlockMove.down30(PC,D0.W)
-BlockMove.down28:
+        JMP       BlockMove.TailDec30(PC,D0.W)
+BlockMove.TailDec28:
         MOVE.L    -(A0),-(A1)                   ; 28 bytes left
-BlockMove.down24:
+BlockMove.TailDec24:
         MOVE.L    -(A0),-(A1)                   ; 24 bytes left
-BlockMove.down20:
+BlockMove.TailDec20:
         MOVE.L    -(A0),-(A1)                   ; 20 bytes left
-BlockMove.down16:
+BlockMove.TailDec16:
         MOVE.L    -(A0),-(A1)                   ; 16 bytes left
-BlockMove.down12:
+BlockMove.TailDec12:
         MOVE.L    -(A0),-(A1)                   ; 12 bytes left
-BlockMove.down8:
+BlockMove.TailDec08:
         MOVE.L    -(A0),-(A1)                   ; 8 bytes left
-BlockMove.down4:
+BlockMove.TailDec04:
         MOVE.L    -(A0),-(A1)                   ; 4 bytes left
-BlockMove.down0:
+BlockMove.TailDec00:
         MOVEQ     #0,D0                         ; no bytes left
         RTS
 BMDownLeft0:
-        BRA.S     BlockMove.down0
+        BRA.S     BlockMove.TailDec00
 BMDownLeft1:
-        BRA.S     BlockMove.down1
+        BRA.S     BlockMove.TailDec01
 BMDownLeft2:
-        BRA.S     BlockMove.down2
+        BRA.S     BlockMove.TailDec02
 BMDownLeft3:
-        BRA.S     BlockMove.down3
+        BRA.S     BlockMove.TailDec03
 BMDownLeft4:
-        BRA.S     BlockMove.down4
+        BRA.S     BlockMove.TailDec04
 BMDownLeft5:
-        BRA.S     BlockMove.down5
+        BRA.S     BlockMove.TailDec05
 BMDownLeft6:
-        BRA.S     BlockMove.down6
+        BRA.S     BlockMove.TailDec06
 BMDownLeft7:
-        BRA.S     BlockMove.down7
+        BRA.S     BlockMove.TailDec07
 BMDownLeft8:
-        BRA.S     BlockMove.down8
+        BRA.S     BlockMove.TailDec08
 BMDownLeft9:
-        BRA.S     BlockMove.down9
+        BRA.S     BlockMove.TailDec09
 BMDownLeft10:
-        BRA.S     BlockMove.down10
+        BRA.S     BlockMove.TailDec10
 BMDownLeft11:
-        BRA.S     BlockMove.down11
+        BRA.S     BlockMove.TailDec11
 BMDownLeft12:
-        BRA.S     BlockMove.down12
+        BRA.S     BlockMove.TailDec12
 BMDownLeft13:
-        BRA.S     BlockMove.down13
+        BRA.S     BlockMove.TailDec13
 BMDownLeft14:
-        BRA.S     BlockMove.down14
+        BRA.S     BlockMove.TailDec14
 BMDownLeft15:
-        BRA.S     BlockMove.down15
+        BRA.S     BlockMove.TailDec15
 BMDownLeft16:
-        BRA.S     BlockMove.down16
+        BRA.S     BlockMove.TailDec16
 BMDownLeft17:
-        BRA.S     BlockMove.down17
+        BRA.S     BlockMove.TailDec17
 BMDownLeft18:
-        BRA.S     BlockMove.down18
+        BRA.S     BlockMove.TailDec18
 BMDownLeft19:
-        BRA.S     BlockMove.down19
+        BRA.S     BlockMove.TailDec19
 BMDownLeft20:
-        BRA.S     BlockMove.down20
+        BRA.S     BlockMove.TailDec20
 BMDownLeft21:
-        BRA.S     BlockMove.down21
+        BRA.S     BlockMove.TailDec21
 BMDownLeft22:
-        BRA.S     BlockMove.down22
+        BRA.S     BlockMove.TailDec22
 BMDownLeft23:
-        BRA.S     BlockMove.down23
+        BRA.S     BlockMove.TailDec23
 BMDownLeft24:
-        BRA.S     BlockMove.down24
+        BRA.S     BlockMove.TailDec24
 BMDownLeft25:
-        BRA.S     BlockMove.down25
+        BRA.S     BlockMove.TailDec25
 BMDownLeft26:
-        BRA.S     BlockMove.down26
+        BRA.S     BlockMove.TailDec26
 BMDownLeft27:
-        BRA.S     BlockMove.down27
+        BRA.S     BlockMove.TailDec27
 BMDownLeft28:
-        BRA.S     BlockMove.down28
+        BRA.S     BlockMove.TailDec28
 BMDownLeft29:
-        BRA.S     BlockMove.down29
+        BRA.S     BlockMove.TailDec29
 BMDownLeft30:
-        BRA.S     BlockMove.down30
+        BRA.S     BlockMove.TailDec30
 BMDownLeft31:
-        BRA.S     BlockMove.down31
-BlockMove.down30:
+        BRA.S     BlockMove.TailDec31
+BlockMove.TailDec30:
         MOVE.L    -(A0),-(A1)
-BlockMove.down26:
+BlockMove.TailDec26:
         MOVE.L    -(A0),-(A1)
-BlockMove.down22:
+BlockMove.TailDec22:
         MOVE.L    -(A0),-(A1)
-BlockMove.down18:
+BlockMove.TailDec18:
         MOVE.L    -(A0),-(A1)
-BlockMove.down14:
+BlockMove.TailDec14:
         MOVE.L    -(A0),-(A1)
-BlockMove.down10:
+BlockMove.TailDec10:
         MOVE.L    -(A0),-(A1)
-BlockMove.down6:
+BlockMove.TailDec06:
         MOVE.L    -(A0),-(A1)
-BlockMove.down2:
+BlockMove.TailDec02:
         MOVE.W    -(A0),-(A1)
         MOVEQ     #0,D0
         RTS
-BlockMove.down31:
+BlockMove.TailDec31:
         MOVE.L    -(A0),-(A1)
-BlockMove.down27:
+BlockMove.TailDec27:
         MOVE.L    -(A0),-(A1)
-BlockMove.down23:
+BlockMove.TailDec23:
         MOVE.L    -(A0),-(A1)
-BlockMove.down19:
+BlockMove.TailDec19:
         MOVE.L    -(A0),-(A1)
-BlockMove.down15:
+BlockMove.TailDec15:
         MOVE.L    -(A0),-(A1)
-BlockMove.down11:
+BlockMove.TailDec11:
         MOVE.L    -(A0),-(A1)
-BlockMove.down7:
+BlockMove.TailDec07:
         MOVE.L    -(A0),-(A1)
-BlockMove.down3:
+BlockMove.TailDec03:
         MOVE.W    -(A0),-(A1)
-BlockMove.down1:
+BlockMove.TailDec01:
         MOVE.B    -(A0),-(A1)
         MOVEQ     #0,D0
         RTS
-BlockMove.down29:
+BlockMove.TailDec29:
         MOVE.L    -(A0),-(A1)
-BlockMove.down25:
+BlockMove.TailDec25:
         MOVE.L    -(A0),-(A1)
-BlockMove.down21:
+BlockMove.TailDec21:
         MOVE.L    -(A0),-(A1)
-BlockMove.down17:
+BlockMove.TailDec17:
         MOVE.L    -(A0),-(A1)
-BlockMove.down13:
+BlockMove.TailDec13:
         MOVE.L    -(A0),-(A1)
-BlockMove.down9:
+BlockMove.TailDec09:
         MOVE.L    -(A0),-(A1)
-BlockMove.down5:
+BlockMove.TailDec05:
         MOVE.L    -(A0),-(A1)
         MOVE.B    -(A0),-(A1)
         MOVEQ     #0,D0

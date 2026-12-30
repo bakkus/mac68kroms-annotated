@@ -220,7 +220,7 @@
 ;
 ; Then the 2 colors. qfFColor and qfBColor get the pixel value of the foreground and of the
 ; background, as many times as it goes into 32 bits. Thus one loop is good for all depths. A color
-; port has these pixel values in fgColor and bkColor. For a GrafPort, OldColorToPixel finds them for
+; port has these pixel values in fgColor and bkColor. For a GrafPort, mapToColor finds them for
 ; the current device. An XOR, a highlight, a pattern with colors and text in a color font do not use
 ; the 2 colors.
 ;
@@ -236,7 +236,7 @@
 ;     - the color table of the current device, which changes a pixel to a color
 ;     - its inverse table, which changes a color to a pixel (UPDATEPIXMAP.s)
 ;
-; ONE PIXEL. GetPixel and GETCPIXEL read a pixel with ReadPortPixel. If the port is on the screen,
+; ONE PIXEL. GetPixel and GETCPIXEL read a pixel with SHARE_GETCPIXEL. If the port is on the screen,
 ; the routine looks for the device with the point. Each screen has different memory, and can have a
 ; different depth.
 ;
@@ -276,7 +276,7 @@
 ;     SLHILITE                the highlight, with a small or a large pattern
 ;
 ; The first 8 loops do 32 bits at a time. In SLMASK8 to SLMASK11, the entry is at the end of the
-; loop, at the test for the last long word. The other 9 do one pixel at a time. SlabArithSetup
+; loop, at the test for the last long word. The other 9 do one pixel at a time. arithSetup
 ; prepares their registers. They use the frame of the caller for the pattern and the color tables,
 ; because its first part is the same in DrawLine and DrawArc.
 

@@ -26,9 +26,9 @@ INITPIXMAP:
         MOVE.L    pmTable(A1),-(SP)             ; keep the color table and the address
         MOVE.L    A1,-(SP)
         MOVEQ     #$18,D0                       ; 25 words, the full record
-INITPIXMAP.word:
+INITPIXMAP.NXTWORD:
         MOVE.W    (A0)+,(A1)+
-        DBF       D0,INITPIXMAP.word
+        DBF       D0,INITPIXMAP.NXTWORD
         MOVEA.L   (SP)+,A1
         MOVE.L    (SP)+,pmTable(A1)
         ORI.W     #PMFlag,pmRowBytes(A1)        ; this is a PixMap and no BitMap

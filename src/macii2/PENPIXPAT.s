@@ -8,7 +8,7 @@
 ; PENPIXPAT                                                                                 $01EF4A
 ;
 ; Sets the pen pattern of the current port to a pixel pattern. The work is in BACKPIXPAT, in the
-; part that starts at PixPatToPort.
+; part that starts at CPATSHARE.
 ;
 ; In:    4(SP).L  the handle of the PixPat
 ;        (A5).L  address of the QuickDraw globals
@@ -19,13 +19,13 @@
 PENPIXPAT:
         MOVEQ     #pnPixPat,D0                  ; the field of a color port
         MOVEQ     #pnPat,D1                     ; the field of an old port, at the same place
-        BRA.S     PixPatToPort
+        BRA.S     CPATSHARE
 
 ;---------------------------------------------------------------------------------------------------
 ; PHILPIXPAT                                                                                $01EF50
 ;
 ; Sets the fill pattern of the current port to a pixel pattern. The work is in BACKPIXPAT, in the
-; part that starts at PixPatToPort.
+; part that starts at CPATSHARE.
 ;
 ; In:    4(SP).L  the handle of the PixPat
 ;        (A5).L  address of the QuickDraw globals
@@ -36,12 +36,12 @@ PENPIXPAT:
 PHILPIXPAT:
         MOVEQ     #fillPixPat,D0
         MOVEQ     #fillPat,D1
-        BRA.S     PixPatToPort
+        BRA.S     CPATSHARE
 
 ;---------------------------------------------------------------------------------------------------
 ; BACKPIXPAT                                                                                $01EF56
 ;
-; Sets the background pattern of the current port to a pixel pattern. PixPatToPort is the part that
+; Sets the background pattern of the current port to a pixel pattern. CPATSHARE is the part that
 ; PENPIXPAT and PHILPIXPAT also use.
 ;
 ; A color port gets the handle itself, and the pattern still belongs to the program. If the field
@@ -53,8 +53,8 @@ PHILPIXPAT:
 ;
 ; In:    4(SP).L  the handle of the PixPat
 ;        (A5).L   address of the QuickDraw globals
-;        PixPatToPort: D0.W  the offset of the field in a color port
-;        PixPatToPort: D1.W  the offset of the field in an old port
+;        CPATSHARE: D0.W  the offset of the field in a color port
+;        CPATSHARE: D1.W  the offset of the field in an old port
 ; Out:   none. The routine removes the argument
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/Patterns.a:430-489
@@ -62,22 +62,22 @@ PHILPIXPAT:
 BACKPIXPAT:
         MOVEQ     #bkPixPat,D0
         MOVEQ     #bkPat,D1
-PixPatToPort:
+CPATSHARE:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         TST.W     portVersion(A0)               ; bit 15 = a color port
-        BMI.S     BACKPIXPAT.colorPort
+        BMI.S     BACKPIXPAT.COLOR
         MOVEA.L   4(SP),A1
         MOVEA.L   (A1),A1
         CMPI.W    #ditherPat,patType(A1)
-        BEQ.S     BACKPIXPAT.rgb
+        BEQ.S     BACKPIXPAT.DITHER
         LEA       pat1Data(A1),A1               ; the black and white copy
         LEA       0(A0,D1.W),A0
         MOVE.L    (A1)+,(A0)+
         MOVE.L    (A1)+,(A0)+
         BRA.S     BACKPIXPAT.done
         ; MAKERGBPAT keeps the color that the program asked for in entry 4 of the color table.
-BACKPIXPAT.rgb:
+BACKPIXPAT.DITHER:
         MOVEA.L   patMap(A1),A1
         MOVEA.L   (A1),A1
         MOVEA.L   pmTable(A1),A1
@@ -86,19 +86,19 @@ BACKPIXPAT.rgb:
         PEA       0(A0,D1.W)                    ; the address for the 8 bytes
         JSR       PUTGRAY(PC)
         BRA.S     BACKPIXPAT.done
-BACKPIXPAT.colorPort:
+BACKPIXPAT.COLOR:
         MOVE.L    0(A0,D0.W),D1                 ; D1 = the pattern that is there
-        BEQ.S     BACKPIXPAT.install            ; none
+        BEQ.S     BACKPIXPAT.PUTPAT             ; none
         MOVEA.L   D1,A0
         MOVEA.L   (A0),A0
         TST.W     patType(A0)
-        BNE.S     BACKPIXPAT.install            ; it belongs to the program
+        BNE.S     BACKPIXPAT.PUTPAT             ; it belongs to the program
         MOVE.W    D0,-(SP)                      ; keep the offset
         MOVE.L    D1,-(SP)
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat
         MOVE.W    (SP)+,D0
-BACKPIXPAT.install:
-        MOVEA.L   GrafGlobals(A5),A0
+BACKPIXPAT.PUTPAT:
+        MOVEA.L   GrafGlobals(A5),A0            ; put the new pattern in the port
         MOVEA.L   thePort(A0),A0
         MOVE.L    4(SP),0(A0,D0.W)
 BACKPIXPAT.done:

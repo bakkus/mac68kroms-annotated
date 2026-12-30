@@ -35,7 +35,7 @@
 ;     VIA1  bit 0    one second            OneSecInt
 ;           bit 1    60 Hz, from VIA2      VBLInt
 ;           bit 2    shift register, ADB   FDBShiftInt in KBDMNGR.s
-;           bit 5    timer 2               TimeTimer2Int, the Time Manager, in TIMEMGR.s
+;           bit 5    timer 2               Timer2Int, the Time Manager, in TIMEMGR.s
 ;           bit 6    timer 1               SndTimerInt, the Sound Manager, in TimerCode.s
 ;     VIA2  bit 1    all 6 slots           SLOTINT
 ;
@@ -171,10 +171,10 @@ LVL2INT.mode24:
         MOVEQ     #$E,D0
         AND.B     (A0),D0
         CMPI.B    #8,D0                         ; channel A?
-        BLT.S     LVL2INT.channelB              ; no: B
+        BLT.S     LVL2INT.GoLvl2                ; no: B
         ADDQ.W    #2,A0                         ; the addresses of channel A are 2 higher
         ADDQ.W    #2,A1
-LVL2INT.channelB:
+LVL2INT.GoLvl2:
         ADD.W     D0,D0                         ; 2 times the source becomes 4 times, for a table of longs
         MOVEA.L   0(A2,D0.W),A2
         JSR       (A2)
@@ -297,20 +297,20 @@ VBLInt:
         ; Examine the stack. It becomes larger in the direction of the application heap. StkLowPt
         ; holds its lowest address. If StkLowPt is 0, the routine does not examine the stack.
         MOVE.L    StkLowPt,D0
-        BEQ.S     VBLInt.tasks
+        BEQ.S     VBLInt.StackOk
         CMPA.L    D0,SP
-        BCC.S     VBLInt.heap                   ; not lower than before
+        BCC.S     VBLInt.CheckStack             ; not lower than before
         MOVE.L    SP,StkLowPt
-VBLInt.heap:
+VBLInt.CheckStack:
         MOVEA.L   ApplZone,A1
         CMPA.L    (A1),SP                       ; bkLim, the end of the application heap
-        BCC.S     VBLInt.tasks                  ; the stack is above it: good
+        BCC.S     VBLInt.StackOk                ; the stack is above it: good
         MOVEQ     #dsStknHeap,D0                ; the stack is in the heap. The heap can be bad at this time
         _SysError
         ; Examine each task in the queue.
-VBLInt.tasks:
+VBLInt.StackOk:
         MOVE.L    VBLQueue+qHead,D0
-        BEQ.S     VBLInt.done                   ; the queue is empty
+        BEQ.S     VBLInt.VBLDone                ; the queue is empty
 VBLInt.nextTask:
         MOVEA.L   D0,A0
         SUBQ.W    #1,vblCount(A0)               ; count one tick
@@ -328,7 +328,7 @@ VBLInt.nextTask:
 VBLInt.link:
         MOVE.L    (A0),D0                       ; this link is good also after Dequeue
         BNE.S     VBLInt.nextTask
-VBLInt.done:
+VBLInt.VBLDone:
         BCLR      #inVbl,VBLQueue
         RTS
 
@@ -351,12 +351,12 @@ SLOTVBLINT:
         MOVE.L    A1,-(SP)
         MOVEA.L   ScrnVBLPtr,A0                 ; the queue that _AttachVBL selected
         CMPA.L    A0,A1
-        BNE.S     SLOTVBLINT.tasks              ; not the primary screen
+        BNE.S     SLOTVBLINT.cursorDone         ; not the primary screen
         MOVE.L    JCrsrTask,D0
-        BEQ.S     SLOTVBLINT.tasks              ; no cursor task
+        BEQ.S     SLOTVBLINT.cursorDone         ; no cursor task
         MOVEA.L   D0,A0
         JSR       (A0)                          ; move the cursor
-SLOTVBLINT.tasks:
+SLOTVBLINT.cursorDone:
         MOVEA.L   (SP)+,A1
         MOVE.L    qHead(A1),D0
         BEQ.S     SLOTVBLINT.done               ; no tasks
@@ -464,7 +464,7 @@ SLOTINT.found:
         MOVEA.L   SlotQDT,A2
         MOVEA.L   0(A2,D2.W),A2
         MOVE.L    qHead(A2),D0
-        BEQ.S     SLOTINT.noHandler             ; no routine for this slot
+        BEQ.S     SLOTINT.notFound              ; no routine for this slot
 SLOTINT.routine:
         MOVEA.L   D0,A2
         MOVEA.L   sqAddr(A2),A0
@@ -476,7 +476,7 @@ SLOTINT.routine:
         BNE.S     SLOTINT.handled
         MOVE.L    sqLink(A2),D0
         BNE.S     SLOTINT.routine
-SLOTINT.noHandler:
+SLOTINT.notFound:
         MOVEQ     #dsBadSlotInt,D0
         _SysError
 SLOTINT.handled:

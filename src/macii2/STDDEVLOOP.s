@@ -47,7 +47,7 @@ STDDEVLOOP:
         MOVEA.L   DeviceList,A0
         MOVEA.L   (A0),A0
         TST.L     gdNextGD(A0)
-        BEQ.W     STDDEVLOOP.drawIt             ; only one device
+        BEQ.W     STDDEVLOOP.NOTSCRN            ; only one device
         CLR.W     -sdlDrawDone(A6)
         MOVEA.L   A3,A0
         JSR       ([$1A5C.W,ZA0,ZA0.W])         ; trap $AB17: PORTTOMAP
@@ -58,7 +58,7 @@ STDDEVLOOP:
         MOVEA.L   gdPMap(A1),A1
         MOVEA.L   (A1),A1
         CMP.L     (A1),D0                       ; a port on the screen has the baseAddr of the main screen, also for the other screens
-        BNE.W     STDDEVLOOP.drawIt
+        BNE.W     STDDEVLOOP.NOTSCRN
         ; The port draws on the screen. Save what a drawing can change.
         MOVE.B    HiliteMode,-sdlHilite(A6)
         MOVE.L    pnLoc(A3),-sdlPnLoc(A6)
@@ -104,10 +104,10 @@ STDDEVLOOP.right:
         ; The loop. A0 = handle of a device.
 STDDEVLOOP.devices:
         MOVEA.L   DeviceList,A0
-STDDEVLOOP.nextDevice:
+STDDEVLOOP.DONEXT:
         MOVEA.L   (A0),A1
         TST.W     gdFlags(A1)
-        BPL.W     STDDEVLOOP.skip               ; bit 15 clear: the device is not active
+        BPL.W     STDDEVLOOP.NXTDEV1            ; bit 15 clear: the device is not active
         MOVE.L    A0,TheGDevice
         MOVE.L    A0,SrcDevice
         MOVE.L    A0,-sdlCurDev(A6)
@@ -118,21 +118,21 @@ STDDEVLOOP.nextDevice:
         MOVE.L    (A1)+,D1
         SWAP      D1
         CMP.W     (A0)+,D1                      ; bottom against the top of the screen
-        BLE.W     STDDEVLOOP.untouched
+        BLE.W     STDDEVLOOP.NXTDEV
         SWAP      D1
         CMP.W     (A0)+,D1                      ; right against its left side
-        BLE.W     STDDEVLOOP.untouched
+        BLE.W     STDDEVLOOP.NXTDEV
         SWAP      D0
         CMP.W     (A0)+,D0                      ; top against its bottom
-        BGE.S     STDDEVLOOP.untouched
+        BGE.S     STDDEVLOOP.NXTDEV
         SWAP      D0
         CMP.W     (A0)+,D0                      ; left against its right side
-        BGE.S     STDDEVLOOP.untouched
+        BGE.S     STDDEVLOOP.NXTDEV
         ; Yes. Give the port its state from before the first drawing.
         MOVE.B    -sdlHilite(A6),HiliteMode
         MOVE.L    -sdlPnLoc(A6),pnLoc(A3)
         TST.W     portBits+rowBytes(A3)
-        BPL.S     STDDEVLOOP.drawIt             ; an old port: ColorMap converts its colors for each device
+        BPL.S     STDDEVLOOP.NOTSCRN            ; an old port: ColorMap converts its colors for each device
         MOVE.W    -sdlPnHFrac(A6),pnLocHFrac(A3)
         ; A pixel value has a meaning only with its color table. If the seed is different, get the
         ; RGB values of the 2 colors and set them again. This writes the pixel values of this device
@@ -145,7 +145,7 @@ STDDEVLOOP.nextDevice:
         MOVEA.L   (A0),A0
         MOVE.L    ctSeed(A0),D0
         CMP.L     -sdlSeed(A6),D0
-        BEQ.S     STDDEVLOOP.drawIt             ; the same colors
+        BEQ.S     STDDEVLOOP.NOTSCRN            ; the same colors
         MOVE.L    D0,-sdlSeed(A6)
         SUBQ.W    #6,SP                         ; space for an RGBColor
         MOVE.L    SP,-(SP)
@@ -158,7 +158,7 @@ STDDEVLOOP.nextDevice:
         JSR       ([$1654.W,ZA0,ZA0.W])         ; _RGBBackColor
         ADDQ.W    #6,SP
         ; Draw, with A6 at the frame of the caller.
-STDDEVLOOP.drawIt:
+STDDEVLOOP.NOTSCRN:
         MOVEA.L   sdlDrawProc(A6),A0
         MOVE.L    A6,-(SP)
         MOVEA.L   (A6),A6
@@ -166,16 +166,16 @@ STDDEVLOOP.drawIt:
         MOVEA.L   (SP)+,A6
         ST        -sdlDrawDone(A6)
         MOVE.L    -sdlCurDev(A6),D0
-        BEQ.S     STDDEVLOOP.exit               ; there was no loop, or it is at its end
+        BEQ.S     STDDEVLOOP.GOHOME             ; there was no loop, or it is at its end
         CLR.L     rgnSave(A3)                   ; only one drawing goes into the open region
         CLR.L     polySave(A3)                  ; and into the open polygon
-STDDEVLOOP.untouched:
-        MOVEA.L   -sdlCurDev(A6),A0
+STDDEVLOOP.NXTDEV:
+        MOVEA.L   -sdlCurDev(A6),A0             ; the device of this pass
         MOVEA.L   (A0),A1
-STDDEVLOOP.skip:
-        MOVE.L    gdNextGD(A1),D0
+STDDEVLOOP.NXTDEV1:
+        MOVE.L    gdNextGD(A1),D0               ; the next device
         MOVEA.L   D0,A0
-        BNE.W     STDDEVLOOP.nextDevice
+        BNE.W     STDDEVLOOP.DONEXT
         ; No more devices. Restore the port and the device.
         CLR.L     -sdlCurDev(A6)
         MOVE.L    (SP)+,rgnSave(A3)
@@ -187,8 +187,8 @@ STDDEVLOOP.skip:
         ; The shape touched no screen: call the draw routine one time, now without the loop. The
         ; open region or polygon still needs the shape.
         TST.W     -sdlDrawDone(A6)              ; is it drawn?
-        BEQ.S     STDDEVLOOP.drawIt
-STDDEVLOOP.exit:
+        BEQ.S     STDDEVLOOP.NOTSCRN
+STDDEVLOOP.GOHOME:
         BSET      #hiliteBit,HiliteMode         ; the highlight bit is good for one call only
         UNLK      A6
         RTD       #8

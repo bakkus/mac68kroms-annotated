@@ -79,7 +79,7 @@ InvertOval:
 ;---------------------------------------------------------------------------------------------------
 FillOval:
         MOVEQ     #0,D0                         ; a pattern of 8 bytes
-        BRA.S     FillOvalPat
+        BRA.S     SHARE_FrameOval
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLCOVAL                                                                                 $025016
@@ -100,7 +100,7 @@ FillOval:
 ;---------------------------------------------------------------------------------------------------
 FILLCOVAL:
         MOVEQ     #1,D0                         ; a PixPat
-FillOvalPat:
+SHARE_FrameOval:
         MOVEA.L   (SP)+,A0                      ; return address
         MOVEA.L   (SP)+,A1                      ; the pattern
         MOVE.L    A0,-(SP)
@@ -117,8 +117,8 @@ CallOval:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0              ; for the BEQ: a MOVEA does not change the condition codes
         MOVEA.L   JStdOval,A0                   ; StdOval in the trap table
-        BEQ.S     FILLCOVAL.jump                ; grafProcs = NIL: the standard routine
+        BEQ.S     FILLCOVAL.USESTD              ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   ovalProc(A0),A0
-FILLCOVAL.jump:
+FILLCOVAL.USESTD:
         JMP       (A0)                          ; it returns to the caller of the trap

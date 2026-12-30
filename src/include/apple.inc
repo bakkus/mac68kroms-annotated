@@ -364,6 +364,7 @@ contrlValue             EQU     $12       ; ToolEqu.a:303
 contrlVis               EQU     $10       ; ToolEqu.a:301
 controlErr              EQU     -$11      ; SysErr.a:46
 controlMask             EQU     $F8       ; ATalkEqu.a:238
+ControlPatch            EQU     8         ; BrightnessPatches.a:59  .Screen variables: 6 bytes of code before each control call: RTS, or a JMP of a patch
 count                   EQU     $1D       ; ATalkEqu.a:158
 cProtectErr             EQU     -$9A      ; SysErr.a:242
 cqhBlink                EQU     $4        ; FSPrivate.a:232
@@ -516,7 +517,7 @@ diskInPlace             EQU     $3        ; SonyEqu.a:281
 diskInsertEvt           EQU     $7        ; SysEqu.a:329
 diskQVE                 EQU     $4        ; SonyEqu.a:222
 dispCtlMsg              EQU     $4        ; ToolEqu.a:669
-DispSw                  EQU     2         ; DialogMgr.a:327  DlgScanItems: release the items
+DispSw                  EQU     2         ; DialogMgr.a:327  ScanAD: release the items
 dItems                  EQU     $12       ; ToolEqu.a:425
 ditherPat               EQU     $2        ; QuickEqu.a:354
 DlgFont                 EQU     $AFA      ; ToolEqu.a:457
@@ -540,7 +541,7 @@ DragPattern             EQU     $A34      ; ToolEqu.a:315
 drAlBlkSiz              EQU     $14       ; FSEqu.a:363
 dRAMBased               EQU     $6        ; SysEqu.a:437
 drawCtlMsg              EQU     $0        ; ToolEqu.a:665
-DrawSw                  EQU     1         ; DialogMgr.a:326  DlgScanItems: draw all items
+DrawSw                  EQU     1         ; DialogMgr.a:326  ScanAD: draw all items
 drCTExtRec              EQU     $96       ; FSEqu.a:398
 drCTFlSize              EQU     $92       ; FSEqu.a:397
 dReadEnable             EQU     $0        ; SysEqu.a:426
@@ -891,7 +892,7 @@ frame                   EQU     $0        ; QuickEqu.a:248
 FrcSync                 EQU     $349      ; FSPrivate.a:502
 fRecSize                EQU     12        ; AppleDeskBusPriv.a:93  size of an entry of the ADB device table
 freeCmd                 EQU     $2        ; Sound.a:86
-FreeSw                  EQU     -1        ; DialogMgr.a:324  DlgScanItems: permit a purge of the resources of the items
+FreeSw                  EQU     -1        ; DialogMgr.a:324  ScanAD: permit a purge of the resources of the items
 fRowWords               EQU     $18       ; ToolEqu.a:524
 FSBusy                  EQU     $360      ; FSEqu.a:28
 FScaleDisable           EQU     $A63      ; ToolEqu.a:95
@@ -1053,7 +1054,7 @@ inHandle                EQU     $8        ; TextEditPriv.a:97
 initCmd                 EQU     $1        ; Sound.a:85
 initIWMErr              EQU     -$4D      ; SysErr.a:156
 initSDeclMgr            EQU     $20       ; SlotEqu.a:214
-InitSw                  EQU     0         ; DialogMgr.a:325  DlgScanItems: make each item ready for use
+InitSw                  EQU     0         ; DialogMgr.a:325  ScanAD: make each item ready for use
 inMenuBar               EQU     $1        ; ToolEqu.a:132
 inPageDown              EQU     $17       ; ToolEqu.a:253
 inPageUp                EQU     $16       ; ToolEqu.a:252
@@ -1387,7 +1388,7 @@ LKADR2                  EQU     $E        ; FPEqus.a:60  FP68K frame: the second
 LKADR3                  EQU     $12       ; FPEqus.a:61  FP68K frame: the third address on the stack, the decform of FOB2D
 lkUp                    EQU     $2        ; ATalkEqu.a:48
 lkUpReply               EQU     $3        ; ATalkEqu.a:49
-LoadLockSw              EQU     -2        ; DialogMgr.a:323  DlgScanItems: read the resources of the items and prevent a purge
+LoadLockSw              EQU     -2        ; DialogMgr.a:323  ScanAD: read the resources of the items and prevent a purge
 loadNBP                 EQU     $F9       ; ATalkEqu.a:132
 lock                    EQU     $7        ; SysEqu.a:392
 longDDP                 EQU     $2        ; ATalkEqu.a:95
@@ -2077,6 +2078,7 @@ sCPU68020               EQU     $2        ; ROMEqu.a:41
 ScrapVars               EQU     $960      ; SysEqu.a:1278
 screenBits              EQU     -$7A      ; QuickEqu.a:194
 screenDevice            EQU     $D        ; QuickEqu.a:412
+ScreenGlobSize          EQU     14        ; BrightnessPatches.a:60  size of the .Screen variables
 ScreenLow               EQU     $3FA700   ; HardwareEqu.a:412
 screenRadius            EQU     $100010   ; ToolEqu.a:712
 scriptMenuCmd           EQU     $1C       ; ToolEqu.a:809
@@ -2141,6 +2143,7 @@ seSRsrcId               EQU     $1        ; SlotEqu.a:161
 sessRefnum              EQU     $1C       ; ATalkEqu.a:444
 seStatus                EQU     $2        ; SlotEqu.a:162
 setSelfSend             EQU     $100      ; ATalkEqu.a:140
+setValue                EQU     0         ; BrightnessPatches.a:57  .Screen variables: the brightness, 0 to 255
 sExec                   EQU     $23       ; SlotEqu.a:217
 sExec2                  EQU     $2        ; ROMEqu.a:36
 sFindBigDevBase         EQU     $1C       ; SlotEqu.a:210
@@ -2316,6 +2319,7 @@ statePRAMInit           EQU     $2        ; SlotEqu.a:49
 stateSDMInit            EQU     $1        ; SlotEqu.a:48
 StatsStart              EQU     $31A      ; LAPvars2.a:159  .MPP variables: 15 counters, for Status call 400
 statusErr               EQU     -$12      ; SysErr.a:47
+StatusPatch             EQU     2         ; BrightnessPatches.a:58  .Screen variables: 6 bytes of code before each status call: RTS, or a JMP of a patch
 stBaseSize              EQU     $14       ; TextEditPriv.a:76
 stColor                 EQU     $C        ; ToolEqu.a:900
 stCount                 EQU     $0        ; ToolEqu.a:894
@@ -2526,7 +2530,7 @@ unitTblFullErr          EQU     -$1D      ; SysErr.a:59
 UnivInfoPtr             EQU     $DD8      ; InternalOnlyEqu.a:616
 UnivROMFlags            EQU     $DD4      ; InternalOnlyEqu.a:613
 updateRgn               EQU     $7A       ; ToolEqu.a:164
-UpdateSw                EQU     3         ; DialogMgr.a:328  DlgScanItems: draw the items in the update region
+UpdateSw                EQU     3         ; DialogMgr.a:328  ScanAD: draw the items in the update region
 updatEvt                EQU     $6        ; SysEqu.a:328
 useAsync                EQU     $2        ; SysEqu.a:266
 useATalk                EQU     $1        ; SysEqu.a:265
@@ -2552,7 +2556,7 @@ vblCount                EQU     $A        ; SysEqu.a:1049
 VBLDeferCnt             EQU     $2BF      ; LAPvars2.a:58  .MPP variables: not 0 = a write waits until the line is free
 vblink                  EQU     $0        ; SysEqu.a:1046
 vblPhase                EQU     $C        ; SysEqu.a:1050
-VBLQEl                  EQU     $288      ; vardefs2.a:100  .MPP variables: the VBL task LAPTimerTask
+VBLQEl                  EQU     $288      ; vardefs2.a:100  .MPP variables: the VBL task VBLHnd
 vblType                 EQU     $4        ; SysEqu.a:1047
 vBufA                   EQU     $1E00     ; HardwareEqu.a:129
 vBufB                   EQU     $0        ; HardwareEqu.a:114

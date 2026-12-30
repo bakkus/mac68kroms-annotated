@@ -19,8 +19,8 @@
 ;
 ; In a color port, PATCONVERT then makes the pattern for the depth of the current device.
 ;
-; The code of PUTGRAY is in the middle of this routine. GppMakeRGB, GppMap and GppDone are the parts
-; after it.
+; The code of PUTGRAY is in the middle of this routine. NEWGP, GetMap_GETPICPIXPAT and
+; DONE_GETPICPIXPAT are the parts after it.
 ;
 ; PROCEDURE GetPicPixPat(pat: Ptr; pixPat: PixPatHandle)
 ;
@@ -41,19 +41,19 @@ GETPICPIXPAT:
         MOVE.W    D0,-(SP)
         JSR       GetPicData(PC)
         CMPI.W    #ditherPat,(SP)
-        BNE.W     GppMap
+        BNE.W     GetMap_GETPICPIXPAT
         SUBQ.W    #6,SP                         ; room for an RGB color
         BSR.W     GetLong                       ; red and green
         MOVE.L    D0,(SP)
         BSR.W     GetWord                       ; blue
         MOVE.W    D0,4(SP)
         TST.W     portBits+rowBytes(A3)
-        BMI.S     GppMakeRGB                    ; a color port
+        BMI.S     NEWGP                         ; a color port
         MOVE.L    SP,-(SP)                      ; address of the color
         MOVE.L    $1C(SP),-(SP)                 ; address of the pattern
         BSR.S     PUTGRAY
         ADDA.W    #$10,SP                       ; remove the color, the type and the pattern
-        BRA.W     GppDone
+        BRA.W     DONE_GETPICPIXPAT
 
 ;---------------------------------------------------------------------------------------------------
 ; PUTGRAY                                                                                   $020C38
@@ -82,14 +82,14 @@ PUTGRAY:
         ADD.L     D1,D0
         CLR.W     D0                            ; keep only the high word
         ROL.L     #3,D0                         ; D0 = its highest 3 bits, 0 to 7
-        LEA       PUTGRAY.grays(PC),A0
+        LEA       PUTGRAY.SHADES(PC),A0
         LEA       0(A0,D0.W*4),A0               ; 4 bytes for each pattern
         MOVEA.L   4(SP),A1
         MOVE.L    (A0),(A1)+                    ; rows 0 to 3
         MOVE.L    (A0),(A1)                     ; rows 4 to 7, the same
         RTD       #8
         ; 4 rows for each gray, from black to white. The number is the part of dots that are black.
-PUTGRAY.grays:
+PUTGRAY.SHADES:
         DC.L      $FFFFFFFF                     ; 8 of 8
         DC.L      $DDFF77FF                     ; 7 of 8
         DC.L      $FF55FF55                     ; 6 of 8
@@ -98,17 +98,17 @@ PUTGRAY.grays:
         DC.L      $88552255                     ; 3 of 8
         DC.L      $88002200                     ; 1 of 8. There is no pattern with 2 of 8
         DC.L      $00000000                     ; 0 of 8
-GppMakeRGB:
+NEWGP:
         ; GETPICPIXPAT continues: a dither pattern for a color port. MakeRGBPat makes a pattern that
         ; looks like the RGB color on the current device.
         MOVE.L    $14(SP),-(SP)                 ; the PixPat
         PEA       4(SP)                         ; address of the color
         JSR       ([$1634.W,ZA0,ZA0.W])         ; _MakeRGBPat
         ADDQ.W    #6,SP                         ; remove the color
-GppMap:
+GetMap_GETPICPIXPAT:
         ; The type and the 8 bytes are on the stack.
         TST.W     portBits+rowBytes(A3)
-        BMI.S     PUTGRAY.color
+        BMI.S     PUTGRAY.NEWPP
         MOVEA.L   $12(SP),A1                    ; address of the pattern in the old port
         MOVE.W    (SP)+,D0                      ; the type has no use here
         MOVE.L    (SP)+,(A1)+                   ; the 8 bytes
@@ -116,21 +116,21 @@ GppMap:
         MOVEA.L   8(A6),A2                      ; the play state
         MOVE.L    playTempPat(A2),-(SP)         ; the PixPat for data that an old port cannot use
         BSR.S     GETPMD                        ; to go past the data in the picture
-        BRA.S     GppDone
-PUTGRAY.color:
+        BRA.S     DONE_GETPICPIXPAT
+PUTGRAY.NEWPP:
         MOVEA.L   $E(SP),A0
         MOVEA.L   (A0),A0
         MOVE.W    (SP)+,patType(A0)
         MOVE.L    (SP)+,pat1Data(A0)
         MOVE.L    (SP)+,pat1Data+4(A0)
         CMPI.W    #ditherPat,patType(A0)
-        BEQ.S     PUTGRAY.convert               ; the picture has no pixels for it
+        BEQ.S     PUTGRAY.NoData                ; the picture has no pixels for it
         MOVE.L    4(SP),-(SP)                   ; the PixPat
         BSR.S     GETPMD
-PUTGRAY.convert:
+PUTGRAY.NoData:
         MOVE.L    4(SP),-(SP)
         JSR       ([$1A4C.W,ZA0,ZA0.W])         ; trap $AB13: PATCONVERT
-GppDone:
+DONE_GETPICPIXPAT:
         RTD       #8
 
 ;---------------------------------------------------------------------------------------------------

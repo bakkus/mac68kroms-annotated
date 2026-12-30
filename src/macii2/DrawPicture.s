@@ -48,17 +48,17 @@ DrawPicture:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
         MOVEA.L   (A4),A3                       ; A3 = thePort
         TST.L     dpMyPicture(A6)
-        BEQ.W     DrawPicture.exit              ; nil
+        BEQ.W     DrawPicture.GOHOME            ; nil
         ; The numerators of the scale: the size of the destination. They are for text. The other
         ; routines use the two rectangles.
         MOVEA.L   dpDstRect(A6),A0
         MOVE.W    right(A0),D0
         SUB.W     left(A0),D0
-        BLE.W     DrawPicture.exit              ; no width
+        BLE.W     DrawPicture.GOHOME            ; no width
         MOVE.W    D0,playNumer+h-cdpPlayState(A6)
         MOVE.W    bottom(A0),D0
         SUB.W     (A0),D0
-        BLE.W     DrawPicture.exit              ; no height
+        BLE.W     DrawPicture.GOHOME            ; no height
         MOVE.W    D0,playNumer-cdpPlayState(A6)
         LEA       playToRect-cdpPlayState(A6),A1
         MOVE.L    (A0)+,(A1)+
@@ -69,11 +69,11 @@ DrawPicture:
         LEA       picFrame(A0),A0
         MOVE.W    right(A0),D0
         SUB.W     left(A0),D0
-        BLE.W     DrawPicture.exit              ; no width
+        BLE.W     DrawPicture.GOHOME            ; no width
         MOVE.W    D0,playDenom+h-cdpPlayState(A6)
         MOVE.W    bottom(A0),D0
         SUB.W     (A0),D0
-        BLE.W     DrawPicture.exit              ; no height
+        BLE.W     DrawPicture.GOHOME            ; no height
         MOVE.W    D0,playDenom-cdpPlayState(A6)
         LEA       playFromRect-cdpPlayState(A6),A1
         MOVE.L    (A0)+,(A1)+
@@ -82,9 +82,9 @@ DrawPicture:
         MOVEA.L   A3,A0
         LEA       -cdpSavePort(A6),A1
         MOVEQ     #portRec/2-1,D0               ; words
-DrawPicture.savePort:
+DrawPicture.SAVELP:
         MOVE.W    (A0)+,(A1)+
-        DBF       D0,DrawPicture.savePort
+        DBF       D0,DrawPicture.SAVELP
         ; Tell StdGetPic which picture to read, and where the opcodes start.
         CLR.L     patAlign(A4)
         MOVE.L    dpMyPicture(A6),playPic(A4)
@@ -127,54 +127,54 @@ DrawPicture.savePort:
         MOVE.L    #blackColor,(A0)+             ; fgColor
         MOVE.L    #whiteColor,(A0)+             ; bkColor
         TST.W     portVersion(A3)               ; bit 15 = a color port
-        BMI.S     DrawPicture.colorPort
+        BMI.S     DrawPicture.NEWPIC
         CLR.L     -(SP)
         JSR       ([$161C.W,ZA0,ZA0.W])         ; _NewPixPat
         MOVE.L    (SP)+,playTempPat-cdpPlayState(A6)
-        BRA.S     DrawPicture.play
+        BRA.S     DrawPicture.DRAWPIC
         ; A color port: the code above wrote the patterns of an old port over the 3 handles. NIL
         ; makes INITCOLORSTUFF get new patterns. The handles of the program are in the copy of the
         ; port.
-DrawPicture.colorPort:
+DrawPicture.NEWPIC:
         CLR.L     bkPixPat(A3)
         CLR.L     pnPixPat(A3)
         CLR.L     fillPixPat(A3)
         MOVE.L    A3,-(SP)
         JSR       INITCOLORSTUFF(PC)            ; this also changes the record behind grafVars: the fault
-DrawPicture.play:
+DrawPicture.DRAWPIC:
         MOVE.W    #pictVersion,playVersion-cdpPlayState(A6) ; the default. The picture tells its version
-DrawPicture.nextItem:
+DrawPicture.MORE:
         CLR.B     -(SP)                         ; room for the result
         PEA       -cdpPlayState(A6)
         JSR       PICITEM1(PC)
         MOVE.B    (SP)+,D0
-        BNE.S     DrawPicture.nextItem          ; TRUE: there are more opcodes
+        BNE.S     DrawPicture.MORE              ; TRUE: there are more opcodes
         MOVEA.L   playTheClip-cdpPlayState(A6),A0
         _DisposHandle
         TST.W     portVersion(A3)
-        BMI.S     DrawPicture.colorPats
+        BMI.S     DrawPicture.NEWPORT
         MOVE.L    playTempPat-cdpPlayState(A6),-(SP)
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat
-        BRA.S     DrawPicture.restore
-DrawPicture.colorPats:
+        BRA.S     DrawPicture.DONE1
+DrawPicture.NEWPORT:
         MOVE.L    bkPixPat(A3),-(SP)
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat
         MOVE.L    pnPixPat(A3),-(SP)
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat
         MOVE.L    fillPixPat(A3),-(SP)
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat
-DrawPicture.restore:
+DrawPicture.DONE1:
         MOVEA.L   clipRgn(A3),A0                ; the temporary clip
         _DisposHandle
         LEA       -cdpSavePort(A6),A0
         MOVEQ     #portRec/2-1,D0
-DrawPicture.restorePort:
+DrawPicture.DONELP:
         MOVE.W    (A0)+,(A3)+
-        DBF       D0,DrawPicture.restorePort
+        DBF       D0,DrawPicture.DONELP
         CLR.L     patAlign(A4)
         CLR.L     playPic(A4)
         CLR.L     playIndex(A4)
-DrawPicture.exit:
+DrawPicture.GOHOME:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         RTD       #8

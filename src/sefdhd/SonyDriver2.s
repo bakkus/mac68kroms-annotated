@@ -264,7 +264,7 @@ jtRdAddr.tested:
         ; - $96, and the disk byte is the index. That address is in the middle of jtRdData.
 jtRdAddr.table:
         LEA       DNibBase(PC),A3
-jtRdAddr.start:
+jtRdAddr.RdAddr1:
         MOVEA.L   A2,A0                         ; the first byte of the mark again
         MOVEQ     #3,D1
 jtRdAddr.find:
@@ -279,13 +279,13 @@ jtRdAddr.count:
         BRA.S     RdAddrXit
 jtRdAddr.compare:
         CMP.B     (A0)+,D5
-        BNE.S     jtRdAddr.start                ; a different byte: start again
+        BNE.S     jtRdAddr.RdAddr1              ; a different byte: start again
         SUBQ.W    #1,D1
         BNE.S     jtRdAddr.find
         ; The mark is here. Read its 5 bytes. D4 collects the checksum, the exclusive OR of all.
-jtRdAddr.track:
-        MOVE.B    (A4),D5
-        BPL.S     jtRdAddr.track
+jtRdAddr.RdAddrMk:
+        MOVE.B    (A4),D5                       ; the track byte
+        BPL.S     jtRdAddr.RdAddrMk
         MOVE.B    0(A3,D5.W),D1                 ; the low 6 bits of the track
         MOVE.B    D1,D4
         ROR.W     #6,D1                         ; go to bits 10-15, thus bits 0-5 are free for the side
@@ -313,26 +313,26 @@ jtRdAddr.sum:
         BPL.S     jtRdAddr.sum
         MOVE.B    0(A3,D5.W),D5
         EOR.B     D5,D4                         ; the checksum makes the total 0
-        BNE.S     jtRdAddr.badSum
+        BNE.S     jtRdAddr.BadCkSum
         ; Two more bytes must follow. If the IWM lost the bit position during the mark, they are
         ; wrong.
         MOVEQ     #1,D4
-jtRdAddr.end:
-        MOVE.B    (A4),D5
-        BPL.S     jtRdAddr.end
+jtRdAddr.RdAddrEnd:
+        MOVE.B    (A4),D5                       ; the 2 end bytes
+        BPL.S     jtRdAddr.RdAddrEnd
         TST.B     (A5)
         BMI.S     jtRdAddr.endByte
         MOVE.B    (A6),-(SP)
 jtRdAddr.endByte:
         CMP.B     (A0)+,D5
-        BNE.S     jtRdAddr.badEnd
-        DBF       D4,jtRdAddr.end
+        BNE.S     jtRdAddr.NoSlip
+        DBF       D4,jtRdAddr.RdAddrEnd
 RdAddrXit:
         BRA.W     xDskRtn
-jtRdAddr.badSum:
+jtRdAddr.BadCkSum:
         MOVEQ     #badCksmErr,D0
         BRA.S     RdAddrXit
-jtRdAddr.badEnd:
+jtRdAddr.NoSlip:
         MOVEQ     #badBtSlpErr,D0
         BRA.S     RdAddrXit
 DtaMks:
@@ -407,7 +407,7 @@ jtRdData:
         MOVEQ     #0,D5                         ; SA
         MOVEQ     #0,D6                         ; SB
         MOVEQ     #0,D7                         ; SC
-jtRdData.start:
+jtRdData.RdData1:
         MOVEA.L   A1,A2                         ; the first byte of the mark again
         MOVEQ     #3,D1
 jtRdData.find:
@@ -422,7 +422,7 @@ jtRdData.count:
         BRA.S     RdAddrXit
 jtRdData.compare:
         CMP.B     (A2)+,D3
-        BNE.S     jtRdData.start
+        BNE.S     jtRdData.RdData1
         SUBQ.W    #1,D1
         BNE.S     jtRdData.find
 jtRdData.sector:
@@ -431,13 +431,13 @@ jtRdData.sector:
         LEA       TagData+1,A1
         MOVE.B    0(A3,D3.W),(A1)+
         ; The loop for the tags. Each pass reads 4 disk bytes and makes 3 bytes.
-jtRdData.tags:
+jtRdData.RdData2:
         TST.B     (A5)                          ; serial data?
         BMI.S     jtRdData.tagHigh
         MOVE.B    (A6),-(SP)
 jtRdData.tagHigh:
         MOVE.B    (A4),D3
-        BPL.S     jtRdData.tags
+        BPL.S     jtRdData.RdData2
         MOVE.B    0(A3,D3.W),D1                 ; 00 A7 A6 B7 B6 C7 C6
         ROL.B     #2,D1                         ; the bits of A go to the top
         MOVE.B    D1,D2
@@ -477,20 +477,20 @@ jtRdData.tagC:
         ; SUBQ changes the X flag. This has no effect, because the next pass sets X from bit 7 of
         ; SC.
         SUBQ.W    #3,D4
-        BPL.S     jtRdData.tags                 ; 4 passes
+        BPL.S     jtRdData.RdData2              ; 4 passes
         SWAP      D4                            ; now the counter for the 512 bytes
         TST.B     DskVerify
-        BEQ.S     jtRdData.dataHigh             ; read
-        BRA.S     jtRdData.verHigh              ; compare
+        BEQ.S     jtRdData.RdData3A             ; read
+        BRA.S     jtRdData.RdVer1               ; compare
         ; The loop for the 512 bytes of data. It is the same as above, but with the buffer of the
         ; caller.
-jtRdData.data:
+jtRdData.RdData3:
         TST.B     (A5)                          ; serial data?
-        BMI.S     jtRdData.dataHigh
+        BMI.S     jtRdData.RdData3A
         MOVE.B    (A6),-(SP)
-jtRdData.dataHigh:
+jtRdData.RdData3A:
         MOVE.B    (A4),D3
-        BPL.S     jtRdData.data
+        BPL.S     jtRdData.RdData3
         MOVE.B    0(A3,D3.W),D1
         ROL.B     #2,D1
         MOVE.B    D1,D2
@@ -516,7 +516,7 @@ jtRdData.dataB:
         MOVE.B    D2,(A0)+
         ADDX.B    D2,D6
         TST.W     D4                            ; 512 = 170 * 3 + 2
-        BEQ.S     jtRdData.checksum             ; the last group has no C
+        BEQ.S     jtRdData.RdCkSum              ; the last group has no C
         ROL.B     #2,D1
         AND.B     D0,D1
         TST.B     (A5)
@@ -530,15 +530,15 @@ jtRdData.dataC:
         MOVE.B    D1,(A0)+
         ADDX.B    D1,D7
         SUBQ.W    #3,D4
-        BRA.S     jtRdData.data
+        BRA.S     jtRdData.RdData3
         ; The same loop again, but it compares the data with the buffer.
-jtRdData.verify:
+jtRdData.RVerify:
         TST.B     (A5)                          ; serial data?
-        BMI.S     jtRdData.verHigh
+        BMI.S     jtRdData.RdVer1
         MOVE.B    (A6),-(SP)
-jtRdData.verHigh:
+jtRdData.RdVer1:
         MOVE.B    (A4),D3
-        BPL.S     jtRdData.verify
+        BPL.S     jtRdData.RVerify
         MOVE.B    0(A3,D3.W),D1
         ROL.B     #2,D1
         MOVE.B    D1,D2
@@ -563,10 +563,10 @@ jtRdData.verB:
         OR.B      0(A3,D3.W),D2
         EOR.B     D5,D2                         ; B
         CMP.B     (A0)+,D2
-        BNE.S     jtRdData.different
+        BNE.S     jtRdData.RdVerErr
         ADDX.B    D2,D6
         TST.W     D4
-        BEQ.S     jtRdData.checksum
+        BEQ.S     jtRdData.RdCkSum
         ROL.B     #2,D1
         AND.B     D0,D1
 DNibBase:
@@ -580,13 +580,13 @@ jtRdData.verC:
         EOR.B     D6,D1                         ; C
         CMP.B     (A0)+,D1
 jtRdData.toDiff:
-        BNE.S     jtRdData.different            ; a different byte
+        BNE.S     jtRdData.RdVerErr             ; a different byte
         ADDX.B    D1,D7
         SUBQ.W    #3,D4
-        BRA.S     jtRdData.verify
+        BRA.S     jtRdData.RVerify
         ; Read the 3 parts of the checksum, again as 4 disk bytes. Here the code tests for illegal
         ; bytes: their table value is $FF.
-jtRdData.checksum:
+jtRdData.RdCkSum:
         TST.B     (A5)                          ; serial data?
         BMI.S     jtRdData.sumHigh
         MOVE.B    (A6),-(SP)
@@ -594,7 +594,7 @@ jtRdData.sumHigh:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumHigh
         MOVE.B    0(A3,D3.W),D1
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         ROL.B     #2,D1
         MOVE.B    D1,D2
         AND.B     D0,D2
@@ -602,10 +602,10 @@ jtRdData.sumA:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumA
         MOVE.B    0(A3,D3.W),D3
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         OR.B      D3,D2
         CMP.B     D2,D5                         ; SA must agree
-        BNE.S     jtRdData.badSum
+        BNE.S     jtRdData.DCkSumBad
         ROL.B     #2,D1
         MOVE.B    D1,D2
         AND.B     D0,D2
@@ -613,10 +613,10 @@ jtRdData.sumB:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumB
         MOVE.B    0(A3,D3.W),D3
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         OR.B      D3,D2
         CMP.B     D2,D6                         ; SB must agree
-        BNE.S     jtRdData.badSum
+        BNE.S     jtRdData.DCkSumBad
         ROL.B     #2,D1
         AND.B     D0,D1
         TST.B     (A5)
@@ -626,18 +626,18 @@ jtRdData.sumC:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumC
         MOVE.B    0(A3,D3.W),D3
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         OR.B      D3,D1
         CMP.B     D1,D7                         ; SC must agree
-        BEQ.S     jtRdData.sumGood
-jtRdData.badSum:
+        BEQ.S     jtRdData.RdSlip
+jtRdData.DCkSumBad:
         MOVEQ     #badDCksum,D0
-        BRA.S     jtRdData.exit
-jtRdData.different:
+        BRA.S     jtRdData.RdDataXit
+jtRdData.RdVerErr:
         MOVEQ     #dataVerErr,D0
-        BRA.S     jtRdData.exit
+        BRA.S     jtRdData.RdDataXit
         ; At the end, 2 more bytes must follow.
-jtRdData.sumGood:
+jtRdData.RdSlip:
         MOVEQ     #1,D4
 jtRdData.end:
         MOVE.B    (A4),D3
@@ -647,14 +647,14 @@ jtRdData.end:
         MOVE.B    (A6),-(SP)
 jtRdData.endByte:
         CMP.B     (A2)+,D3
-        BNE.S     jtRdData.badEnd
+        BNE.S     jtRdData.NoDSlip
         DBF       D4,jtRdData.end
         MOVEQ     #0,D0
-jtRdData.exit:
+jtRdData.RdDataXit:
         BRA.W     xDskRtn
-jtRdData.badEnd:
+jtRdData.NoDSlip:
         MOVEQ     #badDBtSlp,D0
-        BRA.S     jtRdData.exit
+        BRA.S     jtRdData.RdDataXit
 DNib:
         DC.B      $00,$01,$FF,$FF,$02,$03,$FF,$04,$05,$06 ; $96-$9F
         DC.B      $FF,$FF,$FF,$FF,$FF,$FF,$07,$08,$FF,$FF,$FF,$09,$0A,$0B,$0C,$0D ; $A0-$AF
@@ -762,7 +762,7 @@ CtlFormat.byte:
         BSR.W     xGetDrv1
         CLR.W     sideTrack(A1)                 ; track 0
         ; Format the tracks, from 0 to 79.
-CtlFormat.track:
+CtlFormat.TrackLoop:
         BSR.S     SpdSeek                       ; a seek, with a test of the speed
         BNE.S     FmtVerExit
         BSR.W     xGetDrv1
@@ -778,7 +778,7 @@ CtlFormat.tested:
         BCLR      #3,sideTrack(A1)              ; back to side 0
         ADDQ.W    #1,sideTrack(A1)
         CMPI.W    #80,sideTrack(A1)
-        BLT.S     CtlFormat.track
+        BLT.S     CtlFormat.TrackLoop
         MOVEQ     #0,D0
 FmtVerExit:
         ADDA.W    #512,SP                       ; release the buffer
@@ -895,7 +895,7 @@ FormatTrack:
         SUB.W     D1,D0
         MOVE.W    D0,sectCnt(A1)
         BSR.W     FillInMarks                   ; put track, side and sectors into the marks
-FormatTrack.write:
+FormatTrack.FmtTrk1:
         BSR.S     DoFormat                      ; this prevents interrupts
         BEQ.S     FormatTrack.check             ; no error
         BSR.W     toEmptyPD
@@ -919,13 +919,13 @@ FormatTrack.checked:
         ; change DskErr before this read. D0 also has the value, thus the read is not necessary
         ; (SonyPatches.a:15-18).
         MOVE.W    DskErr,D0                     ; D0 = 1468 (1500 for a 400K drive) - number of bytes before the mark
-        BMI.S     FormatTrack.smaller           ; an error: try again with a smaller gap
+        BMI.S     FormatTrack.DecrSn1           ; an error: try again with a smaller gap
         MOVE.L    #mustFindCt+4,D2
         SUB.W     D0,D2                         ; the number of disk bytes before the mark of sector 0, plus 36 (plus 4 for a 400K drive)
         DIVU.W    #5,D2                         ; the IWM reads a sync group as 5 bytes
         MOVE.W    #fmt2Err,DskErr               ; the error, if the gap is too small
         SUB.W     (A0),D2                       ; the difference from the usual gap
-        BMI.S     FormatTrack.short
+        BMI.S     FormatTrack.DecrSync
         EXT.L     D2
         DIVU.W    sectCnt(A1),D2                ; divide it by the number of sectors
         BEQ.S     FormatTrack.FTExitOK          ; no change
@@ -943,14 +943,14 @@ FormatTrack.good:
 FormatTrack.FTExit:
         MOVE.W    DskErr,D0
         RTS
-FormatTrack.short:
+FormatTrack.DecrSync:
         ADDQ.W    #1,D2
         BEQ.S     FormatTrack.FTExitOK          ; only one sync group less: good
-FormatTrack.smaller:
-        SUBQ.W    #1,(A0)
+FormatTrack.DecrSn1:
+        SUBQ.W    #1,(A0)                       ; use one sync group less
         CMPI.W    #minSync,(A0)
         BLT.S     FormatTrack.FTExit            ; a smaller gap is not possible: an error
-        BRA.S     FormatTrack.write
+        BRA.S     FormatTrack.FmtTrk1
 
 ;---------------------------------------------------------------------------------------------------
 ; DoFormat                                                                                  $03D614
@@ -993,10 +993,10 @@ DoFormat.select:
         MOVE.B    D3,q7H(A4)                    ; this starts the write. The value is not important
         LEA       q6L(A4),A4                    ; bit 7 = 1: the IWM can get a byte
         ; The sync groups at the start of the track.
-DoFormat.group:
+DoFormat.WrStrtSync:
         MOVEA.L   A1,A2
         MOVEQ     #2,D2
-DoFormat.pair:
+DoFormat.WSS1:
         MOVE.B    (A2)+,D4
 DoFormat.wait1:
         TST.B     (A4)
@@ -1010,8 +1010,8 @@ DoFormat.wait2:
         TST.B     (A4)
         BPL.S     DoFormat.wait2
         MOVE.B    D4,(A3)
-        DBF       D2,DoFormat.pair
-        DBF       D3,DoFormat.group
+        DBF       D2,DoFormat.WSS1
+        DBF       D3,DoFormat.WrStrtSync
         ; The gap before a sector.
 DoFormat.WrNxtSect:
         MOVE.W    D1,D3
@@ -1329,7 +1329,7 @@ FmtVerSeek.wait:
 ; In:    A0      address of a routine that waits with the timer
 ; Out:   DskErr  the high byte is $FF
 ; Uses:  none, and what the routine at A0 changes
-; Name:  ours
+; Name:  ours, @2 in SonyFormat.a:731
 ;---------------------------------------------------------------------------------------------------
 SyncCallGo:
         JSR       (A0)
@@ -1359,12 +1359,12 @@ DrvTbl:
         ; the high byte are: 8 = second drive of this type, 4 = fixed disk, 1 = external
         ; (SonyIcon.a:160-188). A System can put a different table in RAM, with its address in
         ; drvTblPtr.
-        DC.W      SonyDiskIcon-DrvTbl,SonyLowIcon-DrvTbl,$0003
-        DC.W      SonyDiskIcon-DrvTbl,SonyHighIcon-DrvTbl,$0803
-        DC.W      SonyDiskIcon-DrvTbl,SonyExtIcon-DrvTbl,$0103
-        DC.W      SonyDiskIcon-DrvTbl,SonyDiskIcon-DrvTbl,$0507
-        DC.W      SonyDiskIcon-DrvTbl,SonyDiskIcon-DrvTbl,$0D07
-SonyDiskIcon:
+        DC.W      DisketteIcon-DrvTbl,SonyLowIcon-DrvTbl,$0003
+        DC.W      DisketteIcon-DrvTbl,SonyHighIcon-DrvTbl,$0803
+        DC.W      DisketteIcon-DrvTbl,SonyExtIcon-DrvTbl,$0103
+        DC.W      DisketteIcon-DrvTbl,DisketteIcon-DrvTbl,$0507
+        DC.W      DisketteIcon-DrvTbl,DisketteIcon-DrvTbl,$0D07
+DisketteIcon:
         DC.L      $7FFFFFF8                     ; .############################...
         DC.L      $81000104                     ; #......#...............#.....#..
         DC.L      $81007102                     ; #......#.........###...#......#.
@@ -1638,7 +1638,7 @@ SonyHighIcon:
 ctlLogIcon:
         ; Control call 22: gives the address of the icon for the disk in the drive, in csParam
         ; (ctlLogIcon in SonyIcon.a:228).
-        BNE.S     FVPowerUp.done                ; no drive: D0 has the error
+        BNE.S     FVPowerUp.ctlRet              ; no drive: D0 has the error
         BSR.S     getDrvTbl
         MOVE.W    (A3),D0                       ; the offset of the icon
         MOVEA.L   drvTblPtr(A1),A3              ; the offset is from the present table
@@ -1647,11 +1647,11 @@ ctlLogIcon:
         LEA       DrvTbl(PC),A3
 FVPowerUp.ownIcon:
         ADD.L     A3,D0
-        BRA.S     FVPowerUp.give
+        BRA.S     FVPowerUp.CtlParam
 ctlPhysIcon:
         ; Control call 21: gives the address of the icon for the drive, in csParam (ctlPhysIcon in
         ; SonyIcon.a:244).
-        BNE.S     FVPowerUp.done                ; no drive: D0 has the error
+        BNE.S     FVPowerUp.ctlRet              ; no drive: D0 has the error
         BSR.S     getDrvTbl
         MOVE.W    dvtPhysIcon(A3),D0
         MOVEA.L   drvTblPtr(A1),A3
@@ -1660,27 +1660,27 @@ ctlPhysIcon:
         LEA       DrvTbl(PC),A3
 FVPowerUp.ownDrv:
         ADD.L     A3,D0
-        BRA.S     FVPowerUp.give
+        BRA.S     FVPowerUp.CtlParam
 ctlDrvInfo:
         ; Control call 23: gives the type of the drive, in csParam (ctlDrvInfo in SonyIcon.a:263).
         ; See DrvTbl for the bits.
-        BNE.S     FVPowerUp.done                ; no drive: D0 has the error
+        BNE.S     FVPowerUp.ctlRet              ; no drive: D0 has the error
         BSR.S     getDrvTbl
         MOVE.W    dvtInfo(A3),D0                ; the high word of D0 is 0
         CMPI.W    #4,drive(A1)
-        BGE.S     FVPowerUp.give                ; HD20
+        BGE.S     FVPowerUp.CtlParam            ; HD20
         TST.B     newIntf(A1,D1.W)
         BMI.S     FVPowerUp.newDrv              ; the new interface: a type from the table, or a SuperDrive
         MOVE.B    #2,D0                         ; type 2 = 400K drive
-        BRA.S     FVPowerUp.give
+        BRA.S     FVPowerUp.CtlParam
 FVPowerUp.newDrv:
         TST.B     mfmDrive(A1,D1.W)
-        BPL.S     FVPowerUp.give                ; an 800K drive, as in the table
+        BPL.S     FVPowerUp.CtlParam            ; an 800K drive, as in the table
         MOVE.B    #4,D0                         ; type 4 = SuperDrive
-FVPowerUp.give:
-        MOVE.L    D0,csParam(A0)
+FVPowerUp.CtlParam:
+        MOVE.L    D0,csParam(A0)                ; give the value to the caller
         MOVEQ     #noErr,D0
-FVPowerUp.done:
+FVPowerUp.ctlRet:
         BRA.W     toDiskDone
 
 ;---------------------------------------------------------------------------------------------------

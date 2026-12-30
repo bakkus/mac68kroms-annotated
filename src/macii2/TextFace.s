@@ -20,7 +20,7 @@ TextFace:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         MOVE.B    5(SP),txFace(A0)
-        BRA.S     TextPop2
+        BRA.S     SHARE_TextFace
 
 ;---------------------------------------------------------------------------------------------------
 ; DrawChar                                                                                  $0197C0
@@ -37,7 +37,7 @@ DrawChar:
         MOVE.W    #1,-(SP)
         PEA       7(SP)                         ; the low byte of the argument: 5(SP) at the entry
         JSR       CallText(PC)
-        BRA.S     TextPop2
+        BRA.S     SHARE_TextFace
 
 ;---------------------------------------------------------------------------------------------------
 ; CharWidth                                                                                 $0197CE
@@ -56,7 +56,7 @@ CharWidth:
         MOVE.L    #$10007,-(SP)                 ; byteCount = 1 and firstByte = 7
         JSR       ([$1018.W,ZA0,ZA0.W])         ; _TextWidth
         MOVE.W    (SP)+,6(SP)                   ; into the space for the result of CharWidth
-TextPop2:
+SHARE_TextFace:
         MOVEA.L   (SP)+,A0
-        ADDQ.W    #2,SP
+        ADDQ.W    #2,SP                         ; remove the argument
         JMP       (A0)

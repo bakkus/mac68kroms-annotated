@@ -33,20 +33,20 @@ SOFFSETDATA:
         CMPI.B    #endOfList,D2
         BNE.S     SOFFSETDATA.goodId
         MOVE.L    #smBadRefId,D0
-        BRA.W     SOFFSETDATA.done
+        BRA.W     SOFFSETDATA.Done
 SOFFSETDATA.goodId:
         MOVEQ     #sPtrToSlot,D0
         _SlotManager
-        BNE.W     SOFFSETDATA.done
+        BNE.W     SOFFSETDATA.Done
         MOVEQ     #sFindSInfoRecPtr,D0
         _SlotManager
-        BNE.W     SOFFSETDATA.done
+        BNE.W     SOFFSETDATA.Done
         MOVEA.L   (A0),A3                       ; A3 = the sInfo record
         TST.W     siInitStatusA(A3)
         BEQ.S     SOFFSETDATA.cardOK
         MOVE.W    siInitStatusA(A3),D0          ; the error of the slot
         EXT.L     D0
-        BRA.W     SOFFSETDATA.done
+        BRA.W     SOFFSETDATA.Done
 SOFFSETDATA.cardOK:
         MOVEA.W   siTOConst(A3),A5              ; A5 = how many times to try a read
         MOVE.L    A1,spSPointer(A0)
@@ -56,7 +56,7 @@ SOFFSETDATA.cardOK:
         BCLR      #fConsecBytes,spFlags(A0)
         MOVEQ     #sCalcStep,D0
         _SlotManager
-        BNE.W     SOFFSETDATA.done
+        BNE.W     SOFFSETDATA.Done
         MOVE.L    (A0),D4                       ; D4 = the step register
         MOVEQ     #0,D1
         MOVE.W    A5,D7
@@ -89,11 +89,11 @@ SOFFSETDATA.stop:
         CMP.B     D2,D1
         BEQ.S     SOFFSETDATA.found             ; found
         MOVE.L    #smBadRefId,D0                ; a higher ID: it is not in the list
-        BRA.W     SOFFSETDATA.done
+        BRA.W     SOFFSETDATA.Done
 SOFFSETDATA.badList:
         MOVE.L    (A2),BusErrVct
         MOVE.L    #smBadsList,D0
-        BRA.S     SOFFSETDATA.done
+        BRA.S     SOFFSETDATA.Done
         ; Step 2: read the 3 bytes after the ID. They are consecutive bytes, thus a new step
         ;         register is necessary.
 SOFFSETDATA.found:
@@ -105,7 +105,7 @@ SOFFSETDATA.found:
         BSET      #fConsecBytes,spFlags(A0)
         MOVEQ     #sCalcStep,D0
         _SlotManager
-        BNE.S     SOFFSETDATA.done
+        BNE.S     SOFFSETDATA.Done
         MOVE.L    (A0),D4
         MOVEQ     #0,D1
         LEA       SOFFSETDATA.busErr(PC),A6
@@ -127,10 +127,10 @@ SOFFSETDATA.nextStep2:
         MOVE.L    D6,spOffsetData(A0)
         MOVE.L    A4,spSPointer(A0)
         MOVEQ     #0,D0
-        BRA.S     SOFFSETDATA.done
+        BRA.S     SOFFSETDATA.Done
 SOFFSETDATA.busErr:
         MOVE.L    (A2),BusErrVct                ; D0 = smUnExBusErr
-SOFFSETDATA.done:
+SOFFSETDATA.Done:
         MOVE.B    (SP)+,spSlot(A0)
         MOVEM.L   (SP)+,D3-D7/A2-A6
         RTS

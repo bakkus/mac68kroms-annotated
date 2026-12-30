@@ -49,7 +49,7 @@ ITABMATCH:
         MOVE.W    gdResPref(A2),-(SP)
         JSR       ([$16E4.W,ZA0,ZA0.W])         ; _MakeITable
         TST.W     QDErr
-        BNE.W     ITABMATCH.exit                ; an error: no result
+        BNE.W     ITABMATCH.MtchEnd             ; an error: no result
         ; MAKEITABLE gets and moves memory. If the block of the device moved, A2 is not good here. A
         ; later version reads the handle again (QuickDraw/ColorMgr.a:1054).
         MOVE.L    ([gdITable.W,A2,ZA0.W]),D0
@@ -72,7 +72,7 @@ ITABMATCH.tableOk:
         LSL.L     D2,D0
         LEA       iTTable(A0,D0.L),A1           ; A1 = the part for the hidden colors
         CMP.B     ITabInfo(A1,D1.W),D1          ; does it point to itself?
-        BEQ.S     ITABMATCH.found               ; yes: no hidden color
+        BEQ.S     ITABMATCH.FoundIt             ; yes: no hidden color
         ; Look through the ring. A0 = the color, A2 = the color table, D1 = the index.
         MOVEA.L   itmColor(A6),A0
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A2
@@ -81,8 +81,8 @@ ITABMATCH.tableOk:
         MOVE.W    D1,-itmBest(A6)
         MOVE.W    D1,-itmEnd(A6)
         MOVE.W    #$7FFF,-itmDist(A6)           ; the largest signed word
-ITABMATCH.nextColor:
-        MOVE.W    ctTable+rgb+red(A2,D1.W*8),D0
+ITABMATCH.Repeatr:
+        MOVE.W    ctTable+rgb+red(A2,D1.W*8),D0 ; compare with this color
         SUB.W     red(A0),D0
         BPL.S     ITABMATCH.redOk
         NEG.W     D0
@@ -106,22 +106,22 @@ ITABMATCH.blueOk:
         MOVE.W    D2,D0                         ; the larger one
 ITABMATCH.compare:
         TST.W     D0
-        BEQ.S     ITABMATCH.found               ; the same color: stop here
+        BEQ.S     ITABMATCH.FoundIt             ; the same color: stop here
         CMP.W     -itmDist(A6),D0
-        BGE.S     ITABMATCH.nextLink            ; not nearer
+        BGE.S     ITABMATCH.NotBest             ; not nearer
         MOVE.W    D0,-itmDist(A6)
         MOVE.W    D1,-itmBest(A6)
-ITABMATCH.nextLink:
+ITABMATCH.NotBest:
         MOVE.B    ITabInfo(A1,D1.W),D1          ; the next color of the ring
         CMP.W     -itmEnd(A6),D1
-        BNE.S     ITABMATCH.nextColor
+        BNE.S     ITABMATCH.Repeatr
         MOVE.W    -itmBest(A6),D1
-ITABMATCH.found:
+ITABMATCH.FoundIt:
         MOVEA.L   itmMatch(A6),A0
         EXT.L     D1
         MOVE.L    D1,(A0)
         MOVE.B    #1,itmResult(A6)
-ITABMATCH.exit:
+ITABMATCH.MtchEnd:
         MOVEA.L   (SP)+,A2
         UNLK      A6
         RTD       #8

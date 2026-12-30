@@ -30,7 +30,7 @@ FrRect:
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A0
         TST.W     pnVis(A0)
-        BLT.W     FrRectExit                    ; HidePen is active
+        BLT.W     GOHOME_FrRect                 ; HidePen is active
         MOVEA.L   frmRect(A6),A1
         MOVE.L    (A1)+,topLeft-frmPart(A6)
         MOVE.L    (A1)+,botRight-frmPart(A6)
@@ -123,7 +123,7 @@ DORECT:
 ;---------------------------------------------------------------------------------------------------
 FILLED:
         BSR.S     DORECT
-FrRectExit:
+GOHOME_FrRect:
         UNLK      A6
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS

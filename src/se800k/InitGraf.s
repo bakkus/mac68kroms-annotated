@@ -45,15 +45,15 @@ InitGraf.CLRLP:
         ; Copy the arrow and the 5 patterns from the ROM.
         ADDA.W    #$E,A4
         MOVEQ     #$1A,D0                       ; 27 long words
-        LEA       InitGraf.globals(PC),A0
-InitGraf.copy:
+        LEA       InitGraf.CURDATA(PC),A0
+InitGraf.CRSRLP:
         MOVE.L    (A0)+,(A4)+
-        DBF       D0,InitGraf.copy
+        DBF       D0,InitGraf.CRSRLP
         MOVEA.L   (SP)+,A4
         UNLK      A6
         MOVE.L    (SP)+,(SP)
         RTS
-InitGraf.globals:                               ; arrow, the standard cursor: data
+InitGraf.CURDATA:                               ; arrow, the standard cursor: data
         DC.W      $0000                         ; ................
         DC.W      $4000                         ; .X..............
         DC.W      $6000                         ; .XX.............

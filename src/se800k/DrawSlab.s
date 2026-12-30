@@ -57,13 +57,12 @@ DrawSlab.rightOK:
         JMP       (A4)                          ; the loop uses these condition codes
 DrawSlab.DONESLAB:
         RTS
-SlabCopyLast:
+END8_DrawSlab:
         ; The 4 loops for the modes have their entry at the end, at the test of the number of words.
         ; 0 means that this word is the last one, and the loop goes back to the instruction that
         ; adds the right mask. A negative number ends the loop.
         AND.W     D3,D1                         ; the last word: use the right mask also
-SlabCopyNext:
-        ; In QuickDraw 1984 this is NEXT8 (Util.a:691).
+NEXT8_DrawSlab:
         MOVE.W    D6,D0
         AND.W     (A2)+,D1                      ; D1 = the pixels to change
         AND.W     D1,D0
@@ -75,7 +74,7 @@ SlabCopyNext:
         SUBQ.W    #1,D2
 
 ;---------------------------------------------------------------------------------------------------
-; SlabCopy
+; MASK8_DrawSlab
 ;
 ; The loop of DrawSlab for the modes patCopy and notPatCopy: the pattern replaces the pixels.
 ;
@@ -87,18 +86,16 @@ SlabCopyNext:
 ;        A2.L  the mask row
 ; Out:   the row in the bitmap
 ; Uses:  D0-D2, A1, A2
-; Name:  ours, MASK8 in Util.m.a:746
+; Name:  Apple, Util.m.a:746 (MASK8)
 ; Apple: QuickDraw/Classic/Util.m.a:736-748
 ;---------------------------------------------------------------------------------------------------
-SlabCopy:
-        BGT.S     SlabCopyNext
-        BEQ.S     SlabCopyLast
+MASK8_DrawSlab:
+        BGT.S     NEXT8_DrawSlab
+        BEQ.S     END8_DrawSlab
         RTS                                     ; the row is complete
-SlabOrLast:
-        ; In QuickDraw 1984 this is END9 (Util.a:709).
+END9_DrawSlab:
         AND.W     D3,D1
-SlabOrNext:
-        ; In QuickDraw 1984 this is NEXT9 (Util.a:710).
+NEXT9_DrawSlab:
         AND.W     D6,D1
         AND.W     (A2)+,D1
         OR.W      D1,(A1)+
@@ -106,26 +103,24 @@ SlabOrNext:
         SUBQ.W    #1,D2
 
 ;---------------------------------------------------------------------------------------------------
-; SlabOr
+; MASK9_DrawSlab
 ;
 ; The loop of DrawSlab for the modes patOr and notPatOr: the black pixels of the pattern become
 ; black in the bitmap.
 ;
-; In:    as for SlabCopy
+; In:    as for MASK8_DrawSlab
 ; Out:   the row in the bitmap
 ; Uses:  D1, D2, A1, A2
-; Name:  ours, MASK9 in Util.m.a:761
+; Name:  Apple, Util.m.a:761 (MASK9)
 ; Apple: QuickDraw/Classic/Util.m.a:755-763
 ;---------------------------------------------------------------------------------------------------
-SlabOr:
-        BGT.S     SlabOrNext
-        BEQ.S     SlabOrLast
+MASK9_DrawSlab:
+        BGT.S     NEXT9_DrawSlab
+        BEQ.S     END9_DrawSlab
         RTS
-SlabXorLast:
-        ; In QuickDraw 1984 this is END10 (Util.a:724).
+END10_DrawSlab:
         AND.W     D3,D1
-SlabXorNext:
-        ; In QuickDraw 1984 this is NEXT10 (Util.a:725).
+NEXT10_DrawSlab:
         AND.W     D6,D1
         AND.W     (A2)+,D1
         EOR.W     D1,(A1)+
@@ -133,26 +128,24 @@ SlabXorNext:
         SUBQ.W    #1,D2
 
 ;---------------------------------------------------------------------------------------------------
-; SlabXor
+; MASK10_DrawSlab
 ;
 ; The loop of DrawSlab for the modes patXor and notPatXor: the black pixels of the pattern invert
 ; the bitmap.
 ;
-; In:    as for SlabCopy
+; In:    as for MASK8_DrawSlab
 ; Out:   the row in the bitmap
 ; Uses:  D1, D2, A1, A2
-; Name:  ours, MASK10 in Util.m.a:776
+; Name:  Apple, Util.m.a:776 (MASK10)
 ; Apple: QuickDraw/Classic/Util.m.a:770-778
 ;---------------------------------------------------------------------------------------------------
-SlabXor:
-        BGT.S     SlabXorNext
-        BEQ.S     SlabXorLast
+MASK10_DrawSlab:
+        BGT.S     NEXT10_DrawSlab
+        BEQ.S     END10_DrawSlab
         RTS
-SlabBicLast:
-        ; In QuickDraw 1984 this is END11 (Util.a:739).
+END11_DrawSlab:
         AND.W     D3,D1
-SlabBicNext:
-        ; In QuickDraw 1984 this is NEXT11 (Util.a:740).
+NEXT11_DrawSlab:
         AND.W     D6,D1
         AND.W     (A2)+,D1
         NOT.W     D1
@@ -161,21 +154,21 @@ SlabBicNext:
         SUBQ.W    #1,D2
 
 ;---------------------------------------------------------------------------------------------------
-; SlabBic
+; MASK11_DrawSlab
 ;
 ; The loop of DrawSlab for the modes patBic and notPatBic: the black pixels of the pattern become
 ; white in the bitmap.
 ;
-; In:    as for SlabCopy
+; In:    as for MASK8_DrawSlab
 ; Out:   the row in the bitmap
 ; Uses:  D1, D2, A1, A2
-; Name:  ours, MASK11 in Util.m.a:792
+; Name:  Apple, Util.m.a:792 (MASK11)
 ; Apple: QuickDraw/Classic/Util.m.a:785-794
 ;
 ;---------------------------------------------------------------------------------------------------
-SlabBic:
-        BGT.S     SlabBicNext
-        BEQ.S     SlabBicLast
+MASK11_DrawSlab:
+        BGT.S     NEXT11_DrawSlab
+        BEQ.S     END11_DrawSlab
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -196,10 +189,11 @@ SlabMode:
         SUBA.W    D2,A4
         RTS
 SlabMode.loops:                                 ; the distance back to each loop
-        DC.B      SlabMode.loops-SlabCopy       ; patCopy
-        DC.B      SlabMode.loops-SlabOr         ; patOr
-        DC.B      SlabMode.loops-SlabXor        ; patXor
-        DC.B      SlabMode.loops-SlabBic        ; patBic
+SlabMode.MODETAB:
+        DC.B      SlabMode.loops-MASK8_DrawSlab ; the distance back to each loop
+        DC.B      SlabMode.loops-MASK9_DrawSlab ; patOr
+        DC.B      SlabMode.loops-MASK10_DrawSlab ; patXor
+        DC.B      SlabMode.loops-MASK11_DrawSlab ; patBic
 
 ;---------------------------------------------------------------------------------------------------
 ; FAST8
@@ -300,7 +294,8 @@ FastSlabMode:
         SUBA.W    D2,A4
         RTS
 FastSlabMode.loops:                             ; the distance back to each loop
-        DC.B      FastSlabMode.loops-FAST8      ; 0 = black
+FastSlabMode.FASTTAB:
+        DC.B      FastSlabMode.loops-FAST8      ; the distance back to each loop
         DC.B      FastSlabMode.loops-FAST10     ; 1 = XOR
         DC.B      FastSlabMode.loops-FAST11     ; 2 = white
         DC.B      0                             ; no mode 3, this byte makes the length even

@@ -4,7 +4,7 @@
 ;
 ; The start of InitCursor.s also tells about this file.
 ;
-; FAULTS. DrawSlab, SLXMASK8 and SlabArithSetup have faults.
+; FAULTS. DrawSlab, SLXMASK8 and arithSetup have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; DrawSlab                                                                                  $01DD26
@@ -67,11 +67,11 @@ DrawSlab.rightOK:
         JMP       (A4)                          ; the loop uses these condition codes
 DrawSlab.DONESLAB:
         RTS
-SlabEnd8:
+END8_DrawSlab:
         ; The loop of SLMASK8. The entry of each of the next 4 loops is at its end, at the test of
         ; the number of long words. Here is the last long word.
         AND.L     D1,D3                         ; the last long word: the left and right side
-SlabNext8:
+NEXT8:
         MOVE.L    D6,D0                         ; the pattern
         AND.L     (A2)+,D3                      ; not where the mask is 0
         AND.L     D3,D0
@@ -86,7 +86,7 @@ SlabNext8:
 ; SLMASK8                                                                                   $01DD7E
 ;
 ; Slab loop for patCopy and notPatCopy with a small pattern. DrawSlab jumps here with the address
-; that SlabMode gets from the trap table. Its body is at SlabNext8, before this entry.
+; that SlabMode gets from the trap table. Its body is at NEXT8, before this entry.
 ;
 ; All slab loops have the same registers. D3 is the mask for the current long word: first the left
 ; side, then all bits. For the last long word the loop also applies D1. If the line is in one long
@@ -104,12 +104,12 @@ SlabNext8:
 ; Map:   SLMASK8
 ;---------------------------------------------------------------------------------------------------
 SLMASK8:
-        BGT.S     SlabNext8                     ; more long words follow
-        BEQ.S     SlabEnd8                      ; the last one
+        BGT.S     NEXT8                         ; more long words follow
+        BEQ.S     END8_DrawSlab                 ; the last one
         RTS
-SlabEnd9:
+END9_DrawSlab:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SlabNext9:
+NEXT9:
         AND.L     D6,D3                         ; the pattern through the masks
         AND.L     (A2)+,D3
         MOVE.L    D3,D0
@@ -125,7 +125,7 @@ SlabNext9:
 ; SLMASK9                                                                                   $01DD9A
 ;
 ; Slab loop for patOr and notPatOr with a small pattern. Where the pattern is 1, the pixel becomes
-; the foreground. Its body is at SlabNext9.
+; the foreground. Its body is at NEXT9.
 ;
 ; In:    as SLMASK8, and D4.L  foreground pixel, repeated
 ; Out:   the row in the bitmap
@@ -133,12 +133,12 @@ SlabNext9:
 ; Map:   SLMASK9
 ;---------------------------------------------------------------------------------------------------
 SLMASK9:
-        BGT.S     SlabNext9                     ; more long words follow
-        BEQ.S     SlabEnd9                      ; the last one
+        BGT.S     NEXT9                         ; more long words follow
+        BEQ.S     END9_DrawSlab                 ; the last one
         RTS
-SlabEnd10:
+END10_DrawSlab:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SlabNext10:
+NEXT10:
         AND.L     D6,D3                         ; the pattern through the masks
         AND.L     (A2)+,D3
         EOR.L     D3,(A1)+                      ; invert the destination where it is 1
@@ -149,7 +149,7 @@ SlabNext10:
 ; SLMASK10                                                                                  $01DDAC
 ;
 ; Slab loop for patXor and notPatXor with a small pattern. It inverts the bits where the pattern is
-; 1. Its body is at SlabNext10.
+; 1. Its body is at NEXT10.
 ;
 ; In:    as SLMASK8
 ; Out:   the row in the bitmap
@@ -157,12 +157,12 @@ SlabNext10:
 ; Map:   SLMASK10
 ;---------------------------------------------------------------------------------------------------
 SLMASK10:
-        BGT.S     SlabNext10                    ; more long words follow
-        BEQ.S     SlabEnd10                     ; the last one
+        BGT.S     NEXT10                        ; more long words follow
+        BEQ.S     END10_DrawSlab                ; the last one
         RTS
-SlabEnd11:
+END11_DrawSlab:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SlabNext11:
+NEXT11:
         AND.L     D6,D3                         ; the pattern through the masks
         AND.L     (A2)+,D3
         MOVE.L    D3,D0
@@ -178,7 +178,7 @@ SlabNext11:
 ; SLMASK11                                                                                  $01DDC8
 ;
 ; Slab loop for patBic and notPatBic with a small pattern. Where the pattern is 1, the pixel becomes
-; the background. Its body is at SlabNext11.
+; the background. Its body is at NEXT11.
 ;
 ; In:    as SLMASK8, and D5.L  background pixel, repeated
 ; Out:   the row in the bitmap
@@ -186,8 +186,8 @@ SlabNext11:
 ; Map:   SLMASK11
 ;---------------------------------------------------------------------------------------------------
 SLMASK11:
-        BGT.S     SlabNext11                    ; more long words follow
-        BEQ.S     SlabEnd11                     ; the last one
+        BGT.S     NEXT11                        ; more long words follow
+        BEQ.S     END11_DrawSlab                ; the last one
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -213,10 +213,10 @@ SLXMASK8:
         MOVEA.L   -qfExPat(A6),A3
         ADDA.W    -qfPatVPos(A6),A3             ; A3 = the row of the pattern. The offset has a sign: a fault from $8000 on
         TST.W     D2                            ; one long word only?
-        BRA.S     SLXMASK8.test
-SLXMASK8.last:
+        BRA.S     SLXMASK8.XDO8
+SLXMASK8.XEND8:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLXMASK8.next:
+SLXMASK8.XNEXT8:
         MOVE.L    0(A3,D6.W),D0                 ; the pattern
         ADDQ.W    #4,D6
         AND.W     D7,D6                         ; after the end of the row comes its start
@@ -228,9 +228,9 @@ SLXMASK8.next:
         MOVE.L    D3,(A1)+
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLXMASK8.test:
-        BGT.S     SLXMASK8.next
-        BEQ.S     SLXMASK8.last
+SLXMASK8.XDO8:
+        BGT.S     SLXMASK8.XNEXT8               ; are there more long words?
+        BEQ.S     SLXMASK8.XEND8
         MOVE.W    (SP)+,D7
         RTS
 
@@ -254,10 +254,10 @@ SLXMASK9:
         MOVEA.L   -qfExPat(A6),A3
         ADDA.W    -qfPatVPos(A6),A3             ; A3 = the row of the pattern. The offset has a sign: a fault from $8000 on
         TST.W     D2                            ; one long word only?
-        BRA.S     SLXMASK9.test
-SLXMASK9.last:
+        BRA.S     SLXMASK9.XDO9
+SLXMASK9.XEND9:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLXMASK9.next:
+SLXMASK9.XNEXT9:
         AND.L     0(A3,D6.W),D3                 ; the pattern through the edge mask
         ADDQ.W    #4,D6
         AND.W     D7,D6                         ; after the end of the row comes its start
@@ -270,9 +270,9 @@ SLXMASK9.next:
         MOVE.L    D0,(A1)+
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLXMASK9.test:
-        BGT.S     SLXMASK9.next
-        BEQ.S     SLXMASK9.last
+SLXMASK9.XDO9:
+        BGT.S     SLXMASK9.XNEXT9               ; are there more long words?
+        BEQ.S     SLXMASK9.XEND9
         MOVE.W    (SP)+,D7
         RTS
 
@@ -296,10 +296,10 @@ SLXMASK10:
         MOVEA.L   -qfExPat(A6),A3
         ADDA.W    -qfPatVPos(A6),A3             ; A3 = the row of the pattern. The offset has a sign: a fault from $8000 on
         TST.W     D2                            ; one long word only?
-        BRA.S     SLXMASK10.test
-SLXMASK10.last:
+        BRA.S     SLXMASK10.XDO10
+SLXMASK10.XEND10:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLXMASK10.next:
+SLXMASK10.XNEXT10:
         AND.L     0(A3,D6.W),D3                 ; the pattern through the edge mask
         ADDQ.W    #4,D6
         AND.W     D7,D6                         ; after the end of the row comes its start
@@ -307,9 +307,9 @@ SLXMASK10.next:
         EOR.L     D3,(A1)+
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLXMASK10.test:
-        BGT.S     SLXMASK10.next
-        BEQ.S     SLXMASK10.last
+SLXMASK10.XDO10:
+        BGT.S     SLXMASK10.XNEXT10             ; are there more long words?
+        BEQ.S     SLXMASK10.XEND10
         MOVE.W    (SP)+,D7
         RTS
 
@@ -333,10 +333,10 @@ SLXMASK11:
         MOVEA.L   -qfExPat(A6),A3
         ADDA.W    -qfPatVPos(A6),A3             ; A3 = the row of the pattern. The offset has a sign: a fault from $8000 on
         TST.W     D2                            ; one long word only?
-        BRA.S     SLXMASK11.test
-SLXMASK11.last:
+        BRA.S     SLXMASK11.XDO11
+SLXMASK11.XEND11:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLXMASK11.next:
+SLXMASK11.XNEXT11:
         AND.L     0(A3,D6.W),D3                 ; the pattern through the edge mask
         ADDQ.W    #4,D6
         AND.W     D7,D6                         ; after the end of the row comes its start
@@ -349,9 +349,9 @@ SLXMASK11.next:
         MOVE.L    D0,(A1)+
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLXMASK11.test:
-        BGT.S     SLXMASK11.next
-        BEQ.S     SLXMASK11.last
+SLXMASK11.XDO11:
+        BGT.S     SLXMASK11.XNEXT11             ; are there more long words?
+        BEQ.S     SLXMASK11.XEND11
         MOVE.W    (SP)+,D7
         RTS
 
@@ -361,7 +361,7 @@ SLXMASK11.test:
 ; Slab loop for addOver. The new pixel has the sum of the colors of the pattern and the destination.
 ; A sum above 65535 loses its carry.
 ;
-; The slab loops for the arithmetic modes go pixel by pixel. SlabArithSetup prepares their
+; The slab loops for the arithmetic modes go pixel by pixel. arithSetup prepares their
 ; registers. The step to the next pattern pixel is at the start of the loop, thus D6 begins one
 ; pixel before the first one. D4 goes from 0 up through the full line. BFEXTU uses an offset in a
 ; data register modulo 32, thus the edge mask in D3 fits for each long word.
@@ -381,12 +381,12 @@ SLXMASK11.test:
 ;---------------------------------------------------------------------------------------------------
 SLADDOVER:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.S     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.S     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.S     SLADDOVER.test
-SLADDOVER.last:
+        BRA.S     SLADDOVER.loopEnd
+SLADDOVER.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLADDOVER.nextPixel:
+SLADDOVER.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -413,17 +413,17 @@ SLADDOVER.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLADDOVER.nextPixel           ; not at the end of the long word
+        BNE.S     SLADDOVER.loopTop             ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLADDOVER.test:
-        BGT.S     SLADDOVER.nextPixel           ; more long words
-        BEQ.S     SLADDOVER.last                ; the last one
+SLADDOVER.loopEnd:
+        BGT.S     SLADDOVER.loopTop             ; more long words
+        BEQ.S     SLADDOVER.loopRight           ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SlabArithSetup                                                                            $01DF20
+; arithSetup                                                                                $01DF20
 ;
 ; Prepares the registers for a slab loop of an arithmetic mode or a highlight.
 ;
@@ -441,10 +441,10 @@ SLADDOVER.test:
 ;        D6.L  bit offset of the first pattern pixel, minus one pixel
 ;        D7.L  bits in a pixel
 ; Uses:  D4-D7, A0, A3
-; Name:  ours (arithSetup of Apple)
+; Name:  Apple, QDUtil.a:2572
 ; Apple: QuickDraw/QDUtil.a:2561-2590
 ;---------------------------------------------------------------------------------------------------
-SlabArithSetup:
+arithSetup:
         MOVEQ     #0,D4
         MOVE.W    -qfInvSize(A6),D5
         MOVEQ     #0,D6
@@ -452,13 +452,13 @@ SlabArithSetup:
         MOVE.W    pixelSize-qfDstPix(A6),D7
         MOVEA.L   A0,A3                         ; the row of a small pattern
         CMPI.W    #4,-qfPatRow(A6)              ; bytes in a pattern row
-        BLE.S     SlabArithSetup.small          ; a small pattern
+        BLE.S     arithSetup.skipBig            ; a small pattern
         MOVE.W    D0,D6
         ADD.W     -qfPatHPos(A6),D6
         MULU.W    D7,D6                         ; the fault: 8 is correct
         MOVEA.L   -qfExPat(A6),A3
         ADDA.W    -qfPatVPos(A6),A3             ; the row of the large pattern. The offset has a sign: a fault from $8000 on
-SlabArithSetup.small:
+arithSetup.skipBig:
         SUB.L     D7,D6                         ; the loop starts with a step
         MOVEA.L   -qfColorTable(A6),A0          ; for the colors
         RTS
@@ -477,12 +477,12 @@ SlabArithSetup.small:
 ;---------------------------------------------------------------------------------------------------
 SLADDPIN:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.S     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.S     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.S     SLADDPIN.test
-SLADDPIN.last:
+        BRA.S     SLADDPIN.loopEnd
+SLADDPIN.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLADDPIN.nextPixel:
+SLADDPIN.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -495,30 +495,30 @@ SLADDPIN.nextPixel:
         LEA       0(A0,D0.W*8),A5               ; A5 = color of the destination pixel
         MOVE.W    (A4)+,D0                      ; red
         ADD.W     (A5)+,D0
-        BCS.S     SLADDPIN.pinRed               ; more than 65535
+        BCS.S     SLADDPIN.tooBigRed            ; more than 65535
         CMP.W     4-qfWeight(A6),D0
-        BLS.S     SLADDPIN.redDone              ; not more than the limit
-SLADDPIN.pinRed:
+        BLS.S     SLADDPIN.notTooBigRed         ; not more than the limit
+SLADDPIN.tooBigRed:
         MOVE.W    4-qfWeight(A6),D0
-SLADDPIN.redDone:
+SLADDPIN.notTooBigRed:
         ASL.L     D5,D0                         ; the high bits go into the index
         MOVE.W    (A4)+,D0                      ; green
         ADD.W     (A5)+,D0
-        BCS.S     SLADDPIN.pinGreen
+        BCS.S     SLADDPIN.tooBigGreen
         CMP.W     2-qfWeight(A6),D0
-        BLS.S     SLADDPIN.greenDone
-SLADDPIN.pinGreen:
+        BLS.S     SLADDPIN.notTooBigGreen
+SLADDPIN.tooBigGreen:
         MOVE.W    2-qfWeight(A6),D0
-SLADDPIN.greenDone:
+SLADDPIN.notTooBigGreen:
         ASL.L     D5,D0
         MOVE.W    (A4)+,D0                      ; blue
         ADD.W     (A5)+,D0
-        BCS.S     SLADDPIN.pinBlue
+        BCS.S     SLADDPIN.tooBigBlue
         CMP.W     -qfWeight(A6),D0
-        BLS.S     SLADDPIN.blueDone
-SLADDPIN.pinBlue:
+        BLS.S     SLADDPIN.notTooBigBlue
+SLADDPIN.tooBigBlue:
         MOVE.W    -qfWeight(A6),D0
-SLADDPIN.blueDone:
+SLADDPIN.notTooBigBlue:
         ASL.L     D5,D0
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
@@ -527,12 +527,12 @@ SLADDPIN.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLADDPIN.nextPixel            ; not at the end of the long word
+        BNE.S     SLADDPIN.loopTop              ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLADDPIN.test:
-        BGT.S     SLADDPIN.nextPixel            ; more long words
-        BEQ.S     SLADDPIN.last                 ; the last one
+SLADDPIN.loopEnd:
+        BGT.S     SLADDPIN.loopTop              ; more long words
+        BEQ.S     SLADDPIN.loopRight            ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -550,12 +550,12 @@ SLADDPIN.test:
 ;---------------------------------------------------------------------------------------------------
 SLSUBOVER:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.S     SLSUBOVER.test
-SLSUBOVER.last:
+        BRA.S     SLSUBOVER.loopEnd
+SLSUBOVER.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLSUBOVER.nextPixel:
+SLSUBOVER.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -582,12 +582,12 @@ SLSUBOVER.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLSUBOVER.nextPixel           ; not at the end of the long word
+        BNE.S     SLSUBOVER.loopTop             ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLSUBOVER.test:
-        BGT.S     SLSUBOVER.nextPixel           ; more long words
-        BEQ.S     SLSUBOVER.last                ; the last one
+SLSUBOVER.loopEnd:
+        BGT.S     SLSUBOVER.loopTop             ; more long words
+        BEQ.S     SLSUBOVER.loopRight           ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -605,12 +605,12 @@ SLSUBOVER.test:
 ;---------------------------------------------------------------------------------------------------
 SLSUBPIN:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.S     SLSUBPIN.test
-SLSUBPIN.last:
+        BRA.S     SLSUBPIN.loopEnd
+SLSUBPIN.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLSUBPIN.nextPixel:
+SLSUBPIN.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -623,30 +623,30 @@ SLSUBPIN.nextPixel:
         LEA       0(A0,D0.W*8),A5               ; A5 = color of the destination pixel
         MOVE.W    (A5)+,D0                      ; red
         SUB.W     (A4)+,D0
-        BCS.S     SLSUBPIN.pinRed               ; less than 0
+        BCS.S     SLSUBPIN.tooBigRed            ; less than 0
         CMP.W     4-qfWeight(A6),D0
-        BCC.S     SLSUBPIN.redDone              ; not less than the limit
-SLSUBPIN.pinRed:
+        BCC.S     SLSUBPIN.notTooBigRed         ; not less than the limit
+SLSUBPIN.tooBigRed:
         MOVE.W    4-qfWeight(A6),D0
-SLSUBPIN.redDone:
+SLSUBPIN.notTooBigRed:
         ASL.L     D5,D0                         ; the high bits go into the index
         MOVE.W    (A5)+,D0                      ; green
         SUB.W     (A4)+,D0
-        BCS.S     SLSUBPIN.pinGreen
+        BCS.S     SLSUBPIN.tooBigGreen
         CMP.W     2-qfWeight(A6),D0
-        BCC.S     SLSUBPIN.greenDone
-SLSUBPIN.pinGreen:
+        BCC.S     SLSUBPIN.notTooBigGreen
+SLSUBPIN.tooBigGreen:
         MOVE.W    2-qfWeight(A6),D0
-SLSUBPIN.greenDone:
+SLSUBPIN.notTooBigGreen:
         ASL.L     D5,D0
         MOVE.W    (A5)+,D0                      ; blue
         SUB.W     (A4)+,D0
-        BCS.S     SLSUBPIN.pinBlue
+        BCS.S     SLSUBPIN.tooBigBlue
         CMP.W     -qfWeight(A6),D0
-        BCC.S     SLSUBPIN.blueDone
-SLSUBPIN.pinBlue:
+        BCC.S     SLSUBPIN.notTooBigBlue
+SLSUBPIN.tooBigBlue:
         MOVE.W    -qfWeight(A6),D0
-SLSUBPIN.blueDone:
+SLSUBPIN.notTooBigBlue:
         ASL.L     D5,D0
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
@@ -655,12 +655,12 @@ SLSUBPIN.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLSUBPIN.nextPixel            ; not at the end of the long word
+        BNE.S     SLSUBPIN.loopTop              ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLSUBPIN.test:
-        BGT.S     SLSUBPIN.nextPixel            ; more long words
-        BEQ.S     SLSUBPIN.last                 ; the last one
+SLSUBPIN.loopEnd:
+        BGT.S     SLSUBPIN.loopTop              ; more long words
+        BEQ.S     SLSUBPIN.loopRight            ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -678,12 +678,12 @@ SLSUBPIN.test:
 ;---------------------------------------------------------------------------------------------------
 SLMAX:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.S     SLMAX.test
-SLMAX.last:
+        BRA.S     SLMAX.loopEnd
+SLMAX.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLMAX.nextPixel:
+SLMAX.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -696,24 +696,24 @@ SLMAX.nextPixel:
         LEA       0(A0,D0.W*8),A5               ; A5 = color of the destination pixel
         MOVE.W    (A4)+,D0                      ; red
         CMP.W     (A5),D0
-        BCC.S     SLMAX.green
+        BCC.S     SLMAX.gotTheMaxRed
         MOVE.W    (A5),D0
-SLMAX.green:
-        ADDQ.W    #2,A5
+SLMAX.gotTheMaxRed:
+        ADDQ.W    #2,A5                         ; red is complete, next: green
         ASL.L     D5,D0
         MOVE.W    (A4)+,D0
         CMP.W     (A5),D0
-        BCC.S     SLMAX.blue
+        BCC.S     SLMAX.gotTheMaxBlue
         MOVE.W    (A5),D0
-SLMAX.blue:
-        ADDQ.W    #2,A5
+SLMAX.gotTheMaxBlue:
+        ADDQ.W    #2,A5                         ; green is complete, next: blue
         ASL.L     D5,D0
         MOVE.W    (A4)+,D0
         CMP.W     (A5),D0
-        BCC.S     SLMAX.lookup
+        BCC.S     SLMAX.gotTheMaxGreen
         MOVE.W    (A5),D0
-SLMAX.lookup:
-        ASL.L     D5,D0
+SLMAX.gotTheMaxGreen:
+        ASL.L     D5,D0                         ; the 3 parts are complete
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A1){D4:D7}
@@ -721,12 +721,12 @@ SLMAX.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLMAX.nextPixel               ; not at the end of the long word
+        BNE.S     SLMAX.loopTop                 ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLMAX.test:
-        BGT.S     SLMAX.nextPixel               ; more long words
-        BEQ.S     SLMAX.last                    ; the last one
+SLMAX.loopEnd:
+        BGT.S     SLMAX.loopTop                 ; more long words
+        BEQ.S     SLMAX.loopRight               ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -744,12 +744,12 @@ SLMAX.test:
 ;---------------------------------------------------------------------------------------------------
 SLMIN:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.S     SLMIN.test
-SLMIN.last:
+        BRA.S     SLMIN.loopEnd
+SLMIN.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLMIN.nextPixel:
+SLMIN.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -762,24 +762,24 @@ SLMIN.nextPixel:
         LEA       0(A0,D0.W*8),A5               ; A5 = color of the destination pixel
         MOVE.W    (A4)+,D0                      ; red
         CMP.W     (A5),D0
-        BLS.S     SLMIN.green
+        BLS.S     SLMIN.gotTheMinRed
         MOVE.W    (A5),D0
-SLMIN.green:
-        ADDQ.W    #2,A5
+SLMIN.gotTheMinRed:
+        ADDQ.W    #2,A5                         ; red is complete, next: green
         ASL.L     D5,D0
         MOVE.W    (A4)+,D0
         CMP.W     (A5),D0
-        BLS.S     SLMIN.blue
+        BLS.S     SLMIN.gotTheMinBlue
         MOVE.W    (A5),D0
-SLMIN.blue:
-        ADDQ.W    #2,A5
+SLMIN.gotTheMinBlue:
+        ADDQ.W    #2,A5                         ; green is complete, next: blue
         ASL.L     D5,D0
         MOVE.W    (A4)+,D0
         CMP.W     (A5),D0
-        BLS.S     SLMIN.lookup
+        BLS.S     SLMIN.gotTheMinGreen
         MOVE.W    (A5),D0
-SLMIN.lookup:
-        ASL.L     D5,D0
+SLMIN.gotTheMinGreen:
+        ASL.L     D5,D0                         ; the 3 parts are complete
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A1){D4:D7}
@@ -787,12 +787,12 @@ SLMIN.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLMIN.nextPixel               ; not at the end of the long word
+        BNE.S     SLMIN.loopTop                 ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLMIN.test:
-        BGT.S     SLMIN.nextPixel               ; more long words
-        BEQ.S     SLMIN.last                    ; the last one
+SLMIN.loopEnd:
+        BGT.S     SLMIN.loopTop                 ; more long words
+        BEQ.S     SLMIN.loopRight               ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -814,12 +814,12 @@ SLMIN.test:
 SLAVG:
         MOVEM.L   D7/A4-A5,-(SP)
         MOVE.L    D1,-(SP)                      ; the right mask
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         TST.W     D2
-        BRA.W     SLAVG.test
-SLAVG.last:
+        BRA.W     SLAVG.loopEnd
+SLAVG.loopRight:
         AND.L     (SP)+,D3                      ; the last long word: the left and right side
-SLAVG.nextPixel:
+SLAVG.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -869,12 +869,12 @@ SLAVG.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.W     SLAVG.nextPixel               ; not at the end of the long word
+        BNE.W     SLAVG.loopTop                 ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLAVG.test:
-        BGT.W     SLAVG.nextPixel               ; more long words
-        BEQ.W     SLAVG.last                    ; the last one
+SLAVG.loopEnd:
+        BGT.W     SLAVG.loopTop                 ; more long words
+        BEQ.W     SLAVG.loopRight               ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -894,15 +894,15 @@ SLAVG.test:
 ;---------------------------------------------------------------------------------------------------
 SLHILITE:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         BFEXTU    -qfTransColor(A6){0:D7},D5    ; D5 = one background pixel
         BFEXTU    -qfHilitColor(A6){0:D7},D0
         MOVEA.L   D0,A0                         ; A0 = one highlight pixel
         TST.W     D2
-        BRA.S     SLHILITE.test
-SLHILITE.last:
+        BRA.S     SLHILITE.loopEnd
+SLHILITE.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLHILITE.nextPixel:
+SLHILITE.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -913,24 +913,24 @@ SLHILITE.nextPixel:
         BEQ.S     SLHILITE.skip                 ; the pattern is 0: keep this pixel
         BFEXTU    (A1){D4:D7},D0                ; the destination
         CMP.L     D5,D0
-        BNE.S     SLHILITE.notBack              ; not the background
+        BNE.S     SLHILITE.tryNew               ; not the background
         MOVE.L    A0,D0                         ; background becomes highlight
         BFINS     D0,(A1){D4:D7}
         BRA.S     SLHILITE.skip
-SLHILITE.notBack:
-        CMP.L     A0,D0
+SLHILITE.tryNew:
+        CMP.L     A0,D0                         ; not the background: is it the highlight color?
         BNE.S     SLHILITE.skip                 ; another color: it stays
         BFINS     D5,(A1){D4:D7}                ; highlight becomes background
 SLHILITE.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLHILITE.nextPixel            ; not at the end of the long word
+        BNE.S     SLHILITE.loopTop              ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLHILITE.test:
-        BGT.S     SLHILITE.nextPixel            ; more long words
-        BEQ.S     SLHILITE.last                 ; the last one
+SLHILITE.loopEnd:
+        BGT.S     SLHILITE.loopTop              ; more long words
+        BEQ.S     SLHILITE.loopRight            ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -952,13 +952,13 @@ SLHILITE.test:
 ;---------------------------------------------------------------------------------------------------
 SLTRANSPARENT:
         MOVEM.L   D7/A4-A5,-(SP)
-        BSR.W     SlabArithSetup                ; it changes A0, A3 and D4 to D7
+        BSR.W     arithSetup                    ; it changes A0, A3 and D4 to D7
         BFEXTU    -qfTransColor(A6){0:D7},D5    ; D5 = one background pixel
         TST.W     D2
-        BRA.S     SLTRANSPARENT.test
-SLTRANSPARENT.last:
+        BRA.S     SLTRANSPARENT.loopEnd
+SLTRANSPARENT.loopRight:
         AND.L     D1,D3                         ; the last long word: the left and right side
-SLTRANSPARENT.nextPixel:
+SLTRANSPARENT.loopTop:
         ADD.L     D7,D6                         ; the next pattern pixel
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    D3{D4:D7},D0
@@ -973,12 +973,12 @@ SLTRANSPARENT.skip:
         ADD.L     D7,D4                         ; the next pixel
         MOVE.W    D4,D0
         ANDI.W    #$1F,D0
-        BNE.S     SLTRANSPARENT.nextPixel       ; not at the end of the long word
+        BNE.S     SLTRANSPARENT.loopTop         ; not at the end of the long word
         MOVEQ     #-1,D3                        ; the next long word has no left side
         SUBQ.W    #1,D2
-SLTRANSPARENT.test:
-        BGT.S     SLTRANSPARENT.nextPixel       ; more long words
-        BEQ.S     SLTRANSPARENT.last            ; the last one
+SLTRANSPARENT.loopEnd:
+        BGT.S     SLTRANSPARENT.loopTop         ; more long words
+        BEQ.S     SLTRANSPARENT.loopRight       ; the last one
         MOVEM.L   (SP)+,D7/A4-A5
         RTS
 
@@ -1005,15 +1005,15 @@ SLTRANSPARENT.test:
 SlabMode:
         ANDI.W    #$37,D2                       ; removes the pattern bit
         BCLR      #5,D2
-        BEQ.S     SlabMode.oldMode              ; an old mode
+        BEQ.S     SlabMode.clrInvBit            ; an old mode
         BCLR      #4,D2
-        BEQ.S     SlabMode.arith                ; an arithmetic mode: D2 = 0 to 7
+        BEQ.S     SlabMode.skipHilite           ; an arithmetic mode: D2 = 0 to 7
         MOVEQ     #8,D2                         ; highlight: the entry after the 8 arithmetic ones
-SlabMode.arith:
+SlabMode.skipHilite:
         ADDQ.W    #8,D2                         ; after the 8 loops for the old modes
         MOVE.W    #$1F,-qfPatHMask(A6)          ; a small pattern: offsets from 0 to 31 bits
         CMPI.W    #4,-qfPatRow(A6)              ; bytes in a pattern row
-        BLE.S     SlabMode.getLoop              ; a small pattern
+        BLE.S     SlabMode.goTable              ; a small pattern
         MOVEM.L   D2-D3,-(SP)
         MOVE.W    pixelSize-qfDstPix(A6),D3
         SUBQ.W    #1,D3
@@ -1024,13 +1024,13 @@ SlabMode.arith:
         AND.W     D3,D2
         MOVE.W    D2,-qfPatHMask(A6)
         MOVEM.L   (SP)+,D2-D3
-        BRA.S     SlabMode.getLoop
-SlabMode.oldMode:
+        BRA.S     SlabMode.goTable
+SlabMode.clrInvBit:
         ANDI.W    #3,D2                         ; 0 = copy, 1 = OR, 2 = XOR, 3 = BIC. The other bits have no function here
         CMPI.W    #4,-qfPatRow(A6)
-        BLE.S     SlabMode.getLoop              ; a small pattern
+        BLE.S     SlabMode.goTable              ; a small pattern
         ADDQ.W    #4,D2                         ; the 4 loops for a large pattern
-SlabMode.getLoop:
+SlabMode.goTable:
         LEA       $1C00,A4                      ; trap $AB80: SLMASK8, the first of 17 loops in the trap table
         MOVEA.L   0(A4,D2.W*4),A4
         RTS
@@ -1052,7 +1052,7 @@ SlabMode.getLoop:
 ; Apple: QuickDraw/QDUtil.a:4533-4552
 ;---------------------------------------------------------------------------------------------------
 FAST8:
-        BEQ.S     FAST8.oneLong                 ; the line is in one long word
+        BEQ.S     FAST8.MERGE8                  ; the line is in one long word
         MOVE.L    D3,D0
         NOT.L     D0
         AND.L     (A1),D0                       ; destination to the left of the line
@@ -1060,15 +1060,15 @@ FAST8:
         OR.L      D3,D0
         MOVE.L    D0,(A1)+
         SUBQ.W    #2,D2                         ; full long words minus 1, for DBF
-        BLT.S     FAST8.last                    ; none
-FAST8.fullLong:
-        MOVE.L    D4,(A1)+
-        DBF       D2,FAST8.fullLong
-        BRA.S     FAST8.last
-FAST8.oneLong:
+        BLT.S     FAST8.LAST8                   ; none
+FAST8.LOOP8:
+        MOVE.L    D4,(A1)+                      ; one full long word
+        DBF       D2,FAST8.LOOP8
+        BRA.S     FAST8.LAST8
+FAST8.MERGE8:
         AND.L     D3,D1                         ; the left and right side
-FAST8.last:
-        MOVE.L    D1,D0
+FAST8.LAST8:
+        MOVE.L    D1,D0                         ; the last long word, with its mask
         AND.L     D4,D0                         ; the color in the line
         NOT.L     D1
         AND.L     (A1),D1                       ; destination to the right of it
@@ -1088,17 +1088,17 @@ FAST8.last:
 ; Apple: QuickDraw/QDUtil.a:4560
 ;---------------------------------------------------------------------------------------------------
 FAST10:
-        BEQ.S     FAST10.oneLong                ; the line is in one long word
+        BEQ.S     FAST10.MERGE10                ; the line is in one long word
         EOR.L     D3,(A1)+                      ; the first long word
         SUBQ.W    #2,D2                         ; full long words minus 1, for DBF
-        BLT.S     FAST10.last                   ; none
-FAST10.fullLong:
+        BLT.S     FAST10.LAST10                 ; none
+FAST10.LOOP10:
         NOT.L     (A1)+
-        DBF       D2,FAST10.fullLong
-        BRA.S     FAST10.last
-FAST10.oneLong:
+        DBF       D2,FAST10.LOOP10
+        BRA.S     FAST10.LAST10
+FAST10.MERGE10:
         AND.L     D3,D1                         ; the left and right side
-FAST10.last:
+FAST10.LAST10:
         EOR.L     D1,(A1)+
         RTS
 
@@ -1114,7 +1114,7 @@ FAST10.last:
 ; Name:  Apple, QuickDraw/QDUtil.a:4531
 ;---------------------------------------------------------------------------------------------------
 FAST11:
-        BEQ.S     FAST11.oneLong                ; the line is in one long word
+        BEQ.S     FAST11.MERGE11                ; the line is in one long word
         MOVE.L    D3,D0
         NOT.L     D0
         AND.L     (A1),D0                       ; destination to the left of the line
@@ -1122,15 +1122,15 @@ FAST11:
         OR.L      D3,D0
         MOVE.L    D0,(A1)+
         SUBQ.W    #2,D2                         ; full long words minus 1, for DBF
-        BLT.S     FAST11.last                   ; none
-FAST11.fullLong:
-        MOVE.L    D5,(A1)+
-        DBF       D2,FAST11.fullLong
-        BRA.S     FAST11.last
-FAST11.oneLong:
+        BLT.S     FAST11.LAST11                 ; none
+FAST11.LOOP11:
+        MOVE.L    D5,(A1)+                      ; one full long word
+        DBF       D2,FAST11.LOOP11
+        BRA.S     FAST11.LAST11
+FAST11.MERGE11:
         AND.L     D3,D1                         ; the left and right side
-FAST11.last:
-        MOVE.L    D1,D0
+FAST11.LAST11:
+        MOVE.L    D1,D0                         ; the last long word, with its mask
         AND.L     D5,D0                         ; the background in the line
         NOT.L     D1
         AND.L     (A1),D1                       ; destination to the right of it
@@ -1151,13 +1151,13 @@ FAST11.last:
 ;---------------------------------------------------------------------------------------------------
 FastSlabMode:
         ANDI.W    #3,D2
-        LEA       FastSlabMode.loops(PC),A4
+        LEA       FastSlabMode.FASTTAB(PC),A4
         MOVE.B    0(A4,D2.W),D2                 ; the distance from the loop to the table
         SUBA.W    D2,A4
         RTS
         ; The distances back to the 3 loops.
-FastSlabMode.loops:
-        DC.B      FastSlabMode.loops-FAST8      ; 0 = black: the foreground color
-        DC.B      FastSlabMode.loops-FAST10     ; 1 = XOR
-        DC.B      FastSlabMode.loops-FAST11     ; 2 = white: the background color
+FastSlabMode.FASTTAB:
+        DC.B      FastSlabMode.FASTTAB-FAST8    ; 0 = black: the foreground color
+        DC.B      FastSlabMode.FASTTAB-FAST10   ; 1 = XOR
+        DC.B      FastSlabMode.FASTTAB-FAST11   ; 2 = white: the background color
         DC.B      0                             ; no mode 3, this byte makes the length even

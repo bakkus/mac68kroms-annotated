@@ -32,8 +32,8 @@ InitRgn:
         SUB.W     D2,D1                         ; width in bits
         LSR.W     #5,D1                         ; number of longs - 1
         MOVE.W    D1,scanSize(A1)
-InitRgn.nextLong:
+InitRgn.CLRLOOP:
         CLR.L     -(SP)                         ; make the buffer, all zero
-        DBF       D1,InitRgn.nextLong
+        DBF       D1,InitRgn.CLRLOOP
         MOVE.L    SP,scanBuf(A1)
         JMP       (A0)

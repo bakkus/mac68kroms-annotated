@@ -4,7 +4,7 @@
 ;
 ; The start of UPDATEPIXMAP.s also tells about this file.
 ;
-; FAULTS. MAKEITABLE and SeedITable have faults.
+; FAULTS. MAKEITABLE and QUtil have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; MAKEITABLE                                                                                $02528E
@@ -54,32 +54,32 @@ MAKEITABLE:
         CLR.W     QDErr
         MOVE.W    mitRes(A6),D7
         CMPI.L    #-1,TheGDevice
-        BEQ.S     MAKEITABLE.checkRes           ; there is no TheGDevice: it cannot give a value for 0
+        BEQ.S     MAKEITABLE.ResCheck           ; there is no TheGDevice: it cannot give a value for 0
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A0
         TST.L     mitITabH(A6)
-        BNE.S     MAKEITABLE.colorTable         ; the caller gave one
+        BNE.S     MAKEITABLE.DoCTabH            ; the caller gave one
         MOVE.L    gdITable(A0),mitITabH(A6)
-MAKEITABLE.colorTable:
+MAKEITABLE.DoCTabH:
         TST.L     mitCTabH(A6)
-        BNE.S     MAKEITABLE.resolution         ; the caller gave one
+        BNE.S     MAKEITABLE.DoITabRes          ; the caller gave one
         MOVEA.L   ([gdPMap.W,A0,ZA0.W]),A1
         MOVE.L    pmTable(A1),mitCTabH(A6)
-MAKEITABLE.resolution:
+MAKEITABLE.DoITabRes:
         TST.W     D7
-        BNE.S     MAKEITABLE.checkRes           ; the caller gave one
+        BNE.S     MAKEITABLE.ResCheck           ; the caller gave one
         MOVE.W    gdResPref(A0),D7
-        BNE.S     MAKEITABLE.setRes
+        BNE.S     MAKEITABLE.ResSubst
         MOVEQ     #4,D7                         ; no value in the device: 4 bits
-MAKEITABLE.setRes:
+MAKEITABLE.ResSubst:
         MOVE.W    D7,mitRes(A6)
-MAKEITABLE.checkRes:
+MAKEITABLE.ResCheck:
         CMPI.W    #2,D7
         BLE.S     MAKEITABLE.badRes             ; too small
         CMPI.W    #6,D7
         BLT.S     MAKEITABLE.resOk
 MAKEITABLE.badRes:
         MOVE.W    #cResErr,QDErr
-        BRA.W     MakeITableExit
+        BRA.W     MITDone
         ; Give the inverse table its size. A purged handle gets a new block.
 MAKEITABLE.resOk:
         MOVE.W    D7,D1
@@ -98,11 +98,11 @@ MAKEITABLE.resOk:
 MAKEITABLE.purged:
         _ReallocHandle
 MAKEITABLE.haveSize:
-        BEQ.S     MAKEITABLE.tableOk
+        BEQ.S     MAKEITABLE.SizeOK
         MOVE.W    #cNoMemErr,QDErr
-        BRA.W     MakeITableExit
+        BRA.W     MITDone
         ; The queue and the box are temporary, in the application heap.
-MAKEITABLE.tableOk:
+MAKEITABLE.SizeOK:
         MOVE.L    TheZone,-mitZone(A6)
         MOVE.L    ApplZone,TheZone
         SUBQ.W    #4,SP                         ; space for the result
@@ -147,44 +147,45 @@ MAKEITABLE.cubeOk:
         SUB.W     D6,D4
         SUBQ.W    #1,D4                         ; long words - 1
         LSR.W     #1,D4
-MAKEITABLE.fillTop:
-        MOVE.L    D1,(A0)+
-        DBF       D4,MAKEITABLE.fillTop
+MAKEITABLE.CLRTOP:
+        MOVE.L    D1,(A0)+                      ; the edge above the box
+        DBF       D4,MAKEITABLE.CLRTOP
         ; From here the long words start one cell before. Thus the right edge of a row and the left
         ; edge of the next row are in one long word.
         SUBQ.L    #2,A0
         MOVE.W    D5,D4                         ; a layer for each red value
         SUBQ.W    #1,D4
-MAKEITABLE.fillLayer:
+MAKEITABLE.CLRSLAB:
         MOVE.L    D6,D3                         ; 2 rows of edge: the end of one layer and the start of the next
         SUBQ.W    #1,D3
-MAKEITABLE.fillWall:
-        MOVE.L    D1,(A0)+
-        DBF       D3,MAKEITABLE.fillWall
+MAKEITABLE.TWOROWS:
+        MOVE.L    D1,(A0)+                      ; 2 rows of edge
+        DBF       D3,MAKEITABLE.TWOROWS
         MOVE.L    D5,D2                         ; a row for each green value
         SUBQ.W    #1,D2
-MAKEITABLE.fillRow:
+MAKEITABLE.ClrLayer:
         MOVE.L    D1,(A0)+                      ; right edge, and left edge of the next row
         MOVE.W    D5,D3                         ; 2 cells in a long word
         LSR.W     #1,D3
         SUBQ.W    #1,D3
-MAKEITABLE.fillCells:
-        MOVE.L    D0,(A0)+
-        DBF       D3,MAKEITABLE.fillCells
-        DBF       D2,MAKEITABLE.fillRow
-        DBF       D4,MAKEITABLE.fillLayer
+MAKEITABLE.CLRROW:
+        MOVE.L    D0,(A0)+                      ; the cells of one row
+        DBF       D3,MAKEITABLE.CLRROW
+        DBF       D2,MAKEITABLE.ClrLayer
+        DBF       D4,MAKEITABLE.CLRSLAB
         MOVE.W    D1,(A0)+                      ; the cell that the shift left out
         MOVE.W    D6,D4                         ; the last layer, and one row more
         MULU.W    D6,D4
         ADD.L     D6,D4
         SUBQ.W    #1,D4
         LSR.W     #1,D4
-MAKEITABLE.fillBottom:
-        MOVE.L    D1,(A0)+
-        DBF       D4,MAKEITABLE.fillBottom
+MAKEITABLE.CLRBOT:
+        MOVE.L    D1,(A0)+                      ; the edge below the box
+        DBF       D4,MAKEITABLE.CLRBOT
         ; Make a table that gives the position of a component in the box. It has 256 entries of 4
         ; words: red, green, blue, and a word that is not used. It is in the last $800 bytes of the
         ; queue, because the queue uses that space only after the last use of the table.
+MAKEITABLE.Seed:
         MOVE.L    D6,D4                         ; 2^mitRes values, minus 1
         SUBQ.W    #3,D4
         MOVEQ     #8,D3
@@ -225,24 +226,24 @@ MAKEITABLE.sameValue:
         CLR.L     2(A1)                         ; 4 bytes without a use
         MOVEA.L   ([mitCTabH.W,A6,ZA0.W]),A0    ; A0 = the color table
         MOVEQ     #0,D5                         ; first color
-        BSR.S     SeedITable
+        BSR.S     QUtil
         MOVE.W    ctSize(A0),D5                 ; last color
-        BSR.S     SeedITable
+        BSR.S     QUtil
         ; The number of the others is ctSize - 1. There is a fault: BLE leaves the routine also for
         ; D4 = 0, thus the second color of a table with 3 colors does not get into the inverse
         ; table.
         MOVE.L    D5,D4
         SUBQ.W    #2,D4                         ; number of colors that remain, minus 1
-        BLE.S     SpreadITable
+        BLE.S     QVille
         MOVEQ     #1,D5                         ; second color
-MAKEITABLE.nextColor:
-        BSR.S     SeedITable
+MAKEITABLE.TheRestOfUs:
+        BSR.S     QUtil                         ; the next color
         ADDQ.W    #1,D5
-        DBF       D4,MAKEITABLE.nextColor
-        BRA.S     SpreadITable
+        DBF       D4,MAKEITABLE.TheRestOfUs
+        BRA.S     QVille
 
 ;---------------------------------------------------------------------------------------------------
-; SeedITable                                                                                $02544E
+; QUtil                                                                                     $02544E
 ;
 ; Puts one color of the color table into the box and into the queue, for MAKEITABLE. It ignores a
 ; color with the reserve bit: such a color is for one program, and ITABMATCH does not find it.
@@ -257,12 +258,12 @@ MAKEITABLE.nextColor:
 ;        A6.L  frame of MAKEITABLE
 ; Out:   A4.L  where the next entry of the queue goes
 ; Uses:  D0-D2, A4
-; Name:  ours (QUtil of Apple)
+; Name:  Apple, ColorMgr.a:655
 ; Apple: QuickDraw/ColorMgr.a:655-678
 ;---------------------------------------------------------------------------------------------------
-SeedITable:
+QUtil:
         BTST      #reserveBit,ctTable(A0,D5.W*8)
-        BNE.S     SeedITable.exit               ; the reserve bit is set
+        BNE.S     QUtil.exit                    ; the reserve bit is set
         MOVEQ     #0,D0
         MOVEQ     #0,D1
         MOVE.B    ctTable+rgb+red(A0,D5.W*8),D0 ; the high byte of the component
@@ -272,119 +273,118 @@ SeedITable:
         MOVE.B    ctTable+rgb+blue(A0,D5.W*8),D0
         ADD.W     4(A2,D0.W*8),D1               ; D1 = the cell of this color
         MOVE.W    0(A3,D1.L*2),D2               ; what is in it
-        BMI.S     SeedITable.newCell            ; negative: no color
+        BMI.S     QUtil.newCell                 ; negative: no color
         ; A different color has this cell. Put the new color into its ring, after that color.
         MOVE.B    ITabInfo(A1,D2.W),ITabInfo(A1,D5.W)
         MOVE.B    D5,ITabInfo(A1,D2.W)
         ADDQ.W    #1,ITabHidden(A1)             ; one more hidden color
-        BRA.S     SeedITable.exit
-SeedITable.newCell:
+        BRA.S     QUtil.exit
+QUtil.newCell:
         MOVE.B    D5,ITabInfo(A1,D5.W)          ; a ring of one color
         MOVE.W    D5,0(A3,D1.L*2)
         CMPA.L    A4,A5                         ; end of the queue: go to its start
-        BNE.S     SeedITable.queue
+        BNE.S     QUtil.queue
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queue:
+QUtil.queue:
         MOVE.L    D1,D0
         ADDI.L    #0,D0                         ; the same macro adds a distance below. Here it is 0
         MOVE.W    D0,(A4)+                      ; the cell goes into the queue
-SeedITable.exit:
+QUtil.exit:
         RTS
-SpreadITable:
-        ; In Apple's source this is QVille (ColorMgr.a:690).
+QVille:
         ; Move the colors through the box. A1 = where the next entry comes from the queue. D5, D6
         ; and D7 = the distance to a cell beside it on the blue, green and red axis.
         MOVEA.L   -mitQStart(A6),A1
         ADDQ.L    #2,A1
         MOVEQ     #1,D5
-        BRA.W     SeedITable.takeNext
-SeedITable.spread:
+        BRA.W     QUtil.takeNext
+QUtil.spread:
         LEA       0(A3,D1.L*2),A0               ; A0 = the cell from the queue
         MOVE.W    (A0),D4                       ; its color
         BTST      #7,0(A0,D5.L*2)               ; one side on the blue axis: bit 15 = no color. The edge has 0 in this bit
-        BEQ.S     SeedITable.blueOther          ; it has a color, or it is edge
+        BEQ.S     QUtil.blueOther               ; it has a color, or it is edge
         MOVE.W    D4,0(A0,D5.L*2)               ; give it the color
         CMPA.L    A4,A5                         ; end of the queue: go to its start
-        BNE.S     SeedITable.queueBlue
+        BNE.S     QUtil.queueBlue
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queueBlue:
+QUtil.queueBlue:
         MOVE.L    D1,D0                         ; put the cell into the queue
         ADD.L     D5,D0
         MOVE.W    D0,(A4)+
-SeedITable.blueOther:
+QUtil.blueOther:
         NEG.L     D5                            ; the other side on the blue axis
         BTST      #7,0(A0,D5.L*2)
-        BEQ.S     SeedITable.greenSide
+        BEQ.S     QUtil.greenSide
         MOVE.W    D4,0(A0,D5.L*2)
         CMPA.L    A4,A5
-        BNE.S     SeedITable.queueBlue2
+        BNE.S     QUtil.queueBlue2
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queueBlue2:
+QUtil.queueBlue2:
         MOVE.L    D1,D0
         ADD.L     D5,D0
         MOVE.W    D0,(A4)+
-SeedITable.greenSide:
+QUtil.greenSide:
         BTST      #7,0(A0,D6.L*2)               ; one side on the green axis
-        BEQ.S     SeedITable.greenOther
+        BEQ.S     QUtil.greenOther
         MOVE.W    D4,0(A0,D6.L*2)
         CMPA.L    A4,A5
-        BNE.S     SeedITable.queueGreen
+        BNE.S     QUtil.queueGreen
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queueGreen:
+QUtil.queueGreen:
         MOVE.L    D1,D0
         ADD.L     D6,D0
         MOVE.W    D0,(A4)+
-SeedITable.greenOther:
+QUtil.greenOther:
         NEG.L     D6                            ; the other side on the green axis
         BTST      #7,0(A0,D6.L*2)
-        BEQ.S     SeedITable.redSide
+        BEQ.S     QUtil.redSide
         MOVE.W    D4,0(A0,D6.L*2)
         CMPA.L    A4,A5
-        BNE.S     SeedITable.queueGreen2
+        BNE.S     QUtil.queueGreen2
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queueGreen2:
+QUtil.queueGreen2:
         MOVE.L    D1,D0
         ADD.L     D6,D0
         MOVE.W    D0,(A4)+
-SeedITable.redSide:
+QUtil.redSide:
         BTST      #7,0(A0,D7.L*2)               ; one side on the red axis
-        BEQ.S     SeedITable.redOther
+        BEQ.S     QUtil.redOther
         MOVE.W    D4,0(A0,D7.L*2)
         CMPA.L    A4,A5
-        BNE.S     SeedITable.queueRed
+        BNE.S     QUtil.queueRed
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queueRed:
+QUtil.queueRed:
         MOVE.L    D1,D0
         ADD.L     D7,D0
         MOVE.W    D0,(A4)+
-SeedITable.redOther:
+QUtil.redOther:
         NEG.L     D7                            ; the other side on the red axis
         BTST      #7,0(A0,D7.L*2)
-        BEQ.S     SeedITable.takeNext
+        BEQ.S     QUtil.takeNext
         MOVE.W    D4,0(A0,D7.L*2)
         CMPA.L    A4,A5
-        BNE.S     SeedITable.queueRed2
+        BNE.S     QUtil.queueRed2
         MOVEA.L   -mitQStart(A6),A4
-SeedITable.queueRed2:
+QUtil.queueRed2:
         MOVE.L    D1,D0
         ADD.L     D7,D0
         MOVE.W    D0,(A4)+
         MOVEQ     #0,D1
         ; Get the next cell from the queue. D1 = 0 if the queue is empty. The cell with the number 0
         ; is edge, thus the queue does not have it.
-SeedITable.takeNext:
+QUtil.takeNext:
         CMPA.L    A1,A5                         ; end of the queue: go to its start
-        BNE.S     SeedITable.testEmpty
+        BNE.S     QUtil.testEmpty
         MOVEA.L   -mitQStart(A6),A1
-SeedITable.testEmpty:
+QUtil.testEmpty:
         CMPA.L    A4,A1
-        BNE.S     SeedITable.take
+        BNE.S     QUtil.take
         MOVEQ     #0,D1                         ; empty: the box is complete
-        BRA.S     SeedITable.test
-SeedITable.take:
+        BRA.S     QUtil.test
+QUtil.take:
         MOVE.W    (A1)+,D1
-SeedITable.test:
-        BNE.W     SeedITable.spread
+QUtil.test:
+        BNE.W     QUtil.spread
         ; Copy the box into the inverse table, as bytes and without the edges.
         MOVEA.L   mitITabH(A6),A0
         MOVEA.L   (A0),A0
@@ -396,20 +396,19 @@ SeedITable.test:
         SUBQ.W    #1,D0
         MOVEA.L   -mitCubeH(A6),A2
         MOVEA.L   (A2),A2
-SeedITable.pack:
+QUtil.pack:
         MOVE.W    (A2)+,D1
         CMPI.W    #$7FFF,D1
-        BEQ.S     SeedITable.packNext           ; edge
+        BEQ.S     QUtil.packNext                ; edge
         MOVE.B    D1,(A0)+
-SeedITable.packNext:
-        DBF       D0,SeedITable.pack
+QUtil.packNext:
+        DBF       D0,QUtil.pack
         MOVEA.L   -mitCubeH(A6),A0
         _DisposHandle
         MOVEA.L   -mitQStart(A6),A0
         _DisposPtr
         MOVE.L    -mitZone(A6),TheZone
-MakeITableExit:
-        ; In Apple's source this is MITDone (ColorMgr.a:787).
+MITDone:
         MOVEM.L   (SP)+,D3-D7/A2-A5
         UNLK      A6
         RTD       #$A

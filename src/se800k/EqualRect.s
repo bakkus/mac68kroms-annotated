@@ -26,9 +26,9 @@ EqualRect:
         CMPM.L    (A0)+,(A1)+                   ; bottom and right
         BNE.S     EqualRect.FALSE
         MOVE.B    #1,(SP)
-        BRA.S     EqualRect.exit
+        BRA.S     EqualRect.DONE
 EqualRect.FALSE:
         CLR.B     (SP)
-EqualRect.exit:
+EqualRect.DONE:
         MOVE.L    D0,-(SP)                      ; put the return address back
         RTS

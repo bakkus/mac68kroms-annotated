@@ -3,7 +3,7 @@
 ;
 ; The start of SCRAPMGR.s also tells about this file.
 ;
-; FAULTS. PrGlue, PrGetDCEHandle and PrOpenResFile have faults.
+; FAULTS. PrGlue, GetDCEHandle and OpenRF_PrGlue have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; PrGlue
@@ -37,20 +37,20 @@ PrGlue:
         MOVEQ     #0,D1
         MOVE.B    prFuncByt(A6),D1
         LSR.B     #3,D1                         ; D1 = selector
-        BEQ.S     PrGlue.openDoc                ; 0: PrOpenDoc
+        BEQ.S     PrGlue.OpenDocOnly            ; 0: PrOpenDoc
         TST.B     prFuncByt(A6)
         BMI.W     PrGlue.lowLevel               ; bit 31: selector 16 or higher
         ; Find the ID of the 'PDEF'. If the ID in the long is 0, the 2 low bits of bDocLoop give it.
         ; These are the method of the current document, for example draft or spool.
         MOVEQ     #0,D2
         MOVE.B    prPDEFId(A6),D2
-        BNE.S     PrGlue.findPDEF
+        BNE.S     PrGlue.GetPDEF
         MOVEQ     #3,D2
         AND.B     PrintVars+bDocLoop,D2
-        BRA.S     PrGlue.findPDEF
+        BRA.S     PrGlue.GetPDEF
         ; PrOpenDoc gets the method from the print record of the program, and keeps it for the other
         ; calls of this document.
-PrGlue.openDoc:
+PrGlue.OpenDocOnly:
         MOVEA.L   prArgs+8(A6),A0               ; the print record
         MOVEA.L   (A0),A0
         MOVEQ     #3,D2
@@ -58,7 +58,7 @@ PrGlue.openDoc:
         ANDI.B    #$FC,PrintVars+bDocLoop
         OR.B      D2,PrintVars+bDocLoop
         ; Look for the 'PDEF' in the current file and the files below it.
-PrGlue.findPDEF:
+PrGlue.GetPDEF:
         MOVEA.W   CurMap,A3                     ; A3 = the current file of the program
         CLR.L     -(SP)
         MOVE.L    #'PDEF',-(SP)
@@ -66,38 +66,38 @@ PrGlue.findPDEF:
         _GetResource
         MOVE.L    (SP)+,D0
         TST.L     D0
-        BNE.S     PrGlue.havePDEF               ; it is there
+        BNE.S     PrGlue.GotPDEF                ; it is there
         ; Not there: make the printer file the current file.
         CMPI.W    #-1,iPrRefNum
-        BEQ.S     PrGlue.openFile               ; there is no number of an open file
+        BEQ.S     PrGlue.OpenPrRF               ; there is no number of an open file
         MOVE.W    iPrRefNum,-(SP)
         _UseResFile
         TST.W     ResErr                        ; an error means that the file is not open now
-        BEQ.S     PrGlue.getPDEF
-PrGlue.openFile:
-        BSR.W     PrOpenResFile
+        BEQ.S     PrGlue.GetRsrc
+PrGlue.OpenPrRF:
+        BSR.W     OpenRF_PrGlue
         TST.W     D0
-        BEQ.S     PrGlue.useFile
+        BEQ.S     PrGlue.Continue
         MOVE.W    D0,PrintErr                   ; no name of a printer file, or an error of _OpenRFPerm
-        BRA.W     PrGlue.abort
-PrGlue.useFile:
+        BRA.W     PrGlue.GlueAbort
+PrGlue.Continue:
         MOVE.W    iPrRefNum,-(SP)
         _UseResFile
-PrGlue.getPDEF:
+PrGlue.GetRsrc:
         CLR.L     -(SP)
         MOVE.L    #'PDEF',-(SP)
         MOVE.W    D2,-(SP)
         _GetResource
         MOVE.L    (SP)+,D0
         TST.L     D0
-        BNE.S     PrGlue.havePDEF
+        BNE.S     PrGlue.GotPDEF
         MOVE.W    A3,-(SP)                      ; the file of the program again
         _UseResFile
         MOVE.W    #resNotFound,PrintErr         ; no 'PDEF' with this ID, or it did not load
-        BRA.W     PrGlue.abort
+        BRA.W     PrGlue.GlueAbort
         ; Copy the arguments and the space for the result, because the routine in the 'PDEF' removes
         ; them.
-PrGlue.havePDEF:
+PrGlue.GotPDEF:
         MOVEA.L   D0,A4                         ; A4 = the 'PDEF'
         MOVEA.L   A4,A0
         _HLock
@@ -116,16 +116,16 @@ PrGlue.havePDEF:
         MOVEA.L   (A4),A0
         JSR       0(A0,D0.W)                    ; the routine of the printer
         MOVE.B    prCodeOfs(A6),D0
-        BPL.S     PrGlue.locked                 ; bit 7 = 0: keep the lock
+        BPL.S     PrGlue.NoUnlock               ; bit 7 = 0: keep the lock
         MOVEA.L   A4,A0
         _HUnlock
-PrGlue.locked:
-        BRA.W     PrResultExit
+PrGlue.NoUnlock:
+        BRA.W     GlueOut
         ; Selectors 16 and higher. Make a parameter block for the driver on the stack, and go to the
         ; routine for the selector.
 PrGlue.lowLevel:
         SUBA.W    #ioQElSize,SP
-        LEA       PrDriverName(PC),A0           ; the name '.Print'
+        LEA       PrintName(PC),A0              ; the name '.Print'
         MOVE.L    A0,ioNamePtr(SP)
         MOVE.W    #-3,ioRefNum(SP)              ; iPrDrvrRef: the fixed number of .Print
         CLR.B     ioPermssn(SP)
@@ -133,55 +133,55 @@ PrGlue.lowLevel:
         MOVEQ     #0,D0                         ; no error
         BCLR      #4,D1                         ; selector - 16
         ADD.W     D1,D1                         ; 2 bytes for each offset
-        MOVE.W    PrJumpTable(PC,D1.W),D1
+        MOVE.W    LLJump(PC,D1.W),D1
 PrJump:
-        JMP       PrJumpTable(PC,D1.W)
-PrJumpTable:
+        JMP       LLJump(PC,D1.W)
+LLJump:
         ; The offsets from the start of this table, for selectors 16 to 31. Apple's source has the
         ; names (PrGlue.a:389-404).
-        DC.W      PrDrvrOpenCall-PrJumpTable    ; 16: PrDrvrOpen
-        DC.W      PrDrvrCloseCall-PrJumpTable   ; 17: PrDrvrClose
-        DC.W      PrDrvrDCECall-PrJumpTable     ; 18: PrDrvrDCE
-        DC.W      PrDrvrVersCall-PrJumpTable    ; 19: PrDrvrVers
-        DC.W      PrCtlCallCall-PrJumpTable     ; 20: PrCtlCall
-        DC.W      PrPurgeCall-PrJumpTable       ; 21: PrPurge
-        DC.W      PrNoPurgeCall-PrJumpTable     ; 22: PrNoPurge
-        DC.W      PrErrorCall-PrJumpTable       ; 23: PrError
-        DC.W      PrSetErrorCall-PrJumpTable    ; 24: PrSetError
-        DC.W      PrOpenCall-PrJumpTable        ; 25: PrOpen
-        DC.W      PrCloseCall-PrJumpTable       ; 26: PrClose
-        DC.W      PrBadSelector-PrJumpTable     ; 27 to 31: not used
-        DC.W      PrBadSelector-PrJumpTable
-        DC.W      PrBadSelector-PrJumpTable
-        DC.W      PrBadSelector-PrJumpTable
-        DC.W      PrBadSelector-PrJumpTable
-PrBadSelector:
+        DC.W      DrvrPrOpen-LLJump             ; 16: PrDrvrOpen
+        DC.W      DrvrPrClose-LLJump            ; 17: PrDrvrClose
+        DC.W      DrvrDCE-LLJump                ; 18: PrDrvrDCE
+        DC.W      DrvrVers-LLJump               ; 19: PrDrvrVers
+        DC.W      CtlCall_PrGlue-LLJump         ; 20: PrCtlCall
+        DC.W      PurgePr-LLJump                ; 21: PrPurge
+        DC.W      NoPurgePr-LLJump              ; 22: PrNoPurge
+        DC.W      GetError-LLJump               ; 23: PrError
+        DC.W      SetError-LLJump               ; 24: PrSetError
+        DC.W      PrintOpen-LLJump              ; 25: PrOpen
+        DC.W      PrintClose-LLJump             ; 26: PrClose
+        DC.W      LLBadParam-LLJump             ; 27 to 31: not used
+        DC.W      LLBadParam-LLJump
+        DC.W      LLBadParam-LLJump
+        DC.W      LLBadParam-LLJump
+        DC.W      LLBadParam-LLJump
+LLBadParam:
         ; This is a bug: the parameter block is still on the stack here. The exit takes A3 and A4
         ; from it, and not the values of the program. The error exit for a 'PDEF' that is not there
         ; is correct, because it has no parameter block.
         MOVE.W    #paramErr,PrintErr
-PrGlue.abort:
+PrGlue.GlueAbort:
         MOVEQ     #0,D1                         ; no function result
         MOVE.B    prParmByt(A6),D1
         BRA.W     PrExit
-PrOpenCall:
+PrintOpen:
         ; PrOpen: opens the driver and the printer file.
         MOVE.L    #-$80000000,-(SP)             ; selector 16: PrDrvrOpen
         _PrGlue
         MOVE.W    PrintErr,D0
-        ; PrintErr has the error of the driver. PrLowExit puts it there again.
-        BNE.S     PrGlue.exit                   ; the driver did not open: do not open the file
+        ; PrintErr has the error of the driver. LLOut puts it there again.
+        BNE.S     PrGlue.PrOCerr                ; the driver did not open: do not open the file
         MOVEQ     #0,D1                         ; D1 = 0: PrOpen
-        BRA.S     PrGlue.printerFile
+        BRA.S     PrGlue.PrOCcom
         ; PrClose: closes the printer file. It opens the file first, to get its number. If the file
         ;          is open for write, OpenRFPerm gives the number of the open file. The driver stays
         ;          open. There is a fault if the file has a lock: this opens a second copy,
         ;          and only that copy closes.
-PrCloseCall: MOVEQ     #1,D1                    ; D1 = 1: PrClose
-PrGlue.printerFile:
-        BSR.W     PrOpenResFile
+PrintClose: MOVEQ     #1,D1                     ; D1 = 1: PrClose
+PrGlue.PrOCcom:
+        BSR.W     OpenRF_PrGlue
         TST.W     D0
-        BNE.S     PrGlue.exit                   ; no name, or an error of _OpenRFPerm
+        BNE.S     PrGlue.PrOCerr                ; no name, or an error of _OpenRFPerm
         MOVE.W    iPrRefNum,D0
         TST.W     ResErr
         BNE.S     PrGlue.result
@@ -191,91 +191,90 @@ PrGlue.printerFile:
         _CloseResFile
 PrGlue.result:
         MOVE.W    ResErr,D0
-PrGlue.exit:
-        BRA.W     PrLowExit
-PrDrvrOpenCall:
+PrGlue.PrOCerr:
+        BRA.W     LLOut
+DrvrPrOpen:
         ; PrDrvrOpen: opens the driver .Print.
         _Open
-        BRA.S     PrLowExit
-PrDrvrCloseCall:
+        BRA.S     LLOut
+DrvrPrClose:
         ; PrDrvrClose: closes the driver .Print.
         _Close
-        BRA.S     PrLowExit
-PrDrvrDCECall:
+        BRA.S     LLOut
+DrvrDCE:
         ; PrDrvrDCE: gives the handle of the device control entry of the driver.
-        BSR.S     PrGetDCEHandle
+        BSR.S     GetDCEHandle
         ADDA.W    #ioQElSize-4,SP               ; keep 4 bytes for the result
         MOVE.L    A0,(SP)
-        BRA.S     PrResultExit
-PrDrvrVersCall:
+        BRA.S     GlueOut
+DrvrVers:
         ; PrDrvrVers: gives the version of the driver. This is the low byte of the queue flags in
         ;             the device control entry.
-        BSR.S     PrGetDCEHandle
+        BSR.S     GetDCEHandle
         MOVEA.L   (A0),A0
         MOVEQ     #0,D0
         MOVE.B    dCtlQueue+1(A0),D0
         ADDA.W    #ioQElSize-2,SP               ; keep 2 bytes for the result
         MOVE.W    D0,(SP)
-        BRA.S     PrResultExit
-PrCtlCallCall:
+        BRA.S     GlueOut
+CtlCall_PrGlue:
         ; PrCtlCall: gives a control call with 3 longs to the driver.
         MOVE.L    prArgs(A6),csParam+8(A0)      ; lParam3
         MOVE.L    prArgs+4(A6),csParam+4(A0)    ; lParam2
         MOVE.L    prArgs+8(A6),csParam(A0)      ; lParam1
         MOVE.W    prArgs+12(A6),csCode(A0)      ; iWhichCtl
         _Control
-        BRA.S     PrLowExit
-PrPurgeCall:
+        BRA.S     LLOut
+PurgePr:
         ; PrPurge: permits a purge of the driver.
-        BSR.S     PrGetDCEHandle
+        BSR.S     GetDCEHandle
         MOVEA.L   (A0),A0
         BTST      #dRAMBased,dCtlFlags+1(A0)
-        BEQ.S     PrLowExit                     ; dCtlDriver is a pointer: no handle
+        BEQ.S     LLOut                         ; dCtlDriver is a pointer: no handle
         MOVEA.L   (A0),A0                       ; dCtlDriver
         _HPurge
-        BRA.S     PrLowExit
-PrNoPurgeCall:
+        BRA.S     LLOut
+NoPurgePr:
         ; PrNoPurge: prevents a purge of the driver.
-        BSR.S     PrGetDCEHandle
+        BSR.S     GetDCEHandle
         MOVEA.L   (A0),A0
         BTST      #dRAMBased,dCtlFlags+1(A0)
-        BEQ.S     PrLowExit                     ; dCtlDriver is a pointer: no handle
+        BEQ.S     LLOut                         ; dCtlDriver is a pointer: no handle
         MOVEA.L   (A0),A0                       ; dCtlDriver
         _HNoPurge
-        BRA.S     PrLowExit
+        BRA.S     LLOut
 
 ;---------------------------------------------------------------------------------------------------
-; PrGetDCEHandle
+; GetDCEHandle
 ;
 ; Gets the handle of the device control entry of the driver .Print. The Device Manager answers
 ; status call 1 itself. There is no check of an error. If the unit table has no entry for .Print,
 ; A0 gets the data that the stack had there before.
 ;
-; Name:  ours, GetDCEHandle in PrGlue.a:482
+; Name:  Apple, PrGlue.a:482
 ; In:    A0  the parameter block
 ; Out:   A0  the handle
 ; Uses:  D0, A0
 ; Apple: Libs/InterfaceSrcs/PrGlue.a:482-523
 ;---------------------------------------------------------------------------------------------------
-PrGetDCEHandle:
+GetDCEHandle:
         MOVE.W    #1,csCode(A0)
         _Status
         MOVEA.L   csParam(A0),A0
         RTS
-PrErrorCall:
+GetError:
         ; PrError: gives PrintErr to the program.
         ADDA.W    #ioQElSize-2,SP               ; keep 2 bytes for the result
         MOVE.W    PrintErr,(SP)
-        BRA.S     PrResultExit
-PrSetErrorCall:
+        BRA.S     GlueOut
+SetError:
         ; PrSetError: puts the argument of the program in PrintErr.
         MOVE.W    prArgs(A6),D0
-PrLowExit:
+LLOut:
         ; The exit of the calls without a function result. D0.W is the new value of PrintErr.
         ADDA.W    #ioQElSize,SP
         MOVE.W    D0,PrintErr
-PrResultExit:
-        ; In Apple's source this is GlueOut (PrintGlue.a:546).
+GlueOut:
         ; The exit of the calls that can have a function result. The result is at the top of the
         ; stack. Move it to its position after the arguments, one word at a time.
         MOVEQ     #0,D1
@@ -286,11 +285,11 @@ PrResultExit:
         MOVEA.L   SP,A0
         LEA       prArgs(A6,D1.W),A1
         LSR.W     #1,D0                         ; number of words
-        BRA.S     PrGetDCEHandle.count
-PrGetDCEHandle.word:
+        BRA.S     GetDCEHandle.count
+GetDCEHandle.word:
         MOVE.W    (SP)+,(A1)+
-PrGetDCEHandle.count:
-        DBF       D0,PrGetDCEHandle.word
+GetDCEHandle.count:
+        DBF       D0,GetDCEHandle.word
 PrExit:
         MOVEM.L   (SP)+,A3-A4
         UNLK      A6
@@ -300,18 +299,18 @@ PrExit:
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; PrGetDefVol
+; GetDefDrive
 ;
 ; Gives the number of the default volume, with volume number 0 in GoSetVol. This changes nothing,
 ; because 0 is the default volume.
 ;
-; Name:  ours, GetDefDrive in PrGlue.a:531
+; Name:  Apple, PrGlue.a:531
 ; In:    none
 ; Out:   D0.W  the volume or the working directory
 ; Uses:  D0, A0, and what the routines in FSQueueHook and DskSwtchHook change
 ; Apple: Libs/InterfaceSrcs/PrGlue.a:531-532
 ;---------------------------------------------------------------------------------------------------
-PrGetDefVol:
+GetDefDrive:
         MOVEQ     #0,D0
 
 ;---------------------------------------------------------------------------------------------------
@@ -336,14 +335,14 @@ GoSetVol:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PrOpenResFile
+; OpenRF_PrGlue
 ;
 ; Opens the resource file of the current printer. It makes this file the current resource file. The
 ; file is on the startup disk: the Resource Manager (ORFCommon) changes the volume for this name. In
 ; the Portable, this is true only for the string of the System file. The routine keeps the default
 ; volume. There is a fault: a default directory from _HSetVol becomes the root of its volume.
 ;
-; Name:  ours, OpenRF in PrGlue.a:548
+; Name:  Apple, PrGlue.a:548 (OpenRF)
 ; In:    none
 ; Out:   iPrRefNum  the number of the file, or -1. Without a name it does not change
 ;        D0.W  0, or an error: resNotFound if the system has no name of a printer file
@@ -351,18 +350,18 @@ GoSetVol:
 ; Uses:  D0, D1, A0, A1, and what ResErrProc and the routines in FSQueueHook and DskSwtchHook change
 ; Apple: Libs/InterfaceSrcs/PrGlue.a:548-578
 ;---------------------------------------------------------------------------------------------------
-PrOpenResFile:
+OpenRF_PrGlue:
         ; String -8192 of the system file is the name of the current printer file.
         SUBQ.W    #4,SP
         MOVE.W    #-$2000,-(SP)                 ; also a string with this ID in a file of the program
         _GetString
         MOVE.L    (SP)+,D0
-        BNE.S     PrOpenResFile.haveName        ; there is a name
+        BNE.S     OpenRF_PrGlue.haveName        ; there is a name
         MOVE.W    #resNotFound,D0
-        BRA.S     PrOpenResFile.exit
-PrOpenResFile.haveName:
+        BRA.S     OpenRF_PrGlue.GetOut
+OpenRF_PrGlue.haveName:
         MOVEA.L   D0,A1                         ; A1 = the name
-        BSR.S     PrGetDefVol                   ; D0 = the default volume
+        BSR.S     GetDefDrive                   ; D0 = the default volume
         SWAP      D1                            ; keep D1 of the caller in the high word
         MOVE.W    D0,D1
         SUBQ.W    #2,SP                         ; for the number of the file
@@ -379,8 +378,8 @@ PrOpenResFile.haveName:
         SWAP      D1                            ; D1.W of the caller again
         BSR.S     GoSetVol                      ; set it again
         MOVE.W    ResErr,D0                     ; the result of OpenRFPerm
-PrOpenResFile.exit:
+OpenRF_PrGlue.GetOut:
         RTS
-PrDriverName:
+PrintName:
         DC.B      6,'.Print'                    ; the name of the printer driver
         DC.B      $20                           ; makes the length even, not part of the name

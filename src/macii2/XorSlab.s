@@ -30,16 +30,16 @@ XorSlab:
         LSL.W     D0,D3
         MOVE.W    D4,D0
         SUB.W     D3,D0
-        BLE.S     XorSlab.exit                  ; no pixels
+        BLE.S     XorSlab.DONE                  ; no pixels
         CMPI.W    #$20,D0                       ; a bit field has at most 32 bits
-        BGT.S     XorSlab.manyLongs
+        BGT.S     XorSlab.NOTIN1
         EXT.L     D3                            ; the offset is a long
         BFCHG     (A0){D3:D0}                   ; for 32 bits, D0 modulo 32 is 0, and 0 means 32
-XorSlab.exit:
+XorSlab.DONE:
         RTS
         ; More than 32 bits: a mask for the first long word, a mask for the last, and full long
         ; words between them.
-XorSlab.manyLongs:
+XorSlab.NOTIN1:
         MOVEQ     #$1F,D1
         MOVE.W    D3,D0
         AND.W     D1,D0
@@ -58,9 +58,9 @@ XorSlab.manyLongs:
         ADDA.W    D3,A0
         EOR.L     D5,(A0)+                      ; the first
         BRA.S     XorSlab.test
-XorSlab.fullLong:
+XorSlab.NXTLONG:
         NOT.L     (A0)+
 XorSlab.test:
-        DBF       D4,XorSlab.fullLong
+        DBF       D4,XorSlab.NXTLONG
         EOR.L     D6,(A0)                       ; the last, or the long word after the area if D6 = 0
         RTS

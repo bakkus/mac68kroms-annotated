@@ -21,18 +21,18 @@
 ;     x^i, x^y             x, result      i or y       -
 ;     Compound, Annuity    result         periods n    rate r
 ;
-; REGISTERS AND CELLS. ElemsStart prepares them for all the functions. A4 has the address of the
+; REGISTERS AND CELLS. START_PACK5 prepares them for all the functions. A4 has the address of the
 ; destination, D4 that of the source, and D5 that of source 2. D3 is the operation code. D1 and D2
 ; have the classes of the operands. The frame has 6 cells for temporary values: the integers I and J
 ; and the extended numbers W, X, Y and Z.
 ;
-; THE LOCK. ElemsStart locks the package with _HLock, and RESULTDELIVERED puts the lock state from
+; THE LOCK. START_PACK5 locks the package with _HLock, and RESULTDELIVERED puts the lock state from
 ; before back with _HSetState. This is necessary only for a package from a file.
 ;
-; EXCEPTIONS. ElemsStart saves the environment of the caller and sets it to 0. Thus the steps give
+; EXCEPTIONS. START_PACK5 saves the environment of the caller and sets it to 0. Thus the steps give
 ; extended results. At the end, RESULTDELIVERED puts the environment back and adds the flags. Only
 ; there can an exception call the halt procedure, except for a signaling NaN as an operand. CLASSIFY
-; can call it for this NaN, before ElemsStart saves the environment. The steps can set flags that
+; can call it for this NaN, before START_PACK5 saves the environment. The steps can set flags that
 ; are not correct for the result. For this, the package has small routines that clear, set or test a
 ; flag: CLEARUFLOW, FORCEINEXACT, TESTOFLOW and others.
 ;
@@ -78,12 +78,12 @@
 ; Apple: Toolbox/SANE/881Elems68K1.a:138-150, Toolbox/SANE/Elems881.a
 ;---------------------------------------------------------------------------------------------------
 _PACK_5_:
-        BRA.S     ElemsStart
+        BRA.S     START_PACK5
         DC.W      0                             ; the standard header of a code resource: flags
         DC.L      'PACK'                        ; type
         DC.W      5                             ; ID
         DC.B      $00,$06                       ; version 6
-ElemsStart:
+START_PACK5:
         LINK.W    A6,#-elLock
         MOVEM.L   D0-A4,-(SP)
         MOVEQ     #0,D3
@@ -101,34 +101,34 @@ ElemsStart:
         MOVEA.L   (A0)+,A4                      ; destination
         MOVE.L    (A0),D4                       ; source
         BTST      #OP3ADRS,D3
-        BNE.S     _PACK_5_.three                ; 3 operands
+        BNE.S     _PACK_5_.HAVESRC2             ; 3 operands
         ; Two operands.
         MOVE.L    (A3),(A0)                     ; the return address replaces the address of the source
         MOVE.W    #KI2ADRS,(A3)                 ; the distance to it, from the old return address
         MOVE.L    A4,D5                         ; there is no source 2
         MOVEQ     #$F,D2                        ; a class that is not a NaN
         CMPI.W    #OPXPWRI,D3                   ; FOXPWRI: the source is an integer, not an extended number
-        BEQ.S     _PACK_5_.srcDone
-_PACK_5_.classSrc:
+        BEQ.S     _PACK_5_.CLASSSKIP
+_PACK_5_.CLASSCOM:
         MOVEA.L   D4,A0
         BSR.S     CLASSIFY
         MOVE.W    D0,D2                         ; D2 = class of the source
-_PACK_5_.srcDone:
+_PACK_5_.CLASSSKIP:
         BRA.S     CLASSDSTORSRC2
         ; Three operands: Compound and Annuity.
-_PACK_5_.three:
+_PACK_5_.HAVESRC2:
         ADDQ.L    #4,A0
         MOVE.L    (A0),D5                       ; source 2
         MOVE.L    (A3),(A0)                     ; the return address replaces its address
         MOVE.W    #KI3ADRS,(A3)
-        BRA.S     _PACK_5_.classSrc
+        BRA.S     _PACK_5_.CLASSCOM
 
 ;---------------------------------------------------------------------------------------------------
 ; CLASSIFY                                                                                  $02849C
 ;
 ; Finds the class of an extended number.
 ;
-; The code after the subroutine is the other part of ElemsStart. It has the functions with one
+; The code after the subroutine is the other part of START_PACK5. It has the functions with one
 ; operand, the test for NaNs, and the jump to the operation.
 ;
 ; In:    A0.L  address of the number
@@ -171,7 +171,7 @@ CLASSDSTORSRC2:
         ; result can have the address of the source. Then the copy replaces the NaN, and the
         ; result is 2 * r.
         SUBQ.B    #FCINF,D2
-        BGE.S     CLASSIFY.srcOK                ; the source is not a NaN
+        BGE.S     CLASSIFY.NOT2NANS             ; the source is not a NaN
         MOVEA.L   D5,A0
         MOVEA.L   A4,A1
         BSR.S     A0TOA1
@@ -179,16 +179,16 @@ CLASSDSTORSRC2:
         PEA       (A4)
         CLR.W     -(SP)                         ; FOADD
         _FP68K
-        BRA.S     CLASSIFY.toEnd
+        BRA.S     CLASSIFY.NANEXIT
         ; Only the other operand is a NaN: copy it. PACK 4 only moves the bytes ($02989A).
-CLASSIFY.srcOK:
+CLASSIFY.NOT2NANS:
         SUBQ.B    #FCINF,D1
         BGE.S     CLASSIFY.liftoff              ; no NaN
         MOVE.L    D5,-(SP)
         PEA       (A4)
         MOVE.W    #FOZ2X,-(SP)
         _FP68K
-CLASSIFY.toEnd:
+CLASSIFY.NANEXIT:
         BRA.W     RESULTDELIVERED
         ; Jump to the operation. The low byte of the code is the index into the table.
 CLASSIFY.liftoff:
@@ -265,13 +265,13 @@ POLYEVAL:
         SUBQ.L    #2,A2                         ; A2 as before
         MOVE.L    (A2),-(SP)
         FMOVE.X   (SP)+,FP1                     ; FP1 = x
-POLYEVAL.loop:
+POLYEVAL.POLYLOOP:
         FMUL.X    FP1,FP0                       ; * x
         ; The FADD does not change the condition codes of the processor. Thus the branch uses the
         ; result of the SUBQ.
         SUBQ.W    #1,D0
         FADD.X    (A1)+,FP0                     ; + the next one
-        BGT.S     POLYEVAL.loop
+        BGT.S     POLYEVAL.POLYLOOP
         ; The result in the 10 bytes of SANE.
         FMOVE.X   FP0,-(SP)
         MOVE.W    (SP)+,(A0)+                   ; the sign and the exponent
@@ -526,7 +526,7 @@ SCALBXX:
         MOVE.W    (A1),-(A3)
         BCLR      #7,(A3)                       ; Y = |power|
         BSR.S     VSMAXINT
-        BGE.S     SCALBXX.second                ; not more than 32767: one step
+        BGE.S     SCALBXX.SKIPFIRSTSCALB        ; not more than 32767: one step
         PEA       FPKMAXINT(PC)
         PEA       (A3)
         MOVE.W    #FOSUB,-(SP)                  ; Y = Y - 32767
@@ -536,7 +536,7 @@ SCALBXX:
         NEG.W     -elCellJ(A6)
 SCALBXX.first:
         BSR.S     SCALEINT                      ; step 1: 32767 or -32767
-SCALBXX.second:
+SCALBXX.SKIPFIRSTSCALB:
         BSR.S     VSMAXINT
         BGE.S     SCALBXX.rest
         PEA       FPKMAXINT(PC)                 ; more than 32767 again: use 32767
@@ -588,21 +588,21 @@ VSMAXINT:
         RTS
 LOGTOP:
         SUBQ.B    #1,D1
-        BPL.S     VSMAXINT.finite               ; x is not infinity
+        BPL.S     VSMAXINT.LOGFINITE            ; x is not infinity
         TST.W     D1
         BPL.W     PINFSTUFF                     ; +infinity
-VSMAXINT.error:
+VSMAXINT.LOGERROR:
         MOVEQ     #NANLOG,D0
         BRA.W     ERRORNAN
-VSMAXINT.finite:
+VSMAXINT.LOGFINITE:
         BTST      #elBit1PlusX,D3
-        BNE.S     VSMAXINT.onePlus
+        BNE.S     VSMAXINT.LOG1PLUSX
         TST.B     D1                            ; log(x): is x 0?
         BEQ.S     VSMAXINT.logZero
         TST.W     D1                            ; the sign
-        BMI.S     VSMAXINT.error
-        BRA.S     VSMAXINT.general
-VSMAXINT.onePlus:
+        BMI.S     VSMAXINT.LOGERROR
+        BRA.S     VSMAXINT.LOG2R
+VSMAXINT.LOG1PLUSX:
         TST.B     D1
         BEQ.W     RESULTDELIVERED               ; log(1 + 0) = 0: x is the result
         ; Compare -1 with x.
@@ -610,7 +610,7 @@ VSMAXINT.onePlus:
         PEA       FPKM1(PC)                     ; -1.0
         MOVE.W    #FOCMP,-(SP)
         _FP68K
-        BHI.S     VSMAXINT.error                ; x is less than -1
+        BHI.S     VSMAXINT.LOGERROR             ; x is less than -1
         BCS.S     VSMAXINT.calc1x               ; x is more than -1
 VSMAXINT.logZero:
         BRA.W     DIVM0STUFF
@@ -628,19 +628,19 @@ VSMAXINT.calc1x:
         PEA       (A4)
         MOVE.W    #FOCMP,-(SP)
         _FP68K
-        BLE.S     VSMAXINT.general              ; 1 + x is too small
+        BLE.S     VSMAXINT.LOG2R                ; 1 + x is too small
         PEA       (A4)
         PEA       FPKSQRT2(PC)                  ; the square root of 2
         MOVE.W    #FOCMP,-(SP)
         _FP68K
-        BLS.S     VSMAXINT.general              ; 1 + x is too large
+        BLS.S     VSMAXINT.LOG2R                ; 1 + x is too large
         MOVEA.L   A1,A0
         MOVEA.L   A4,A1
         BSR.W     A0TOA1                        ; the initial x again
         BSR.W     LOGAPPROX
         BRA.W     VSMAXINT.final
         ; log2(t) = L + log2(q), where t = 2^L * q, and q is between the square roots of 1/2 and 2.
-VSMAXINT.general:
+VSMAXINT.LOG2R:
         MOVEA.L   A4,A0
         LEA       -elCellW(A6),A1
         BSR.W     A0TOA1
@@ -707,16 +707,16 @@ LOGAPPROX:
         NEG.W     D0
 LOGAPPROX.class:
         SUBQ.W    #FCZERO,D0
-        BNE.S     LOGAPPROX.notZero
+        BNE.S     LOGAPPROX.LANONZERO
         RTS                                     ; s = 0
-LOGAPPROX.notZero:
+LOGAPPROX.LANONZERO:
         SUBQ.W    #1,D0                         ; FCNORM?
-        BEQ.S     LOGAPPROX.normal
+        BEQ.S     LOGAPPROX.LANORMAL
         ; A denormal number: log2(1 + s) = s / ln(2) is accurate, and the polynomials are not.
         PEA       FPKLOGE2(PC)                  ; ln(2)
         BSR.W     FORCEUFLOW
-        BRA.S     LOGAPPROX.divide
-LOGAPPROX.normal:
+        BRA.S     LOGAPPROX.LAFINI
+LOGAPPROX.LANORMAL:
         MOVEA.L   A4,A0
         LEA       -elCellX(A6),A1               ; X = s
         BSR.W     A0TOA1
@@ -749,8 +749,8 @@ LOGAPPROX.normal:
         BSR.W     POLYEVAL                      ; Y = Q(r * r)
         BSR.W     CLEARUFLOW                    ; an underflow in these steps is not important
         PEA       -elCellY(A6)
-LOGAPPROX.divide:
-        PEA       (A4)
+LOGAPPROX.LAFINI:
+        PEA       (A4)                          ; the last step: divide
         MOVE.W    #FODIV,-(SP)
         _FP68K
         BSR.W     FORCEINEXACT
@@ -796,26 +796,26 @@ RESULTDELIVERED:
         _HSetState
         MOVEM.L   (SP)+,D0-A4
         UNLK      A6
-        ADDA.W    (SP),SP                       ; ElemsStart put the distance to the return address here
+        ADDA.W    (SP),SP                       ; START_PACK5 put the distance to the return address here
         RTS
 EXPTOP:
         ; The operations e^x and 2^x. 2^x = 2^k * 2^f, where k is an integer and f is the fraction.
         ; And e^x = 2^(x / ln(2)). Special values: 1 for 0, +0 for -infinity.
         SUBQ.B    #1,D1
         BEQ.S     P1STUFF                       ; x = 0: the result is 1
-        BGT.S     LOGAPPROX.number              ; a number
+        BGT.S     LOGAPPROX.EXPNONZERO          ; a number
         TST.W     D1
         BMI.S     P0STUFF                       ; -infinity
         BRA.S     RESULTDELIVERED               ; +infinity is the result
-LOGAPPROX.number:
+LOGAPPROX.EXPNONZERO:
         BTST      #elBitBase2,D3
-        BEQ.S     LOGAPPROX.baseE
+        BEQ.S     LOGAPPROX.EXPR
         BSR.S     SPLIT2                        ; 2^x
-        BRA.S     LOGAPPROX.approx
-LOGAPPROX.baseE:
-        BSR.W     ELSPLIT
+        BRA.S     LOGAPPROX.EXPROOT
+LOGAPPROX.EXPR:
+        BSR.W     SPLIT
         BSR.W     TESTOFLOW
-        BEQ.S     LOGAPPROX.approx              ; no overflow
+        BEQ.S     LOGAPPROX.EXPROOT             ; no overflow
         ; x / ln(2) is too large for an extended number. The result is +infinity, or +0 with
         ; Underflow for a negative x. For a smaller x, SCALBXX finds the overflow.
         BSR.W     FORCEINEXACT
@@ -825,7 +825,7 @@ LOGAPPROX.baseE:
         BSR.W     FORCEUFLOW
         BRA.W     P0STUFF
         ; EXPAPPROX gives 2^f - 1. Add 1, and then multiply by 2^k.
-LOGAPPROX.approx:
+LOGAPPROX.EXPROOT:
         BSR.W     EXPAPPROX
         PEA       FPK1(PC)                      ; 1.0
         PEA       (A4)
@@ -863,7 +863,7 @@ SPLIT2:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; ELSPLIT                                                                                   $028894
+; SPLIT                                                                                     $028894
 ;
 ; Divides a number t for base e: t = k * ln(2) + f. The operation Remainder gives f without an
 ; error. A simple division by ln(2) first loses accuracy for a large t.
@@ -876,11 +876,11 @@ SPLIT2:
 ;        (A4)  f / ln(2)
 ;        Overflow is 1 if t / ln(2) is too large for an extended number
 ; Uses:  D0, A0, A1, FP0
-; Name:  ours (Apple: SPLIT, Elems68K2.a:125)
+; Name:  Apple, Elems68K2.a:125
 ; Apple: Toolbox/SANE/Elems68K2.a:125-148
 ;        Toolbox/SANE/Elems68K2.a:154-243 (EXP1TOP)
 ;---------------------------------------------------------------------------------------------------
-ELSPLIT:
+SPLIT:
         MOVEA.L   A4,A0
         LEA       -elCellW(A6),A1               ; W = t
         BSR.W     A0TOA1
@@ -908,48 +908,48 @@ EXP1TOP:
         ; The operations e^x - 1 and 2^x - 1. They give an accurate result for a small x, where e^x
         ; is near 1. Special values: x for 0 and +infinity, -1 for -infinity.
         SUBQ.B    #1,D1
-        BGT.S     ELSPLIT.number                ; a number, not 0
-        BEQ.W     ELSPLIT.sameX                 ; 0
+        BGT.S     SPLIT.EXP1FINITE              ; a number, not 0
+        BEQ.W     SPLIT.EXPEASY                 ; 0
         TST.W     D1
         BMI.W     M1STUFF                       ; -infinity
-ELSPLIT.sameX:
+SPLIT.EXPEASY:
         BRA.W     RESULTDELIVERED
-ELSPLIT.number:
+SPLIT.EXP1FINITE:
         SUBQ.B    #1,D1                         ; D1 = 0 for a normal number, 1 for a denormal number
         BTST      #elBitBase2,D3
-        BEQ.S     ELSPLIT.baseE                 ; base e
+        BEQ.S     SPLIT.EXP1R                   ; base e
         TST.B     D1
-        BEQ.S     ELSPLIT.base2                 ; normal
+        BEQ.S     SPLIT.EXP21RNORM              ; normal
         ; A denormal x: 2^x - 1 is x * ln(2), and e^x - 1 is x.
         PEA       FPKLOGE2(PC)                  ; ln(2)
         PEA       (A4)
         MOVE.W    #FOMUL,-(SP)
         _FP68K
-ELSPLIT.tiny:
-        BSR.W     FORCEUFLOW
+SPLIT.EXP1OUT:
+        BSR.W     FORCEUFLOW                    ; x is very small
         BSR.W     FORCEINEXACT
-        BRA.S     ELSPLIT.done
-ELSPLIT.base2:
-        BSR.W     SPLIT2
-        BRA.S     ELSPLIT.root
-ELSPLIT.baseE:
-        TST.B     D1
-        BNE.S     ELSPLIT.tiny                  ; denormal
-        BSR.S     ELSPLIT
+        BRA.S     SPLIT.EXP1RDONE
+SPLIT.EXP21RNORM:
+        BSR.W     SPLIT2                        ; base 2
+        BRA.S     SPLIT.EXP1ROOT
+SPLIT.EXP1R:
+        TST.B     D1                            ; base e
+        BNE.S     SPLIT.EXP1OUT                 ; denormal
+        BSR.S     SPLIT
         BSR.W     TESTOFLOW
-        BEQ.S     ELSPLIT.root                  ; no overflow
+        BEQ.S     SPLIT.EXP1ROOT                ; no overflow
         BSR.W     FORCEINEXACT
         TST.W     D1
         BPL.W     PINFSTUFF                     ; +infinity
         BSR.W     CLEAROFLOW
         BRA.W     M1STUFF                       ; -1
-ELSPLIT.root:
+SPLIT.EXP1ROOT:
         BSR.W     EXPAPPROX                     ; 2^f - 1
         PEA       FPK0(PC)                      ; 0
         PEA       -elCellW(A6)
         MOVE.W    #FOCMP,-(SP)
         _FP68K
-        BEQ.S     ELSPLIT.done                  ; k = 0: this is the result
+        BEQ.S     SPLIT.EXP1RDONE               ; k = 0: this is the result
         ; ((2^f - 1) + 1) * 2^k - 1
         PEA       FPK1(PC)                      ; 1.0
         PEA       (A4)
@@ -963,7 +963,7 @@ ELSPLIT.root:
         MOVE.W    #FOSUB,-(SP)
         _FP68K
         BSR.W     CLEARUFLOW
-ELSPLIT.done:
+SPLIT.EXP1RDONE:
         BRA.W     RESULTDELIVERED
 
 ;---------------------------------------------------------------------------------------------------
@@ -986,10 +986,10 @@ EXPAPPROX:
         PEA       (A4)
         MOVE.W    #FOCMP,-(SP)
         _FP68K
-        BNE.S     EXPAPPROX.calc
+        BNE.S     EXPAPPROX.EXPHARD
         RTS                                     ; t = 0: the result is 0
-EXPAPPROX.calc:
-        LEA       -elCellY(A6),A1
+EXPAPPROX.EXPHARD:
+        LEA       -elCellY(A6),A1               ; t is not 0
         MOVEA.L   A4,A0
         BSR.W     A0TOA1
         PEA       (A1)
@@ -1028,7 +1028,7 @@ XPWRITOP:
         MOVE.W    (A0),D2                       ; D2 = i
         BEQ.W     P1STUFF                       ; x^0 = 1 for each x but a NaN, also for 0 and infinity
         SUBQ.B    #1,D1
-        BGT.S     EXPAPPROX.number              ; a number, not 0
+        BGT.S     EXPAPPROX.FINPWRI             ; a number, not 0
         ; x is 0 or infinity. If i is odd, the sign of x stays. ASR puts the low bit of i into C and
         ; X, and BCLR does not change X. Thus ADDX makes the initial i again and sets the condition
         ; codes.
@@ -1039,26 +1039,26 @@ EXPAPPROX.sign:
         ADDX.W    D2,D2
         BPL.W     RESULTDELIVERED               ; i is positive: x is the result
         TST.B     D1
-        BPL.S     EXPAPPROX.zeroNeg             ; x = 0
+        BPL.S     EXPAPPROX.ZPWRNEG             ; x = 0
         TST.B     (A4)
         BPL.W     P0STUFF                       ; +infinity^negative = +0
         BRA.W     M0STUFF                       ; -infinity^negative = -0
-EXPAPPROX.zeroNeg:
-        TST.B     (A4)
+EXPAPPROX.ZPWRNEG:
+        TST.B     (A4)                          ; 0 with a negative power
         BPL.W     DIVP0STUFF                    ; +0^negative = +infinity
         BRA.W     DIVM0STUFF                    ; -0^negative = -infinity
-EXPAPPROX.number:
+EXPAPPROX.FINPWRI:
         MOVE.W    D2,D0
         BPL.S     EXPAPPROX.size
         NEG.W     D0
 EXPAPPROX.size:
         CMPI.W    #elSmallExp,D0
-        BHI.S     EXPAPPROX.large
+        BHI.S     EXPAPPROX.XPWRBIG
         BSR.S     XPWRK                         ; multiply
         BRA.W     RESULTDELIVERED
         ; A large i: use the logarithm. XPWRY operates only for a positive x. Thus the code removes
         ; the sign and sets it again if i is odd.
-EXPAPPROX.large:
+EXPAPPROX.XPWRBIG:
         MOVE.W    (A4),-(SP)                    ; the sign of x
         BCLR      #7,(A4)
         MOVE.L    D4,-(SP)                      ; address of i
@@ -1096,25 +1096,25 @@ XPWRK:
         BSR.W     A0TOA1
         BSR.S     XPWRKLOOP                     ; W = x^|i|
         TST.W     D2
-        BMI.S     XPWRK.negative                ; i is negative
-XPWRK.store:
+        BMI.S     XPWRK.XPWRKDIV                ; i is negative
+XPWRK.XPWRKSTORE:
         MOVEA.L   A1,A0                         ; W is the result
         MOVEA.L   A4,A1
         BRA.W     A0TOA1
-XPWRK.negative:
+XPWRK.XPWRKDIV:
         LEA       FPK1(PC),A0                   ; 1.0
         LEA       (A4),A1
         BSR.W     A0TOA1
         BSR.W     TESTUFLOW
-        BNE.S     XPWRK.again                   ; underflow
+        BNE.S     XPWRK.XPWRKCLEAR              ; underflow
         BSR.W     TESTOFLOW
-        BNE.S     XPWRK.again                   ; overflow
+        BNE.S     XPWRK.XPWRKCLEAR              ; overflow
         PEA       -elCellW(A6)
         PEA       (A4)
         MOVE.W    #FODIV,-(SP)                  ; 1 / x^|i|
         _FP68K
         RTS
-XPWRK.again:
+XPWRK.XPWRKCLEAR:
         BSR.W     CLEAROFLOW                    ; ignore the exceptions until here
         BSR.W     CLEARUFLOW
         PEA       -elCellX(A6)
@@ -1126,7 +1126,7 @@ XPWRK.again:
         NEG.W     D0
 XPWRK.size:
         BSR.S     XPWRKLOOP
-        BRA.S     XPWRK.store
+        BRA.S     XPWRK.XPWRKSTORE
 
 ;---------------------------------------------------------------------------------------------------
 ; XPWRKLOOP                                                                                 $028AAA
@@ -1146,22 +1146,22 @@ XPWRKLOOP:
         LEA       FPK1(PC),A0                   ; 1.0
         LEA       -elCellW(A6),A1
         BSR.W     A0TOA1
-        BRA.S     XPWRKLOOP.bit
-XPWRKLOOP.square:
-        PEA       (A4)
+        BRA.S     XPWRKLOOP.XKLPENTRY
+XPWRKLOOP.XKLPTOP:
+        PEA       (A4)                          ; the next square
         PEA       (A4)
         MOVE.W    #FOMUL,-(SP)
         _FP68K
-XPWRKLOOP.bit:
+XPWRKLOOP.XKLPENTRY:
         LSR.W     #1,D0                         ; the next bit of n
-        BCC.S     XPWRKLOOP.more                ; 0
+        BCC.S     XPWRKLOOP.XKLPSKIP            ; 0
         PEA       (A4)
         PEA       (A1)
         MOVE.W    #FOMUL,-(SP)
         _FP68K
-XPWRKLOOP.more:
+XPWRKLOOP.XKLPSKIP:
         TST.W     D0
-        BNE.S     XPWRKLOOP.square
+        BNE.S     XPWRKLOOP.XKLPTOP
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1202,21 +1202,21 @@ XPWRYTOP:
         ; class codes less FCINF: the low byte is 0 = infinity, 1 = zero, 2 = normal, 3 = denormal.
         ; Bit 15 is the sign. D1 is for x = (A4), D2 for y = (D4). See Elems68K2.a:505-570.
         TST.W     D1
-        BMI.S     XPWRY.negative                ; x is negative, or -0
+        BMI.S     XPWRY.NEGPWRY                 ; x is negative, or -0
         BSR.W     XPWRYCOM
         BRA.W     RESULTDELIVERED               ; end of the package
 XPWRY9ERR:
         ; The error exit of XPWRYCOM. That code is a subroutine, and this exit does not return to
         ; its caller. Thus it removes the return address first.
         ADDQ.L    #4,SP
-XPWRY.notDefined:
+XPWRY.XPWRYERR:
         BSR.W     CLEARINEXACT                  ; the error is Invalid only, not Inexact
         MOVEQ     #NANPOWER,D0
         BRA.W     ERRORNAN                      ; the result is a NaN with this code
         ; x is negative: the power has a value only if y is an integer.
-XPWRY.negative:
+XPWRY.NEGPWRY:
         TST.B     D2
-        BEQ.S     XPWRY.notDefined              ; y = infinity: error
+        BEQ.S     XPWRY.XPWRYERR                ; y = infinity: error
         MOVEA.L   D4,A0
         LEA       -elCellW(A6),A1
         BSR.W     A0TOA1                        ; cell W = y
@@ -1224,7 +1224,7 @@ XPWRY.negative:
         MOVE.W    #FORTI,-(SP)
         _FP68K                                  ; W = the nearest integer
         BSR.W     TESTINEXACT                   ; did this change W?
-        BNE.S     XPWRY.notDefined              ; yes, y is not an integer: error
+        BNE.S     XPWRY.XPWRYERR                ; yes, y is not an integer: error
         ; Is y odd? Divide it by 2 and make an integer from it again. If this sets the Inexact flag,
         ; y is odd. Keep the flags in cell J, because the next steps change them.
         PEA       FPK2(PC)
@@ -1270,7 +1270,7 @@ XPWRY.done:
 ;---------------------------------------------------------------------------------------------------
 XPWRYCOM:
         SUBQ.B    #1,D1                         ; -1 = infinity, 0 = zero, 1 or 2 = other number
-        BNE.S     XPWRYCOM.notZero              ; not 0^y
+        BNE.S     XPWRYCOM.NONPWRY              ; not 0^y
         SUBQ.B    #1,D2
         BEQ.S     XPWRY9ERR                     ; 0^0: error
         TST.W     D2
@@ -1283,14 +1283,14 @@ XPWRYCOM.zero:
 XPWRYCOM.store:
         MOVEA.L   A4,A1
         BRA.W     A0TOA1                        ; copy the constant and return
-XPWRYCOM.notZero:
-        BPL.S     XPWRYCOM.finite               ; x is not infinity
+XPWRYCOM.NONPWRY:
+        BPL.S     XPWRYCOM.FINPWRY              ; x is not infinity
         SUBQ.B    #1,D2
-        BNE.S     XPWRYCOM.general              ; infinity^y, y not zero
+        BNE.S     XPWRYCOM.XPWRYOK              ; infinity^y, y not zero
         BRA.W     XPWRY9ERR                     ; infinity^0: error
-XPWRYCOM.finite:
+XPWRYCOM.FINPWRY:
         SUBQ.B    #1,D2
-        BPL.S     XPWRYCOM.general              ; y is not infinity
+        BPL.S     XPWRYCOM.XPWRYOK              ; y is not infinity
         PEA       FPK1(PC)
         PEA       (A4)
         MOVE.W    #FOCMP,-(SP)
@@ -1298,7 +1298,7 @@ XPWRYCOM.finite:
         BEQ.W     XPWRY9ERR                     ; 1^infinity: error
         ; Is y a small integer? Convert it to a 16-bit integer. Invalid shows that y is too large,
         ; and Inexact that y has a fraction.
-XPWRYCOM.general:
+XPWRYCOM.XPWRYOK:
         MOVE.W    D2,D6                         ; keep the class of y: -1 = infinity
         MOVE.L    D4,-(SP)
         PEA       -elCellI(A6)
@@ -1310,7 +1310,7 @@ XPWRYCOM.general:
         BSR.W     TESTINEXACT
         SNE       D1
         OR.B      D1,D7                         ; too large, or not an integer
-        BNE.S     XPWRYCOM.useLog               ; use the logarithm
+        BNE.S     XPWRYCOM.XPWRYHARD            ; use the logarithm
         MOVE.W    -elCellI(A6),D2
         MOVE.W    D2,D0                         ; D2 = the power with its sign, D0 = its size
         BPL.S     XPWRYCOM.size
@@ -1321,7 +1321,7 @@ XPWRYCOM.size:
         ; includes the sign, and NEG does not change -32768. Thus a power of -32768 also goes there.
         ; The result is correct, because that routine uses D0 as an unsigned number.
         BLE.W     XPWRK
-XPWRYCOM.useLog:
+XPWRYCOM.XPWRYHARD:
         BSR.W     CLEARINEXACT                  ; the flag from the test of y
         BSR.W     XPWRY                         ; 2^(y * log2(x))
         TST.B     D6
@@ -1334,29 +1334,29 @@ COMPOUNDTOP:
         MOVE.L    D5,-(SP)
         MOVE.W    #FOCMP,-(SP)
         _FP68K                                  ; compare r with -1
-        BLT.W     XPWRYCOM.cmpBadRate           ; r < -1: error
-        BGT.W     XPWRYCOM.cmpAbove
+        BLT.W     XPWRYCOM.ERRFINAN             ; r < -1: error
+        BGT.W     XPWRYCOM.CMPGTM1
         SUBQ.B    #1,D2
-        BNE.S     XPWRYCOM.cmpZeroBase          ; r = -1 and n is not 0
-XPWRYCOM.cmpOne:
+        BNE.S     XPWRYCOM.CMPM1N               ; r = -1 and n is not 0
+XPWRYCOM.CMPTOZERO:
         BRA.W     P1STUFF                       ; base^0 = 1
-XPWRYCOM.cmpZeroBase:
+XPWRYCOM.CMPM1N:
         MOVEA.L   D4,A0
         TST.B     (A0)                          ; sign of n
         BMI.W     DIVP0STUFF                    ; 0^negative = infinity, Divide-by-zero
-XPWRYCOM.cmpZero:
+XPWRYCOM.CMPZERO:
         BRA.W     P0STUFF                       ; 0^positive = 0
         ; r is more than -1. Look at n, and then at r if n is infinity.
-XPWRYCOM.cmpAbove:
+XPWRYCOM.CMPGTM1:
         SUBQ.B    #1,D2
-        BEQ.S     XPWRYCOM.cmpOne               ; n = 0
-        BGT.S     XPWRYCOM.cmpFinite            ; n is not infinity
+        BEQ.S     XPWRYCOM.CMPTOZERO            ; n = 0
+        BGT.S     XPWRYCOM.CMPTOFIN             ; n is not infinity
         SUBQ.B    #1,D1                         ; n = infinity: is r = 0?
-        BEQ.S     XPWRYCOM.cmpBadRate           ; 1^infinity: error
+        BEQ.S     XPWRYCOM.ERRFINAN             ; 1^infinity: error
         EOR.W     D2,D1                         ; the sign bits of r and n
-        BMI.S     XPWRYCOM.cmpZero              ; they are different: 0
+        BMI.S     XPWRYCOM.CMPZERO              ; they are different: 0
         BRA.W     PINFSTUFF                     ; the same: +infinity
-XPWRYCOM.cmpFinite:
+XPWRYCOM.CMPTOFIN:
         LEA       -elCellX(A6),A1
         MOVEA.L   D5,A0
         BSR.W     A0TOA1                        ; cell X = r
@@ -1366,7 +1366,7 @@ XPWRYCOM.cmpFinite:
         MOVE.W    (A1),D0                       ; sign and exponent of r
         BCLR      #$F,D0
         CMPI.W    #$3F7F,D0
-        BLT.S     XPWRYCOM.cmpTiny              ; r is very small
+        BLT.S     XPWRYCOM.cmpbasee             ; r is very small
         PEA       (A1)
         MOVE.W    #FOLOG21X,-(SP)
         BSR.W     _PACK_5_                      ; X = log2(1 + r)
@@ -1376,22 +1376,22 @@ XPWRYCOM.cmpFinite:
         _FP68K                                  ; X = n * log2(1 + r)
         PEA       (A1)
         MOVE.W    #FOEXP2X,-(SP)                ; then 2^X
-        BRA.S     XPWRYCOM.cmpPower
-XPWRYCOM.cmpTiny:
-        MOVE.L    D4,-(SP)
+        BRA.S     XPWRYCOM.cmpresult
+XPWRYCOM.cmpbasee:
+        MOVE.L    D4,-(SP)                      ; a very small r
         PEA       (A1)
         MOVE.W    #FOMUL,-(SP)
         _FP68K                                  ; X = n * r
         PEA       (A1)
         MOVE.W    #FOEXPX,-(SP)                 ; then e^X
-XPWRYCOM.cmpPower:
+XPWRYCOM.cmpresult:
         BSR.W     CLEARUFLOW                    ; an underflow before this step has no effect on the result
         BSR.W     _PACK_5_                      ; X = the result
         MOVEA.L   A1,A0
         MOVEA.L   A4,A1
         BSR.W     A0TOA1
         BRA.W     RESULTDELIVERED               ; end of the package
-XPWRYCOM.cmpBadRate:
+XPWRYCOM.ERRFINAN:
         MOVEQ     #NANFINAN,D0
         BRA.W     ERRORNAN                      ; the result is a NaN with this code
 ANNUITYTOP:
@@ -1402,46 +1402,46 @@ ANNUITYTOP:
         MOVE.L    D5,-(SP)
         MOVE.W    #FOCMP,-(SP)
         _FP68K                                  ; compare r with -1
-        BLT.S     XPWRYCOM.cmpBadRate           ; r < -1: error
-        BNE.S     XPWRYCOM.annAbove             ; r > -1
+        BLT.S     XPWRYCOM.ERRFINAN             ; r < -1: error
+        BNE.S     XPWRYCOM.ANNOK                ; r > -1
         SUBQ.B    #1,D2
-        BEQ.S     XPWRYCOM.annZero              ; r = -1 and n = 0: 0
+        BEQ.S     XPWRYCOM.ANN0                 ; r = -1 and n = 0: 0
         TST.W     D2
         BPL.W     DIVP0STUFF                    ; r = -1, n positive: infinity, Divide-by-zero
-XPWRYCOM.annMinusOne:
+XPWRYCOM.ANNM1:
         BRA.W     M1STUFF                       ; r = -1, n negative: -1
-XPWRYCOM.annAbove:
+XPWRYCOM.ANNOK:
         SUBQ.B    #1,D2
-        BNE.S     XPWRYCOM.annNNotZero          ; n is not 0
-XPWRYCOM.annZero:
+        BNE.S     XPWRYCOM.ANNXN                ; n is not 0
+XPWRYCOM.ANN0:
         BRA.W     P0STUFF
-XPWRYCOM.annNNotZero:
+XPWRYCOM.ANNXN:
         SUBQ.B    #1,D1
-        BGT.S     XPWRYCOM.annFinite            ; r is not infinity and not 0
-        BLT.S     XPWRYCOM.annInfRate           ; r = +infinity
+        BGT.S     XPWRYCOM.ANNROK               ; r is not infinity and not 0
+        BLT.S     XPWRYCOM.ANNRINF              ; r = +infinity
         ; The limit for r = 0 is n. The code also comes here when n is infinity and its sign is
         ; different from that of r. The result is then this infinity.
-XPWRYCOM.annGiveN:
+XPWRYCOM.ANNSRC:
         MOVEA.L   A4,A1
         MOVEA.L   D4,A0
         BSR.W     A0TOA1                        ; result = n
         BRA.W     RESULTDELIVERED
-XPWRYCOM.annInfRate:
+XPWRYCOM.ANNRINF:
         TST.W     D2
-        BPL.S     XPWRYCOM.annZero              ; n positive: 0
+        BPL.S     XPWRYCOM.ANN0                 ; n positive: 0
         ; r is +infinity and n is negative: the result is near -(r^(-n - 1)). Compare n with -1.
         PEA       FPKM1(PC)
         MOVE.L    D4,-(SP)
         MOVE.W    #FOCMP,-(SP)
         _FP68K
-        BEQ.S     XPWRYCOM.annMinusOne          ; n = -1: -1
+        BEQ.S     XPWRYCOM.ANNM1                ; n = -1: -1
         BGT.W     M0STUFF                       ; n more than -1: -0
         BRA.W     MINFSTUFF                     ; n less than -1: -infinity
-XPWRYCOM.annFinite:
-        TST.B     D2
-        BPL.S     XPWRYCOM.annGeneral           ; n is not infinity
+XPWRYCOM.ANNROK:
+        TST.B     D2                            ; the rate is not infinity
+        BPL.S     XPWRYCOM.ANNDOIT              ; n is not infinity
         EOR.W     D2,D1
-        BMI.S     XPWRYCOM.annGiveN             ; n = infinity with a different sign: result = n
+        BMI.S     XPWRYCOM.ANNSRC               ; n = infinity with a different sign: result = n
         ; n is infinity with the sign of r. Then (1 + r)^-n is 0, and the result is 1 / r.
         MOVEA.L   D5,A0
         LEA       -elCellX(A6),A1
@@ -1456,14 +1456,14 @@ XPWRYCOM.annFinite:
         BRA.W     RESULTDELIVERED
         ; The general method. As in Compound, the method for |r| less than 2^-128 uses ln(1 + r) =
         ; r.
-XPWRYCOM.annGeneral:
+XPWRYCOM.ANNDOIT:
         LEA       -elCellX(A6),A1
         MOVEA.L   D5,A0
         BSR.W     A0TOA1                        ; cell X = r
         MOVE.W    (A1),D0                       ; sign and exponent of r
         BCLR      #$F,D0
         CMPI.W    #$3F7F,D0
-        BLT.S     XPWRYCOM.annTiny              ; r is very small
+        BLT.S     XPWRYCOM.annbasee             ; r is very small
         PEA       (A1)
         MOVE.W    #FOLOG21X,-(SP)
         BSR.W     _PACK_5_                      ; X = log2(1 + r)
@@ -1476,13 +1476,13 @@ XPWRYCOM.annGeneral:
         BLT.S     XPWRYCOM.annSmall             ; no: the power is not very large
         MOVEA.L   D5,A0
         CMPI.W    #$407F,(A0)                   ; is r 2^128 or more?
-        BGE.S     XPWRYCOM.annLargeRate         ; yes: a special method prevents an overflow
+        BGE.S     XPWRYCOM.annspecial           ; yes: a special method prevents an overflow
 XPWRYCOM.annSmall:
         PEA       (A1)
         MOVE.W    #FOEXP21X,-(SP)               ; then 2^X - 1
         BRA.S     XPWRYCOM.annPower
-XPWRYCOM.annTiny:
-        MOVE.L    D4,-(SP)
+XPWRYCOM.annbasee:
+        MOVE.L    D4,-(SP)                      ; the rate is very small
         PEA       (A1)
         MOVE.W    #FOMUL,-(SP)
         _FP68K                                  ; X = n * r
@@ -1498,7 +1498,7 @@ XPWRYCOM.annPower:
         _FP68K                                  ; X = X / r
         ; The steps above can set flags that are not correct for the result. Clear Underflow and
         ; Overflow, then set them from the class of the result.
-XPWRYCOM.annSetFlags:
+XPWRYCOM.annclear:
         BSR.W     CLEARUFLOW
         BSR.W     CLEAROFLOW
         MOVEA.L   A1,A0
@@ -1506,19 +1506,19 @@ XPWRYCOM.annSetFlags:
         SUBQ.B    #FCINF,D0
         BNE.S     XPWRYCOM.annNotInf            ; not infinity
         BSR.W     FORCEOFLOW                    ; Overflow
-        BRA.S     XPWRYCOM.annStore
+        BRA.S     XPWRYCOM.ANNDOUT
 XPWRYCOM.annNotInf:
         SUBQ.B    #FCNORM-FCINF,D0
-        BEQ.S     XPWRYCOM.annStore             ; a normalized number: no flag
+        BEQ.S     XPWRYCOM.ANNDOUT              ; a normalized number: no flag
         BSR.W     FORCEUFLOW                    ; zero or denormal: Underflow
-XPWRYCOM.annStore:
+XPWRYCOM.ANNDOUT:
         LEA       -elCellX(A6),A0
         MOVEA.L   A4,A1
         BSR.W     A0TOA1                        ; result = X
         BRA.W     RESULTDELIVERED
         ; r is very large and (1 + r)^-n can overflow before the division by r. Here 1 + r is equal
         ; to r, and the 1 before the power has no effect. Thus the result is -(r^-(n + 1)).
-XPWRYCOM.annLargeRate:
+XPWRYCOM.annspecial:
         MOVEA.L   D5,A0
         BSR.W     A0TOA1                        ; cell X = r
         PEA       (A1)
@@ -1541,7 +1541,7 @@ XPWRYCOM.annLargeRate:
         MOVE.W    #FOEXP2X,-(SP)
         BSR.W     _PACK_5_                      ; X = r^-(n + 1)
         BCHG      #7,(A1)                       ; X = -X
-        BRA.S     XPWRYCOM.annSetFlags
+        BRA.S     XPWRYCOM.annclear
 SINTOP:
         ; The operation sin(x) (FOSINX), with x = (A4) and its class in D1. The code makes x
         ; smaller, into the range from -pi/4 to pi/4. D2 counts the quarter turns. An odd count uses
@@ -1551,7 +1551,7 @@ SINTOP:
         MOVEQ     #0,D2                         ; count of quarter turns
         SUBQ.B    #1,D1
         BEQ.W     RESULTDELIVERED               ; sin(0) = 0, with its sign
-XPWRYCOM.sinCos:
+XPWRYCOM.SINCOSCOM:
         BMI.W     ERRORNAN                      ; infinity: NaN
         BSR.S     TRIGREDUCTION                 ; x = the remainder, D2 = the count
         BTST      #0,D2
@@ -1589,7 +1589,7 @@ COSTOP:
         MOVEQ     #NANTRIG,D0
         MOVEQ     #1,D2                         ; start with one quarter turn
         SUBQ.B    #1,D1
-        BNE.S     XPWRYCOM.sinCos
+        BNE.S     XPWRYCOM.SINCOSCOM
         BRA.W     P1STUFF                       ; cos(0) = 1
 
 ;---------------------------------------------------------------------------------------------------
@@ -1727,7 +1727,7 @@ COSGUTS:
         PEA       (A2)
         MOVE.W    #FOCMP,-(SP)
         _FP68K                                  ; compare S with 1/4
-        BGT.S     COSGUTS.large
+        BGT.S     COSGUTS.CGBIG
         ; S is 1/4 or less: 1 - S/2 + R.
         PEA       FPKHALF(PC)
         PEA       (A2)
@@ -1745,7 +1745,7 @@ COSGUTS:
         _FP68K                                  ; result = 1 + X
         RTS
         ; S is more than 1/4: 7/8 - (Z/2 + (Z*Z/2 - R)).
-COSGUTS.large:
+COSGUTS.CGBIG:
         BCLR      #7,(A4)                       ; |x|: cos(-x) = cos(x)
         PEA       FPKHALF(PC)
         PEA       (A4)
@@ -1840,7 +1840,7 @@ TANGUTS:
         PEA       (A2)
         MOVE.W    #FOCMP,-(SP)
         _FP68K                                  ; compare S with 1/4
-        BGT.S     TANGUTS.large
+        BGT.S     TANGUTS.TGBIG
         ; S is 1/4 or less: x + (x*S/3 + R).
         PEA       FPK3(PC)
         PEA       (A1)
@@ -1850,9 +1850,9 @@ TANGUTS:
         PEA       (A0)
         CLR.W     -(SP)                         ; FOADD
         _FP68K                                  ; X = x*S/3 + R
-        BRA.S     TANGUTS.addX
+        BRA.S     TANGUTS.TGFIN
         ; S is more than 1/4: x + (S/4 + (S*(x - 3/4)/3 + R)).
-TANGUTS.large:
+TANGUTS.TGBIG:
         PEA       (A0)                          ; address of R, the source for the addition at $029018
         MOVEA.L   A4,A0
         LEA       -elCellY(A6),A1
@@ -1881,7 +1881,7 @@ TANGUTS.large:
         CLR.W     -(SP)                         ; FOADD
         _FP68K                                  ; Y = Y + S/4
         MOVEA.L   A1,A0
-TANGUTS.addX:
+TANGUTS.TGFIN:
         PEA       (A0)                          ; A0 = cell X or cell Y
         PEA       (A4)
         CLR.W     -(SP)                         ; FOADD
@@ -1891,18 +1891,18 @@ ATANTOP:
         ; The operation atan(x) (FOATANX), with x = (A4) and its class in D1. The code calculates
         ; atan(|x|) and then puts back the sign of x. See Elems68K3.a:478-497.
         SUBQ.B    #1,D1
-        BGE.S     TANGUTS.finite                ; not infinity
+        BGE.S     TANGUTS.ATFINITE              ; not infinity
         LEA       FPKPI2(PC),A0
         MOVEA.L   A4,A1
         BSR.W     A0TOA1                        ; result = pi/2
         CLR.B     D1                            ; only the sign bit of x stays in D1.W
         OR.W      D1,(A4)                       ; the sign of the result
-        BRA.S     TANGUTS.quick
-TANGUTS.finite:
-        BNE.S     TANGUTS.hard                  ; not zero
-TANGUTS.quick:
+        BRA.S     TANGUTS.ATQUICK
+TANGUTS.ATFINITE:
+        BNE.S     TANGUTS.ATHARD                ; not zero
+TANGUTS.ATQUICK:
         BRA.W     RESULTDELIVERED               ; atan(0) = 0. This exit does not set Inexact
-TANGUTS.hard:
+TANGUTS.ATHARD:
         BCLR      #7,(A4)                       ; |x|
         BSR.S     ATANGUTS
         CLR.B     D1
@@ -1933,7 +1933,7 @@ ATANGUTS:
         PEA       (A4)
         MOVE.W    #FOCMP,-(SP)
         _FP68K                                  ; compare x with 1
-        BLS.S     ATANGUTS.haveT
+        BLS.S     ATANGUTS.AGNOINV
         MOVEQ     #-1,D2                        ; x is more than 1: use 1/x
         MOVEA.L   A4,A0
         LEA       -elCellW(A6),A1
@@ -1946,8 +1946,8 @@ ATANGUTS:
         MOVE.W    #FODIV,-(SP)
         _FP68K                                  ; result = 1/x
         ; Keep a copy of T on the stack for the last step. Then select the method.
-ATANGUTS.haveT:
-        MOVE.L    (A4)+,-(SP)
+ATANGUTS.AGNOINV:
+        MOVE.L    (A4)+,-(SP)                   ; T is not above 1
         MOVE.L    (A4)+,-(SP)
         MOVE.W    (A4),-(SP)
         SUBQ.L    #8,A4
@@ -1955,16 +1955,16 @@ ATANGUTS.haveT:
         PEA       (A4)
         MOVE.W    #FOCMP,-(SP)
         _FP68K                                  ; compare T with tan(pi/12)
-        BGT.S     ATANGUTS.large
+        BGT.S     ATANGUTS.AGLONGFORM
         LEA       ATANQ(PC),A2
         BSR.W     POVERQ                        ; X = P(T*T)/Q(T*T)
         PEA       (A0)
         PEA       (A4)
         MOVE.W    #FOMUL,-(SP)
         _FP68K                                  ; result = T * P/Q
-        BRA.W     ATANGUTS.finish
-ATANGUTS.large:
-        MOVEA.L   A4,A0
+        BRA.W     ATANGUTS.AGFINI
+ATANGUTS.AGLONGFORM:
+        MOVEA.L   A4,A0                         ; the longer calculation
         LEA       -elCellW(A6),A1
         BSR.W     A0TOA1                        ; cell W = T
         PEA       FPKX2(PC)
@@ -2017,7 +2017,7 @@ ATANGUTS.large:
         _FP68K                                  ; add A
         ; The result field has T - atan(T). Move T from the stack to cell W. The words come in the
         ; opposite sequence, thus A1 starts at the last word.
-ATANGUTS.finish:
+ATANGUTS.AGFINI:
         LEA       8-elCellW(A6),A1
         MOVE.W    (SP)+,(A1)
         MOVE.L    (SP)+,-(A1)
@@ -2027,10 +2027,10 @@ ATANGUTS.finish:
         MOVE.W    #FOSUB,-(SP)
         _FP68K                                  ; result = -atan(T)
         TST.W     D2
-        BNE.S     ATANGUTS.inverted             ; x was more than 1
+        BNE.S     ATANGUTS.AGSUBPI2             ; x was more than 1
         BCHG      #7,(A4)                       ; atan(T)
         RTS
-ATANGUTS.inverted:
+ATANGUTS.AGSUBPI2:
         PEA       FPKPI2(PC)
         PEA       (A4)
         CLR.W     -(SP)                         ; FOADD

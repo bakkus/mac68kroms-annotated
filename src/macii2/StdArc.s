@@ -25,7 +25,7 @@ StdArc:
         MOVEM.L   D4/D7/A3-A4,-(SP)             ; StdArc does not use D4
         MOVE.B    sacVerb(A6),D7
         JSR       CheckPic(PC)                  ; A3 = port, A4 = QuickDraw globals
-        BLE.S     StdArc.draw                   ; no open picture, or pnVis is less than -1
+        BLE.S     StdArc.NOTPIC                 ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; pen and patterns that the verb uses, if they changed
         MOVEQ     #$60,D0                       ; opcodes $60-$64: arc, plus the verb
@@ -37,8 +37,8 @@ StdArc:
         JSR       PutPicWord(PC)
         MOVE.W    sacArc(A6),-(SP)              ; arcAngle
         JSR       PutPicWord(PC)
-StdArc.draw:
-        PEA       DrawPart_StdArc(PC)           ; the routine that draws
+StdArc.NOTPIC:
+        PEA       StdDraw_StdArc(PC)            ; the routine that draws
         PEA       GetRect_StdArc(PC)            ; the routine that gives the rectangle
         JSR       ([$1AA0.W,ZA0,ZA0.W])         ; trap $AB28: STDDEVLOOP
         MOVEM.L   (SP)+,D4/D7/A3-A4
@@ -51,14 +51,14 @@ StdArc.draw:
 ; Gives STDDEVLOOP the rectangle around the full oval. STDDEVLOOP calls it with A6 at the frame of
 ; StdArc.
 ;
-; At DrawPart_StdArc is the second routine for STDDEVLOOP, with the same A6. It draws the arc on the
+; At StdDraw_StdArc is the second routine for STDDEVLOOP, with the same A6. It draws the arc on the
 ; current device.
 ;
 ; In:    4(SP).L  address for the result
 ;        A6.L  frame of StdArc
 ; Out:   the rectangle
 ; Uses:  D0, A0, A1
-; Name:  ours (GetRect of Apple)
+; Name:  Apple, Arcs.a:92 (GetRect)
 ; Apple: QuickDraw/Arcs.a:92-132
 ;---------------------------------------------------------------------------------------------------
 GetRect_StdArc:
@@ -69,7 +69,7 @@ GetRect_StdArc:
         MOVE.L    (A0),(A1)                     ; bottom and right
         MOVEA.L   D0,A0
         JMP       (A0)
-DrawPart_StdArc:
+StdDraw_StdArc:
         ; In QuickDraw 1984 this is NOTPIC (Arcs.a:55).
         ; In: D7.B the verb, A3 the port, A4 the globals, A6 the frame of StdArc. It changes D0-D2,
         ;     A0 and A1.
@@ -83,9 +83,9 @@ DrawPart_StdArc:
         MOVE.L    A0,-(SP)                      ; for DrawArc: the rectangle
         CLR.B     -(SP)                         ; the full wedge
         TST.B     D7
-        BNE.S     GetRect_StdArc.args           ; not frame
+        BNE.S     GetRect_StdArc.DOIT           ; not frame
         MOVE.B    #1,(SP)                       ; frame: only the curve
-GetRect_StdArc.args:
+GetRect_StdArc.DOIT:
         MOVE.L    -sacSize(A6),-(SP)            ; width and height together
         JSR       ([$1A60.W,ZA0,ZA0.W])         ; trap $AB18: PushVerb
         MOVE.W    sacStart(A6),-(SP)

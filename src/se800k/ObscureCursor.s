@@ -16,4 +16,4 @@
 ;---------------------------------------------------------------------------------------------------
 ObscureCursor:
         MOVEA.L   JCrsrObscure,A0
-        JMP       (A0)                          ; CoreObscureCursor
+        JMP       (A0)                          ; ObscureCursor_CRSRCORE

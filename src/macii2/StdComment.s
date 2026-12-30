@@ -152,7 +152,7 @@ StdComment:
         MOVEA.L   (A5),A0                       ; the QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort
         TST.L     picSave(A0)
-        BEQ.S     StdComment.exit               ; no open picture
+        BEQ.S     StdComment.DONE               ; no open picture
         MOVE.W    scKind(A6),D6
         MOVE.W    scDataSize(A6),D7
         BGT.S     StdComment.long               ; the comment has data
@@ -160,7 +160,7 @@ StdComment:
         JSR       DPUTPICOP(PC)
         MOVE.W    D6,-(SP)
         JSR       PutPicWord(PC)
-        BRA.S     StdComment.exit
+        BRA.S     StdComment.DONE
 StdComment.long:
         MOVE.W    #opLongComment,D0
         JSR       DPUTPICOP(PC)
@@ -175,7 +175,7 @@ StdComment.long:
         JSR       PutPicData(PC)
         MOVEA.L   scDataHandle(A6),A0
         _HUnlock
-StdComment.exit:
+StdComment.DONE:
         MOVEM.L   (SP)+,D6-D7
         UNLK      A6
         RTD       #8

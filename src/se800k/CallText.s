@@ -27,8 +27,8 @@ CallText:
         MOVEA.L   thePort(A0),A0
         MOVE.L    grafProcs(A0),D0
         MOVEA.L   JStdText,A0                   ; the trap table has the address, thus a patch of the trap is also in use here
-        BEQ.S     CallText.call                 ; no grafProcs. MOVEA does not change the condition codes, this is the result for D0
+        BEQ.S     CallText.USESTD               ; no grafProcs. MOVEA does not change the condition codes, this is the result for D0
         MOVEA.L   D0,A0
         MOVEA.L   textProc(A0),A0
-CallText.call:
+CallText.USESTD:
         JMP       (A0)

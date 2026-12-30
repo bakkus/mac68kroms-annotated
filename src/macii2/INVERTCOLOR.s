@@ -32,7 +32,7 @@ INVERTCOLOR:
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A2 ; the device
         MOVE.L    gdCompProc(A2),D0             ; its first element
 INVERTCOLOR.nextProc:
-        BEQ.S     INVERTCOLOR.default           ; no more
+        BEQ.S     INVERTCOLOR.DefComp           ; no more
         MOVEA.L   D0,A2                         ; A2 = the element
         MOVEA.L   D0,A0
         _HLock                                  ; it must not move during the call
@@ -44,16 +44,16 @@ INVERTCOLOR.nextProc:
         MOVEA.L   A2,A0
         _HUnlock
         TST.B     (SP)+
-        BNE.S     INVERTCOLOR.exit              ; TRUE: it changed the color
+        BNE.S     INVERTCOLOR.FoundComp         ; TRUE: it changed the color
         MOVEA.L   (A2),A0
         MOVE.L    nxtComp(A0),D0
         BRA.S     INVERTCOLOR.nextProc
-INVERTCOLOR.exit:
+INVERTCOLOR.FoundComp:
         MOVEA.L   (SP)+,A2
         RTD       #4
-INVERTCOLOR.default:
+INVERTCOLOR.DefComp:
         MOVEA.L   8(SP),A0                      ; the argument
         NOT.W     (A0)+                         ; red
         NOT.W     (A0)+                         ; green
         NOT.W     (A0)                          ; blue
-        BRA.S     INVERTCOLOR.exit
+        BRA.S     INVERTCOLOR.FoundComp

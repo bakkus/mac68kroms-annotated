@@ -7,7 +7,7 @@
 ; ShieldCursor
 ;
 ; Hides the cursor if it is in a rectangle where QuickDraw is about to draw. If the cursor is not
-; there, it stays on the screen, but not always near the rectangle. CoreShieldCursor compares an
+; there, it stays on the screen, but not always near the rectangle. ShieldCursor_CRSRCORE compares an
 ; area of 32 points or more. In the Mac II, the cursor also does not always stay at the right edge
 ; of the screen. In the two conditions the level decreases by 1, and the caller must call ShowCursor
 ; when it completes its work.
@@ -34,7 +34,7 @@ ShieldCursor:
         MOVE.W    D3,-(SP)                      ; right
         MOVE.W    D2,-(SP)                      ; bottom
         MOVEA.L   JShieldCursor,A0
-        JSR       (A0)                          ; CoreShieldCursor compares with CrsrRect
+        JSR       (A0)                          ; ShieldCursor_CRSRCORE compares with CrsrRect
         MOVEM.L   (SP)+,D0-D3/A0-A1
         MOVE.L    (SP)+,(SP)                    ; remove the 2 arguments
         MOVE.L    (SP)+,(SP)

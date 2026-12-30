@@ -32,27 +32,27 @@ GetPenState:
         MOVE.L    (A0)+,(A1)+                   ; psSize
         MOVE.W    (A0)+,(A1)+                   ; psMode
         TST.W     D1
-        BMI.S     GetPenState.color             ; a color port
-PenStatePat:
+        BMI.S     GetPenState.GETNEW            ; a color port
+COPY2_GetPenState:
         ; SetPenState also uses these 4 instructions. There the copy goes from the record to the
         ; port.
         MOVE.L    (A0)+,(A1)+                   ; the 8 bytes of the pattern
         MOVE.L    (A0)+,(A1)+
-PenStateExit:
+DONE_GetPenState:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
-GetPenState.color:
+GetPenState.GETNEW:
         MOVE.L    (A0),(A1)                     ; the handle of the pattern
         MOVEA.L   (A0),A0
         MOVEA.L   (A0),A0                       ; its record
         TST.W     patType(A0)
-        BEQ.S     GetPenState.oldPattern        ; type 0: a black and white pattern
+        BEQ.S     GetPenState.NOTNEW            ; type 0: a black and white pattern
         ORI.W     #$8000,psMode-psPat(A1)       ; the 8 bytes have a handle
-        BRA.S     PenStateExit
-GetPenState.oldPattern:
-        MOVEA.L   patData(A0),A0
+        BRA.S     DONE_GetPenState
+GetPenState.NOTNEW:
+        MOVEA.L   patData(A0),A0                ; the pattern of an old port
         MOVEA.L   (A0),A0
-        BRA.S     PenStatePat                   ; copy its 8 bytes, as in an old port
+        BRA.S     COPY2_GetPenState             ; copy its 8 bytes, as in an old port
 
 ;---------------------------------------------------------------------------------------------------
 ; SetPenState                                                                               $019D9C
@@ -80,13 +80,13 @@ SetPenState:
         MOVE.W    (A0)+,(A1)
         ANDI.W    #$7FFF,(A1)+                  ; without the flag
         TST.W     D1
-        BPL.S     PenStatePat                   ; an old port: copy the 8 bytes
+        BPL.S     COPY2_GetPenState             ; an old port: copy the 8 bytes
         TST.W     psMode-psPat(A0)
-        BPL.S     SetPenState.oldPattern        ; the record has 8 bytes, not a handle
+        BPL.S     SetPenState.SETOLD            ; the record has 8 bytes, not a handle
         MOVE.L    (A0),-(SP)                    ; the handle
         JSR       ([$1628.W,ZA0,ZA0.W])         ; _PenPixPat
-        BRA.S     PenStateExit
-SetPenState.oldPattern:
+        BRA.S     DONE_GetPenState
+SetPenState.SETOLD:
         MOVE.L    A0,-(SP)                      ; the address of the 8 bytes
         JSR       ([$1074.W,ZA0,ZA0.W])         ; _PenPat
-        BRA.S     PenStateExit
+        BRA.S     DONE_GetPenState

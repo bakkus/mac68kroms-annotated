@@ -22,18 +22,18 @@ QSTUFF:
         ORI.W     #hiIntMask,SR                 ; no interrupts: an interrupt handler can use the same queue
         CLR.L     (A0)                          ; the new element is the last one
         TST.L     (A1)+                         ; is the queue empty? A1 = the address of qTail
-        BNE.S     Enqueue.notEmpty              ; no
+        BNE.S     Enqueue.DOQINSERT             ; no
         MOVE.L    A0,(A1)                       ; qTail
         MOVE.L    A0,-(A1)                      ; qHead
-        BRA.S     Enqueue.done
-Enqueue.notEmpty:
+        BRA.S     Enqueue.ENQDONE
+Enqueue.DOQINSERT:
         MOVE.L    A2,-(SP)
         MOVEA.L   (A1),A2                       ; the last element until this time
         MOVE.L    A0,(A2)                       ; its qLink
         MOVE.L    A0,(A1)                       ; qTail
         MOVEA.L   (SP)+,A2
         SUBQ.W    #4,A1
-Enqueue.done:
+Enqueue.ENQDONE:
         SUBQ.W    #2,A1                         ; the header again
         MOVE.W    (SP)+,SR
         RTS
@@ -58,33 +58,33 @@ Dequeue:
         ORI.W     #hiIntMask,SR                 ; no interrupts: an interrupt handler can use the same queue
         MOVEA.L   qHead(A1),A2
         MOVEA.L   A2,A3                         ; A3 = this element, A2 = the one before it
-Dequeue.next:
+Dequeue.QDELSRCH:
         CMPA.L    A3,A0
-        BEQ.S     Dequeue.found                 ; found
+        BEQ.S     Dequeue.GODEL                 ; found
         MOVEA.L   A3,A2
         MOVEA.L   (A2),A3
         CMPA.L    qTail(A1),A2                  ; was that the last element? An empty queue also ends here, with qTail 0
-        BNE.S     Dequeue.next
+        BNE.S     Dequeue.QDELSRCH
         MOVEQ     #-1,D0                        ; qErr: that was the last element, thus the element is not in the queue
-        BRA.S     Dequeue.done
-Dequeue.found:
+        BRA.S     Dequeue.QDONE1
+Dequeue.GODEL:
         CMPA.L    A2,A3
         BNE.S     Dequeue.QUNLINK               ; it is not the first element
         MOVE.L    (A2),qHead(A1)                ; remove the first element
-        BNE.S     Dequeue.removed               ; there are more elements
+        BNE.S     Dequeue.QDELDONE              ; there are more elements
         CLR.L     qTail(A1)                     ; the queue is empty
-Dequeue.removed:
+Dequeue.QDELDONE:
         MOVEQ     #noErr,D0
-Dequeue.done:
+Dequeue.QDONE1:
         MOVEM.L   (SP)+,A2-A3
         MOVE.W    (SP)+,SR
         RTS
 Dequeue.QUNLINK:
         MOVE.L    (A3),(A2)                     ; the element before it points to the element after it
         CMPA.L    qTail(A1),A3
-        BNE.S     Dequeue.removed               ; it is not the last element
+        BNE.S     Dequeue.QDELDONE              ; it is not the last element
         MOVE.L    A2,qTail(A1)
-        BRA.S     Dequeue.removed
+        BRA.S     Dequeue.QDELDONE
 
 ;---------------------------------------------------------------------------------------------------
 ; InitQueue

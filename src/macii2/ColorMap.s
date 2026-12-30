@@ -56,59 +56,59 @@ ColorMap:
         ; Is the mode srcXor or patXor? The highlight bit is good for one call. BSET sets it again,
         ; and tells what it was.
         CMPI.W    #srcXor,D3
-        BNE.S     ColorMap.oldModes
+        BNE.S     ColorMap.noXorSub
         BSET      #hiliteBit,HiliteMode
-        BNE.S     ColorMap.oldModes             ; it was set: a usual inversion
+        BNE.S     ColorMap.noXorSub             ; it was set: a usual inversion
         MOVE.W    #$32,D3                       ; highlight mode, 50
-ColorMap.oldModes:
+ColorMap.noXorSub:
         BTST      #5,D3                         ; an arithmetic mode or a highlight?
-        BEQ.S     ColorMap.setMode
+        BEQ.S     ColorMap.leaveModeAlone
         CMPI.W    #1,pixelSize-qfDstPix(A6)     ; and 1 bit for each pixel?
-        BNE.S     ColorMap.setMode
+        BNE.S     ColorMap.leaveModeAlone
         ANDI.W    #7,D3
         MOVE.B    ARITHMODE(PC,D3.W),D3         ; the old mode in its place
-ColorMap.setMode:
+ColorMap.leaveModeAlone:
         OR.W      D1,D3                         ; with the pattern bit
         MOVE.W    D3,-qfLocMode(A6)
         MOVE.W    D3,D0
         BCLR      #3,D0                         ; Z = the old value of the bit
         SNE       D1                            ; D1.B = -1 for a pattern
         CMPI.W    #$32,D0                       ; the default colors for highlight, srcXor and notSrcXor
-        BEQ.W     ColorMap.done
+        BEQ.W     ColorMap.COLOROK
         CMPI.W    #srcXor,D0
-        BEQ.W     ColorMap.done
+        BEQ.W     ColorMap.COLOROK
         CMPI.W    #notSrcXor,D0
-        BEQ.W     ColorMap.done
+        BEQ.W     ColorMap.COLOROK
         TST.B     D1
-        BNE.S     ColorMap.pattern              ; a pattern
+        BNE.S     ColorMap.ISPAT                ; a pattern
         TST.B     -qfMultiColor(A6)
-        BNE.W     ColorMap.done                 ; the source has its own colors
-        BRA.S     ColorMap.portColors
-ColorMap.pattern:
-        TST.B     -qfNewPat(A6)
-        BEQ.S     ColorMap.portColors           ; the pattern is not a PixPat
+        BNE.W     ColorMap.COLOROK              ; the source has its own colors
+        BRA.S     ColorMap.DestBitMap
+ColorMap.ISPAT:
+        TST.B     -qfNewPat(A6)                 ; the mode uses a pattern
+        BEQ.S     ColorMap.DestBitMap           ; the pattern is not a PixPat
         MOVEA.L   -qfLocPat(A6),A0
         MOVEA.L   (A0),A0                       ; the handle of the PixPat
         MOVEA.L   (A0),A0
         TST.W     patType(A0)
-        BNE.W     ColorMap.done                 ; 1 or 2: it has its own colors
-ColorMap.portColors:
-        TST.W     portBits+rowBytes(A2)
-        BPL.S     ColorMap.oldPort              ; an old port
+        BNE.W     ColorMap.COLOROK              ; 1 or 2: it has its own colors
+ColorMap.DestBitMap:
+        TST.W     portBits+rowBytes(A2)         ; is it a color port?
+        BPL.S     ColorMap.REMAP                ; an old port
         ; A color port. If 2 different colors have the same pixel value, the drawing is invisible.
         ; With 1 or 2 bits for each pixel this occurs often, and the routine then inverts the
         ; foreground color.
         CMPI.W    #2,pixelSize-qfDstPix(A6)
-        BGT.S     ColorMap.repeat               ; more than 2 bits
+        BGT.S     ColorMap.REP                  ; more than 2 bits
         CMP.L     D6,D7
-        BNE.S     ColorMap.repeat               ; different pixel values
+        BNE.S     ColorMap.REP                  ; different pixel values
         LEA       rgbFgColor(A2),A0
         LEA       rgbBkColor(A2),A1
         CMPM.L    (A0)+,(A1)+
-        BNE.S     ColorMap.invertFore           ; different colors
+        BNE.S     ColorMap.goOnAndFlip          ; different colors
         CMPM.W    (A0)+,(A1)+
-        BEQ.S     ColorMap.repeat               ; the program selected 2 equal colors
-ColorMap.invertFore:
+        BEQ.S     ColorMap.REP                  ; the program selected 2 equal colors
+ColorMap.goOnAndFlip:
         LEA       rgbFgColor(A2),A0
         SUBQ.W    #6,SP                         ; a copy of the RGBColor
         MOVEA.L   SP,A1
@@ -121,54 +121,54 @@ ColorMap.invertFore:
         JSR       ([$16CC.W,ZA0,ZA0.W])         ; _Color2Index
         MOVE.L    (SP)+,D6                      ; the new foreground pixel
         ADDQ.W    #6,SP
-        BRA.S     ColorMap.repeat
+        BRA.S     ColorMap.REP
         ; An old port. colrBit < 0 = no colors. colrBit 0 on a destination with more than 1 bit =
         ; convert the old color numbers to pixel values.
-ColorMap.oldPort:
+ColorMap.REMAP:
         TST.W     D2                            ; colrBit
-        BMI.W     ColorMap.done                 ; no colors
-        BNE.S     ColorMap.plane                ; one plane
+        BMI.W     ColorMap.COLOROK              ; no colors
+        BNE.S     ColorMap.REMAP2               ; one plane
         CMPI.W    #1,pixelSize-qfDstPix(A6)
-        BEQ.S     ColorMap.plane                ; 1 bit: use bit 0 of the 2 colors
+        BEQ.S     ColorMap.REMAP2               ; 1 bit: use bit 0 of the 2 colors
         MOVE.L    D7,D0
-        BSR.W     OldColorToPixel
+        BSR.W     mapToColor
         MOVE.L    D0,D7
         MOVE.L    D6,D0
-        BSR.W     OldColorToPixel
+        BSR.W     mapToColor
         MOVE.L    D0,D6
         ; Repeat each pixel value until it fills a long word.
-ColorMap.repeat:
-        MOVE.W    pixelSize-qfDstPix(A6),D0
+ColorMap.REP:
+        MOVE.W    pixelSize-qfDstPix(A6),D0     ; fill the long word with the color
         MOVE.L    D6,D4
         MOVE.L    D7,D5
         MOVEQ     #$20,D1                       ; bits in the long word
-ColorMap.nextPixel:
+ColorMap.NXTPXL:
         SUB.W     D0,D1
-        BLE.S     ColorMap.done                 ; the long word is full
+        BLE.S     ColorMap.COLOROK              ; the long word is full
         LSL.L     D0,D4
         LSL.L     D0,D5
         OR.L      D6,D4
         OR.L      D7,D5
-        BRA.S     ColorMap.nextPixel
+        BRA.S     ColorMap.NXTPXL
         ; Only one plane: D2 is its bit number in fgColor and bkColor. The mode and the pattern get
         ; this bit of the colors, thus the transfer itself has no colors.
-ColorMap.plane:
+ColorMap.REMAP2:
         MOVEQ     #3,D0                         ; bits 0-1: 0 = copy, 1 = OR, 2 = XOR, 3 = BIC
         AND.W     D3,D0
         BEQ.S     ColorMap.copy
         CMPI.W    #2,D0
-        BEQ.S     ColorMap.done                 ; Xor has no colors
-        BGT.S     ColorMap.bic
+        BEQ.S     ColorMap.COLOROK              ; Xor has no colors
+        BGT.S     ColorMap.BICMODE
         MOVE.L    D6,D1                         ; OR uses only the foreground
-ColorMap.testBit:
-        BTST      D2,D1
-        BNE.S     ColorMap.done                 ; the mode is correct for this plane
+ColorMap.SHARE:
+        BTST      D2,D1                         ; is the bit of this plane 1 in the color?
+        BNE.S     ColorMap.COLOROK              ; the mode is correct for this plane
         EORI.W    #2,D3                         ; OR becomes BIC, BIC becomes OR
         BRA.S     ColorMap.newMode
-ColorMap.bic:
+ColorMap.BICMODE:
         MOVE.L    D7,D1                         ; BIC uses only the background
         NOT.L     D1                            ; the test for BIC is the opposite
-        BRA.S     ColorMap.testBit
+        BRA.S     ColorMap.SHARE
 ColorMap.copy:
         MOVE.L    D6,D0                         ; a copy uses the 2 colors
         MOVE.L    D7,D1
@@ -176,7 +176,7 @@ ColorMap.copy:
         BEQ.S     ColorMap.fore0                ; foreground bit 0
 ColorMap.FORE1:
         BTST      D2,D1
-        BEQ.S     ColorMap.done                 ; 1 and 0: no change
+        BEQ.S     ColorMap.COLOROK              ; 1 and 0: no change
         MOVEQ     #patCopy,D3                   ; 1 and 1: all ones
 ColorMap.USEPAT:
         MOVEA.L   GrafGlobals(A5),A0
@@ -186,51 +186,51 @@ ColorMap.USEPAT:
         BRA.S     ColorMap.newMode
 ColorMap.fore0:
         BTST      D2,D1
-        BNE.S     ColorMap.invert               ; 0 and 1: invert
+        BNE.S     ColorMap.INVMODE              ; 0 and 1: invert
         MOVEQ     #notPatCopy,D3                ; 0 and 0: all zeros
         BRA.S     ColorMap.USEPAT
-ColorMap.invert:
+ColorMap.INVMODE:
         EORI.W    #4,D3                         ; bit 2 of a mode inverts the source or the pattern
 ColorMap.newMode:
         MOVE.W    D3,-qfLocMode(A6)
-ColorMap.done:
+ColorMap.COLOROK:
         MOVE.L    D4,-qfFColor(A6)
         MOVE.L    D5,-qfBColor(A6)
         BTST      #5,D3
-        BEQ.W     ColorMap.exit                 ; not an arithmetic mode or a highlight
+        BEQ.W     ColorMap.noArith              ; not an arithmetic mode or a highlight
         ; Values for the arithmetic modes. A color port has the limit or weight (OpColor) and the
         ; highlight color in its GrafVars. An old port gets black, white or gray, and the highlight
         ; color of the system.
         MOVE.W    pixelSize-qfDstPix(A6),D7
         MOVE.L    bkColor(A2),D5                ; the background color of the port
         TST.W     portBits+rowBytes(A2)
-        BMI.S     ColorMap.colorPort            ; a color port
+        BMI.S     ColorMap.setOpColor           ; a color port
         MOVE.L    D5,D0                         ; the old color number
-        BSR.W     OldColorToPixel
+        BSR.W     mapToColor
         MOVE.L    D0,D5                         ; D5 = the pixel value
         LEA       HiliteRGB,A2
         MOVEQ     #7,D0
         AND.W     D3,D0                         ; the mode modulo 8
         SUBQ.W    #1,D0
-        BEQ.S     ColorMap.white                ; addPin
-        BMI.S     ColorMap.gray                 ; blend
-        LEA       OpColorBlack(PC),A0           ; the others: black. Only subPin uses it
-        BRA.S     ColorMap.setWeight
-ColorMap.white:
-        LEA       OpColorWhite(PC),A0
-        BRA.S     ColorMap.setWeight
-ColorMap.gray:
-        LEA       OpColorGray(PC),A0
-        BRA.S     ColorMap.setWeight
-ColorMap.colorPort:
+        BEQ.S     ColorMap.setWhite             ; addPin
+        BMI.S     ColorMap.setGray              ; blend
+        LEA       xrgbBlack(PC),A0              ; the others: black. Only subPin uses it
+        BRA.S     ColorMap.setUpPinWeight
+ColorMap.setWhite:
+        LEA       xrgbWhite(PC),A0
+        BRA.S     ColorMap.setUpPinWeight
+ColorMap.setGray:
+        LEA       xrgbGray(PC),A0
+        BRA.S     ColorMap.setUpPinWeight
+ColorMap.setOpColor:
         MOVEA.L   ([grafVars.W,A2,ZA0.W]),A0    ; the GrafVars
         LEA       rgbHiliteColor(A0),A2
         ; Write the 3 words in the opposite order. The loops count from 2 to 0 and get red first.
-ColorMap.setWeight:
+ColorMap.setUpPinWeight:
         MOVEQ     #2,D1
         LEA       6-qfWeight(A6),A1
         LEA       6-qfNotWeight(A6),A3
-ColorMap.nextPart:
+ColorMap.nextPin:
         MOVE.W    (A0)+,D0
         BNE.S     ColorMap.notZero
         MOVEQ     #1,D0                         ; the complement of 0 is 65536 and does not fit in a word
@@ -238,7 +238,7 @@ ColorMap.notZero:
         MOVE.W    D0,-(A1)
         NEG.W     D0
         MOVE.W    D0,-(A3)                      ; 65536 minus the weight
-        DBF       D1,ColorMap.nextPart
+        DBF       D1,ColorMap.nextPin
         ; The pixel value of the highlight color. If it is the same as the background, a highlight
         ; has no effect. Then the routine inverts the highlight color.
         SUBQ.W    #6,SP                         ; space for an RGBColor
@@ -246,7 +246,7 @@ ColorMap.notZero:
         MOVE.L    A2,-(SP)
         JSR       ([$16CC.W,ZA0,ZA0.W])         ; _Color2Index
         CMP.L     (SP),D5
-        BNE.S     ColorMap.tables               ; different
+        BNE.S     ColorMap.notSame              ; different
         LEA       4(SP),A1
         MOVEA.L   A2,A0
         MOVE.L    (A0)+,(A1)+
@@ -257,7 +257,7 @@ ColorMap.notZero:
         JSR       ([$16CC.W,ZA0,ZA0.W])         ; _Color2Index: the result goes to the same place
         ; The color table and the inverse table of the current device. The addresses are pointers
         ; into handles.
-ColorMap.tables:
+ColorMap.notSame:
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A0
         MOVEA.L   ([gdPMap.W,A0,ZA0.W]),A1
         MOVEA.L   ([gdITable.W,A0,ZA0.W]),A0    ; the inverse table
@@ -274,25 +274,25 @@ ColorMap.tables:
         MOVE.L    D5,D2
         MOVE.L    (SP),D4
         MOVEQ     #$20,D1
-ColorMap.nextPixel2:
+ColorMap.nxtPixel:
         SUB.W     D7,D1
-        BLE.S     ColorMap.setPixels
+        BLE.S     ColorMap.done
         LSL.L     D7,D2
         OR.L      D5,D2
         LSL.L     D7,D4
         OR.L      (SP),D4
-        BRA.S     ColorMap.nextPixel2
-ColorMap.setPixels:
+        BRA.S     ColorMap.nxtPixel
+ColorMap.done:
         MOVE.L    D2,-qfTransColor(A6)
         MOVE.L    D4,-qfHilitColor(A6)
         ADDA.W    #$A,SP                        ; remove the pixel value and the RGBColor
-ColorMap.exit:
+ColorMap.noArith:
         MOVEM.L   (SP)+,D3-D7/A2-A3
         UNLK      A4
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; OldColorToPixel                                                                           $01DB94
+; mapToColor                                                                                $01DB94
 ;
 ; Converts an old color number to a pixel value of the current device, for ColorMap. ForeColor has
 ; the same conversion to a color.
@@ -300,14 +300,14 @@ ColorMap.exit:
 ; In:    D0.L  the old color number, from fgColor or bkColor of an old port
 ; Out:   D0.L  the pixel value
 ; Uses:  D0-D2, A0, A1
-; Name:  ours (mapToColor of Apple)
+; Name:  Apple, QDUtil.a:927
 ; Apple: QuickDraw/QDUtil.a:927-941
 ;---------------------------------------------------------------------------------------------------
-OldColorToPixel:
+mapToColor:
         LSR.W     #1,D0                         ; bit 0 is 0 only for white
-        BCS.S     OldColorToPixel.index         ; not white
+        BCS.S     mapToColor.index              ; not white
         ORI.W     #$E0,D0                       ; white has no color bits: give it all 3
-OldColorToPixel.index:
+mapToColor.index:
         LSR.W     #5,D0                         ; bits 6 to 8 are now bits 0 to 2: yellow, magenta, cyan
         ANDI.W    #7,D0
         MOVEA.L   QDColors,A0                   ; 8 ColorSpecs
@@ -319,10 +319,10 @@ OldColorToPixel.index:
         MOVE.L    (SP)+,D0
         ADDQ.W    #6,SP
         RTS
-OpColorBlack:
+xrgbBlack:
         ; The values of OpColor for an old port.
         DC.W      $0000,$0000,$0000
-OpColorWhite:
+xrgbWhite:
         DC.W      $FFFF,$FFFF,$FFFF             ; white
-OpColorGray:
+xrgbGray:
         DC.W      $7FFF,$7FFF,$7FFF             ; gray: half of the maximum

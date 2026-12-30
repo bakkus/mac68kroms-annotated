@@ -33,21 +33,21 @@ FrPoly:
         MOVE.W    (A0),D7                       ; polySize
         SUBI.W    #polyPoints,D7
         LSR.W     #2,D7                         ; D7 = number of points
-        BEQ.S     FrPoly.exit                   ; no points
+        BEQ.S     FrPoly.DONE                   ; no points
         MOVE.L    polyPoints(A0),-(SP)          ; first point
         JSR       ([$104C.W,ZA0,ZA0.W])         ; _MoveTo
         MOVEQ     #polyPoints+4,D6              ; offset of the second point
         SUBQ.W    #1,D7
-        BRA.S     FrPoly.count
+        BRA.S     FrPoly.START
         ; DoLine can move memory, thus the loop gets the address from the handle each time.
-FrPoly.nextPoint:
+FrPoly.NEXTPT:
         MOVEA.L   (A4),A0
         MOVE.L    0(A0,D6.W),-(SP)
         ADDQ.W    #4,D6                         ; next point
         JSR       DoLine(PC)
-FrPoly.count:
-        DBF       D7,FrPoly.nextPoint
-FrPoly.exit:
+FrPoly.START:
+        DBF       D7,FrPoly.NEXTPT
+FrPoly.DONE:
         MOVEM.L   (SP)+,D6-D7/A4
         UNLK      A6
         RTD       #4

@@ -123,4 +123,4 @@ InitCursor:
         PEA       arrow(A0)
         JSR       SetCursor(PC)
         MOVEA.L   JInitCrsr,A0
-        JMP       (A0)                          ; CoreInitCursor
+        JMP       (A0)                          ; InitCursor_CRSRCORE

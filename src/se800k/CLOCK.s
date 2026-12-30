@@ -94,7 +94,7 @@ WriteXPRAM:
         MOVEQ     #7,D0                         ; binary 00111: the start of a write command
 rwXCommon:
         BTST      #6,HWCfgFlags                 ; hwCbClock: does the chip have 256 bytes?
-        BEQ.S     WriteXPRAM.oldChip            ; an old chip
+        BEQ.S     WriteXPRAM.rwXPRAMErr         ; an old chip
         ; Put the three high bits of the address after the start of the command. Then come a 0, the
         ; five low bits and two zeros.
 WriteXPRAM.highBits:
@@ -134,7 +134,7 @@ WriteXPRAM.exit:
         ; An error in the ROM: if the chip is an old one, WriteXPRAM has removed the write
         ; protection and this path does not set it again. The SE and the Mac II do not come here,
         ; because their start code sets the flag of the new chip.
-WriteXPRAM.oldChip:
+WriteXPRAM.rwXPRAMErr:
         MOVEQ     #prWrErr,D0                   ; the same code for a read
         BRA.S     WriteXPRAM.exit
 
@@ -170,7 +170,7 @@ ClkNoMem:
         MOVE.W    D1,D6
         ANDI.W    #$78,D6
         CMPI.W    #$38,D6                       ; does the command have two bytes?
-        BNE.S     ClkNoMem.oneByte              ; no
+        BNE.S     ClkNoMem.NotExtended          ; no
         MOVE.W    D1,D6                         ; SendToClk changes D1
         LEA       ClkNoMem.secondByte(PC),A6    ; the return address, because there is no stack
         JMP       SendToClk(PC)
@@ -178,10 +178,10 @@ ClkNoMem.secondByte:
         LSR.W     #8,D1
         TST.B     D6                            ; the first byte has the read bit
         BRA.S     ClkNoMem.lastByte
-ClkNoMem.oneByte:
-        TST.B     D1
+ClkNoMem.NotExtended:
+        TST.B     D1                            ; a command of 1 byte
 ClkNoMem.lastByte:
-        BMI.S     ClkNoMem.read                 ; read command
+        BMI.S     ClkNoMem.ItsRead              ; read command
         ; Write: send the command and then the byte.
         LEA       ClkNoMem.sendData(PC),A6
         JMP       SendToClk(PC)
@@ -192,7 +192,7 @@ ClkNoMem.sendData:
 ClkNoMem.sent:
         BRA.S     ClkNoMem.done
         ; Read: send the command and then receive the byte.
-ClkNoMem.read:
+ClkNoMem.ItsRead:
         LEA       ClkNoMem.receive(PC),A6
         JMP       SendToClk(PC)
 ClkNoMem.receive:
@@ -221,13 +221,13 @@ SendToClk:
         MOVEQ     #8-1,D5
         ; These three instructions put the next bit of D1 into bit 0 of D3, through the X flag. The
         ; old bit 0 of D3 goes into D1.
-SendToClk.nextBit:
+SendToClk.ShiftLoop:
         ROR.B     #1,D3                         ; remove the old data bit
         ROXL.B    #1,D1                         ; X = the high bit of D1
         ROXL.B    #1,D3                         ; X goes into bit 0 of D3
         MOVE.B    D3,(A1)                       ; the data bit, and the clock at 0
         BSET      D4,(A1)                       ; clock to 1: the chip takes the bit
-        DBF       D5,SendToClk.nextBit
+        DBF       D5,SendToClk.ShiftLoop
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
@@ -249,12 +249,12 @@ ReadFrClk:
         BCLR      #vRTCData,vDIRB(A1)           ; the data line is an input
         MOVE.B    D3,D4
         BSET      #vRTCClk,D4                   ; D4 = D3 with the clock at 1
-ReadFrClk.nextBit:
+ReadFrClk.ShiftLoop:
         MOVE.B    D3,(A1)                       ; clock to 0
         MOVE.B    D4,(A1)                       ; clock to 1
         MOVE.B    (A1),D1
         LSR.B     #1,D1                         ; X = the data bit
         ROXL.B    #1,D2
-        DBF       D5,ReadFrClk.nextBit
+        DBF       D5,ReadFrClk.ShiftLoop
         BSET      #vRTCData,vDIRB(A1)           ; an output again
         JMP       (A6)

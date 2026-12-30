@@ -24,7 +24,7 @@ OPENSLOTS:
         CLR.B     spSlot(A0)                    ; start at slot 0
         CLR.B     spExtDev(A0)
         CLR.B     D3                            ; D3 = the ID of the last sResource
-OPENSLOTS.next:
+OPENSLOTS.Repeat:
         MOVE.B    D3,spId(A0)
         MOVEQ     #sNextSRsrc,D0
         _SlotManager
@@ -37,7 +37,7 @@ OPENSLOTS.next:
         BNE.S     OPENSLOTS.open                ; no flags: open the driver
         MOVE.W    spResult+2(A0),D0
         BTST      #fOpenAtStart,D0
-        BEQ.S     OPENSLOTS.next                ; the card does not want a driver at the start
+        BEQ.S     OPENSLOTS.Repeat              ; the card does not want a driver at the start
 OPENSLOTS.open:
         MOVE.B    #sRsrcBootRec,spId(A0)        ; is there boot code?
         MOVEQ     #sFindStruct,D0
@@ -46,17 +46,17 @@ OPENSLOTS.open:
         MOVE.B    D3,spId(A0)                   ; back to the sResource
         MOVE.L    D4,spSPointer(A0)
         BSR.W     OPENBDRVRS                    ; the boot code opens the drivers
-        BRA.S     OPENSLOTS.next
+        BRA.S     OPENSLOTS.Repeat
 OPENSLOTS.noBootCode:
         MOVE.B    D3,spId(A0)
         BSR.W     OPENSDRVR
-        BNE.S     OPENSLOTS.next                ; no driver, or an error
+        BNE.S     OPENSLOTS.Repeat              ; no driver, or an error
         CMPI.L    #catDisplay<<16+typVideo,spCategory(A0) ; is it a video card
-        BNE.S     OPENSLOTS.next
+        BNE.S     OPENSLOTS.Repeat
         CMPI.W    #drSwApple,spDrvrSW(A0)       ; with the driver calls of Apple?
-        BNE.S     OPENSLOTS.next
+        BNE.S     OPENSLOTS.Repeat
         BSR.W     ADDVIDDEVICE                  ; the graphics device
-        BRA.S     OPENSLOTS.next
+        BRA.S     OPENSLOTS.Repeat
         ; INITVIDDEFLT set the flag allInit, so that QuickDraw did not start the devices before all
         ; drivers are open. Now InitGraf can load the screen data from the System file (Apple:
         ; StartBoot.a:808-809).

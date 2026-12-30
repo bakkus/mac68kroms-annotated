@@ -34,7 +34,7 @@ COLOR2INDEX:
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A2 ; the device
         MOVE.L    gdSearchProc(A2),D0           ; its first search element
 COLOR2INDEX.nextProc:
-        BEQ.S     COLOR2INDEX.default           ; no more
+        BEQ.S     COLOR2INDEX.DefRule           ; no more
         MOVEA.L   D0,A2                         ; A2 = the element
         MOVEA.L   D0,A0
         _HLock                                  ; it must not move during the call
@@ -47,18 +47,18 @@ COLOR2INDEX.nextProc:
         MOVEA.L   A2,A0
         _HUnlock
         TST.B     (SP)+
-        BNE.S     COLOR2INDEX.result            ; TRUE: it found the color
+        BNE.S     COLOR2INDEX.Found1            ; TRUE: it found the color
         MOVEA.L   (A2),A0
         MOVE.L    nxtSrch(A0),D0
         BRA.S     COLOR2INDEX.nextProc
-COLOR2INDEX.result:
+COLOR2INDEX.Found1:
         MOVE.L    -c2iIndex(A6),D0
         MOVE.L    D0,c2iResult(A6)
         MOVEA.L   (SP)+,A2
         UNLK      A6
         RTD       #4
         ; No routine found the color.
-COLOR2INDEX.default:
+COLOR2INDEX.DefRule:
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A0
         CMPI.W    #directType,gdType(A0)
         BEQ.S     COLOR2INDEX.noMatch           ; direct colors: there is no inverse table
@@ -67,9 +67,9 @@ COLOR2INDEX.default:
         PEA       -c2iIndex(A6)
         JSR       ([$1C44.W,ZA0,ZA0.W])         ; trap $AB91: ITABMATCH
         TST.B     (SP)+
-        BNE.S     COLOR2INDEX.toResult          ; found
+        BNE.S     COLOR2INDEX.GetIt             ; found
 COLOR2INDEX.noMatch:
         MOVE.W    #cMatchErr,QDErr
-        MOVEQ     #-1,D0                        ; no effect: the code at .result loads D0 again
-COLOR2INDEX.toResult:
-        BRA.S     COLOR2INDEX.result
+        MOVEQ     #-1,D0                        ; no effect: the code at .Found1 loads D0 again
+COLOR2INDEX.GetIt:
+        BRA.S     COLOR2INDEX.Found1

@@ -43,20 +43,20 @@
 ;     $16     CCLASTCRSR, the last image with 1 bit, to find a change
 ;     $36     CCID, the ID of the color cursor
 ;     $3A     CCDEPTH, the depth of the expanded image, and CCBYTES, its row size, at $4C
-;     $3C     CCSTATEREGS, the place on the screen that CoreHideCursor writes back
+;     $3C     CCSTATEREGS, the place on the screen that HideCursor_CRSRCORE writes back
 ;
 ; ALLOCCRSR makes 2 blocks of 256 bytes for the expanded image and the mask of each active screen.
 ; This is the space for 16 rows of 16 pixels with 8 bits.
 ;
 ; DEPTH. The record of each active device has an expanded image and mask (gdCCXData, gdCCXMask). For
-; a color cursor, CoreSetCCursor makes them for all screens with 4 or 8 bits at one time. PATCONVERT
-; (PATCONVERT.s) finds the colors. All other cursors have 1 bit for each pixel in the source,
-; and CoreShowCursor expands them when the image or the depth is new. This includes a color cursor
-; on a screen with 1 or 2 bits: it shows its black and white image. If a screen gets a new depth,
-; INITGDEVICE writes 0 into gdCCDepth. The next call of _AllocCursor, for example from InitGraf,
-; then makes the images of a color cursor again.
+; a color cursor, SetCCursor_CRSRCORE makes them for all screens with 4 or 8 bits at one time.
+; PATCONVERT (PATCONVERT.s) finds the colors. All other cursors have 1 bit for each pixel in the
+; source, and ShowCursor_CRSRCORE expands them when the image or the depth is new. This includes a
+; color cursor on a screen with 1 or 2 bits: it shows its black and white image. If a screen gets a
+; new depth, INITGDEVICE writes 0 into gdCCDepth. The next call of _AllocCursor, for example from
+; InitGraf, then makes the images of a color cursor again.
 ;
-; HOW THE CURSOR IS DRAWN. CoreShowCursor saves the long words of the screen that the cursor
+; HOW THE CURSOR IS DRAWN. ShowCursor_CRSRCORE saves the long words of the screen that the cursor
 ; touches, and writes the cursor there. In the mask, a pixel of the image replaces that of the
 ; screen. Out of the mask, a pixel of the image inverts it. BFEXTU gets 32 bits from each position
 ; of the image, thus the loop has no shift.
@@ -81,81 +81,81 @@
 ;     5. HideCursor and ShowCursor draw the cursor at Mouse. If ObscureCursor hid it, only
 ;        ShowCursor is necessary.
 ;
-; FROM ONE SCREEN TO THE NEXT. If the position is out of CrsrPin, ScrnPin calls FindCrsrDevice. This
+; FROM ONE SCREEN TO THE NEXT. If the position is out of CrsrPin, ScrnPin calls FindScreen. This
 ; routine looks in the device list for an active screen with this position. If there is one, it
 ; hides the cursor, if ObscureCursor did not hide it, and makes this screen CrsrDevice. SETCRSRDATA
 ; copies the data of the screen into low memory and into the cursor record. _AttachVBL connects
 ; CrsrVBLTask to the vertical blank of its card. The routine then goes directly to the end of
 ; CrsrVBLTask, which shows the cursor. If there is no such screen, the cursor stays at the edge.
 ;
-; FAULTS. CoreShowCursor, CoreSetCCursor, CoreSetBWCursor and CrsrVBLTask have faults.
+; FAULTS. ShowCursor_CRSRCORE, SetCCursor_CRSRCORE, SetCursor_CRSRCORE and CrsrVBLTask have faults.
 
 CRSRCORE:
 InitCrTable:
         ; The offsets of the cursor routines. At the start of the system, InitCrsrMgr changes them
         ; to addresses and puts them in low memory, from $0800.
-        DC.W      CoreHideCursor-InitCrTable    ; $0800 JHideCursor
-        DC.W      CoreShowCursor-InitCrTable    ; $0804 JShowCursor
-        DC.W      CoreShieldCursor-InitCrTable  ; $0808 JShieldCursor
+        DC.W      HideCursor_CRSRCORE-InitCrTable ; $0800 JHideCursor
+        DC.W      ShowCursor_CRSRCORE-InitCrTable ; $0804 JShowCursor
+        DC.W      ShieldCursor_CRSRCORE-InitCrTable ; $0808 JShieldCursor
         DC.W      ScrnAddress-InitCrTable       ; $080C JScrnAddr
         DC.W      ScrnSize-InitCrTable          ; $0810 JScrnSize
-        DC.W      CoreInitCursor-InitCrTable    ; $0814 JInitCrsr
-        DC.W      CoreSetBWCursor-InitCrTable   ; $0818 JSetCrsr
-        DC.W      CoreObscureCursor-InitCrTable ; $081C JCrsrObscure
+        DC.W      InitCursor_CRSRCORE-InitCrTable ; $0814 JInitCrsr
+        DC.W      SetCursor_CRSRCORE-InitCrTable ; $0818 JSetCrsr
+        DC.W      ObscureCursor_CRSRCORE-InitCrTable ; $081C JCrsrObscure
         DC.W      ALLOCCRSR-InitCrTable         ; $088C JAllocCrsr, not $0820. NewCrsrJTbl in lowmem.inc
-        DC.W      CoreSetCCursor-InitCrTable    ; $0890 JSetCCrsr
+        DC.W      SetCCursor_CRSRCORE-InitCrTable ; $0890 JSetCCrsr
 
 ;---------------------------------------------------------------------------------------------------
-; CoreObscureCursor                                                                         $01ABA8
+; ObscureCursor_CRSRCORE                                                                    $01ABA8
 ;
 ; Hides the cursor until the mouse moves. CrsrVBLTask shows it again. A second call before that has
 ; no effect. Thus a program can call it for each character that the user types. The routine
-; continues in CoreHideCursor.
+; continues in HideCursor_CRSRCORE.
 ;
-; Name:  ours. ObscureCursor in Apple's source
+; Name:  Apple, CrsrCore.a:209 (ObscureCursor)
 ; In:    none. JCrsrObscure in low memory points here
 ; Out:   none
 ; Uses:  none
 ; Apple: QuickDraw/CCrsrCore.a:533-536 (a later form)
 ;---------------------------------------------------------------------------------------------------
-CoreObscureCursor:
+ObscureCursor_CRSRCORE:
         MOVE.B    #1,CrsrBusy                   ; CrsrVBLTask must not touch the cursor
         TST.L     CrsrPtr
-        BMI.S     CoreCursorDone                ; no cursor record: ALLOCCRSR did not run
+        BMI.S     DoneHide                      ; no cursor record: ALLOCCRSR did not run
         BSET      #0,CrsrObscure
-        BNE.S     CoreCursorDone                ; not the first call: no effect
+        BNE.S     DoneHide                      ; not the first call: no effect
 
 ;---------------------------------------------------------------------------------------------------
-; CoreHideCursor                                                                            $01ABBC
+; HideCursor_CRSRCORE                                                                       $01ABBC
 ;
 ; Hides the cursor one level more. If the cursor is on the screen, the routine writes the saved bits
-; back. A program calls CoreShowCursor one time for each call of this routine.
+; back. A program calls ShowCursor_CRSRCORE one time for each call of this routine.
 ;
 ; The cursor record at CrsrPtr has the place on the screen, because the size of the area depends on
-; the pixel depth. CoreShowCursor puts it there. If there is no cursor record, the routine does
+; the pixel depth. ShowCursor_CRSRCORE puts it there. If there is no cursor record, the routine does
 ; nothing. It does not count the call either.
 ;
-; Name:  ours. HideCursor in Apple's source
+; Name:  Apple, CrsrCore.a:228 (HideCursor)
 ; In:    none. JHideCursor in low memory points here
 ; Out:   CrsrState  the hide level, 1 less
 ;        CrsrRect   empty, if the cursor was on the screen
 ; Uses:  none
 ; Apple: QuickDraw/CCrsrCore.a:545-564, 1940-1969 (a later form, in 2 parts)
 ;---------------------------------------------------------------------------------------------------
-CoreHideCursor:
+HideCursor_CRSRCORE:
         MOVE.B    #1,CrsrBusy                   ; CrsrVBLTask must not touch the cursor
         TST.L     CrsrPtr
-        BMI.S     CoreCursorDone                ; no cursor record
+        BMI.S     DoneHide                      ; no cursor record
         TST.B     CrsrVis
-        BEQ.S     CoreHideCursor.count          ; not on the screen: only count
+        BEQ.S     HideCursor_CRSRCORE.NOHIDE    ; not on the screen: only count
         MOVEM.L   D0-D2/A0-A2,-(SP)
         LEA       CrsrRect,A1
         MOVE.W    (A1),D1                       ; top
-        CLR.L     (A1)+                         ; CrsrRect becomes empty: CoreShieldCursor examines it
+        CLR.L     (A1)+                         ; CrsrRect becomes empty: ShieldCursor_CRSRCORE examines it
         SUB.W     (A1),D1                       ; top - bottom
         CLR.L     (A1)
         NEG.W     D1                            ; D1 = the number of rows
-        BEQ.S     CoreHideCursor.notVisible     ; no row was visible
+        BEQ.S     HideCursor_CRSRCORE.DRKXLPLYTKC ; no row was visible
         MOVEA.L   ([CrsrPtr.W,ZA0,ZA0.W]),A0
         MOVEA.L   CCSAVE(A0),A1                 ; the handle to the saved bits. It is locked
         MOVEA.L   (A1),A1                       ; A1 = the saved bits
@@ -163,44 +163,44 @@ CoreHideCursor:
         ; row, A2 = the address on the screen.
         LEA       CCSTATEREGS(A0),A0
         MOVEM.L   (A0)+,D0-D2/A2
-CoreHideCursor.restoreRow:
+HideCursor_CRSRCORE.restoreRow:
         MOVEA.L   D1,A0                         ; keep the number of longs
-CoreHideCursor.restoreLong:
+HideCursor_CRSRCORE.restoreLong:
         MOVE.L    (A1)+,(A2)+
-        DBF       D1,CoreHideCursor.restoreLong
+        DBF       D1,HideCursor_CRSRCORE.restoreLong
         MOVE.L    A0,D1
         ADDA.W    D2,A2
-        DBF       D0,CoreHideCursor.restoreRow
-CoreHideCursor.notVisible:
-        CLR.B     CrsrVis
+        DBF       D0,HideCursor_CRSRCORE.restoreRow
+HideCursor_CRSRCORE.DRKXLPLYTKC:
+        CLR.B     CrsrVis                       ; the cursor does not show
         MOVEM.L   (SP)+,D0-D2/A0-A2
-CoreHideCursor.count:
-        SUBQ.W    #1,CrsrState
-CoreCursorDone:
+HideCursor_CRSRCORE.NOHIDE:
+        SUBQ.W    #1,CrsrState                  ; count the call
+DoneHide:
         CLR.B     CrsrBusy
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; CoreInitCursor                                                                            $01AC18
+; InitCursor_CRSRCORE                                                                       $01AC18
 ;
 ; Shows the cursor after any number of calls to HideCursor. It sets the hide level to 0 and
-; continues in CoreShowCursor.
+; continues in ShowCursor_CRSRCORE.
 ;
-; Name:  ours. InitCursor in Apple's source
+; Name:  Apple, CrsrCore.a:306 (InitCursor)
 ; In:    none. JInitCrsr in low memory points here
 ; Out:   none
 ; Uses:  none
 ; Apple: QuickDraw/CCrsrCore.a:574-578 (a later form)
 ;---------------------------------------------------------------------------------------------------
-CoreInitCursor:
+InitCursor_CRSRCORE:
         MOVE.B    #1,CrsrBusy
         TST.L     CrsrPtr
-        BMI.S     CoreCursorDone                ; no cursor record
+        BMI.S     DoneHide                      ; no cursor record
         CLR.B     CrsrObscure
-        CLR.W     CrsrState                     ; CoreShowCursor adds 1, and then sets 0 again
+        CLR.W     CrsrState                     ; ShowCursor_CRSRCORE adds 1, and then sets 0 again
 
 ;---------------------------------------------------------------------------------------------------
-; CoreShowCursor                                                                            $01AC2C
+; ShowCursor_CRSRCORE                                                                       $01AC2C
 ;
 ; Shows the cursor one level more. If the level comes to 0, the routine saves the bits of the screen
 ; below the cursor. Then it draws the cursor at the position in Mouse.
@@ -215,7 +215,7 @@ CoreInitCursor:
 ; right. In the mask, a pixel of the image replaces the pixel of the screen. Out of the mask, the
 ; image inverts the screen (XOR).
 ;
-; This routine has 5 faults. The comment at CoreShowCursor.expandMask describes the fifth.
+; This routine has 5 faults. The comment at ShowCursor_CRSRCORE.EXPMASK describes the fifth.
 ;
 ; The routine compares only the image with the last one, not the mask. A cursor with the same image
 ; and a different mask keeps the old expanded mask.
@@ -231,7 +231,7 @@ CoreInitCursor:
 ; The routine does not clear CrsrObscure. If it shows a cursor that ObscureCursor hid, the next
 ; ObscureCursor has no effect until the mouse moves.
 ;
-; Name:  ours. ShowCursor in Apple's source
+; Name:  Apple, CrsrCore.a:328 (ShowCursor)
 ; In:    none. JShowCursor in low memory points here
 ;        Mouse, TheCrsr, CrsrPin
 ;        ChunkyDepth, CRSRBASE, CRSRROW, ColLines, RowBits  the screen with the cursor, from
@@ -243,15 +243,15 @@ CoreInitCursor:
 ; Apple: QuickDraw/CCrsrCore.a:593-605, 1156-1501 (a later form). Patches/PatchIIROM.a:5099-5367 has
 ;        the code of this ROM to $01ADC2, corrected.
 ;---------------------------------------------------------------------------------------------------
-CoreShowCursor:
+ShowCursor_CRSRCORE:
         MOVE.B    #1,CrsrBusy
         TST.L     CrsrPtr
-        BMI.S     CoreCursorDone                ; no cursor record
+        BMI.S     DoneHide                      ; no cursor record
         ADDQ.W    #1,CrsrState
-        BLT.S     CoreCursorDone                ; the level is below 0: no change on the screen
+        BLT.S     DoneHide                      ; the level is below 0: no change on the screen
         CLR.W     CrsrState
         TST.B     CrsrVis
-        BNE.S     CoreCursorDone                ; the screen shows the cursor: no work
+        BNE.S     DoneHide                      ; the screen shows the cursor: no work
         MOVEM.L   D0-A6,-(SP)
         ; D7 = the depth as a shift: 0, 1, 2, 3 for 1, 2, 4, 8 bits.
         LEA       TheCrsr,A2                    ; A2 = the image of 1 bit, then the mask, then the hot spot
@@ -262,42 +262,42 @@ CoreShowCursor:
         ; Is the expanded image that of this cursor and of this depth?
         MOVEA.L   ([CrsrPtr.W,ZA0,ZA0.W]),A4    ; A4 = the cursor record, a locked block
         CMPI.W    #cCrsrPat-$10000,(A4)
-        BNE.S     CoreShowCursor.oldCursor      ; a cursor of SetCursor
+        BNE.S     ShowCursor_CRSRCORE.OLDCUR    ; a cursor of SetCursor
         CMP.W     CCDEPTH(A4),D1
-        BEQ.W     CoreShowCursor.expanded       ; the same depth: no work
+        BEQ.W     ShowCursor_CRSRCORE.NOEXPAND  ; the same depth: no work
         CMPI.W    #2,D1
-        BGT.S     CoreShowCursor.expandMask     ; more than 2 bits: SetCCursor or ALLOCCRSR expanded the image. Expand only the mask
-        BRA.S     CoreShowCursor.keepImage      ; 1 or 2 bits: use the image of 1 bit
-CoreShowCursor.oldCursor:
+        BGT.S     ShowCursor_CRSRCORE.EXPMASK   ; more than 2 bits: SetCCursor or ALLOCCRSR expanded the image. Expand only the mask
+        BRA.S     ShowCursor_CRSRCORE.CPYDATA   ; 1 or 2 bits: use the image of 1 bit
+ShowCursor_CRSRCORE.OLDCUR:
         LEA       CCLASTCRSR(A4),A0             ; the last image
         MOVEA.L   A2,A1
         MOVEQ     #7,D0                         ; 8 longs
-CoreShowCursor.compare:
+ShowCursor_CRSRCORE.compare:
         CMPM.L    (A0)+,(A1)+
-        BNE.S     CoreShowCursor.newImage       ; a different image
-        DBF       D0,CoreShowCursor.compare
+        BNE.S     ShowCursor_CRSRCORE.GOEXPAND  ; a different image
+        DBF       D0,ShowCursor_CRSRCORE.compare
         CMP.W     CCDEPTH(A4),D1
-        BEQ.S     CoreShowCursor.expanded       ; the same image and depth: no work
+        BEQ.S     ShowCursor_CRSRCORE.NOEXPAND  ; the same image and depth: no work
         ; The expanded images of all the screens are now old. Depth 0 says this.
-CoreShowCursor.newImage:
+ShowCursor_CRSRCORE.GOEXPAND:
         MOVEA.L   DeviceList,A0
-CoreShowCursor.nextDevice:
+ShowCursor_CRSRCORE.NXTGD:
         MOVEA.L   (A0),A0
         TST.W     gdFlags(A0)
-        BPL.S     CoreShowCursor.link           ; not an active device
+        BPL.S     ShowCursor_CRSRCORE.NOTACT    ; not an active device
         CLR.W     gdCCDepth(A0)
-CoreShowCursor.link:
-        MOVE.L    gdNextGD(A0),D0
+ShowCursor_CRSRCORE.NOTACT:
+        MOVE.L    gdNextGD(A0),D0               ; the next device
         MOVEA.L   D0,A0                         ; MOVEA does not change the condition codes
-        BNE.S     CoreShowCursor.nextDevice
+        BNE.S     ShowCursor_CRSRCORE.NXTGD
         ; Keep the new image of 1 bit, for the next compare.
-CoreShowCursor.keepImage:
+ShowCursor_CRSRCORE.CPYDATA:
         LEA       CCLASTCRSR(A4),A0
         MOVEA.L   A2,A1
         MOVEQ     #7,D0
-CoreShowCursor.copy:
+ShowCursor_CRSRCORE.copy:
         MOVE.L    (A1)+,(A0)+
-        DBF       D0,CoreShowCursor.copy
+        DBF       D0,ShowCursor_CRSRCORE.copy
         MOVE.W    D1,(A0)+                      ; the end of the image is CCID: this write is a fault
         MOVE.W    D1,CCDEPTH(A4)
         ADD.W     D1,D1                         ; 16 pixels of n bits have 2 * n bytes
@@ -317,7 +317,7 @@ CoreShowCursor.copy:
         ; Expand the mask. D5 has the size only if the code above ran. The jump from $01AC76 comes
         ; here with D5 of the caller, and the end of the buffer is wrong. Apple corrected this in
         ; 1988 (CCrsrCore.a:1261). Cause: _InitGDevice with a color cursor, and no _AllocCursor.
-CoreShowCursor.expandMask:
+ShowCursor_CRSRCORE.EXPMASK:
         LEA       TheCrsr+mask,A0
         MOVEA.L   ([CCXMASK.W,A4,ZA0.W]),A1
         MOVEA.L   A1,A2
@@ -327,7 +327,7 @@ CoreShowCursor.expandMask:
         MOVEQ     #0,D0
         JSR       (A3)
         ; Vertical. D2 = the first row on the screen, D3 = the row after the last one.
-CoreShowCursor.expanded:
+ShowCursor_CRSRCORE.NOEXPAND:
         MOVEA.L   ([CCXDATA.W,A4,ZA0.W]),A2     ; A2 = the expanded image
         MOVEA.L   ([CCXMASK.W,A4,ZA0.W]),A3     ; A3 = the expanded mask
         MOVEQ     #$10,D5                       ; the cursor has 16 rows and 16 pixels in a row
@@ -337,22 +337,22 @@ CoreShowCursor.expanded:
         MOVE.W    D2,D3
         ADD.W     D5,D3
         CMP.W     D5,D3
-        BGE.S     CoreShowCursor.checkBottom    ; not above the screen
+        BGE.S     ShowCursor_CRSRCORE.CHKBOT    ; not above the screen
         NEG.W     D2                            ; D2 = the number of rows above the screen
         CMP.W     D5,D2
-        BEQ.W     CoreShowCursor.exit           ; all 16 rows: nothing to draw, and CrsrVis stays 0
+        BEQ.W     ShowCursor_CRSRCORE.DoneShow  ; all 16 rows: nothing to draw, and CrsrVis stays 0
         MULU.W    CCBYTES(A4),D2
         ADDA.L    D2,A2                         ; start at the first visible row
         ADDA.L    D2,A3
         MOVEQ     #0,D2                         ; the top of the screen
-CoreShowCursor.checkBottom:
-        MOVE.W    ColLines,D4
+ShowCursor_CRSRCORE.CHKBOT:
+        MOVE.W    ColLines,D4                   ; the bottom of the screen
         CMP.W     D4,D3
-        BLE.S     CoreShowCursor.horizontal     ; not below the screen
+        BLE.S     ShowCursor_CRSRCORE.CHKLFT    ; not below the screen
         MOVE.W    D4,D3
         ; Horizontal. D0 = the first pixel on the screen, D1 = the pixel after the last one, D6 =
         ; the number of pixels to the left of the screen.
-CoreShowCursor.horizontal:
+ShowCursor_CRSRCORE.CHKLFT:
         MOVEQ     #0,D6
         MOVE.W    Mouse+2,D0
         SUB.W     CrsrPin+left,D0
@@ -360,16 +360,16 @@ CoreShowCursor.horizontal:
         MOVE.W    D0,D1
         ADD.W     D5,D1
         CMP.W     D5,D1
-        BGE.S     CoreShowCursor.checkRight     ; not to the left of the screen
+        BGE.S     ShowCursor_CRSRCORE.CHKRT     ; not to the left of the screen
         SUB.W     D0,D6
         MOVEQ     #0,D0
-CoreShowCursor.checkRight:
+ShowCursor_CRSRCORE.CHKRT:
         MOVE.W    RowBits,D4
         CMP.W     D4,D1
-        BLE.S     CoreShowCursor.address        ; not to the right of the screen
+        BLE.S     ShowCursor_CRSRCORE.RTOK      ; not to the right of the screen
         MOVE.W    D4,D1
         ; A5 = the long on the screen with the first pixel.
-CoreShowCursor.address:
+ShowCursor_CRSRCORE.RTOK:
         MOVEA.L   CRSRBASE,A5
         MOVEA.W   CRSRROW,A0
         MOVE.W    A0,D4
@@ -381,9 +381,9 @@ CoreShowCursor.address:
         MOVE.W    D4,D5
         ASR.W     #3,D5                         ; bits to bytes
         ADDA.W    D5,A5
-        ; CrsrRect is the area that CoreShieldCursor examines. Its width is 32 or 64 pixels. This is
-        ; correct for 1 bit only. For a larger depth the rectangle can be wider than the area, thus
-        ; ShieldCursor hides the cursor more frequently than necessary.
+        ; CrsrRect is the area that ShieldCursor_CRSRCORE examines. Its width is 32 or 64 pixels.
+        ; This is correct for 1 bit only. For a larger depth the rectangle can be wider than the
+        ; area, thus ShieldCursor hides the cursor more frequently than necessary.
         LEA       CrsrRect,A1
         MOVE.W    D2,(A1)+                      ; top
         MOVE.W    D4,D5
@@ -394,11 +394,11 @@ CoreShowCursor.address:
         ADDI.W    #$20,(A1)
         EOR.W     D1,D5                         ; are the left and the right edge in the same 32 pixels?
         ANDI.W    #$FFE0,D5
-        BEQ.S     CoreShowCursor.offset         ; yes
+        BEQ.S     ShowCursor_CRSRCORE.SAMELONG  ; yes
         ADDI.W    #$20,(A1)                     ; no: 32 pixels more
         ; The position in the cursor row, in bits, for BFEXTU. It is negative if the cursor starts
         ; in the middle of a long.
-CoreShowCursor.offset:
+ShowCursor_CRSRCORE.SAMELONG:
         ANDI.W    #$1F,D0                       ; D0 = the bits before the cursor in the first long
         LSL.W     D7,D6                         ; the pixels that are not visible, in bits
         SUB.W     D0,D6
@@ -421,7 +421,7 @@ CoreShowCursor.offset:
         MOVEQ     #-1,D2
         LSR.L     D1,D2
         NOT.L     D2                            ; right edge at the start of a long: the mask is 0, and the long too many does not change
-        ; Keep the place for CoreHideCursor. MOVEM writes the 4 registers down from CCBYTES to
+        ; Keep the place for HideCursor_CRSRCORE. MOVEM writes the 4 registers down from CCBYTES to
         ; CCSTATEREGS. Lower addresses get D3, then D5, A0 and A5.
         LEA       CCBYTES(A4),A6
         MOVEA.W   (A6),A1                       ; A1 = bytes in a row of the cursor
@@ -434,10 +434,10 @@ CoreShowCursor.offset:
         ; For each row. The flags always show D5: 0 = the last long of the row, below 0 = the row is
         ; complete.
         TST.W     D5
-        BRA.S     CoreShowCursor.rowTest
-CoreShowCursor.lastLong:
+        BRA.S     ShowCursor_CRSRCORE.START
+ShowCursor_CRSRCORE.END:
         AND.L     D2,D4                         ; use the right mask too
-CoreShowCursor.long:
+ShowCursor_CRSRCORE.MAIN:
         BFEXTU    (A2){D6:32},D0                ; 32 bits of the image, moved to the position on the screen
         BFEXTU    (A3){D6:32},D1                ; and of the mask
         ADDI.L    #$20,D6
@@ -455,25 +455,25 @@ CoreShowCursor.long:
         MOVE.L    D1,(A5)+
         MOVEQ     #-1,D4                        ; no mask for the longs in the middle
         SUBQ.W    #1,D5
-CoreShowCursor.rowTest:
-        BGT.S     CoreShowCursor.long
-        BEQ.S     CoreShowCursor.lastLong       ; the last long, or the only one
+ShowCursor_CRSRCORE.START:
+        BGT.S     ShowCursor_CRSRCORE.MAIN      ; are there more long words in this row?
+        BEQ.S     ShowCursor_CRSRCORE.END       ; the last long, or the only one
         MOVE.L    4(SP),D6                      ; for the next row
         MOVE.L    (SP),D4
         ADDA.L    A1,A3                         ; next row of the mask
         ADDA.L    A1,A2                         ; and of the image
         ADDA.L    A0,A5
         MOVE.L    A6,D5                         ; sets the flags for the test. DBF does not change them
-        DBF       D3,CoreShowCursor.rowTest
+        DBF       D3,ShowCursor_CRSRCORE.START
         ADDQ.W    #8,SP                         ; remove the 2 values
         MOVE.B    #1,CrsrVis
-CoreShowCursor.exit:
+ShowCursor_CRSRCORE.DoneShow:
         MOVEM.L   (SP)+,D0-A6
         CLR.B     CrsrBusy
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; CoreShieldCursor                                                                          $01AE30
+; ShieldCursor_CRSRCORE                                                                     $01AE30
 ;
 ; Hides the cursor if it touches a rectangle. A program draws in this rectangle, and then calls
 ; ShowCursor. In the other case, the routine only lowers the hide level, and the cursor stays on the
@@ -489,7 +489,7 @@ CoreShowCursor.exit:
 ;
 ; PROCEDURE ShieldCursor(left, top, right, bottom: INTEGER)
 ;
-; Name:  ours. ShieldCursor in Apple's source
+; Name:  Apple, CrsrCore.a:739 (ShieldCursor)
 ; In:    $A(SP).W  left of the rectangle, in global coordinates
 ;        8(SP).W   top
 ;        6(SP).W   right
@@ -499,7 +499,7 @@ CoreShowCursor.exit:
 ; Uses:  none
 ; Apple: QuickDraw/CCrsrCore.a:487-522, 646-688 (a later form), QuickDraw/Classic/CrsrCore.a:739-774
 ;---------------------------------------------------------------------------------------------------
-CoreShieldCursor:
+ShieldCursor_CRSRCORE:
         MOVEM.L   D0/A0-A1,-(SP)
         LEA       CrsrRect,A0
         MOVEA.L   CrsrDevice,A1
@@ -508,36 +508,36 @@ CoreShieldCursor:
         MOVE.W    $10(SP),D0                    ; bottom of the rectangle. 12 bytes of registers are on the stack
         SUB.W     (A1),D0                       ; top of the device
         CMP.W     (A0)+,D0
-        BLT.S     CoreShieldCursor.noTouch      ; the rectangle is above the cursor
+        BLT.S     ShieldCursor_CRSRCORE.NOSECT  ; the rectangle is above the cursor
         MOVE.W    RowBits,D0                    ; the width of the screen
         SUBI.W    #$10,D0
         CMP.W     (A0),D0
-        BLE.S     CoreShieldCursor.touch        ; the area starts in the last 16 pixels of the row: hide
+        BLE.S     ShieldCursor_CRSRCORE.SECT    ; the area starts in the last 16 pixels of the row: hide
         MOVE.W    $12(SP),D0                    ; right of the rectangle
         SUB.W     left(A1),D0
         CMP.W     (A0)+,D0
-        BLE.S     CoreShieldCursor.noTouch      ; the rectangle is to the left of the cursor
+        BLE.S     ShieldCursor_CRSRCORE.NOSECT  ; the rectangle is to the left of the cursor
         MOVE.W    $14(SP),D0                    ; top of the rectangle
         SUB.W     (A1),D0
         CMP.W     (A0)+,D0
-        BGE.S     CoreShieldCursor.noTouch      ; the rectangle is below the cursor
+        BGE.S     ShieldCursor_CRSRCORE.NOSECT  ; the rectangle is below the cursor
         MOVE.W    $16(SP),D0                    ; left of the rectangle
         SUB.W     left(A1),D0
         CMP.W     (A0),D0
-        BGE.S     CoreShieldCursor.noTouch      ; the rectangle is to the right of the cursor
-CoreShieldCursor.touch:
-        BSR.W     CoreHideCursor
-        BRA.S     CoreShieldCursor.exit
-CoreShieldCursor.noTouch:
+        BGE.S     ShieldCursor_CRSRCORE.NOSECT  ; the rectangle is to the right of the cursor
+ShieldCursor_CRSRCORE.SECT:
+        BSR.W     HideCursor_CRSRCORE           ; the rectangle touches the cursor
+        BRA.S     ShieldCursor_CRSRCORE.DONE
+ShieldCursor_CRSRCORE.NOSECT:
         SUBQ.W    #1,CrsrState                  ; only count
-CoreShieldCursor.exit:
+ShieldCursor_CRSRCORE.DONE:
         MOVEM.L   (SP)+,D0/A0-A1
         MOVE.L    (SP)+,(SP)                    ; remove the arguments: 4 bytes
         MOVE.L    (SP)+,(SP)                    ; and 4 more
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; CoreSetCCursor                                                                            $01AE8E
+; SetCCursor_CRSRCORE                                                                       $01AE8E
 ;
 ; Sets a color cursor, and draws it if CrsrState is 0. If its ID is the same as that of the color
 ; cursor in use, the routine does nothing.
@@ -545,7 +545,7 @@ CoreShieldCursor.exit:
 ; The routine copies the full cursor into the cursor record. For each active screen it then makes
 ; the image and the mask in the depth of that screen. Thus the cursor can move from one screen to a
 ; different one, and the interrupt routine does not have to expand it. A screen with 1 or 2 bits for
-; a pixel gets depth 0, and CoreShowCursor uses the image of 1 bit there.
+; a pixel gets depth 0, and ShowCursor_CRSRCORE uses the image of 1 bit there.
 ;
 ; This routine has 4 faults. The comment at the copy of crsrXData describes the fourth.
 ;
@@ -557,11 +557,11 @@ CoreShieldCursor.exit:
 ; screen, the loop reads the fields of the cursor from there. Apple corrected this with a patch of
 ; PATCONVERT (Patches/PatchIIROM.a:2046-2095).
 ;
-; The routine does not limit the hot spot. CoreSetBWCursor limits it to 0 to 16.
+; The routine does not limit the hot spot. SetCursor_CRSRCORE limits it to 0 to 16.
 ;
 ; PROCEDURE SetCCursor(cCrsr: CCrsrHandle)
 ;
-; Name:  ours. SetCCursor in Apple's source
+; Name:  Apple, CCrsrCore.a:703 (SetCCursor)
 ; In:    4(SP).L  handle to the color cursor
 ;        JSetCCrsr in low memory points here
 ; Out:   none. The routine removes the argument
@@ -570,31 +570,31 @@ CoreShieldCursor.exit:
 ; Apple: QuickDraw/CCrsrCore.a:703-825 (a later form)
 ; Doc:   Inside Macintosh V, Color QuickDraw, SetCCursor
 ;---------------------------------------------------------------------------------------------------
-CoreSetCCursor:
+SetCCursor_CRSRCORE:
         MOVEM.L   D3-D4/A2-A4,-(SP)
         MOVEA.L   ([$18.W,SP,ZA0.W]),A2         ; 20 bytes of registers and the return address. A2 = the new cursor
         MOVEA.L   ([CrsrPtr.W,ZA0,ZA0.W]),A3    ; A3 = the cursor record, a locked block
         MOVE.L    crsrID(A2),D0
         CMPI.W    #cCrsrPat-$10000,(A3)
-        BNE.S     CoreSetCCursor.newCursor      ; the last cursor had no color: no compare
+        BNE.S     SetCCursor_CRSRCORE.NotCC     ; the last cursor had no color: no compare
         CMP.L     CCID(A3),D0
-        BEQ.W     CoreSetCCursor.done           ; the same cursor
+        BEQ.W     SetCCursor_CRSRCORE.SCCDONE   ; the same cursor
         ; Copy the cursor into the cursor record.
-CoreSetCCursor.newCursor:
+SetCCursor_CRSRCORE.NotCC:
         MOVE.B    #1,CrsrBusy                   ; CrsrVBLTask must not touch the cursor
         MOVE.L    D0,CCID(A3)
         LEA       crsr1Data(A2),A0
         LEA       TheCrsr,A1
         MOVEQ     #$10,D0                       ; 17 longs: image, mask and hot spot
-CoreSetCCursor.copyAll:
+SetCCursor_CRSRCORE.copyAll:
         MOVE.L    (A0)+,(A1)+
-        DBF       D0,CoreSetCCursor.copyAll
+        DBF       D0,SetCCursor_CRSRCORE.copyAll
         LEA       crsr1Data(A2),A0
-        LEA       CCLASTCRSR(A3),A1             ; for the compare in CoreShowCursor
+        LEA       CCLASTCRSR(A3),A1             ; for the compare in ShowCursor_CRSRCORE
         MOVEQ     #7,D0                         ; 8 longs: the image
-CoreSetCCursor.copyImage:
+SetCCursor_CRSRCORE.copyImage:
         MOVE.L    (A0)+,(A1)+
-        DBF       D0,CoreSetCCursor.copyImage
+        DBF       D0,SetCCursor_CRSRCORE.copyImage
         MOVE.W    (A2),(A3)                     ; the type: cCrsrPat, a color cursor
         MOVE.L    crsrMap(A2),-(SP)
         MOVE.L    CCMAP(A3),-(SP)
@@ -605,18 +605,18 @@ CoreSetCCursor.copyImage:
         ; For each active screen: make the image and the mask in its depth.
         MOVE.L    DeviceList,D4                 ; D4 = the handle to the device
         MOVEA.L   D4,A4
-CoreSetCCursor.nextDevice:
+SetCCursor_CRSRCORE.NXTSCR:
         MOVEA.L   (A4),A4                       ; A4 = the device record, a locked block
         TST.W     gdFlags(A4)
-        BPL.W     CoreSetCCursor.link           ; not active
+        BPL.W     SetCCursor_CRSRCORE.CHKNXT    ; not active
         MOVEA.L   gdPMap(A4),A0
         MOVEA.L   (A0),A0
         MOVE.W    pixelSize(A0),D3              ; D3 = the depth of the screen
         CLR.W     gdCCDepth(A4)                 ; 0 = no expanded image
         MOVE.W    crsrXValid(A2),D0             ; the depth of the expanded image in the cursor of the program
-        BEQ.S     CoreSetCCursor.expand         ; it has none
+        BEQ.S     SetCCursor_CRSRCORE.GOEXP     ; it has none
         CMP.W     D3,D0
-        BNE.S     CoreSetCCursor.expand         ; not the depth of this screen
+        BNE.S     SetCCursor_CRSRCORE.GOEXP     ; not the depth of this screen
         ; The program has the image in this depth: copy it. This part is not complete. The
         ; destination is CCXDATA and not gdCCXData of this device. The mask and gdCCBytes stay those
         ; of the last cursor.
@@ -624,14 +624,14 @@ CoreSetCCursor.nextDevice:
         MOVE.L    crsrXData(A2),-(SP)
         MOVE.L    CCXDATA(A3),-(SP)
         JSR       ([$1A14.W,ZA0,ZA0.W])         ; trap $AB05: COPYHANDLE
-        BRA.S     CoreSetCCursor.link
+        BRA.S     SetCCursor_CRSRCORE.CHKNXT
         ; Expand the colors with PATCONVERT. The cursor record has the form of a PixPat, and
         ; PATCONVERT writes to the handle in CCXDATA. It uses the colors of TheGDevice.
-CoreSetCCursor.expand:
+SetCCursor_CRSRCORE.GOEXP:
         CMPI.W    #cCrsrPat-$10000,(A3)
-        BNE.S     CoreSetCCursor.rowBytes       ; not a color cursor: depth 0
+        BNE.S     SetCCursor_CRSRCORE.DONEONE   ; not a color cursor: depth 0
         CMPI.W    #2,D3
-        BLE.S     CoreSetCCursor.rowBytes       ; 1 or 2 bits: depth 0, CoreShowCursor expands the image of 1 bit
+        BLE.S     SetCCursor_CRSRCORE.DONEONE   ; 1 or 2 bits: depth 0, ShowCursor_CRSRCORE expands the image of 1 bit
         MOVE.W    D3,gdCCDepth(A4)
         MOVE.L    gdCCXData(A4),CCXDATA(A3)
         MOVE.L    TheGDevice,-(SP)
@@ -642,13 +642,13 @@ CoreSetCCursor.expand:
         ; D1 = the depth as a shift.
         MOVE.W    D3,D0
         MOVEQ     #0,D1
-CoreSetCCursor.shift:
-        LSR.W     #1,D0
-        BCS.S     CoreSetCCursor.mask           ; the bit of the depth: D1 is complete
+SetCCursor_CRSRCORE.NXTSHFT1:
+        LSR.W     #1,D0                         ; count the shift for this depth
+        BCS.S     SetCCursor_CRSRCORE.GOTSHFT1  ; the bit of the depth: D1 is complete
         ADDQ.W    #1,D1
-        BRA.S     CoreSetCCursor.shift
-        ; Expand the mask, as in CoreShowCursor.
-CoreSetCCursor.mask:
+        BRA.S     SetCCursor_CRSRCORE.NXTSHFT1
+        ; Expand the mask, as in ShowCursor_CRSRCORE.
+SetCCursor_CRSRCORE.GOTSHFT1:
         LEA       TheCrsr+mask,A0
         MOVEA.L   ([gdCCXMask.W,A4,ZA0.W]),A1
         MOVEA.L   A1,A2                         ; A2 was the new cursor: a fault if there is a next screen
@@ -660,20 +660,20 @@ CoreSetCCursor.mask:
         MOVEQ     #0,D0
         JSR       (A3)
         MOVEA.L   ([CrsrPtr.W,ZA0,ZA0.W]),A3
-CoreSetCCursor.rowBytes:
+SetCCursor_CRSRCORE.DONEONE:
         MOVE.W    gdCCDepth(A4),D0
         ADD.W     D0,D0
         MOVE.W    D0,gdCCBytes(A4)              ; 16 pixels of n bits have 2 * n bytes
-CoreSetCCursor.link:
+SetCCursor_CRSRCORE.CHKNXT:
         MOVE.L    gdNextGD(A4),D4
         MOVEA.L   D4,A4                         ; MOVEA does not change the condition codes
-        BNE.W     CoreSetCCursor.nextDevice
+        BNE.W     SetCCursor_CRSRCORE.NXTSCR
         ; The cursor record gets the image of the screen with the cursor again, because the loop
         ; used its field CCXDATA. Then draw the cursor.
         BSR.S     GETMAINCRSR
         JSR       ([$F48.W,ZA0,ZA0.W])          ; _HideCursor
         JSR       ([$F4C.W,ZA0,ZA0.W])          ; _ShowCursor
-CoreSetCCursor.done:
+SetCCursor_CRSRCORE.SCCDONE:
         CLR.B     CrsrBusy
         MOVEM.L   (SP)+,D3-D4/A2-A4
         MOVE.L    (SP)+,(SP)                    ; remove the argument
@@ -704,7 +704,7 @@ GETMAINCRSR:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; CoreSetBWCursor                                                                           $01AFE6
+; SetCursor_CRSRCORE                                                                        $01AFE6
 ;
 ; Sets the image, the mask and the hot spot of a cursor without color. If one of them is different
 ; from before, it hides and shows the cursor. If CrsrState is 0, the new image comes on the
@@ -714,12 +714,12 @@ GETMAINCRSR:
 ; address of the image, because the mask comes after the image in a Cursor record.
 ;
 ; There is a fault if a color cursor has the same image of 1 bit: it stays on the screen. If the
-; mask and hotSpot are the same too, the routine does not draw. If not, CoreShowCursor sees the
+; mask and hotSpot are the same too, the routine does not draw. If not, ShowCursor_CRSRCORE sees the
 ; same image, and uses the expanded image with colors again.
 ;
 ; PROCEDURE SetCursor(hotSpot: Point; height: INTEGER; data: Ptr; mask: Ptr)
 ;
-; Name:  ours. SetCursor in Apple's source
+; Name:  Apple, CCrsrCore.a:850 (SetCursor)
 ; In:    $E(SP).L  hotSpot
 ;        $C(SP).W  height, not used
 ;        8(SP).L   address of the image and the mask
@@ -729,7 +729,7 @@ GETMAINCRSR:
 ; Uses:  D0-D2, A0, A1
 ; Apple: QuickDraw/CCrsrCore.a:850-900 (a later form)
 ;---------------------------------------------------------------------------------------------------
-CoreSetBWCursor:
+SetCursor_CRSRCORE:
         MOVEA.L   ([CrsrPtr.W,ZA0,ZA0.W]),A0    ; the cursor record
         MOVE.W    #oldCrsrPat-$10000,(A0)       ; its type: a cursor without color
 SetCursorData:
@@ -737,38 +737,38 @@ SetCursorData:
         LEA       TheCrsr,A1
         MOVEQ     #16-1,D2                      ; 16 longs: the image and the mask
         MOVEQ     #0,D1                         ; D1 = the number of differences
-CoreSetBWCursor.compare:
+SetCursor_CRSRCORE.SetCurLoop:
         MOVE.L    (A0)+,D0
         CMP.L     (A1),D0
-        BEQ.S     CoreSetBWCursor.copy
+        BEQ.S     SetCursor_CRSRCORE.copy
         ADDQ.W    #1,D1
-CoreSetBWCursor.copy:
+SetCursor_CRSRCORE.copy:
         MOVE.L    D0,(A1)+
-        DBF       D2,CoreSetBWCursor.compare
+        DBF       D2,SetCursor_CRSRCORE.SetCurLoop
         ; Limit the hot spot to 0 to 16. BLS is for numbers without a sign, thus a negative number
         ; becomes 16.
         MOVE.L    $E(SP),D0
         MOVEQ     #16,D2
         CMP.W     D2,D0
-        BLS.S     CoreSetBWCursor.vertical      ; horizontal is correct
+        BLS.S     SetCursor_CRSRCORE.vertical   ; horizontal is correct
         MOVE.W    D2,D0
-CoreSetBWCursor.vertical:
+SetCursor_CRSRCORE.vertical:
         SWAP      D0
         CMP.W     D2,D0
-        BLS.S     CoreSetBWCursor.hotSpotOK     ; vertical is correct
+        BLS.S     SetCursor_CRSRCORE.hotSpotOK  ; vertical is correct
         MOVE.W    D2,D0
-CoreSetBWCursor.hotSpotOK:
+SetCursor_CRSRCORE.hotSpotOK:
         SWAP      D0
         CMP.L     TheCrsr+hotSpot,D0
-        BEQ.S     CoreSetBWCursor.anyChange     ; the same hotSpot
+        BEQ.S     SetCursor_CRSRCORE.anyChange  ; the same hotSpot
         ADDQ.W    #1,D1
         MOVE.L    D0,TheCrsr+hotSpot
-CoreSetBWCursor.anyChange:
+SetCursor_CRSRCORE.anyChange:
         TST.W     D1
-        BEQ.S     CoreSetBWCursor.exit          ; the same cursor: no work on the screen
-        BSR.W     CoreHideCursor                ; if the cursor was hidden, the two calls only change the level
-        BSR.W     CoreShowCursor
-CoreSetBWCursor.exit:
+        BEQ.S     SetCursor_CRSRCORE.exit       ; the same cursor: no work on the screen
+        BSR.W     HideCursor_CRSRCORE           ; if the cursor was hidden, the two calls only change the level
+        BSR.W     ShowCursor_CRSRCORE
+SetCursor_CRSRCORE.exit:
         MOVEA.L   (SP)+,A0
         ADDA.W    #14,SP                        ; remove the arguments
         JMP       (A0)
@@ -884,11 +884,11 @@ ScrnBitMap:
 ;---------------------------------------------------------------------------------------------------
 CrsrVBLTask:
         TST.B     CrsrNew
-        BEQ.W     CrsrVBLTask.noMove            ; the mouse did not move
+        BEQ.W     CrsrVBLTask.TrackDone         ; the mouse did not move
         TST.B     CrsrBusy
-        BNE.W     CrsrVBLTask.noMove            ; a routine uses the cursor: try again at the next tick
+        BNE.W     CrsrVBLTask.TrackDone         ; a routine uses the cursor: try again at the next tick
         TST.B     CrsrCouple
-        BEQ.W     CrsrVBLTask.noSpeed           ; only draw the cursor again
+        BEQ.W     CrsrVBLTask.NoComp            ; only draw the cursor again
         ; D0 = the horizontal movement, D1 = the vertical one.
         MOVE.W    MTemp+h,D0
         SUB.W     RawMouse+h,D0
@@ -896,70 +896,70 @@ CrsrVBLTask:
         SUB.W     RawMouse,D1
         ; The distance, without a square root: the larger movement + half of the smaller one.
         MOVE.W    D0,D2
-        BGE.S     CrsrVBLTask.absVert
+        BGE.S     CrsrVBLTask.AbslXl
         NEG.W     D2                            ; D2 = the horizontal distance
-CrsrVBLTask.absVert:
+CrsrVBLTask.AbslXl:
         MOVE.W    D1,D3
-        BGE.S     CrsrVBLTask.larger
+        BGE.S     CrsrVBLTask.AbslYl
         NEG.W     D3
-CrsrVBLTask.larger:
+CrsrVBLTask.AbslYl:
         CMP.W     D2,D3
-        BLS.S     CrsrVBLTask.distance
+        BLS.S     CrsrVBLTask.MagDone
         EXG       D2,D3                         ; D2 = the larger one
-CrsrVBLTask.distance:
+CrsrVBLTask.MagDone:
         ASR.W     #1,D3
         ADD.W     D2,D3
-        BEQ.W     CrsrVBLTask.noSpeed           ; no movement: draw the cursor again
+        BEQ.W     CrsrVBLTask.NoComp            ; no movement: draw the cursor again
         MOVEA.L   MickeyBytes,A0
         MOVEM.L   D4-D5,-(SP)                   ; D4 and D5 are for the calculation only
         MOVE.W    (A0),D4                       ; D4 = the number of samples
         CMP.W     mckMaxCount(A0),D4
-        BGE.S     CrsrVBLTask.sum
+        BGE.S     CrsrVBLTask.CountOK
         ADDQ.W    #1,(A0)                       ; one sample more at the next tick
         ; Add the last distances to this one, and move each one to the next older position. The jump
         ; goes into the middle of the list, thus the routine adds only the samples in use.
-CrsrVBLTask.sum:
+CrsrVBLTask.CountOK:
         MOVE.W    D3,D5
         MOVE.W    D4,D2
         SUBQ.W    #1,D2
         ASL.W     #1,D2                         ; a BRA.S has 2 bytes
 MouseSumJump:
-        JMP       MouseSumTable(PC,D2.W)
-MouseSumTable:
-        BRA.S     CrsrVBLTask.add1              ; 1 sample: only the new one
+        JMP       JTab_CRSRCORE(PC,D2.W)
+JTab_CRSRCORE:
+        BRA.S     CrsrVBLTask.E1                ; 1 sample: only the new one
 MouseSum2:
-        BRA.S     CrsrVBLTask.add2              ; 2 samples
+        BRA.S     CrsrVBLTask.E2                ; 2 samples
 MouseSum3:
-        BRA.S     CrsrVBLTask.add3
+        BRA.S     CrsrVBLTask.E3
 MouseSum4:
-        BRA.S     CrsrVBLTask.add4
+        BRA.S     CrsrVBLTask.E4
 MouseSum5:
-        BRA.S     CrsrVBLTask.add5
+        BRA.S     CrsrVBLTask.E5
 MouseSum6:
-        BRA.S     CrsrVBLTask.add6
+        BRA.S     CrsrVBLTask.E6
 MouseSum7:
-        BRA.S     CrsrVBLTask.add7
-MouseSum8:
+        BRA.S     CrsrVBLTask.E7
+E8_CRSRCORE:
         ADD.W     mckMag7(A0),D5                ; 8 samples: no jump
-CrsrVBLTask.add7:
+CrsrVBLTask.E7:
         ADD.W     mckMag6(A0),D5
         MOVE.W    mckMag6(A0),mckMag7(A0)
-CrsrVBLTask.add6:
+CrsrVBLTask.E6:
         ADD.W     mckMag5(A0),D5
         MOVE.W    mckMag5(A0),mckMag6(A0)
-CrsrVBLTask.add5:
+CrsrVBLTask.E5:
         ADD.W     mckMag4(A0),D5
         MOVE.W    mckMag4(A0),mckMag5(A0)
-CrsrVBLTask.add4:
+CrsrVBLTask.E4:
         ADD.W     mckMag3(A0),D5
         MOVE.W    mckMag3(A0),mckMag4(A0)
-CrsrVBLTask.add3:
+CrsrVBLTask.E3:
         ADD.W     mckMag2(A0),D5
         MOVE.W    mckMag2(A0),mckMag3(A0)
-CrsrVBLTask.add2:
+CrsrVBLTask.E2:
         ADD.W     mckMag1(A0),D5
         MOVE.W    mckMag1(A0),mckMag2(A0)
-CrsrVBLTask.add1:
+CrsrVBLTask.E1:
         MOVE.W    D3,mckMag1(A0)
         ; D5 = the average. Half of the divisor gives the nearest result.
         MOVE.W    D4,D2
@@ -972,19 +972,19 @@ CrsrVBLTask.add1:
         SUB.W     D5,D3                         ; the distance - the average
         ADD.W     mckError(A0),D3
         CMPI.W    #-1,D3                        ; -1 / 2 is -1 with ASR: without this, the error never becomes 0
-        BNE.S     CrsrVBLTask.half
+        BNE.S     CrsrVBLTask.DivOK
         CLR.W     D3
-CrsrVBLTask.half:
+CrsrVBLTask.DivOK:
         ASR.W     #1,D3
         MOVE.W    D3,mckError(A0)
         ADD.W     D5,D3
         CMPI.W    #255,D5
-        BLS.S     CrsrVBLTask.factor
+        BLS.S     CrsrVBLTask.MaxDone
         MOVE.B    #255,D5                       ; the compare below uses only the low byte
         ; Find the factor: the position of the first limit in the table that is not less than the
         ; average. The 4th and 5th limits of InitCrsrMgr are 255, thus the loop always stops with
         ; them.
-CrsrVBLTask.factor:
+CrsrVBLTask.MaxDone:
         MOVEA.L   MickeyBytes,A0
         ADDA.W    #mckTable,A0
         CLR.W     D2
@@ -1010,34 +1010,34 @@ CrsrVBLTask.search:
         ; $FFFFFFFF, which has no effect.
         AND.L     MouseMask,D0
         MOVE.L    MouseOffset,D1
-        BEQ.S     CrsrVBLTask.setMouse          ; no offset
+        BEQ.S     CrsrVBLTask.SkipPin           ; no offset
         ADD.L     D1,D0
         BSR.S     ScrnPin
-CrsrVBLTask.setMouse:
+CrsrVBLTask.SkipPin:
         MOVE.L    D0,Mouse
         ; Draw the cursor at the new position: hide, then show. After ObscureCursor the cursor is
         ; hidden, thus the routine does not hide it again. If a program called ShowCursor after
         ; ObscureCursor, the cursor is on the screen. Then it stays at its old position until the
         ; subsequent tick with a movement.
-CrsrVBLTask.redraw:
+CrsrVBLTask.Repaint:
         TST.B     CrsrObscure
-        BNE.S     CrsrVBLShow
-        BSR.W     CoreHideCursor
-CrsrVBLShow:
-        CLR.B     CrsrNew                       ; FindCrsrDevice comes here if the cursor is on a different screen
+        BNE.S     SHOWIT_CRSRCORE
+        BSR.W     HideCursor_CRSRCORE
+SHOWIT_CRSRCORE:
+        CLR.B     CrsrNew                       ; FindScreen comes here if the cursor is on a different screen
         CLR.B     CrsrObscure
-        BSR.W     CoreShowCursor
+        BSR.W     ShowCursor_CRSRCORE
         RTS
-CrsrVBLTask.noMove:
+CrsrVBLTask.TrackDone:
         MOVEA.L   MickeyBytes,A0
         MOVE.W    #1,(A0)                       ; the subsequent movement starts with a new average
         CLR.W     mckError(A0)
         RTS
-CrsrVBLTask.noSpeed:
+CrsrVBLTask.NoComp:
         MOVEA.L   MickeyBytes,A0
         MOVE.W    #1,(A0)
         CLR.W     mckError(A0)
-        BRA.S     CrsrVBLTask.redraw
+        BRA.S     CrsrVBLTask.Repaint
 
 ;---------------------------------------------------------------------------------------------------
 ; ScrnPin                                                                                   $01B1EA
@@ -1045,8 +1045,8 @@ CrsrVBLTask.noSpeed:
 ; Moves a point into the rectangle of the screen with the cursor. The right and bottom edges are not
 ; a part of the rectangle, thus the largest values are right - 1 and bottom - 1.
 ;
-; Before it changes a coordinate, the routine calls FindCrsrDevice, because the point can be on
-; another screen. If FindCrsrDevice finds a screen, it removes 2 return addresses from the stack and
+; Before it changes a coordinate, the routine calls FindScreen, because the point can be on
+; another screen. If FindScreen finds a screen, it removes 2 return addresses from the stack and
 ; jumps into CrsrVBLTask. Thus only CrsrVBLTask can call this routine.
 ;
 ; Name:  Apple, CCrsrCore.a:337
@@ -1058,37 +1058,37 @@ CrsrVBLTask.noSpeed:
 ;---------------------------------------------------------------------------------------------------
 ScrnPin:
         CMP.W     left(A0),D0
-        BGE.S     ScrnPin.checkRight
-        BSR.S     FindCrsrDevice                ; to the left of this screen: is it on another one?
+        BGE.S     ScrnPin.LEFTOK
+        BSR.S     FindScreen                    ; to the left of this screen: is it on another one?
         MOVE.W    left(A0),D0
-ScrnPin.checkRight:
-        CMP.W     right(A0),D0
-        BLT.S     ScrnPin.vertical
-        BSR.S     FindCrsrDevice                ; to the right
+ScrnPin.LEFTOK:
+        CMP.W     right(A0),D0                  ; not past the left edge
+        BLT.S     ScrnPin.RIGHTOK
+        BSR.S     FindScreen                    ; to the right
         MOVE.W    right(A0),D0
         SUBQ.W    #1,D0
-ScrnPin.vertical:
-        SWAP      D0
+ScrnPin.RIGHTOK:
+        SWAP      D0                            ; not past the right edge: now the vertical position
         CMP.W     (A0),D0
-        BGE.S     ScrnPin.checkBottom
+        BGE.S     ScrnPin.TOPOK
         SWAP      D0
-        BSR.S     FindCrsrDevice                ; above. The routine needs the point in its first form
+        BSR.S     FindScreen                    ; above. The routine needs the point in its first form
         SWAP      D0
         MOVE.W    (A0),D0                       ; top
-ScrnPin.checkBottom:
-        CMP.W     bottom(A0),D0
-        BLT.S     ScrnPin.exit
+ScrnPin.TOPOK:
+        CMP.W     bottom(A0),D0                 ; not above the top
+        BLT.S     ScrnPin.BOTOK
         SWAP      D0
-        BSR.S     FindCrsrDevice                ; below
+        BSR.S     FindScreen                    ; below
         SWAP      D0
         MOVE.W    bottom(A0),D0
         SUBQ.W    #1,D0
-ScrnPin.exit:
-        SWAP      D0
+ScrnPin.BOTOK:
+        SWAP      D0                            ; not below the bottom: the horizontal position is low again
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; FindCrsrDevice                                                                            $01B228
+; FindScreen                                                                                $01B228
 ;
 ; Looks for the active screen that contains a point. If there is one, the routine moves the cursor
 ; to it. If not, it returns, and ScrnPin limits the point.
@@ -1098,7 +1098,7 @@ ScrnPin.exit:
 ; blank of the new screen call CrsrVBLTask from now on. Then the routine goes to the end of
 ; CrsrVBLTask, which draws the cursor.
 ;
-; Name:  ours. FindScreen in Apple's source
+; Name:  Apple, CCrsrCore.a:373
 ; In:    D0.L  the point: vertical in the high word
 ;        (SP).L  return address into ScrnPin, 4(SP).L the one into CrsrVBLTask
 ; Out:   none, if no screen has the point. D0 and A0 do not change. If a screen has it, the routine
@@ -1106,34 +1106,34 @@ ScrnPin.exit:
 ; Uses:  D1-D3, A1, A3. If a screen has the point: D0-D3, A0, A1, A3
 ; Apple: QuickDraw/CCrsrCore.a:373-428
 ;---------------------------------------------------------------------------------------------------
-FindCrsrDevice:
+FindScreen:
         MOVE.W    D0,D3                         ; D3 = horizontal
         MOVE.L    D0,D1
         SWAP      D1                            ; D1 = vertical
         MOVE.L    DeviceList,D2
-        BMI.S     FindCrsrDevice.notFound       ; -1: no device
-FindCrsrDevice.nextDevice:
+        BMI.S     FindScreen.NoDev              ; -1: no device
+FindScreen.DoDev:
         MOVEA.L   D2,A3
         MOVEA.L   (A3),A3
         TST.W     gdFlags(A3)
-        BPL.S     FindCrsrDevice.link           ; not an active device
+        BPL.S     FindScreen.NxtDev             ; not an active device
         LEA       gdRect(A3),A1
         CMP.W     (A1)+,D1
-        BLT.S     FindCrsrDevice.link           ; above it
+        BLT.S     FindScreen.NxtDev             ; above it
         CMP.W     (A1)+,D3
-        BLT.S     FindCrsrDevice.link           ; to the left of it
+        BLT.S     FindScreen.NxtDev             ; to the left of it
         CMP.W     (A1)+,D1
-        BGE.S     FindCrsrDevice.link           ; below it
+        BGE.S     FindScreen.NxtDev             ; below it
         CMP.W     (A1)+,D3
-        BLT.S     FindCrsrDevice.found          ; the point is on this screen
-FindCrsrDevice.link:
+        BLT.S     FindScreen.GotDev             ; the point is on this screen
+FindScreen.NxtDev:
         MOVE.L    gdNextGD(A3),D2
-        BNE.S     FindCrsrDevice.nextDevice
-FindCrsrDevice.notFound:
+        BNE.S     FindScreen.DoDev
+FindScreen.NoDev:
         RTS
-        ; CoreShowCursor changes the depth and the row size only in the cursor record. Keep them in
-        ; the device that the cursor leaves.
-FindCrsrDevice.found:
+        ; ShowCursor_CRSRCORE changes the depth and the row size only in the cursor record. Keep
+        ; them in the device that the cursor leaves.
+FindScreen.GotDev:
         MOVEA.L   CrsrPtr,A0
         MOVEA.L   (A0),A0
         MOVEA.L   CrsrDevice,A1
@@ -1141,9 +1141,9 @@ FindCrsrDevice.found:
         MOVE.W    CCDEPTH(A0),gdCCDepth(A1)
         MOVE.W    CCBYTES(A0),gdCCBytes(A1)
         TST.B     CrsrObscure
-        BNE.S     FindCrsrDevice.setMouse       ; ObscureCursor hid it: do not hide it again
-        BSR.W     CoreHideCursor
-FindCrsrDevice.setMouse:
+        BNE.S     FindScreen.setMouse           ; ObscureCursor hid it: do not hide it again
+        BSR.W     HideCursor_CRSRCORE
+FindScreen.setMouse:
         SWAP      D3                            ; D3 = the point
         MOVE.W    D1,D3
         SWAP      D3
@@ -1164,41 +1164,41 @@ FindCrsrDevice.setMouse:
         MOVE.B    dCtlSlot(A0),D0
         _AttachVBL
         ADDQ.W    #8,SP                         ; remove the 2 return addresses, into ScrnPin and into CrsrVBLTask
-        BRA.W     CrsrVBLShow
+        BRA.W     SHOWIT_CRSRCORE
 
 ;---------------------------------------------------------------------------------------------------
-; PinPoint                                                                                  $01B2B6
+; PinGuts                                                                                   $01B2B6
 ;
 ; Moves a point into a rectangle. The right and bottom edges are not a part of the rectangle, thus
 ; the largest values are right - 1 and bottom - 1.
 ;
-; Name:  ours. ScrnPin in Apple's source
+; Name:  Apple, CCrsrCore.a:436
 ; In:    D0.L  the point: vertical in the high word
 ;        A0    address of the rectangle
 ; Out:   D0.L  the point in the rectangle
 ; Uses:  D0
 ; Apple: QuickDraw/CCrsrCore.a:436-458
 ;---------------------------------------------------------------------------------------------------
-PinPoint:
+PinGuts:
         CMP.W     left(A0),D0
-        BGE.S     PinPoint.checkRight
+        BGE.S     PinGuts.checkRight
         MOVE.W    left(A0),D0
-PinPoint.checkRight:
+PinGuts.checkRight:
         CMP.W     right(A0),D0
-        BLT.S     PinPoint.vertical
+        BLT.S     PinGuts.vertical
         MOVE.W    right(A0),D0
         SUBQ.W    #1,D0
-PinPoint.vertical:
+PinGuts.vertical:
         SWAP      D0
         CMP.W     (A0),D0
-        BGE.S     PinPoint.checkBottom
+        BGE.S     PinGuts.checkBottom
         MOVE.W    (A0),D0                       ; top
-PinPoint.checkBottom:
+PinGuts.checkBottom:
         CMP.W     bottom(A0),D0
-        BLT.S     PinPoint.exit
+        BLT.S     PinGuts.exit
         MOVE.W    bottom(A0),D0
         SUBQ.W    #1,D0
-PinPoint.exit:
+PinGuts.exit:
         SWAP      D0
         RTS
 
@@ -1218,7 +1218,7 @@ PinPoint.exit:
 PinRect:
         MOVE.L    4(SP),D0
         MOVEA.L   8(SP),A0
-        BSR.S     PinPoint
+        BSR.S     PinGuts
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP                         ; remove the arguments
         MOVE.L    D0,(SP)                       ; the function result

@@ -128,7 +128,7 @@ VBLKALLOC:
         MOVE.L    (SP)+,-(A6)
         MOVEM.L   D1/D4-A1,-(A6)
         TST.W     vcbFreeBks(A2)
-        BEQ.W     VBLKALLOC.full                ; no free block on the volume
+        BEQ.W     VBLKALLOC.bkAllocFull         ; no free block on the volume
         ; D3 has three flags in its low word. Bit 0: in one piece. Bit 7: the search starts at
         ; vcbAllocPtr, so change that pointer at the end. Bit 15: the search went around the end of
         ; the volume. The high word is the start block.
@@ -145,10 +145,10 @@ VBLKALLOC.started:
         ; Get the bitmap at block D2. D0 = 32 bits of the bitmap, turned so that the bit of block D2
         ; is bit 31. D1 = the number of bits from that one to the end of the long. D1 is below 0
         ; after an error.
-VBLKALLOC.look:
+VBLKALLOC.blkLoop:
         BSR.W     ReadBM
         TST.W     D1
-        BMI.W     VBLKALLOC.exit                ; D0 = the error
+        BMI.W     VBLKALLOC.BkAllocExit         ; D0 = the error
         MOVEA.W   vcbNmAlBlks(A2),A1
         ; Find a free block.
 VBLKALLOC.scan:
@@ -159,18 +159,18 @@ VBLKALLOC.scan:
         CLR.W     D2                            ; continue from block 0
         BSR.W     ReadBM
         BSET      #15,D3
-        BNE.W     VBLKALLOC.full                ; the second time around: the disk is full
+        BNE.W     VBLKALLOC.bkAllocFull         ; the second time around: the disk is full
 VBLKALLOC.onVolume:
         TST.W     D1
-        BMI.W     VBLKALLOC.exit
+        BMI.W     VBLKALLOC.BkAllocExit
         TST.L     D0
-        BPL.S     VBLKALLOC.free                ; bit 31 = 0: a free block
+        BPL.S     VBLKALLOC.bkAlFree            ; bit 31 = 0: a free block
         BSR.W     FrBitScan                     ; D2 = the next block to examine, or the end
         BRA.S     VBLKALLOC.scan
-VBLKALLOC.free:
+VBLKALLOC.bkAlFree:
         SUBA.W    D2,A1                         ; the blocks from here to the end
         BTST      #0,D3
-        BEQ.S     VBLKALLOC.allocate            ; not in one piece: use what is here
+        BEQ.S     VBLKALLOC.bkAllocDoIt         ; not in one piece: use what is here
         ; In one piece: first count the free blocks from here, and do not mark them.
         MOVE.L    D4,-(A6)
         MOVEM.L   D0-D1,-(A6)
@@ -190,10 +190,10 @@ VBLKALLOC.count:
         ADDQ.W    #1,D7
         BSR.W     NextBit
         TST.W     D1
-        ; A bug: D4 stays on the A6 stack here. Thus .exit reads each register from an
-        ; incorrect position. The A1 of the caller becomes the return address. For VEXTENDFILE, A1 is
-        ; the address of an extent record.
-        BMI.W     VBLKALLOC.exit
+        ; A bug: D4 stays on the A6 stack here. Thus .BkAllocExit reads each register
+        ; from an incorrect position. The A1 of the caller becomes the return address. For
+        ; VEXTENDFILE, A1 is the address of an extent record.
+        BMI.W     VBLKALLOC.BkAllocExit
         BRA.S     VBLKALLOC.count
         ; The area is too small. Continue after it, until the search is again at its start.
 VBLKALLOC.tooSmall:
@@ -207,16 +207,16 @@ VBLKALLOC.tooSmall:
         CLR.W     D2                            ; continue from block 0
 VBLKALLOC.again:
         BTST      #$F,D3
-        BEQ.W     VBLKALLOC.look                ; not around the end: look more
+        BEQ.W     VBLKALLOC.blkLoop             ; not around the end: look more
         SWAP      D3                            ; the start block
         CMP.W     D2,D3
         BLS.S     VBLKALLOC.giveUp              ; again at the start: give up
         SWAP      D3
-        BRA.W     VBLKALLOC.look
+        BRA.W     VBLKALLOC.blkLoop
 VBLKALLOC.giveUp:
         ROL.L     D1,D0                         ; turn the long back
         MOVE.L    D0,0(A0,D6.W)
-        BRA.W     VBLKALLOC.full
+        BRA.W     VBLKALLOC.bkAllocFull
         ; The area is large enough. The count moved the position in the bitmap, so go back to block
         ; D2.
 VBLKALLOC.fits:
@@ -225,10 +225,10 @@ VBLKALLOC.fits:
         MOVE.L    D0,0(A0,D6.W)
         BSR.W     ReadBM
         TST.W     D1
-        BMI.W     VBLKALLOC.exit
+        BMI.W     VBLKALLOC.BkAllocExit
         ; Round the request up to full clumps, and mark blocks until a condition below stops the
         ; loop.
-VBLKALLOC.allocate:
+VBLKALLOC.bkAllocDoIt:
         MOVEM.L   D0-D1,-(A6)
         MOVE.L    D4,D0
         MOVE.L    fcbClmpSize(A3),D1
@@ -238,13 +238,13 @@ VBLKALLOC.allocate:
         MOVEQ     #0,D7                         ; blocks marked
 VBLKALLOC.mark:
         TST.W     D4
-        BEQ.S     VBLKALLOC.done                ; sufficient
+        BEQ.S     VBLKALLOC.BkAllocOK           ; sufficient
         CMP.W     A1,D7
-        BCC.S     VBLKALLOC.done                ; the end of the volume
+        BCC.S     VBLKALLOC.BkAllocOK           ; the end of the volume
         TST.L     D0
-        BMI.S     VBLKALLOC.done                ; a used block
+        BMI.S     VBLKALLOC.BkAllocOK           ; a used block
         TST.W     vcbFreeBks(A2)
-        BEQ.S     VBLKALLOC.done                ; the count says that the volume is full
+        BEQ.S     VBLKALLOC.BkAllocOK           ; the count says that the volume is full
         SUBQ.W    #1,vcbFreeBks(A2)
         JSR       MarkVCB(PC)
         BSET      #31,D0                        ; 1 = used
@@ -254,11 +254,11 @@ VBLKALLOC.mark:
         BSR.W     NextBit
         TST.W     D1
         BGE.S     VBLKALLOC.mark                ; no error from the disk
-        BRA.S     VBLKALLOC.exit
+        BRA.S     VBLKALLOC.BkAllocExit
         ; The next search starts at this area and not after it. The 1994 source gives the cause. A
         ; close or a SetEOF can free the last part of the area. The next file can then use that
         ; part.
-VBLKALLOC.done:
+VBLKALLOC.BkAllocOK:
         BTST      #7,D3
         BEQ.S     VBLKALLOC.store               ; the caller gave a start block
         MOVE.W    D2,D4
@@ -273,15 +273,15 @@ VBLKALLOC.store:
         JSR       MarkBlock(PC)
         MOVE.L    D7,D3                         ; the number of blocks
         MOVEQ     #0,D0
-VBLKALLOC.exit:
+VBLKALLOC.BkAllocExit:
         MOVEM.L   (A6)+,D1/D4-A1
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
         RTS
-VBLKALLOC.full:
+VBLKALLOC.bkAllocFull:
         MOVEQ     #0,D3
         MOVEQ     #dskFulErr,D0
-        BRA.S     VBLKALLOC.exit
+        BRA.S     VBLKALLOC.BkAllocExit
 
 ;---------------------------------------------------------------------------------------------------
 ; BLKDEALLOC
@@ -516,9 +516,9 @@ NextBit:
         MOVE.L    (SP)+,-(A6)
         ROL.L     #1,D0
         SUBQ.W    #1,D1
-        BNE.S     NextBitExit                   ; more bits in this long
+        BNE.S     NxtBitRTS                     ; more bits in this long
         BSR.S     NextWord
-NextBitExit:
+NxtBitRTS:
         MOVE.L    (A6)+,-(SP)                   ; FrBitScan also ends here
         RTS
 
@@ -544,7 +544,7 @@ FrBitScan:
         BSR.S     NextBit
 FrBitScan.test:
         CMP.L     MinusOne,D0                   ; MinusOne = $FFFFFFFF: 32 used blocks
-        BNE.S     NextBitExit                   ; a free block is in this long
+        BNE.S     NxtBitRTS                     ; a free block is in this long
         ADD.W     D1,D2                         ; jump over the remainder of the long
         CMP.W     A1,D2
         BCC.S     FrBitScan.atEnd               ; that is after the end of the volume
@@ -553,7 +553,7 @@ FrBitScan.test:
         ; The last long of the volume. Go back, so that the caller finds the end bit by bit.
 FrBitScan.atEnd:
         SUB.W     D1,D2
-        BRA.S     NextBitExit
+        BRA.S     NxtBitRTS
 
 ;---------------------------------------------------------------------------------------------------
 ; NextWord
@@ -578,18 +578,18 @@ NextWord:
         MOVE.L    D0,0(A0,D6.W)
         ADDQ.W    #4,D6
         CMPI.W    #512,D6
-        BCS.S     NextWord.sameBlock            ; the same bitmap block
+        BCS.S     NextWord.nwGetLong            ; the same bitmap block
         ADDQ.W    #1,D5
         BSR.S     GetBMBlk
-        BEQ.S     NextWord.newBlock
+        BEQ.S     NextWord.nwRstIndex
         MOVEQ     #-1,D1                        ; an error: D0 has it
-        BRA.S     NextWord.exit
-NextWord.newBlock:
-        CLR.W     D6
-NextWord.sameBlock:
+        BRA.S     NextWord.nwExit
+NextWord.nwRstIndex:
+        CLR.W     D6                            ; a new block of the bitmap
+NextWord.nwGetLong:
         MOVE.L    0(A0,D6.W),D0
         MOVEQ     #32,D1
-NextWord.exit:
+NextWord.nwExit:
         MOVE.L    (A6)+,-(SP)
         RTS
 

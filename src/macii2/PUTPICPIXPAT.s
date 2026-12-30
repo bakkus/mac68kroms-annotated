@@ -34,7 +34,7 @@ PUTPICPIXPAT:
         MOVE.L    pat1Data+4(A2),-(SP)
         JSR       PutPicLong(PC)
         CMPI.W    #ditherPat,patType(A2)
-        BNE.S     PUTPICPIXPAT.map
+        BNE.S     PUTPICPIXPAT.PutMap
         ; The RGB color is in entry 4 of the color table. The blue part goes on the stack first,
         ; because the picture gets it last.
         MOVEA.L   patMap(A2),A0
@@ -46,9 +46,9 @@ PUTPICPIXPAT:
         MOVE.L    rgb+red(A0),-(SP)             ; red and green
         JSR       PutPicLong(PC)
         JSR       PutPicWord(PC)
-        BRA.S     PUTPICPIXPAT.exit
-PUTPICPIXPAT.map:
-        MOVE.L    patMap(A2),-(SP)
+        BRA.S     PUTPICPIXPAT.NoData
+PUTPICPIXPAT.PutMap:
+        MOVE.L    patMap(A2),-(SP)              ; a pattern with a PixMap
         JSR       PUTPICPIXMAP(PC)
         MOVEA.L   patData(A2),A0
         _HLock
@@ -62,7 +62,7 @@ PUTPICPIXPAT.map:
         JSR       PUTPMDATA(PC)
         MOVEA.L   patData(A2),A0
         _HUnlock
-PUTPICPIXPAT.exit:
+PUTPICPIXPAT.NoData:
         MOVEA.L   8(SP),A0
         _HUnlock
         MOVEA.L   (SP)+,A2

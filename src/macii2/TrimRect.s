@@ -47,12 +47,12 @@ TrimRect:
         ; A rectangle has 4 points: top left, top right, bottom left, bottom right. All other shapes
         ; have more.
         CMPI.W    #4,(SP)+                      ; number of points
-        BNE.S     TrimRect.exit                 ; not a rectangle: keep the flags of this compare
+        BNE.S     TrimRect.DONE                 ; not a rectangle: keep the flags of this compare
         MOVE.L    -trimPoints(A6),(A0)+         ; first point: top left
         MOVE.L    12-trimPoints(A6),(A0)+       ; fourth point: bottom right
         SUB.W     D0,D0                         ; set the EQ flag again
         ; None of the instructions from here to the end changes the flags.
-TrimRect.exit:
+TrimRect.DONE:
         MOVEM.L   (SP)+,D0-D2/A1
         UNLK      A6
         MOVEA.L   (SP)+,A0

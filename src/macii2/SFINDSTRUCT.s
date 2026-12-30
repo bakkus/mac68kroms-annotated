@@ -23,9 +23,9 @@ SFINDSTRUCT:
         _SlotManager
         BEQ.S     SFINDSTRUCT.found
         CLR.L     spSPointer(A0)                ; an error: no address
-        BRA.S     SFINDSTRUCT.2
+        BRA.S     SFINDSTRUCT.Done
 SFINDSTRUCT.found:
         MOVEQ     #sCalcSPointer,D0             ; the entry + the offset, counted in bytes of the ROM
         _SlotManager
-SFINDSTRUCT.2:
+SFINDSTRUCT.Done:
         RTS

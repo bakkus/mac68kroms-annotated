@@ -118,7 +118,7 @@ BLOCKHEAD:
         MOVE.L    SysZone,TheZone               ; all blocks go into the system heap
         MOVEQ     #gdRec,D0                     ; make space at the low end of the heap
         _ResrvMem                               ; it does not move, thus it must not divide the heap
-        BNE.S     NEWGDEVICE.noMemory           ; fault: A2 has no value yet
+        BNE.S     NEWGDEVICE.NOMEM              ; fault: A2 has no value yet
         MOVEQ     #gdRec,D0
         _NewHandleClear                         ; an error here has no test
         _HLock
@@ -126,19 +126,19 @@ BLOCKHEAD:
         MOVEA.L   (A2),A3
         MOVEQ     #2,D0                         ; the inverse table, 2 bytes at first
         _NewHandleClear
-        BNE.S     NEWGDEVICE.noMemory
+        BNE.S     NEWGDEVICE.NOMEM
         MOVE.L    A0,gdITable(A3)
         MOVEQ     #2,D0                         ; the data of a color cursor for the depth of this device
         _NewHandleClear
-        BNE.S     NEWGDEVICE.noMemory
+        BNE.S     NEWGDEVICE.NOMEM
         MOVE.L    A0,gdCCXData(A3)
         MOVEQ     #2,D0                         ; and its mask
         _NewHandleClear
-        BNE.S     NEWGDEVICE.noMemory
+        BNE.S     NEWGDEVICE.NOMEM
         MOVE.L    A0,gdCCXMask(A3)
         MOVEQ     #CCSAVEREC,D0                 ; more than the pixel map needs, $32 bytes
         _ResrvMem
-        BNE.S     NEWGDEVICE.noMemory
+        BNE.S     NEWGDEVICE.NOMEM
         CLR.L     -(SP)                         ; space for the result
         JSR       OPENPIXMAP(PC)                ; an empty pixel map with a color table
         MOVE.L    (SP),gdPMap(A3)
@@ -146,23 +146,23 @@ BLOCKHEAD:
         _HLock
         MOVE.L    ngdMode(A6),D0
         CMPI.L    #-1,D0
-        BEQ.S     NEWGDEVICE.done               ; no driver
+        BEQ.S     NEWGDEVICE.DONE               ; no driver
         ; The mode with 1 bit for each pixel is black and white. All other modes get the color flag.
         CMPI.W    #oneBitMode,D0
-        BEQ.S     NEWGDEVICE.init
+        BEQ.S     NEWGDEVICE.Mono
         BSET      #gdDevType,gdFlags+1(A3)      ; 1 = color
-NEWGDEVICE.init:
-        MOVE.W    ngdRefNum(A6),-(SP)
+NEWGDEVICE.Mono:
+        MOVE.W    ngdRefNum(A6),-(SP)           ; each mode
         MOVE.L    ngdMode(A6),-(SP)
         MOVE.L    A2,-(SP)
         JSR       ([$16B8.W,ZA0,ZA0.W])         ; _InitGDevice
-NEWGDEVICE.done:
+NEWGDEVICE.DONE:
         MOVE.L    (SP)+,TheZone                 ; the heap zone of the caller
         MOVE.L    A2,ngdResult(A6)              ; also after an error
         MOVEM.L   (SP)+,A2-A3
         UNLK      A6
         RTD       #6
-NEWGDEVICE.noMemory:
+NEWGDEVICE.NOMEM:
         MOVE.L    A2,-(SP)
         JSR       DISPOSGDHANDLES(PC)
-        BRA.S     NEWGDEVICE.done
+        BRA.S     NEWGDEVICE.DONE

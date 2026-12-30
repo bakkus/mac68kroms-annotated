@@ -33,7 +33,7 @@
 ; Arithmetic sets flags, but it does not clear a flag that is there. If the halt bit of a new
 ; exception is 1, CHKERR calls the halt procedure.
 ;
-; A NUMBER IN THE REGISTERS. FPUnpack changes all formats into the one below. An operation with one
+; A NUMBER IN THE REGISTERS. UNPACK changes all formats into the one below. An operation with one
 ; operand has it in the registers of the source. The result is also there.
 ;
 ;                   source      destination
@@ -48,11 +48,11 @@
 ; code starts at REFP68K.
 ;
 ;     1. FPCOM adds a word of OPMASKS to the operation word. It tells which operands to read.
-;     2. FPUnpack reads the operands. If one is a NaN, NANS does the work of steps 3 and 4.
+;     2. UNPACK reads the operands. If one is a NaN, NANS does the work of steps 3 and 4.
 ;     3. The code of the operation calculates, for example ADDTOP. If there are 2 operands, a table
 ;        has 9 combinations of number, zero and infinity.
 ;     4. COERCE makes a calculated number agree with the precision, and finds Underflow and Overflow.
-;     5. FPPack writes the result in the format of the destination.
+;     5. PACK writes the result in the format of the destination.
 ;     6. CHKERR adds the flags to the environment, and POP1 or POP2 returns.
 ;
 ; FOCMP, FOCPX and FOCLASS do not do steps 4 and 5. The result of a comparison is in the CCR. An odd
@@ -64,7 +64,7 @@
 ; and FONEXT call the package again for their steps. Thus the halt procedure can get the operation
 ; word of such a step.
 ;
-; WHERE TO START. Read REFP68K, FPUnpack, ADDTOP, COERCE and FPPack before the operations.
+; WHERE TO START. Read REFP68K, UNPACK, ADDTOP, COERCE and PACK before the operations.
 ;
 ; FAULTS. SCOERCE, PACKEXT, ADDNUM, RINT, NEXTZ and DBCORE have faults.
 
@@ -201,7 +201,7 @@ REFP68K.haveMask:
         SWAP      D0
         ROR.W     #7,D0                         ; the format * 2 in bits 1-3
         MOVEA.L   LKADR1(A6),A3
-        BSR.W     FPUnpack
+        BSR.W     UNPACK
 REFP68K.source:
         BTST      #fpSrcInBit,D6
         BEQ.S     REFP68K.haveOperands          ; one operand only
@@ -217,7 +217,7 @@ REFP68K.source:
         SWAP      D0
         ROL.W     #6,D0                         ; the format of the source * 2 in bits 1-3
         MOVEA.L   LKADR2(A6),A3
-        BSR.W     FPUnpack
+        BSR.W     UNPACK
         MOVEA.L   (SP)+,A3                      ; A3 = exponent of the destination
         ; Bit 5 of D6 = 1 if the signs of the 2 operands are different. The shift to the left sets V
         ; if bit 7 changes.
@@ -235,25 +235,25 @@ REFP68K.sameSign:
         PEA       REFP68K.prepack(PC)           ; the return address for that code
         TST.W     D2                            ; is an operand a NaN?
         BNE.W     NANS
-REFP68K.dispatch:
-        MOVE.W    REFP68K.operations(PC,D0.W),D0
-        JMP       REFP68K.dispatch(PC,D0.W)
+REFP68K.ARITHOP:
+        MOVE.W    REFP68K.ARITHTAB(PC,D0.W),D0  ; go to the routine of the operation
+        JMP       REFP68K.ARITHOP(PC,D0.W)
         ; The code of each operation, as an offset from the instruction before the jump.
-REFP68K.operations:                             ; operations with an even code
-        DC.W      ADDTOP-REFP68K.dispatch       ; FOADD
-        DC.W      SUBTOP-REFP68K.dispatch       ; FOSUB
-        DC.W      MULTOP-REFP68K.dispatch       ; FOMUL
-        DC.W      DIVTOP-REFP68K.dispatch       ; FODIV
-        DC.W      CMPTOP-REFP68K.dispatch       ; FOCMP
-        DC.W      CMPTOP-REFP68K.dispatch       ; FOCPX
-        DC.W      REMTOP-REFP68K.dispatch       ; FOREM
-        DC.W      CVT2E-REFP68K.dispatch        ; FOZ2X
-        DC.W      CVTE2-REFP68K.dispatch        ; FOX2Z
-        DC.W      SQRTTOP-REFP68K.dispatch      ; FOSQRT
-        DC.W      RINT-REFP68K.dispatch         ; FORTI
-        DC.W      TINT-REFP68K.dispatch         ; FOTTI
+REFP68K.ARITHTAB:                               ; operations with an even code
+        DC.W      ADDTOP-REFP68K.ARITHOP        ; FOADD
+        DC.W      SUBTOP-REFP68K.ARITHOP        ; FOSUB
+        DC.W      MULTOP-REFP68K.ARITHOP        ; FOMUL
+        DC.W      DIVTOP-REFP68K.ARITHOP        ; FODIV
+        DC.W      CMPTOP-REFP68K.ARITHOP        ; FOCMP
+        DC.W      CMPTOP-REFP68K.ARITHOP        ; FOCPX
+        DC.W      REMTOP-REFP68K.ARITHOP        ; FOREM
+        DC.W      CVT2E-REFP68K.ARITHOP         ; FOZ2X
+        DC.W      CVTE2-REFP68K.ARITHOP         ; FOX2Z
+        DC.W      SQRTTOP-REFP68K.ARITHOP       ; FOSQRT
+        DC.W      RINT-REFP68K.ARITHOP          ; FORTI
+        DC.W      TINT-REFP68K.ARITHOP          ; FOTTI
         DC.W      $0930                         ; FOSCALB, at SCALBTOP
-        DC.W      LOGBTOP-REFP68K.dispatch      ; FOLOGB
+        DC.W      LOGBTOP-REFP68K.ARITHOP       ; FOLOGB
         DC.W      $0940                         ; FOCLASS, at CLASSTOP
         ; The code of the operation returns here. Write the result, if there is one.
 REFP68K.prepack:
@@ -262,7 +262,7 @@ REFP68K.prepack:
         MOVE.L    D6,D0
         SWAP      D0
         ROR.W     #7,D0                         ; the format * 2 in bits 1-3
-        BSR.W     FPPack
+        BSR.W     PACK
 CHKERR:
         ; Add the new exception flags to the environment. An exception causes a halt if its bit in
         ; the low byte of the environment word is set.
@@ -273,7 +273,7 @@ CHKERR:
         MOVE.W    D0,(A0)+                      ; A0 points to the address of the halt procedure
         ROR.W     #8,D6                         ; new flags to the low byte, above the halt bits
         AND.W     D6,D0
-        BEQ.S     REFP68K.noHalt                ; no new exception with its halt bit set
+        BEQ.S     REFP68K.PASTHALT              ; no new exception with its halt bit set
         ; Call the halt procedure with a Pascal interface: HaltProc(VAR information; address3,
         ; address2, address1: Ptr; operation: INTEGER). The information is a word with the new
         ; exceptions that have a halt bit of 1, then the CCR result. The copy of the arguments
@@ -288,7 +288,7 @@ CHKERR:
         MOVEA.L   (A0),A0
         JSR       (A0)
         MOVE.L    (SP)+,D7                      ; the procedure can change the CCR result
-REFP68K.noHalt:
+REFP68K.PASTHALT:
         BTST      #fpTwoAdrBit,D6
         BEQ.S     POP1
 POP2:
@@ -342,7 +342,7 @@ POP3:
         BRA.S     POPIT
 
 ;---------------------------------------------------------------------------------------------------
-; FPUnpack
+; UNPACK
 ;
 ; Reads a number of one of the 6 formats and divides it into sign, exponent and digits (the
 ; significand, 64 bits). All operations use such numbers. The exponent has the bias of the extended
@@ -360,108 +360,108 @@ POP3:
 ;        D3    bit 31 = 1 for a denormal number. It is also 1 for an extended number with
 ;        bit 63 = 0 and a larger exponent, but not for zero, infinity or a NaN
 ; Uses:  D0-D6, A4
-; Name:  ours. Apple's name is UNPACK, FPCtrl.a:522
+; Name:  Apple, FPCtrl.a:522
 ; Apple: Toolbox/SANE/FPCtrl.a:522-749
 ;---------------------------------------------------------------------------------------------------
-FPUnpack:
+UNPACK:
         MOVEQ     #0,D4
         MOVE.L    D4,D5
         ANDI.W    #$E,D0
         MOVE.W    UNPCASE(PC,D0.W),D0
-        JMP       FPUnpack(PC,D0.W)
+        JMP       UNPACK(PC,D0.W)
 UNPCASE:
-        DC.W      UNPEXT-FPUnpack               ; 0: extended
-        DC.W      UNPDBL-FPUnpack               ; 1: double
-        DC.W      UNPSGL-FPUnpack               ; 2: single
-        DC.W      UNPEXT-FPUnpack               ; 3: not a format, the same as extended
-        DC.W      UNPI16-FPUnpack               ; 4: 16-bit integer
-        DC.W      UNPI32-FPUnpack               ; 5: 32-bit integer
-        DC.W      UNPC64-FPUnpack               ; 6: comp
+        DC.W      UNPEXT-UNPACK                 ; 0: extended
+        DC.W      UNPDBL-UNPACK                 ; 1: double
+        DC.W      UNPSGL-UNPACK                 ; 2: single
+        DC.W      UNPEXT-UNPACK                 ; 3: not a format, the same as extended
+        DC.W      UNPI16-UNPACK                 ; 4: 16-bit integer
+        DC.W      UNPI32-UNPACK                 ; 5: 32-bit integer
+        DC.W      UNPC64-UNPACK                 ; 6: comp
 UNPI16:
         ; Integers: start with the exponent for the top bit of the integer, without the bias.
         MOVEQ     #$F,D0
         MOVE.W    (A3),D4
         SWAP      D4                            ; the integer is at the left end of D4
-        BRA.S     FPUnpack.integer
+        BRA.S     UNPACK.UNPIGEN
 UNPI32:
         MOVEQ     #$1F,D0
         MOVE.L    (A3),D4
-        BRA.S     FPUnpack.integer
+        BRA.S     UNPACK.UNPIGEN
 UNPC64:
         MOVEQ     #$3F,D0
         MOVE.L    (A3),D4
         MOVE.L    fpLow32(A3),D5
-        BEQ.S     FPUnpack.compNaN              ; the low long is 0: is it the NaN?
+        BEQ.S     UNPACK.compNaN                ; the low long is 0: is it the NaN?
         TST.L     D4
-        BRA.S     FPUnpack.intSign
-FPUnpack.compNaN:
+        BRA.S     UNPACK.UNPCGEN
+UNPACK.compNaN:
         CMPI.L    #-$80000000,D4                ; the comp format has one NaN, the number -(2^63)
-        BNE.S     FPUnpack.integer
+        BNE.S     UNPACK.UNPIGEN
         MOVEA.W   #fpMaxExp,A4
         MOVEQ     #NANCOMP,D4
         SWAP      D4
         BSET      #QNANBIT,D4                   ; it does not cause Invalid
-        BRA.S     FPUnpack.nan
-FPUnpack.integer:
-        TST.L     D4
-        BEQ.S     FPUnpack.zero
-FPUnpack.intSign:
-        BPL.S     FPUnpack.intBias
+        BRA.S     UNPACK.UNPNAN
+UNPACK.UNPIGEN:
+        TST.L     D4                            ; an integer
+        BEQ.S     UNPACK.UNP0
+UNPACK.UNPCGEN:
+        BPL.S     UNPACK.intBias
         BSET      #7,D6                         ; sign, then the positive value
         NEG.L     D5
         NEGX.L    D4
-FPUnpack.intBias:
+UNPACK.intBias:
         ADDI.W    #fpBias,D0
         TST.L     D4
-        BMI.S     FPUnpack.number               ; bit 63 is 1
-        BRA.S     FPUnpack.normalize            ; shift, but do not set the mark for a denormal number
+        BMI.S     UNPACK.UNPNRM                 ; bit 63 is 1
+        BRA.S     UNPACK.UNPCUNR                ; shift, but do not set the mark for a denormal number
 UNPEXT:
         MOVE.W    (A3),D0                       ; sign and exponent
-        BPL.S     FPUnpack.extDigits
+        BPL.S     UNPACK.extDigits
         BSET      #7,D6
         BCLR      #$F,D0
-FPUnpack.extDigits:
+UNPACK.extDigits:
         MOVE.L    fpSigHi(A3),D4
         MOVE.L    fpSigLo(A3),D5
         CMPI.W    #fpMaxExp,D0
-        BEQ.S     FPUnpack.maxExp
+        BEQ.S     UNPACK.UNPNIN
         TST.L     D4
-        BMI.S     FPUnpack.number               ; bit 63 is 1: the usual number
+        BMI.S     UNPACK.UNPNRM                 ; bit 63 is 1: the usual number
         ; Bit 63 is 0: the number is zero, or it is denormal.
-FPUnpack.zeroOrTiny:
+UNPACK.UNPZUN:
         TST.L     D4
-        BNE.S     FPUnpack.denormal
+        BNE.S     UNPACK.UNPUNR
         TST.L     D5
-        BNE.S     FPUnpack.denormal
-FPUnpack.zero:
+        BNE.S     UNPACK.UNPUNR
+UNPACK.UNP0:
         SUBA.L    A4,A4                         ; exponent 0
         ADDQ.W    #fpZeroArg,D3
         RTS
-FPUnpack.denormal:
+UNPACK.UNPUNR:
         BSET      #$1F,D3                       ; FOCLASS uses this mark
-FPUnpack.normalize:
+UNPACK.UNPCUNR:
         SUBQ.W    #1,D0                         ; move the first 1 to bit 63
         ADD.L     D5,D5
         ADDX.L    D4,D4
-        BPL.S     FPUnpack.normalize
-FPUnpack.number:
+        BPL.S     UNPACK.UNPCUNR
+UNPACK.UNPNRM:
         EXT.L     D0
         MOVEA.L   D0,A4
         RTS
-FPUnpack.maxExp:
+UNPACK.UNPNIN:
         MOVEA.W   #fpMaxExp,A4                  ; infinity or NaN
         BCLR      #$1F,D4                       ; ignore bit 63
         TST.L     D4
-        BNE.S     FPUnpack.nan
+        BNE.S     UNPACK.UNPNAN
         TST.L     D5
-        BNE.S     FPUnpack.nan
+        BNE.S     UNPACK.UNPNAN
         ADDQ.W    #fpInfArg,D3
         RTS
-FPUnpack.nan:
+UNPACK.UNPNAN:
         BSET      #QNANBIT,D4
-        BNE.S     FPUnpack.countNaN             ; it was a quiet NaN
+        BNE.S     UNPACK.countNaN               ; it was a quiet NaN
         BSET      #FBINVALID+8,D6               ; a signaling NaN: it becomes quiet, and the operation is invalid
-FPUnpack.countNaN:
+UNPACK.countNaN:
         ADDQ.W    #2,D2
         RTS
 UNPSGL:
@@ -474,24 +474,24 @@ UNPSGL:
         ROXR.B    #1,D6
         ROL.L     #8,D4                         ; exponent to the low byte
         MOVE.B    D4,D0
-        BEQ.S     FPUnpack.sglTiny              ; zero or denormal
+        BEQ.S     UNPACK.sglTiny                ; zero or denormal
         MOVE.B    #1,D4                         ; the first 1 of the number, in place of the exponent
         ROR.L     #1,D4
         CMPI.B    #$FF,D0                       ; infinity or NaN
-        BEQ.S     FPUnpack.maxExp
+        BEQ.S     UNPACK.UNPNIN
         ADDI.W    #$3F80,D0                     ; change the bias from $7F to $3FFF
-        BRA.S     FPUnpack.number
-FPUnpack.sglTiny:
+        BRA.S     UNPACK.UNPNRM
+UNPACK.sglTiny:
         MOVE.W    #$3F81,D0                     ; a denormal number has the exponent of the smallest usual number
         ROR.L     #1,D4
-        BRA.S     FPUnpack.zeroOrTiny
+        BRA.S     UNPACK.UNPZUN
 UNPDBL:
         ; Double: sign, 11 bits of exponent, 52 bits of fraction. The bits go 11 positions to the
         ;         left across the 2 longs. A rotate and a mask are faster than shifts.
         MOVE.L    (A3),D4
-        BPL.S     FPUnpack.dblShift
+        BPL.S     UNPACK.dblShift
         BSET      #7,D6
-FPUnpack.dblShift:
+UNPACK.dblShift:
         MOVE.L    fpLow32(A3),D5
         ROL.L     #8,D5
         ROL.L     #3,D5
@@ -505,15 +505,15 @@ FPUnpack.dblShift:
         OR.W      D1,D4
         ANDI.W    #$F800,D5
         ANDI.W    #$7FF,D0                      ; only the exponent
-        BNE.S     FPUnpack.dblNumber
+        BNE.S     UNPACK.dblNumber
         MOVE.W    #$3C01,D0                     ; zero or denormal, with the exponent of the smallest usual number
-        BRA.W     FPUnpack.zeroOrTiny
-FPUnpack.dblNumber:
+        BRA.W     UNPACK.UNPZUN
+UNPACK.dblNumber:
         CMPI.W    #$7FF,D0                      ; infinity or NaN?
-        BEQ.W     FPUnpack.maxExp
+        BEQ.W     UNPACK.UNPNIN
         BSET      #$1F,D4                       ; the first 1 of the number
         ADDI.W    #$3C00,D0                     ; change the bias from $3FF to $3FFF
-        BRA.W     FPUnpack.number
+        BRA.W     UNPACK.UNPNRM
 
 ;---------------------------------------------------------------------------------------------------
 ; INVALIDOP
@@ -536,30 +536,30 @@ INVALIDOP:
         MOVE.L    D0,D4
         MOVEQ     #0,D5
         MOVEA.W   #fpMaxExp,A4
-        BRA.S     INVALIDOP.takeSrc
+        BRA.S     INVALIDOP.NANSRC
 NANS:
         ; One or 2 operands are NaNs: D2 = 2 for the source, 4 for the destination, 6 for the two.
         ; The result is the NaN. If there are 2, the NaN with the larger code is the result, and the
         ; source if the codes are equal. See FPCtrl.a:790-908.
         CMPI.W    #2,D2
-        BEQ.S     INVALIDOP.takeSrc             ; only the source
+        BEQ.S     INVALIDOP.NANSRC              ; only the source
         CMPI.W    #4,D2
-        BEQ.S     INVALIDOP.takeDst             ; only the destination
+        BEQ.S     INVALIDOP.NANDST              ; only the destination
         MOVE.L    #$FF0000,D0                   ; the bits of the code
         MOVE.L    A1,D1
         AND.L     D0,D1
         AND.L     D4,D0
         CMP.L     D0,D1
-        BLE.S     INVALIDOP.takeSrc             ; the code of the source is larger or equal
-INVALIDOP.takeDst:
+        BLE.S     INVALIDOP.NANSRC              ; the code of the source is larger or equal
+INVALIDOP.NANDST:
         ROL.B     #1,D6                         ; sign of the destination to bit 7
         MOVEA.L   A3,A4
         MOVE.L    A2,D5
         MOVE.L    A1,D4
         ; Make the NaN agree with the format of the result.
-INVALIDOP.takeSrc:
+INVALIDOP.NANSRC:
         BTST      #fpDstIntBit,D6
-        BEQ.S     INVALIDOP.floating
+        BEQ.S     INVALIDOP.NANFLOAT
         ; An integer format: the result is the most negative integer. This is also the NaN of the
         ; comp format. For comp, the code here does not set Invalid: a quiet NaN stays a NaN.
         MOVEQ     #0,D4
@@ -576,9 +576,9 @@ INVALIDOP.intNaN:
 INVALIDOP.compResult:
         EXG       D4,D5                         ; $80000000 in the high long
         RTS
-INVALIDOP.floating:
+INVALIDOP.NANFLOAT:
         BTST      #fpDstOutBit,D6
-        BNE.S     INVALIDOP.toFormat            ; a number as the result
+        BNE.S     INVALIDOP.FPNANOUT            ; a number as the result
         BTST      #fpOpHighBit,D6
         BNE.S     INVALIDOP.classNaN            ; FOCLASS
         MOVEQ     #fpUnordered,D0               ; FOCMP or FOCPX
@@ -592,18 +592,18 @@ INVALIDOP.classNaN:
         ADDQ.W    #1,D0                         ; FCQNAN
 INVALIDOP.7:
         BRA.W     CLASSFIN
-INVALIDOP.toFormat:
+INVALIDOP.FPNANOUT:
         BTST      #fpSingleBit,D6
         BEQ.S     INVALIDOP.maybeDouble
         MOVEQ     #0,D5                         ; single: remove the bits that the format does not have
         MOVE.B    D5,D4
-        BRA.S     INVALIDOP.check
+        BRA.S     INVALIDOP.FPNANIN
 INVALIDOP.maybeDouble:
         BTST      #fpDoubleBit,D6
-        BEQ.S     INVALIDOP.check
+        BEQ.S     INVALIDOP.FPNANIN
         ANDI.W    #$F800,D5                     ; double: the same
-INVALIDOP.check:
-        MOVE.L    D4,D0
+INVALIDOP.FPNANIN:
+        MOVE.L    D4,D0                         ; look for a code in the NaN
         BCLR      #QNANBIT,D0
         OR.L      D5,D0
         BNE.S     INVALIDOP.nanDone             ; bits stay: a correct NaN
@@ -652,16 +652,16 @@ RSRC:
 ;---------------------------------------------------------------------------------------------------
 RTSHIFT:
         CMPI.W    #$42,D0                       ; more than 66 positions give the same result as 66
-        BLS.S     RTSHIFT.1
+        BLS.S     RTSHIFT.QRTSHIFT
         MOVE.W    #$42,D0
-RTSHIFT.1:
+RTSHIFT.QRTSHIFT:
         LSR.L     #1,D4
         ROXR.L    #1,D5
         ROXR.W    #1,D7
         SCS       D1                            ; a 1 went out
         OR.B      D1,D7                         ; keep it in the low byte
         SUBQ.W    #1,D0
-        BNE.S     RTSHIFT.1
+        BNE.S     RTSHIFT.QRTSHIFT
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -810,7 +810,7 @@ ROUND.inexact:
         RTS                                     ; to zero: only remove the bits
 ROUND.up:
         TST.B     D6
-        BPL.S     ROUND.increase                ; positive: increase
+        BPL.S     ROUND.ROUNDUP                 ; positive: increase
         RTS
 ROUND.nearOrDown:
         BTST      #FBRNDHI,(A0)
@@ -819,15 +819,15 @@ ROUND.nearOrDown:
         BCC.S     ROUND.half
         RTS                                     ; less
 ROUND.half:
-        BHI.S     ROUND.increase                ; more
+        BHI.S     ROUND.ROUNDUP                 ; more
         TST.B     D0
-        BNE.S     ROUND.increase                ; equal, and the last bit is 1: go to the even number
+        BNE.S     ROUND.ROUNDUP                 ; equal, and the last bit is 1: go to the even number
         RTS
 ROUND.down:
         TST.B     D6
-        BMI.S     ROUND.increase                ; negative: increase
+        BMI.S     ROUND.ROUNDUP                 ; negative: increase
         RTS
-ROUND.increase:
+ROUND.ROUNDUP:
         BSET      #FBLSTRND,fpEnvLow(A0)
         ADD.L     D2,D5
         ADDX.L    D1,D4
@@ -939,21 +939,21 @@ OFLOW.dblDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; FPPack
+; PACK
 ;
 ; Writes the result in one of the 6 formats to the address of the destination. COERCE or the code
 ; for NaNs has removed all bits that the format does not have.
 ;
-; In:    D0.W  format in bits 1-3, as for FPUnpack
+; In:    D0.W  format in bits 1-3, as for UNPACK
 ;        D4:D5, A4  digits and exponent. An integer is in D5, comp in D4:D5
 ;        D6    bit 7 = sign, and the flag Underflow
 ;        A6    frame of the package
 ; Out:   the number in memory
 ; Uses:  D0, D3-D6, A3
-; Name:  ours. Apple's name is PACK, FPCtrl.a:1307
+; Name:  Apple, FPCtrl.a:1307
 ; Apple: Toolbox/SANE/FPCtrl.a:1307-1463
 ;---------------------------------------------------------------------------------------------------
-FPPack:
+PACK:
         ANDI.W    #$E,D0
         MOVE.W    PACKCASE(PC,D0.W),D0
         MOVEA.L   LKADR1(A6),A3
@@ -961,15 +961,15 @@ FPPack:
         ; The code for single and double uses the result of this CMPI: MOVE.W (PC) comes before it,
         ; and JMP does not change the CCR.
         CMPI.W    #fpMaxExp,D3                  ; infinity or NaN?
-        JMP       FPPack(PC,D0.W)
+        JMP       PACK(PC,D0.W)
 PACKCASE:
-        DC.W      PACKEXT-FPPack                ; 0: extended
-        DC.W      PACKDBL-FPPack                ; 1: double
-        DC.W      PACKSGL-FPPack                ; 2: single
-        DC.W      0                             ; 3: not a format. The jump goes to FPPack again with D0 = 0: extended
-        DC.W      PACKI16-FPPack                ; 4: 16-bit integer
-        DC.W      PACKI32-FPPack                ; 5: 32-bit integer
-        DC.W      PACKC64-FPPack                ; 6: comp
+        DC.W      PACKEXT-PACK                  ; 0: extended
+        DC.W      PACKDBL-PACK                  ; 1: double
+        DC.W      PACKSGL-PACK                  ; 2: single
+        DC.W      0                             ; 3: not a format. The jump goes to PACK again with D0 = 0: extended
+        DC.W      PACKI16-PACK                  ; 4: 16-bit integer
+        DC.W      PACKI32-PACK                  ; 5: 32-bit integer
+        DC.W      PACKC64-PACK                  ; 6: comp
 PACKI16:
         MOVE.W    D5,(A3)
         RTS
@@ -987,26 +987,26 @@ PACKEXT:
         ; bit 63 = 0 and an exponent that is not 0. Its value is correct, but FOCLASS tells that it
         ; is denormal.
         BTST      #FBUFLOW+8,D6
-        BEQ.S     FPPack.extSign                ; no underflow
+        BEQ.S     PACK.extSign                  ; no underflow
         TST.W     D3
-        BEQ.S     FPPack.extSign                ; a denormal extended number has the exponent 0: correct
+        BEQ.S     PACK.extSign                  ; a denormal extended number has the exponent 0: correct
         TST.L     D4
-        BNE.S     FPPack.extTest
+        BNE.S     PACK.extTest
         TST.L     D5
-        BNE.S     FPPack.extShift
+        BNE.S     PACK.extShift
         MOVEQ     #0,D3                         ; zero
-        BRA.S     FPPack.extSign
-FPPack.extShift:
+        BRA.S     PACK.extSign
+PACK.extShift:
         SUBQ.W    #1,D3
         ADD.L     D5,D5
         ADDX.L    D4,D4
-FPPack.extTest:
-        BPL.S     FPPack.extShift               ; no 1 in bit 63
-FPPack.extSign:
+PACK.extTest:
+        BPL.S     PACK.extShift                 ; no 1 in bit 63
+PACK.extSign:
         TST.B     D6
-        BPL.S     FPPack.extStore
+        BPL.S     PACK.extStore
         ADDI.W    #-$8000,D3                    ; the sign bit
-FPPack.extStore:
+PACK.extStore:
         MOVE.W    D3,(A3)+
         MOVE.L    D4,(A3)+
         MOVE.L    D5,(A3)
@@ -1016,19 +1016,19 @@ PACKSGL:
         ; 23 bits. Infinity, NaN and denormal numbers have a 0 in bit 63. For them the exponent
         ; becomes 1 less. Thus the start values here are 1 more than the correct exponents $FF and
         ; 0.
-        BNE.S     FPPack.sglNumber              ; not infinity or NaN
+        BNE.S     PACK.sglNumber                ; not infinity or NaN
         MOVE.W    #$4080,D3                     ; $100 after the subtraction below
-        BRA.S     FPPack.sglBias
-FPPack.sglNumber:
+        BRA.S     PACK.sglBias
+PACK.sglNumber:
         TST.W     D3
-        BNE.S     FPPack.sglBias                ; not zero
+        BNE.S     PACK.sglBias                  ; not zero
         MOVE.W    #$3F81,D3                     ; 1 after the subtraction below
-FPPack.sglBias:
+PACK.sglBias:
         SUBI.W    #$3F80,D3                     ; change the bias from $3FFF to $7F
         ADD.L     D4,D4                         ; remove the first 1
-        BCS.S     FPPack.sglJoin                ; it was a 1
+        BCS.S     PACK.sglJoin                  ; it was a 1
         SUBQ.W    #1,D3
-FPPack.sglJoin:
+PACK.sglJoin:
         OR.W      D3,D4                         ; the exponent goes to the low byte, which is empty
         ROR.L     #8,D4                         ; and then to the top
         ADD.B     D6,D6                         ; X = sign
@@ -1037,19 +1037,19 @@ FPPack.sglJoin:
         RTS
 PACKDBL:
         ; Double: the same method, but the 52 bits go 11 positions to the right across the 2 longs.
-        BNE.S     FPPack.dblNumber              ; not infinity or NaN
+        BNE.S     PACK.dblNumber                ; not infinity or NaN
         MOVE.W    #$4400,D3                     ; $800 after the subtraction below
-        BRA.S     FPPack.dblBias
-FPPack.dblNumber:
+        BRA.S     PACK.dblBias
+PACK.dblNumber:
         TST.W     D3
-        BNE.S     FPPack.dblBias                ; not zero
+        BNE.S     PACK.dblBias                  ; not zero
         MOVE.W    #$3C01,D3                     ; 1 after the subtraction below
-FPPack.dblBias:
+PACK.dblBias:
         SUBI.W    #$3C00,D3                     ; change the bias from $3FFF to $3FF
         TST.L     D4
-        BMI.S     FPPack.dblJoin                ; bit 63 is 1
+        BMI.S     PACK.dblJoin                  ; bit 63 is 1
         SUBQ.W    #1,D3
-FPPack.dblJoin:
+PACK.dblJoin:
         MOVE.L    #$7FF,D0                      ; 11 bits go from D4 to D5
         AND.L     D4,D0
         OR.L      D0,D5
@@ -1071,9 +1071,9 @@ SUBTOP:
         ; source D4:D5, A4, bit 7 of D6, and destination A1:A2, A3, bit 6. See FPOps.a:41-190.
         EORI.B    #$A0,D6
 ADDTOP:
-        MOVE.W    FPPack.addCases(PC,D3.W),D3   ; D3 selects the combination
+        MOVE.W    PACK.addCases(PC,D3.W),D3     ; D3 selects the combination
         JMP       ADDTOP(PC,D3.W)
-FPPack.addCases:                                ; destination + source
+PACK.addCases:                                  ; destination + source
         DC.W      ADDNUM-ADDTOP                 ; number + number
         DC.W      ADDS0-ADDTOP                  ; number + 0
         DC.W      RSRC-ADDTOP                   ; number + infinity
@@ -1091,60 +1091,60 @@ ADDNUM:
         EXG       D5,A2
         MOVE.W    A4,D0
         SUB.W     A3,D0                         ; D0 = difference of the exponents
-        BEQ.S     FPPack.aligned                ; equal: no shift
+        BEQ.S     PACK.ADDEM                    ; equal: no shift
         ; The difference can be 32829, more than a signed word can hold. BGT gives the correct
         ; answer, because it also reads the V flag. RTSHIFT uses the count as a number without a
         ; sign.
-        BGT.S     FPPack.align                  ; the source is larger
+        BGT.S     PACK.align                    ; the source is larger
         EXG       D5,A2                         ; the destination is larger: interchange them
         EXG       D4,D3
         NEG.W     D0
         MOVEA.L   A3,A4                         ; the larger exponent
         ADD.B     D6,D6                         ; the sign of the destination goes to bit 7
         ASR.B     #1,D6                         ; bit 5 (different signs) goes back, and bit 7 does not change
-FPPack.align:
+PACK.align:
         BSR.W     RTSHIFT
-FPPack.aligned:
+PACK.ADDEM:
         BTST      #5,D6                         ; different signs?
-        BNE.S     FPPack.subtract
+        BNE.S     PACK.SUBMAG
         ; Equal signs: add.
         ADD.L     A2,D5
         ADDX.L    D3,D4
-        BCC.S     FPPack.sum                    ; no carry
+        BCC.S     PACK.sum                      ; no carry
         ROXR.L    #1,D4                         ; the carry becomes bit 63
         ROXR.L    #1,D5
         ROXR.W    #1,D7                         ; bit 0 goes out, and the code does not keep it
         ADDQ.L    #1,A4
-FPPack.sum:
+PACK.sum:
         BRA.W     COERCE
         ; Different signs: subtract the larger number from the smaller one. The result is usually
         ; negative, then the code makes it positive.
-FPPack.subtract:
+PACK.SUBMAG:
         NOT.B     D6                            ; the sign of the smaller number
         SUB.L     A2,D5
         SUBX.L    D3,D4
-        BEQ.S     FPPack.zeroSum                ; the result is zero
-        BCC.S     FPPack.difference             ; the exponents were equal, and D4:D5 was larger
+        BEQ.S     PACK.zeroSum                  ; the result is zero
+        BCC.S     PACK.difference               ; the exponents were equal, and D4:D5 was larger
         NEG.W     D7                            ; change the sign of D4:D5 and the bits below
         NEGX.L    D5
         NEGX.L    D4
         NOT.B     D6                            ; the sign of the larger number
-FPPack.difference:
+PACK.difference:
         BRA.W     NORMCOERCE
 ADD00:
         ; 0 + 0, and a difference of 0. If the signs are equal, the result has this sign. If not, it
         ; is +0, but -0 in the mode "down". A result of 0 does not go to COERCE.
         BTST      #5,D6                         ; different signs?
-        BEQ.S     FPPack.zeroDone               ; no: the source is the result
-FPPack.zeroSum:
+        BEQ.S     PACK.ADDQ00                   ; no: the source is the result
+PACK.zeroSum:
         SUBA.L    A4,A4                         ; exponent 0
         CLR.B     D6                            ; +0
         BTST      #FBRNDHI,(A0)
-        BEQ.S     FPPack.zeroDone               ; nearest or up
+        BEQ.S     PACK.ADDQ00                   ; nearest or up
         BTST      #FBRNDLO,(A0)
-        BNE.S     FPPack.zeroDone               ; to zero
+        BNE.S     PACK.ADDQ00                   ; to zero
         NOT.B     D6                            ; down: -0
-FPPack.zeroDone:
+PACK.ADDQ00:
         RTS
 ADDS0:
         ; One operand is 0: the result is the other one. It goes through COERCE, because the
@@ -1157,18 +1157,18 @@ ADDD0:
         BRA.W     COERCE
 ADDINF:
         BTST      #5,D6                         ; different signs?
-        BNE.S     FPPack.infMinusInf
+        BNE.S     PACK.infMinusInf
         RTS                                     ; infinity with the same sign
-FPPack.infMinusInf:
+PACK.infMinusInf:
         MOVEQ     #NANADD,D0                    ; infinity - infinity has no value
         BRA.W     INVALIDOP
 MULTOP:
         ; Multiplication, destination * source. See FPOps.a:209-308.
         ROL.B     #2,D6                         ; bit 5 to bit 7: the sign of the product
         MOVEQ     #NANMUL,D0                    ; code for INVALIDOP
-        MOVE.W    FPPack.mulCases(PC,D3.W),D3
+        MOVE.W    PACK.mulCases(PC,D3.W),D3
         JMP       MULTOP(PC,D3.W)
-FPPack.mulCases:                                ; destination * source
+PACK.mulCases:                                  ; destination * source
         DC.W      MULNUM-MULTOP                 ; number * number
         DC.W      RSRC-MULTOP                   ; number * 0
         DC.W      RSRC-MULTOP                   ; number * infinity
@@ -1191,12 +1191,12 @@ MULNUM:
         MOVE.L    D4,D5
         MOVEA.L   D4,A0
         MOVE.L    (SP),D1
-        BNE.S     FPPack.lowSource              ; low long of the source is not 0
+        BNE.S     PACK.SRC64                    ; low long of the source is not 0
         MOVE.L    A2,D0
-        BEQ.S     FPPack.highLongs              ; the two low longs are 0: only one product
-        BRA.S     FPPack.lowDest
-FPPack.lowSource:
-        MOVE.L    A2,D0
+        BEQ.S     PACK.BOTH32                   ; the two low longs are 0: only one product
+        BRA.S     PACK.SRC32
+PACK.SRC64:
+        MOVE.L    A2,D0                         ; the low long of the source is not 0
         BSR.S     MULU32                        ; low * low
         TST.L     D5                            ; bits 0-31 of the product: only note if they are not 0
         SNE       D7
@@ -1205,7 +1205,7 @@ FPPack.lowSource:
         MOVE.L    (SP),D1
         MOVE.L    A1,D0
         BSR.S     MULU32                        ; low source * high destination
-FPPack.lowDest:
+PACK.SRC32:
         MOVE.L    A3,D1
         MOVE.L    A2,D0
         BSR.S     MULU32                        ; high source * low destination
@@ -1218,7 +1218,7 @@ FPPack.lowDest:
         OR.W      D5,D7
         MOVE.L    D4,D5                         ; move the sum 32 positions to the right, with the carry
         MOVE.L    A0,D4
-FPPack.highLongs:
+PACK.BOTH32:
         MOVE.L    A3,D1
         MOVE.L    A1,D0
         BSR.S     MULU32                        ; high * high
@@ -1406,15 +1406,15 @@ REMNUM:
         MOVE.L    A3,D0
         ADDQ.L    #2,D0
         SUB.L     A4,D0                         ; D0 = number of bits
-        BGT.S     Restore.remDivide             ; 1 or more
+        BGT.S     Restore.REMDIV                ; 1 or more
 REMDST:
         ; The destination is less than half of the source, or the source is infinity. The result is
         ; the destination.
         MOVE.L    A1,D4
         MOVE.L    A2,D5
         MOVEA.L   A3,A4
-        BRA.S     Restore.remDone
-Restore.remDivide:
+        BRA.S     Restore.REMFIN
+Restore.REMDIV:
         SUBQ.L    #1,A4                         ; the remainder is for half of the source
         MOVE.L    A1,D1
         MOVE.L    A2,D2
@@ -1424,8 +1424,9 @@ Restore.remDivide:
         ; The last bit of the quotient is the one after the point. 0: the remainder is less than
         ; half of the source. 1 with a remainder of 0: it is equal to half, and N must be even. 1
         ; with a remainder: it is more than half.
+Restore.REMPOSTRESTORING:
         BTST      #0,D5
-        BEQ.S     Restore.storeN                ; less than half: N is correct
+        BEQ.S     Restore.REMQUO                ; less than half: N is correct
         TST.L     D1
         BNE.S     Restore.nextN
         TST.L     D2
@@ -1440,7 +1441,7 @@ Restore.complement:
         EXG       D1,D3
         SUB.L     A2,D2
         SUBX.L    D3,D1
-Restore.storeN:
+Restore.REMQUO:
         LSR.B     #1,D5                         ; only the integer bits
         BTST      #6,D6                         ; the sign of N
         BEQ.S     Restore.positiveN             ; positive
@@ -1450,7 +1451,7 @@ Restore.positiveN:
         MOVE.W    D5,6(SP)                      ; D0 of the caller
         MOVE.L    D1,D4
         MOVE.L    D2,D5
-Restore.remDone:
+Restore.REMFIN:
         BRA.W     ZNORMCOERCE
 CMPTOP:
         ; Comparison, destination - source (FOCMP and FOCPX). The code for each combination gives
@@ -1463,7 +1464,7 @@ CMPTOP:
 ; CMPFIN
 ;
 ; The last step of FOCMP and FOCPX. The code for NaNs also comes here. If an operand is a NaN, FOCPX
-; sets Invalid. FOCMP does not, but FPUnpack sets it for a signaling NaN.
+; sets Invalid. FOCMP does not, but UNPACK sets it for a signaling NaN.
 ;
 ; In:    D0.W  CCR for the caller
 ;        D6    bit 17 = 1 for FOCPX
@@ -1597,7 +1598,7 @@ CMPNUM.sourceLarger:
 CMPNUM.3:
         RTS
 CVT2E:
-        ; Conversion to extended (FOZ2X). FPUnpack did the work. A number goes through COERCE for
+        ; Conversion to extended (FOZ2X). UNPACK did the work. A number goes through COERCE for
         ; the precision of the environment. Zero and infinity do not change. See FPOps.a:903-906.
         TST.W     D3
         BEQ.W     COERCE
@@ -1751,16 +1752,16 @@ CVTE2.notZero:
         CMPI.W    #fpInfArg,D3
         BNE.S     CVTE2.finite
         MOVEQ     #-1,D4                        ; infinity is too large for each format
-        BRA.S     CVTE2.range
+        BRA.S     CVTE2.IOFLOW
 CVTE2.finite:
         BSR.S     IALIGN
-        BLE.S     CVTE2.range                   ; 2^63 or more: too large for each format
+        BLE.S     CVTE2.IOFLOW                  ; 2^63 or more: too large for each format
         MOVEQ     #0,D1                         ; D1:D2 = 1 in the last position
         MOVEQ     #1,D2
         BTST      #0,D5                         ; the last bit, for ROUND
         BSR.W     ROUND
         ; D1 = the size of the most negative integer: $80000000, or $8000 for 16 bits.
-CVTE2.range:
+CVTE2.IOFLOW:
         MOVEQ     #1,D1
         ROR.L     #1,D1
         BTST      #fpDstLongBit,D6
@@ -2020,29 +2021,29 @@ ODDTAB:
         DC.W      TESTXCP-ODDBALL               ; FOTESTXCP $1B: is an exception flag set?
 PUTW:
         MOVE.W    (A1),(A0)                     ; the environment = the word of the caller
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 ENTRYP:
         ; ENTRYP: the start of a procedure that does arithmetic with a clean environment. The caller
         ;         gets a copy of the environment. Then the environment becomes 0: the nearest number
         ;         is the result, no exception flag is set, and no exception calls the handler.
         MOVE.W    (A0),(A1)
         CLR.W     (A0)
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 GETW:
         MOVE.W    (A0),(A1)
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 PUTV:
         MOVE.L    (A1),fpHaltVec(A0)            ; the address of the exception handler comes after the environment word
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 GETV:
         MOVE.L    fpHaltVec(A0),(A1)
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 NEGZ:
         BCHG      #7,(A1)                       ; all the float formats have the sign in the first bit
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 ABSZ:
         BCLR      #7,(A1)
-CLASSFIN.pop1:
+CLASSFIN.GO1:
         BRA.W     POP1
 TESTXCP:
         ; TESTXCP: the byte at DST becomes 1 if the exception flag is set, 0 if it is not. At the
@@ -2052,7 +2053,7 @@ TESTXCP:
         SNE       D0
         NEG.B     D0                            ; $FF becomes 1
         MOVE.B    D0,(A1)
-        BRA.S     CLASSFIN.pop1
+        BRA.S     CLASSFIN.GO1
 CPSZ:
         ; CPSZ: copies the sign of the DST operand to the SRC operand. The SRC operand is thus the
         ;       result, against the usual direction of SANE.
@@ -2104,7 +2105,7 @@ NEXTZ:
         PEA       nxSrc(A4)
         MOVE.W    #FOCMP,-(SP)
         BSR.W     REFP68K
-        BVC.S     CLASSFIN.ordered              ; V = 1: one of them is a NaN
+        BVC.S     CLASSFIN.NXORD                ; V = 1: one of them is a NaN
         ; A NaN is in the operands. A multiplication selects the NaN that has priority, and the
         ; routine stores it as the result.
         PEA       (A4)
@@ -2117,23 +2118,23 @@ NEXTZ:
         OR.W      D5,D0
         MOVE.W    D0,-(SP)
         BSR.W     REFP68K
-        BRA.W     CLASSFIN.exit
+        BRA.W     CLASSFIN.NXFIN
         ; Away from zero the bits go up, and to zero they go down. The sign of SRC and the result of
         ; FOCMP select the direction.
-CLASSFIN.ordered:
-        BEQ.S     CLASSFIN.exit                 ; equal: no change
-        BCC.S     CLASSFIN.larger               ; SRC is larger than DST
+CLASSFIN.NXORD:
+        BEQ.S     CLASSFIN.NXFIN                ; equal: no change
+        BCC.S     CLASSFIN.NXGREAT              ; SRC is larger than DST
         BTST      #7,(A2)
-        BEQ.S     CLASSFIN.up                   ; SRC is smaller and positive: up
-        BRA.S     CLASSFIN.down                 ; smaller and negative: down
-CLASSFIN.larger:
+        BEQ.S     CLASSFIN.NXINC                ; SRC is smaller and positive: up
+        BRA.S     CLASSFIN.NXDEC                ; smaller and negative: down
+CLASSFIN.NXGREAT:
         BTST      #7,(A2)
-        BEQ.S     CLASSFIN.down                 ; larger and positive: down
-CLASSFIN.up:
+        BEQ.S     CLASSFIN.NXDEC                ; larger and positive: down
+CLASSFIN.NXINC:
         BTST      #SRCMD,D5                     ; single?
         BEQ.S     CLASSFIN.upDouble
         ADDQ.L    #1,(A2)
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.upDouble:
         BTST      #SRCLO,D5                     ; double?
         BEQ.S     CLASSFIN.upExt
@@ -2141,12 +2142,12 @@ CLASSFIN.upDouble:
         BCC.S     CLASSFIN.upDone
         ADDQ.L    #1,(A2)
 CLASSFIN.upDone:
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.upExt:
         ADDQ.L    #1,fpSigLo(A2)                ; low 32 bits of the significand
-        BCC.S     CLASSFIN.errors
+        BCC.S     CLASSFIN.NXERR
         ADDQ.L    #1,fpSigHi(A2)                ; the high 32 bits
-        BCC.S     CLASSFIN.errors
+        BCC.S     CLASSFIN.NXERR
         ; The addition gave a carry, and the significand is 0. The X flag has the carry, and ROXR
         ; puts it into the first bit. Then the exponent goes up by 1.
         ROXR.W    fpSigHi(A2)
@@ -2154,12 +2155,12 @@ CLASSFIN.upExt:
         CMPI.W    #fpMaxExp,(A2)                ; is the result infinity?
         BEQ.S     CLASSFIN.infinite
         CMPI.W    #-1,(A2)
-        BNE.S     CLASSFIN.errors
+        BNE.S     CLASSFIN.NXERR
 CLASSFIN.infinite:
         BCLR      #7,fpSigHi(A2)                ; the first bit of an infinity is 0
         ; The exceptions come from the class of the result. NextAfter of the largest number is
         ; infinity: overflow. A result that is zero or denormal is an underflow.
-CLASSFIN.errors:
+CLASSFIN.NXERR:
         MOVE.L    A2,-(SP)
         PEA       nxClass(A4)
         MOVEQ     #FOCLASS,D0
@@ -2173,28 +2174,28 @@ CLASSFIN.class:
         CMPI.W    #FCINF,D1
         BNE.S     CLASSFIN.finite
         ORI.W     #ERRWXO,D6
-        BRA.S     CLASSFIN.exit
+        BRA.S     CLASSFIN.NXFIN
 CLASSFIN.finite:
         CMPI.W    #FCNORM,D1
-        BEQ.S     CLASSFIN.exit
+        BEQ.S     CLASSFIN.NXFIN
         ORI.W     #ERRWXU,D6
-CLASSFIN.exit:
+CLASSFIN.NXFIN:
         ADDA.W    #nxFrame,SP
         BRA.W     CHKERR                        ; add the exceptions to the environment, then call the handler or return
         ; The step to zero. If SRC is zero, its sign can be opposite to the direction. Then the sign
         ; changes and the step goes away from zero: the result is the smallest denormal number with
         ; the other sign.
-CLASSFIN.down:
+CLASSFIN.NXDEC:
         BTST      #SRCMD,D5                     ; single?
         BEQ.S     CLASSFIN.downDouble
         TST.B     D4
         BNE.S     CLASSFIN.downSingle           ; not zero
         BCHG      #7,(A2)                       ; the other sign
         ADDQ.L    #1,(A2)
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.downSingle:
         SUBQ.L    #1,(A2)
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.downDouble:
         BTST      #SRCLO,D5                     ; double?
         BEQ.S     CLASSFIN.downExt
@@ -2202,19 +2203,19 @@ CLASSFIN.downDouble:
         BNE.S     CLASSFIN.decDouble            ; not zero
         BCHG      #7,(A2)
         ADDQ.W    #1,fpLow32+2(A2)
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.decDouble:
         SUBQ.L    #1,fpLow32(A2)                ; low 32 bits, then the borrow
         BCC.S     CLASSFIN.decDone
         SUBQ.L    #1,(A2)
 CLASSFIN.decDone:
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.downExt:
         TST.B     D4                            ; SRC is zero?
         BNE.S     CLASSFIN.decExt               ; no
         BCHG      #7,(A2)
         ADDQ.W    #1,fpSigLo+2(A2)
-        BRA.S     CLASSFIN.errors
+        BRA.S     CLASSFIN.NXERR
 CLASSFIN.decExt:
         SUBQ.L    #1,fpSigLo(A2)                ; low 32 bits of the significand
         BCC.S     CLASSFIN.toErrors             ; no borrow: done
@@ -2236,7 +2237,7 @@ CLASSFIN.stillNormal:
 CLASSFIN.decExp:
         SUBQ.W    #1,(A2)
 CLASSFIN.toErrors:
-        BRA.W     CLASSFIN.errors
+        BRA.W     CLASSFIN.NXERR
 SETXCP:
         ; SETXCP: signals an exception, as if an arithmetic operation had made it. The word at DST
         ;         is the number of the exception, 0 to 4.
@@ -2357,14 +2358,14 @@ StoreNaN:
 DBNFIN:
         ; DBNFIN: stores a NaN or an infinity. For an infinity, D4 and D5 are 0.
         MOVE.W    #fpMaxExp,D0                  ; the largest exponent
-        BRA.S     StoreNaN.sign
+        BRA.S     StoreNaN.DBSSTO
 DBZER:
         ; DBZER: not I and not N. If the first digit is 0, the number is zero.
         CMPI.B    #'0',D0
         BNE.S     SIGDIGS
 DBZSTO:
         MOVEQ     #0,D0
-StoreNaN.sign:
+StoreNaN.DBSSTO:
         TST.B     (A2)                          ; the sign of the record
         BEQ.S     StoreNaN.store                ; positive
         BSET      #$F,D0                        ; sign bit
@@ -2405,29 +2406,29 @@ SIGDIGS:
         CLR.W     D0                            ; only the carry
         ADDX.L    D0,D4
         SUBQ.B    #1,D6                         ; one character less in the string
-        BEQ.S     DIG10.endDigits               ; the end of the string
+        BEQ.S     DIG10.CANON                   ; the end of the string
         SUBQ.B    #1,D2                         ; space for one digit less
         BNE.S     SIGDIGS
         ; More than 19 digits. If digit 20 is not 0, the 19 digits are not the full number. DBCORE
         ; uses D7 to make the result inexact.
         MOVE.B    #$F,D7
         AND.B     (A4),D7                       ; digit 20
-        BRA.S     DIG10.number
+        BRA.S     DIG10.DONEDIG
         ; Less than 19 digits. A positive exponent becomes smaller if the integer gets zeros at its
         ; end. This makes the power of 10 smaller, and thus more accurate. 10 to the power 27 is the
         ; largest that an extended number holds with no error.
-DIG10.zeros:
+DIG10.CANONTOP:
         CMPI.W    #$1B,D3                       ; 27: no error in the power of 10
-        BLE.S     DIG10.number
+        BLE.S     DIG10.DONEDIG
         BSR.S     DIG10
         SUBQ.W    #1,D3
-DIG10.endDigits:
+DIG10.CANON:
         SUBQ.W    #1,D2                         ; space for more digits?
-        BNE.S     DIG10.zeros
+        BNE.S     DIG10.CANONTOP
         ; The exponent $403E is the bias $3FFF + 63. With it, an extended number has the value of
         ; its 64-bit significand, read as an integer. The first bit can be 0, because the
         ; multiplication can also read such a number.
-DIG10.number:
+DIG10.DONEDIG:
         MOVE.W    #$403E,D0
         TST.B     (A2)                          ; the sign of the record
         BEQ.S     DIG10.scale
@@ -2545,12 +2546,12 @@ DBCORE.scale:
         OR.B      (SP)+,D1                      ; plus the modes and the flags of the caller
         MOVE.B    D1,(A0)
         NEG.B     D0                            ; $FF becomes 1
-        BEQ.S     DBCORE.exit                   ; the result is accurate
+        BEQ.S     DBCORE.dbcorereturn           ; the result is accurate
         BSET      #FBINEXACT,(A0)
         TST.B     D6                            ; the rounding direction of the caller
-        BEQ.S     DBCORE.sticky                 ; to the nearest
+        BEQ.S     DBCORE.jam1lsb                ; to the nearest
         CMPI.B    #RND0,D6
-        BEQ.S     DBCORE.exit                   ; to zero: the removed bits have no effect
+        BEQ.S     DBCORE.dbcorereturn           ; to zero: the removed bits have no effect
         ; Up or down: add one half of the last bit, with the sign of the number, in the rounding
         ;             direction of the caller. SANE then changes the last bit if the direction is
         ;             away from zero. One half of the last bit is a significand of 1 and an exponent
@@ -2559,26 +2560,26 @@ DBCORE.scale:
         CLR.L     -(SP)
         MOVE.W    (A3),-(SP)                    ; sign and exponent of the number
         SUBQ.W    #1,(SP)                       ; exponent - 1
-        BCS.S     DBCORE.smallest               ; it was 0, the smallest: not possible
-        BVC.S     DBCORE.addHalf                ; V = 1: it was $8000, the same for a negative number
-DBCORE.smallest:
+        BCS.S     DBCORE.MINEXP                 ; it was 0, the smallest: not possible
+        BVC.S     DBCORE.NOTMINEXP              ; V = 1: it was $8000, the same for a negative number
+DBCORE.MINEXP:
         ADDQ.W    #1,(SP)                       ; the exponent of the number again
-DBCORE.addHalf:
+DBCORE.NOTMINEXP:
         PEA       (SP)                          ; address of this small number
         PEA       (A3)
         CLR.W     -(SP)                         ; FOADD
         BSR.W     REFP68K
         ADDA.W    #$A,SP
-        BRA.S     DBCORE.exit
+        BRA.S     DBCORE.dbcorereturn
         ; To the nearest: set the last bit. The next rounding then knows that the number is not in
         ; the middle between two results.
-DBCORE.sticky:
+DBCORE.jam1lsb:
         MOVE.W    (A3),D0
         ADDQ.W    #1,D0
         ADD.W     D0,D0                         ; remove the sign
-        BEQ.S     DBCORE.exit                   ; infinity or NaN: do not change it
+        BEQ.S     DBCORE.dbcorereturn           ; infinity or NaN: do not change it
         BSET      #0,fpSigLo+3(A3)
-DBCORE.exit:
+DBCORE.dbcorereturn:
         RTS
 ; TAB10: large powers of 10, for POW10. POW10 reads the table from the end to the start. Each row
 ; has the exponent, the error of the value, and the value as an extended number. The error is 1 if
@@ -2619,15 +2620,15 @@ POW10:
         NEG.W     D0
 POW10.positive:
         CMPI.W    #$F,D0
-        BCS.S     POW10.small                   ; 0 to 14: the small table has it
+        BCS.S     POW10.PTQUICK                 ; 0 to 14: the small table has it
         CMPI.W    #5000,D0
         BCS.S     POW10.limited
         MOVE.W    #5000,D0                      ; more always gives an overflow
 POW10.limited:
         LEA       TAB10E(PC),A2                 ; the last row, 10 to the power 3296
-POW10.row:
+POW10.PTLOOP:
         CMP.W     (A2),D0
-        BCS.S     POW10.nextRow                 ; this power is too large
+        BCS.S     POW10.PTSKIP                  ; this power is too large
         SUB.W     (A2)+,D0                      ; A2 = the error of the value
         TST.W     (A2)
         BEQ.S     POW10.asIs                    ; accurate
@@ -2670,12 +2671,12 @@ POW10.asIs:
         BSR.S     PTMUL
 POW10.rowDone:
         SUBQ.L    #4,A2                         ; the start of the row
-POW10.nextRow:
+POW10.PTSKIP:
         SUBA.W    #$E,A2                        ; 14 bytes in a row
         SUBQ.W    #1,D1
-        BNE.S     POW10.row
+        BNE.S     POW10.PTLOOP
         ; D0 is 14 or less here. The code continues in PTMUL, which returns to the caller.
-POW10.small:
+POW10.PTQUICK:
         MULU.W    #10,D0                        ; size of an extended number
         LEA       TAB10S(PC,D0.W),A2
 
@@ -2738,13 +2739,13 @@ B2D:
         ; A special result has one character: 0 for zero, I for infinity, ? for a number that is too
         ; large for FixedDecimal. A NaN gives N and 16 hexadecimal digits.
         MOVE.W    D6,D0
-        ROL.W     #6,D0                         ; the format, times 2, for FPUnpack
+        ROL.W     #6,D0                         ; the format, times 2, for UNPACK
         MOVEQ     #0,D2                         ; D2: the number is a NaN
         MOVE.L    D2,D3                         ; D3: 2 = zero, 4 = infinity
         MOVE.L    D2,D6                         ; D6: the sign
         MOVE.L    D2,D7                         ; D7: no more digits than the 64 bits hold, for DBCORE
         MOVEA.L   A2,A3                         ; the source address
-        BSR.W     FPUnpack                      ; D4, D5 = significand, A4 = exponent
+        BSR.W     UNPACK                        ; D4, D5 = significand, A4 = exponent
         MOVE.W    A4,D0
         MOVEA.L   LKADR3(A6),A4                 ; A4 = the DecForm record
         SUBA.W    #cvB2DFrame,SP
@@ -2796,7 +2797,7 @@ PutHexits.store:
 B2DNotNaN:
         ; The number is not a NaN. Zero and infinity have their text here.
         TST.W     D3
-        BEQ.S     PutHexits.number              ; a usual number
+        BEQ.S     PutHexits.BD1                 ; a usual number
         MOVEQ     #'0',D0
         CMPI.W    #fpZeroArg,D3                 ; zero
         BEQ.S     PutHexits.special
@@ -2807,13 +2808,13 @@ PutHexits.special:
         ; Make an estimate of the logarithm of the number, with base 2, in D1. The high word is the
         ; exponent without its bias. The low word is a fraction: the bits after the first bit of the
         ; number. The estimate can be too small, but not too large.
-PutHexits.number:
+PutHexits.BD1:
         MOVE.L    D4,D1                         ; the high word has the first 16 bits of the number
         MOVE.W    D0,D1                         ; exponent
         SUBI.W    #fpBias,D1                    ; remove the bias
         SWAP      D1
         ADD.W     D1,D1                         ; remove the first bit, which is always 1
-        ; For a denormal extended number, FPUnpack moved the bits to the left. Move them back,
+        ; For a denormal extended number, UNPACK moved the bits to the left. Move them back,
         ; because the extended format has no negative exponent.
         TST.W     D0
         BPL.S     PutHexits.toFrame
@@ -2828,7 +2829,7 @@ PutHexits.toFrame:
         BSR.W     TOA3
         MOVEQ     #0,D4                         ; FixedDecimal: no estimate
         TST.B     (A4)                          ; 0 = FloatDecimal, 1 = FixedDecimal
-        BNE.S     PutHexits.convert             ; FixedDecimal
+        BNE.S     PutHexits.BD3                 ; FixedDecimal
         ; Multiply the estimate by 0.30103, the logarithm of 2 with base 10. This changes the base
         ; to 10. The constant is this fraction times 2 to the power 32. For a negative estimate the
         ; constant is 1 larger. Thus this result also is not too large.
@@ -2858,7 +2859,7 @@ PutHexits.logTen:
         ; Find the power of 10. For FloatDecimal it is the number of digits that the caller wants,
         ; less the digits before the decimal point. For FixedDecimal D4 is 0, and the power is the
         ; number of digits after the decimal point.
-PutHexits.convert:
+PutHexits.BD3:
         BSR.W     BDGETCNT
         SUB.W     D4,D3
         MOVEA.L   LKADR1(A6),A1                 ; the decimal record
@@ -2904,7 +2905,7 @@ PutHexits.compared:
         MOVE.W    cvSave(A3),(A3)
         MOVE.L    cvSave+fpSigHi(A3),fpSigHi(A3)
         MOVE.L    cvSave+fpSigLo(A3),fpSigLo(A3)
-        BRA.S     PutHexits.convert
+        BRA.S     PutHexits.BD3
 PutHexits.overflow:
         MOVEA.L   LKADR1(A6),A1
         MOVE.B    #'?',decSig+1(A1)
@@ -2940,7 +2941,7 @@ BD85:
         ;       full number of digits. If not, it becomes the smallest integer with this number of
         ;       digits: 1 and then zeros.
         TST.B     (A4)                          ; 0 = FloatDecimal, 1 = FixedDecimal
-        BNE.S     BDGETCNT.write                ; FixedDecimal: all sizes are correct
+        BNE.S     BDGETCNT.BD9                  ; FixedDecimal: all sizes are correct
         BSR.S     BDGETCNT
         SUBQ.W    #1,D3                         ; 10 to the power of one less than the number of digits
         BSR.W     POW10
@@ -2954,7 +2955,7 @@ BD85:
         MOVE.L    fpSigLo(A3),D0
         CMP.L     fpSigLo(A1),D0
 BDGETCNT.compared:
-        BCC.S     BDGETCNT.write                ; not smaller: correct
+        BCC.S     BDGETCNT.BD9                  ; not smaller: correct
         MOVE.W    (A1),(A3)                     ; the integer = the limit
         MOVE.L    fpSigHi(A1),fpSigHi(A3)
         MOVE.L    fpSigLo(A1),fpSigLo(A3)
@@ -2964,7 +2965,7 @@ BDGETCNT.compared:
         NOP
         ; Write the integer as text. Divide it by 10 to the power 19, to get a fraction. Then
         ; multiply the fraction 19 times by 10: each time the next digit comes out at the left.
-BDGETCNT.write:
+BDGETCNT.BD9:
         MOVEA.L   LKADR1(A6),A1
         MOVE.W    (A3),D3                       ; sign and exponent
         MOVE.L    fpSigHi(A3),D1

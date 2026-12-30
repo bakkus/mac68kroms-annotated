@@ -42,18 +42,18 @@
 ; the first style.
 ;
 ; HOW A CALL WORKS. TEInit, TENew, TEStylNew, TEDispose and TextBox start without the common entry.
-; The other traps, but not TEDispatch, start with teStdEntry. It locks the record and the text,
-; makes the port of the record the current port, and cuts its clip region to teViewRect. Then these
-; registers are ready:
+; The other traps, but not TEDispatch, start with StdEntry_TEXTEDIT. It locks the record and the
+; text, makes the port of the record the current port, and cuts its clip region to teViewRect. Then
+; these registers are ready:
 ;
 ;     A2     the address of the arguments before the handle
 ;     A3     the address of the record
 ;     A4     the handle of the record
 ;     A6     the stack frame
 ;
-; The call ends at teStdExit, which puts back the locks, the clip region and the current port.
+; The call ends at StdExit_TEXTEDIT, which puts back the locks, the clip region and the current port.
 ;
-; The trap TEDispatch has 6 more calls, for styles. teStdEntry2 finds the routine in
+; The trap TEDispatch has 6 more calls, for styles. StdEntry2 finds the routine in
 ; TEXTEDIT, and the call ends at StdExit2. The labels of these routines start with iTE, iGet
 ; or iSet. They are at the end of other routines, and the description is below the label.
 ;
@@ -76,7 +76,7 @@
 ; last 5 are entries of the OS trap table, and InitDispatcher fills them. A record also has hooks:
 ; teClikProc for the loop of TEClick, teHiHook for the highlight, and teCarHook for the caret.
 ;
-; HOW THE TEXT CHANGES. The paste routines call ReplaceSelText, and TEKey calls it for a typed
+; HOW THE TEXT CHANGES. The paste routines call PasteGuts, and TEKey calls it for a typed
 ; character. For a Backspace, TEKey calls TEDelete. TEDelete and TEInsert do almost the same work:
 ;
 ;     1. HideCaret removes the caret. Then the StyleRuns and the text change.
@@ -110,19 +110,19 @@
 ; selection. TEPaste uses the desk scrap for such a record. For a TENew record, it uses the
 ; TextEdit scrap. CopyStyle shows the format of 'styl'.
 ;
-; WHERE TO START. Read TENew, teStdEntry2 and StdExit2 first. Then read ReplaceSelText, RecalDraw,
+; WHERE TO START. Read TENew, StdEntry2 and StdExit2 first. Then read PasteGuts, RecalDraw,
 ; XReCalLines and XFindLine, and then XDoText with DoDraw. TEClick shows how a selection follows
 ; the mouse. For the styles, read TEStylNew, GetCurStyle, DupStyle and StyleGuts.
 ;
 ; FAULTS. Many routines have faults:
 ;
-;     calls      teStdEntry2, TextBox, TEStylNew, TECopy, TEKey, TEScroll, TEPinScroll, DefClikProc,
+;     calls      StdEntry2, TextBox, TEStylNew, TECopy, TEKey, TEScroll, TEPinScroll, DefClikProc,
 ;                TESetText
 ;     lines      CalText, CallBreak, XFindLine, XReCalLines, DeleteRecal, InsertRecal, SetLineHite
-;     screen     VPIXEL2CHAR, XDoText, DoDraw, EraseTextLine, GetLineHites, GetWidth, RangeRect,
+;     screen     VPIXEL2CHAR, XDoText, DoDraw, DoErase, GetLineHites, GetWidth, RangeRect,
 ;                PtToLine, StylMeasure, Refresh
-;     styles     GetDefStyle, CopyStyle, DelGuts, PasteTextScrap, PasteStyles, DupStyle,
-;                SetStyleGuts, StyleGuts, ReplaceSelText, InsGuts
+;     styles     GetDefStyle, CopyStyle, DelGuts, DoPaste, PasteStyle, DupStyle,
+;                SetGuts_TEXTEDIT, StyleGuts, PasteGuts, InsGuts
 ;
 ; GetCurStyle has a fault too.
 
@@ -150,9 +150,9 @@ TEXTEDIT:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:569-574
 ;---------------------------------------------------------------------------------------------------
 TEGetText:
-        BSR.W     teStdEntry                    ; A3 = the record, A2 = the other arguments
+        BSR.W     StdEntry_TEXTEDIT             ; A3 = the record, A2 = the other arguments
         MOVE.L    teTextH(A3),(A2)              ; here A2 is the position of the result
-        BRA.W     teExit4
+        BRA.W     epilog4
 
 ;---------------------------------------------------------------------------------------------------
 ; TEInit                                                                                    $0106FC
@@ -216,7 +216,7 @@ TEDispose.noStyles:
         MOVEA.L   A4,A0
         _DisposHandle
         MOVEQ     #4,D0                         ; bytes of arguments
-        BRA.W     teStd2Exit
+        BRA.W     Std2Exit
 
 ;---------------------------------------------------------------------------------------------------
 ; TextBox                                                                                   $01075E
@@ -247,12 +247,12 @@ TextBox:
         MOVEM.L   D2-D7/A2-A4,-(SP)
         MOVEA.L   TBText(A6),A0
         MOVE.L    TBLength(A6),D0
-        BLT.W     TextBox.exit                  ; negative length: no work
+        BLT.W     TextBox.tbExit                ; negative length: no work
         BEQ.S     TextBox.NoZeroScan            ; no text: only erase the box
         ; Look for a Return character.
 TextBox.findCR:
         CMPI.B    #$D,(A0)+
-        BEQ.S     TextBox.useTextEdit           ; use TextEdit
+        BEQ.S     TextBox.UseRealOne            ; use TextEdit
         SUBQ.L    #1,D0
         BNE.S     TextBox.findCR
 TextBox.NoZeroScan:
@@ -267,7 +267,7 @@ TextBox.NoZeroScan:
         SUB.W     left(A0),D0
         SUBQ.W    #2,D0                         ; 1 pixel free on each side
         CMP.W     D3,D0
-        BLE.S     TextBox.useTextEdit           ; as wide as this space, or wider: use TextEdit
+        BLE.S     TextBox.UseRealOne            ; as wide as this space, or wider: use TextEdit
         MOVE.L    A0,-(SP)
         _EraseRect
         ; Put the pen at the start of the text: 1 pixel from the left, and the ascent below the top.
@@ -300,10 +300,10 @@ TextBox.draw:
         CLR.W     -(SP)
         MOVE.W    TBLength+2(A6),-(SP)
         _DrawText
-TextBox.exit:
-        BRA.S     TextBox.removeArgs
+TextBox.tbExit:
+        BRA.S     TextBox.Go14Exit
         ; The long procedure, with a temporary TextEdit record.
-TextBox.useTextEdit:
+TextBox.UseRealOne:
         SUBQ.W    #4,SP                         ; space for the handle
         MOVE.L    TBBox(A6),-(SP)               ; the box 3 times: the 2 rectangles for _TENew, then 1 for _EraseRect
         MOVE.L    (SP),-(SP)
@@ -314,7 +314,7 @@ TextBox.useTextEdit:
         MOVEA.L   (A4),A0
         MOVE.W    TBJust(A6),teJust(A0)
         MOVE.L    TBLength(A6),D0
-        BEQ.S     TextBox.dispose               ; no text
+        BEQ.S     TextBox.noTextBox             ; no text
         MOVE.L    TBText(A6),-(SP)
         MOVE.L    D0,-(SP)
         MOVE.L    A4,-(SP)
@@ -322,12 +322,12 @@ TextBox.useTextEdit:
         MOVE.L    TBBox(A6),-(SP)
         MOVE.L    A4,-(SP)
         _TEUpdate
-TextBox.dispose:
+TextBox.noTextBox:
         MOVE.L    A4,-(SP)
         _TEDispose
-TextBox.removeArgs:
+TextBox.Go14Exit:
         MOVEQ     #$E,D0                        ; bytes of arguments
-        BRA.W     teStd2Exit
+        BRA.W     Std2Exit
 
 ;---------------------------------------------------------------------------------------------------
 ; TESetText                                                                                 $010828
@@ -348,7 +348,7 @@ TextBox.removeArgs:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:822-847
 ;---------------------------------------------------------------------------------------------------
 TESetText:
-        BSR.W     teStdEntry                    ; A3 = the record, A2 = the other arguments
+        BSR.W     StdEntry_TEXTEDIT             ; A3 = the record, A2 = the other arguments
         MOVE.L    (A2)+,D0
         MOVE.W    D0,teSelStart(A3)             ; the caret at the end
         MOVE.W    D0,teSelEnd(A3)
@@ -364,8 +364,8 @@ TESetText:
         _HLock
         BSR.W     SetOneStyle
         BSR.W     CalText
-teExit12:
-        BRA.W     teInsertExit                  ; 12 bytes of arguments
+go12:
+        BRA.W     epilog12                      ; 12 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; SetOneStyle                                                                               $01085E
@@ -416,13 +416,13 @@ MySetHandleSize:
         _HUnlock
         MOVEM.L   (SP)+,D0/A0
         _SetHandleSize
-        BNE.S     teBadExit                     ; an error, for example no memory
+        BNE.S     badExit                       ; an error, for example no memory
         MOVEM.L   D0/A0,-(SP)
         MOVEA.L   teTextH(A3),A0
         _HLock
         MOVEM.L   (SP)+,D0/A0
         RTS
-teBadExit:
+badExit:
         ; MySetHandleSize, MyNewHandle, TENew and TEStylNew come here if there is no memory.
         ; VPIXEL2CHAR has a different _SysError. D0 is the code from the Memory Manager. There is no
         ; return after it.
@@ -538,13 +538,13 @@ CalText:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:1049-1063
 ;---------------------------------------------------------------------------------------------------
 TECalText:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         BSR.S     CalText
-teExit4:
+epilog4:
         MOVEQ     #4,D0
-teStdExit:
+StdExit_TEXTEDIT:
         MOVEA.L   inHandle(A6),A4               ; the TextEdit record
-        BRA.S     teRealExit
+        BRA.S     RealExit
 
 ;---------------------------------------------------------------------------------------------------
 ; StdExit2                                                                                  $010938
@@ -553,19 +553,19 @@ teStdExit:
 ; record is 2 bytes higher on the stack.
 ;
 ; The routine puts back the state flags of the 2 blocks, the clip region and the current port. The
-; port of the record gets the font, face, size and color that teStdEntry2 saved. For a TENew record,
+; port of the record gets the font, face, size and color that StdEntry2 saved. For a TENew record,
 ; the port keeps the font, face, size and text mode of the record.
 ;
 ; In:    D0.W  number of argument bytes to remove
 ;        A6    the frame from the standard entry
 ; Out:   the end of the TextEdit call
-; Uses:  D0-D7, A0-A4, A6. D2-D7, A2-A4 and A6 get the values that teStdEntry2 saved
+; Uses:  D0-D7, A0-A4, A6. D2-D7, A2-A4 and A6 get the values that StdEntry2 saved
 ; Name:  Apple, StyledTextEdit.a:1068
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:1068-1120
 ;---------------------------------------------------------------------------------------------------
 StdExit2:
         MOVEA.L   inHandle+2(A6),A4             ; the TextEdit record
-teRealExit:
+RealExit:
         MOVEA.L   (A4),A3                       ; read the address again: the record can be at a new position
         MOVE.W    D0,D4                         ; D4 = number of argument bytes
         MOVEA.L   teTextH(A3),A0
@@ -587,7 +587,7 @@ teRealExit:
         MOVE.L    savePort(A6),-(SP)            ; the port of the application
         _SetPort
         MOVE.W    D4,D0
-teStd2Exit:
+Std2Exit:
         MOVEM.L   (SP)+,D2-D7/A2-A4             ; TENew, TEStylNew, TEDispose and TextBox come here
         UNLK      A6
         MOVEA.L   (SP)+,A0
@@ -610,7 +610,7 @@ teStd2Exit:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:1130-1147
 ;---------------------------------------------------------------------------------------------------
 TESetSelect:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         BSR.W     HideCaret                     ; removes the caret
         BSR.W     HiLite                        ; removes the highlight of the initial selection
         MOVE.W    tssSelEnd+2(A6),teSelEnd(A3)  ; only the low words
@@ -619,7 +619,7 @@ TESetSelect:
         BSR.W     ShowCaret                     ; shows the caret if the selection is empty
         BSR.W     HiLite                        ; highlights the new selection
         BSR.W     SelView                       ; scrolls to the selection, if TEAutoView permits it
-        BRA.W     teExit12
+        BRA.W     go12
 
 ;---------------------------------------------------------------------------------------------------
 ; TENew                                                                                     $0109BA
@@ -641,13 +641,13 @@ TENew:
         CLR.L     tnwResult(A6)                 ; result: 0
         MOVEQ     #teRecSize,D0
         _NewHandleClear
-        BNE.W     teBadExit                     ; no memory: the system stops
+        BNE.W     badExit                       ; no memory: the system stops
         MOVEA.L   A0,A4
         _HLock
         MOVEA.L   (A4),A3
         MOVEQ     #0,D0                         ; the text: 0 bytes
         _NewHandle
-        BNE.W     teBadExit
+        BNE.W     badExit
         MOVE.L    A0,teTextH(A3)
         LEA       (A3),A0                       ; teDestRect and then teViewRect
         MOVEA.L   tnwDestRect(A6),A2
@@ -671,7 +671,7 @@ TENew:
         _HUnlock
         MOVE.L    A4,tnwResult(A6)
         MOVEQ     #8,D0
-        BRA.W     teStd2Exit
+        BRA.W     Std2Exit
 
 ;---------------------------------------------------------------------------------------------------
 ; TEStylNew                                                                                 $010A2E
@@ -702,13 +702,13 @@ TEStylNew:
         CLR.L     tnwResult(A6)                 ; result: 0
         MOVEQ     #teRecSize,D0
         _NewHandleClear
-        BNE.W     teBadExit                     ; no memory: the system stops
+        BNE.W     badExit                       ; no memory: the system stops
         MOVEA.L   A0,A4
         _HLock
         MOVEA.L   (A4),A3
         MOVEQ     #0,D0                         ; the text: 0 bytes
         _NewHandle
-        BNE.W     teBadExit
+        BNE.W     badExit
         MOVE.L    A0,teTextH(A3)
         LEA       (A3),A0                       ; teDestRect and then teViewRect
         MOVEA.L   tnwDestRect(A6),A2
@@ -749,7 +749,7 @@ TEStylNew:
         _HUnlock
         MOVE.L    A4,tnwResult(A6)
         MOVEQ     #8,D0
-        BRA.W     teStd2Exit
+        BRA.W     Std2Exit
 
 ;---------------------------------------------------------------------------------------------------
 ; MyNewHandle                                                                               $010ADA
@@ -773,7 +773,7 @@ MyNewHandle:
         _HUnlock
         MOVE.L    (SP)+,D0
         _NewHandle
-        BNE.W     teBadExit                     ; no memory
+        BNE.W     badExit                       ; no memory
         MOVE.L    A0,-(SP)
         MOVEA.L   A4,A0
         _HLock
@@ -797,10 +797,10 @@ MyNewHandle:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:1466-1472
 ;---------------------------------------------------------------------------------------------------
 TEUpdate:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         MOVEA.L   (A2)+,A0                      ; the rectangle
         BSR.W     Refresh
-        BRA.W     teScrollExit                  ; 8 bytes of arguments
+        BRA.W     epilog8                       ; 8 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; ClickExpand                                                                               $010B0E
@@ -823,9 +823,9 @@ ClickExpand:
         MOVE.W    D6,D0
         MOVE.W    D6,D1
         TST.L     D5
-        BPL.S     teNoAction                    ; no words
+        BPL.S     byebye                        ; no words
         BSR.W     FindWord                      ; calls the procedure in TEFindWord
-teNoAction:
+byebye:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -842,7 +842,7 @@ teNoAction:
 ;---------------------------------------------------------------------------------------------------
 HiLite:
         TST.B     teActive(A3)
-        BEQ.S     teNoAction
+        BEQ.S     byebye
         MOVEM.W   teSelStart(A3),D3-D4          ; D3 = start, D4 = end
         MOVEQ     #1,D7                         ; 1: the highlight code of the procedure in TEDoText
         BRA.W     DoText
@@ -868,7 +868,7 @@ HiLite:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:1531-1678
 ;---------------------------------------------------------------------------------------------------
 TEClick:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         MOVE.L    tckPoint(A6),teSelPoint(A3)
         BSR.W     DoFind                        ; D6 = text offset of the click
         BSR.W     HideCaret                     ; removes the caret
@@ -888,24 +888,24 @@ TEClick:
         ROR.L     #8,D5
         MOVE.W    D6,teClikLoc(A3)              ; for the next click
         TST.B     tckExtend(A6)
-        BEQ.S     TEClick.newSelection          ; a usual click
+        BEQ.S     TEClick.notExtended           ; a usual click
         ; Extend. If the click is at or before the start of the selection, the end is fixed. If not,
         ; the start is fixed.
         MOVEM.W   teSelStart(A3),D0-D1          ; D0 = start, D1 = end
         CMP.W     D6,D0
-        BCC.S     TEClick.fixEnd                ; the click is not after the start
+        BCC.S     TEClick.useRight              ; the click is not after the start
         MOVEA.W   D0,A2                         ; fixed: the start
         MOVEA.W   D0,A4
-        BRA.S     TEClick.extend
-TEClick.fixEnd:
+        BRA.S     TEClick.goToIt
+TEClick.useRight:
         MOVEA.W   D1,A2                         ; fixed: the end
         MOVEA.W   D1,A4
-TEClick.extend:
-        MOVE.W    D6,D5
-        BRA.S     TEClick.select
+TEClick.goToIt:
+        MOVE.W    D6,D5                         ; extend the selection
+        BRA.S     TEClick.goSelect
         ; A usual click. Remove the highlight of the initial selection, and select the position or
         ; the word.
-TEClick.newSelection:
+TEClick.notExtended:
         BSR.S     HiLite
         MOVEQ     #teWordSelect,D2
         BSR.S     ClickExpand
@@ -918,33 +918,33 @@ TEClick.newSelection:
         BSR.S     HiLite                        ; shows the highlight
         ; The loop while the button is down. First the click procedure of the record. If it
         ; comes back with Z set, the loop stops.
-TEClick.track:
+TEClick.waitLoop:
         MOVE.L    teClikProc(A3),D0
-        BEQ.S     TEClick.button                ; no click procedure
+        BEQ.S     TEClick.noClikProc            ; no click procedure
         MOVEA.L   D0,A0
         JSR       (A0)
-        BEQ.S     TEClick.buttonUp              ; it stops the selection
-TEClick.button:
+        BEQ.S     TEClick.done1                 ; it stops the selection
+TEClick.noClikProc:
         CLR.W     -(SP)
         _WaitMouseUp
         TST.W     (SP)+
-        BEQ.S     TEClick.buttonUp              ; the button is up
+        BEQ.S     TEClick.done1                 ; the button is up
         PEA       teSelPoint(A3)
         _GetMouse
         BSR.S     DoFind                        ; D6 = the new text offset
         CMP.W     D6,D5
-        BEQ.S     TEClick.track                 ; no change
+        BEQ.S     TEClick.waitLoop              ; no change
         BSR.W     HideCaret                     ; removes the caret
         ; Calculate the 2 parts that change. The high words of D3 and D4 hold part 1: from the last
         ; start or end on the side of the mouse to the new one. The low words hold part 2: from the
         ; fixed end to the last end on its other side. Part 2 is empty if the mouse stays on the
         ; same side.
-TEClick.select:
+TEClick.goSelect:
         MOVEQ     #teWordDrag,D2
         BSR.W     ClickExpand
         LEA       teSelEnd(A3),A0               ; A0 is between the start and the end in the record
         CMPA.W    D6,A4
-        BCS.S     TEClick.rightSide             ; the mouse is to the right of the fixed end
+        BCS.S     TEClick.notToLeft             ; the mouse is to the right of the fixed end
         MOVE.W    -(A0),D3                      ; D3 = the last start
         MOVE.W    D0,(A0)+                      ; the new start
         MOVE.W    D0,D4
@@ -953,10 +953,10 @@ TEClick.select:
         MOVE.W    A4,D3                         ; part 2: from the right fixed end
         MOVE.W    (A0)+,D4                      ; to the last end
         MOVE.W    A4,-(A0)                      ; the new end is the right fixed end
-        BRA.S     TEClick.invert
-TEClick.rightSide:
+        BRA.S     TEClick.hiliteIt
+TEClick.notToLeft:
         CMPA.W    D6,A2
-        BHI.S     TEClick.keepPosition          ; not possible: here A2 <= A4 < D6. The 1994 source has it also.
+        BHI.S     TEClick.keepWaiting           ; not possible: here A2 <= A4 < D6. The 1994 source has it also.
         MOVE.W    (A0)+,D3                      ; D3 = the last end
         MOVE.W    D1,-(A0)                      ; the new end
         MOVE.W    D1,D4
@@ -965,16 +965,16 @@ TEClick.rightSide:
         MOVE.W    -(A0),D3                      ; part 2: from the last start
         MOVE.W    A2,D4                         ; to the left fixed end
         MOVE.W    A2,(A0)+                      ; the new start is the left fixed end
-TEClick.invert:
+TEClick.hiliteIt:
         MOVEQ     #1,D7                         ; 1: the highlight code of the procedure in TEDoText
         BSR.W     DoText                        ; part 2
         SWAP      D3                            ; part 1
         SWAP      D4
         BSR.W     DoText
-TEClick.keepPosition:
+TEClick.keepWaiting:
         MOVE.W    D6,D5
-        BRA.S     TEClick.track
-TEClick.buttonUp:
+        BRA.S     TEClick.waitLoop
+TEClick.done1:
         BSR.W     ShowCaret                     ; shows the caret if the selection is empty
         ; Take the time now, at the end. Thus the time of the work in TEClick does not count for a
         ; double click.
@@ -982,7 +982,7 @@ TEClick.buttonUp:
         _TickCount
         MOVE.L    (SP)+,teClikTime(A3)
         MOVEQ     #$A,D0                        ; bytes of arguments
-        BRA.W     teStdExit
+        BRA.W     StdExit_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
 ; DoFind                                                                                    $010C16
@@ -998,15 +998,15 @@ TEClick.buttonUp:
 DoFind:
         MOVE.W    teSelPoint(A3),D0             ; the vertical coordinate
         BSR.W     PtToLine                      ; D0 = line number
-        BGE.S     DoFind.below                  ; below the last line
+        BGE.S     DoFind.southPole              ; below the last line
         ADD.W     D0,D0                         ; 2 bytes for each line start
-        BPL.S     DoFind.inLine                 ; in a line
+        BPL.S     DoFind.noPole                 ; in a line
         MOVEQ     #0,D6
         RTS
-DoFind.below:
-        MOVE.W    teLength(A3),D6
+DoFind.southPole:
+        MOVE.W    teLength(A3),D6               ; below the last line
         RTS
-DoFind.inLine:
+DoFind.noPole:
         MOVEM.W   teLines(A3,D0.W),D3-D4        ; D3 = start of this line, D4 = start of the next line
         MOVEQ     #0,D7                         ; 0: the find code of the procedure in TEDoText
         BSR.W     DoText
@@ -1062,8 +1062,8 @@ Pixel2Char:
 ; In:    A0.L  address of the text
 ;        D0.W  number of characters
 ;        D1.W  distance in pixels
-;        (A5).L  address of the QuickDraw globals, for teDoBye
-;        A6    the frame of XDoText, for DoSearch, DoDraw and teDoBye
+;        (A5).L  address of the QuickDraw globals, for doBye
+;        A6    the frame of XDoText, for DoSearch, DoDraw and doBye
 ; Out:   D0    high word: 1 = a character is at this distance, 0 = the text is too short
 ;              low word: width of the text before the character, or of the full text
 ;        D1.W  offset after the character, or the number of characters if the text is too short
@@ -1083,20 +1083,20 @@ VPIXEL2CHAR:
         _StackSpace
         SUB.L     D1,D0
         CMPI.L    #1024,D0
-        BCS.S     VPIXEL2CHAR.useBlock          ; less than 1024 bytes stay free
+        BCS.S     VPIXEL2CHAR.tryHeap           ; less than 1024 bytes stay free
         SUBA.L    D1,SP
         MOVEA.L   SP,A4                         ; A4 = the list, on the stack
-        BRA.S     VPIXEL2CHAR.measure
-VPIXEL2CHAR.useBlock:
+        BRA.S     VPIXEL2CHAR.onStack
+VPIXEL2CHAR.tryHeap:
         MOVE.L    A0,-(SP)
         _NewPtr
         MOVEA.L   A0,A4
         MOVEA.L   (SP)+,A0
         MOVEQ     #0,D1                         ; 0: the list is not on the stack
         TST.W     D0
-        BEQ.S     VPIXEL2CHAR.measure
+        BEQ.S     VPIXEL2CHAR.onStack
         _SysError                               ; no memory: the system stops
-VPIXEL2CHAR.measure:
+VPIXEL2CHAR.onStack:
         MOVE.L    D1,-(SP)                      ; keeps the size of the list, or 0
         MOVE.W    D4,-(SP)
         MOVE.L    A0,-(SP)
@@ -1166,7 +1166,7 @@ DoSearch:
         MOVEQ     #1,D2                         ; a TENew record: one part
         MOVE.W    D3,D1
         MOVE.W    D6,D0
-        BRA.S     VPIXEL2CHAR.measureRun
+        BRA.S     VPIXEL2CHAR.DoMeasure
 VPIXEL2CHAR.styled:
         MOVE.W    D3,D0
         MOVE.W    D6,D1
@@ -1177,21 +1177,21 @@ VPIXEL2CHAR.styled:
         _HLock
         MOVEA.L   A2,A0
         ; Measure one StyleRun after the other, until the point is in a StyleRun or the line ends.
-VPIXEL2CHAR.nextRun:
+VPIXEL2CHAR.StyleLoop:
         MOVEA.L   A0,A2
         BSR.W     SetStyle                      ; the port gets the font of this StyleRun
         MOVE.W    (A0),D1                       ; start of the StyleRun
         ADDQ.L    #4,A0
         MOVE.W    (A0),D0                       ; start of the next StyleRun = end of this one
         CMP.W     D3,D1
-        BCC.S     VPIXEL2CHAR.startOK
+        BCC.S     VPIXEL2CHAR.OnSameLine
         MOVE.W    D3,D1                         ; the StyleRun starts before the line
-VPIXEL2CHAR.startOK:
+VPIXEL2CHAR.OnSameLine:
         MOVE.W    D1,D7                         ; D7 = start of the part
         CMP.W     D0,D6
-        BCC.S     VPIXEL2CHAR.measureRun
+        BCC.S     VPIXEL2CHAR.DoMeasure
         MOVE.W    D6,D0                         ; the StyleRun continues after the line
-VPIXEL2CHAR.measureRun:
+VPIXEL2CHAR.DoMeasure:
         MOVE.W    D2,-(SP)
         SUB.W     D1,D0                         ; D0 = number of characters
         MOVEA.L   teTextH(A3),A0
@@ -1205,7 +1205,7 @@ VPIXEL2CHAR.measureRun:
         ADD.W     D1,D7                         ; D7 = offset after the character, or after the StyleRun
         SWAP      D0                            ; the high word: 1 = found
         TST.W     D0
-        BNE.S     VPIXEL2CHAR.haveChar
+        BNE.S     VPIXEL2CHAR.hitIt
         ADD.W     D1,D4                         ; D4 = end of the measured text
         CMP.W     D4,D6
         BLS.S     VPIXEL2CHAR.afterLine         ; the point is after the last character
@@ -1213,9 +1213,9 @@ VPIXEL2CHAR.measureRun:
         MOVE.W    (SP)+,D2
         BSR.W     GetNextStyle                  ; the next StyleRun from left to right
         SUBQ.W    #1,D2
-        BNE.S     VPIXEL2CHAR.nextRun
+        BNE.S     VPIXEL2CHAR.StyleLoop
         MOVEQ     #1,D7                         ; not possible if the StyleRuns fill the line: the result is 0
-        BRA.S     VPIXEL2CHAR.leftHalf
+        BRA.S     VPIXEL2CHAR.findLeft
         ; The point is to the right of the last character. The result is the end of the line.
         ; But from right to left, it is the end of the first StyleRun in the line. If the
         ; line ends with a carriage return, the result is the offset before it. Thus the caret stays
@@ -1226,24 +1226,24 @@ VPIXEL2CHAR.afterLine:
         MOVEA.L   teTextH(A3),A0
         MOVEA.L   (A0),A0
         CMPI.B    #returnChar,-1(A0,D7.W)
-        BNE.S     VPIXEL2CHAR.haveChar
+        BNE.S     VPIXEL2CHAR.hitIt
         MOVEQ     #1,D2                         ; go back 1 character, see below
-VPIXEL2CHAR.haveChar:
+VPIXEL2CHAR.hitIt:
         ADDQ.L    #2,SP                         ; removes the number of StyleRuns
         SF        teLftClick(A3)
         TST.W     D2
-        BEQ.S     VPIXEL2CHAR.unlock            ; right half: the offset after the character
-VPIXEL2CHAR.leftHalf:
+        BEQ.S     VPIXEL2CHAR.findDone          ; right half: the offset after the character
+VPIXEL2CHAR.findLeft:
         SUBQ.W    #1,D7                         ; left half: the offset before the character
         ST        teLftClick(A3)
-VPIXEL2CHAR.unlock:
+VPIXEL2CHAR.findDone:
         TST.W     teSize(A3)
         BPL.S     VPIXEL2CHAR.done
         MOVEA.L   teStylesH(A3),A0
         _HUnlock
 VPIXEL2CHAR.done:
         MOVE.W    D7,D0                         ; D0 = the text offset
-        BRA.W     teDoBye
+        BRA.W     doBye
 DoDraw:
         ; The draw code. It erases and draws the lines from D3 to D4, but only lines in teViewRect.
         BSR.W     PinDisplay                    ; cuts D3 and D4 to the visible lines
@@ -1252,19 +1252,19 @@ DoDraw:
         ; For each line: calculate its rectangle, erase it, and draw it.
 VPIXEL2CHAR.nextLine:
         BSR.W     PrepLine
-        BLS.W     teDoBye                       ; D3 is at the end: ready
+        BLS.W     doBye                         ; D3 is at the end: ready
         BSR.W     ChkBounds                     ; a full line goes to the far sides
         TST.W     TESysJust
-        BEQ.S     VPIXEL2CHAR.erase
+        BEQ.S     VPIXEL2CHAR.LROrientation
         MOVE.W    #UnboundLeft,teSelRect+left(A3) ; right to left: erase from the far left
-VPIXEL2CHAR.erase:
+VPIXEL2CHAR.LROrientation:
         MOVE.W    D4,D6                         ; D6 = end of the text in this line
-        BSR.W     EraseTextLine
+        BSR.W     DoErase
         MOVE.W    teSaveLeft(A6),-(SP)          ; horizontal position of the pen
         MOVE.W    teSelRect+top(A3),-(SP)
         MOVE.W    teAscent(A3),D0
         TST.W     teSize(A3)
-        BMI.S     VPIXEL2CHAR.drawStyled
+        BMI.S     VPIXEL2CHAR.styledRecord
         ADD.W     D0,(SP)                       ; vertical position = top + ascent
         _MoveTo
         MOVEA.L   teTextH(A3),A0
@@ -1276,9 +1276,9 @@ VPIXEL2CHAR.erase:
         SUB.W     D3,(SP)                       ; number of characters
         _DrawText
         BRA.W     VPIXEL2CHAR.lineDone
-VPIXEL2CHAR.drawStyled:
+VPIXEL2CHAR.styledRecord:
         TST.W     D0
-        BPL.S     VPIXEL2CHAR.haveAscent        ; the program set one ascent for all lines
+        BPL.S     VPIXEL2CHAR.ascentSet         ; the program set one ascent for all lines
         BSR.W     PtrToLine                     ; D0 = line number
         EXT.L     D0
         LSL.L     #2,D0                         ; 4 bytes for each line
@@ -1287,7 +1287,7 @@ VPIXEL2CHAR.drawStyled:
         MOVEA.L   lhTab(A0),A0
         MOVEA.L   (A0),A0
         MOVE.W    lhAscent(A0,D0.L),D0
-VPIXEL2CHAR.haveAscent:
+VPIXEL2CHAR.ascentSet:
         ADD.W     D0,(SP)
         _MoveTo
         MOVE.W    D3,D0
@@ -1331,7 +1331,7 @@ VPIXEL2CHAR.lineDone:
         BSR.W     NextLineRect
         MOVE.W    (A2),D3                       ; D3 = its start
         BRA.W     VPIXEL2CHAR.nextLine
-teDoBye:
+doBye:
         ; The exit of all 4 codes. It removes the registers that Preamble saved. A0 is the port:
         ; Inside Macintosh I, chapter 12, gives this as a result of the procedure in TEDoText.
         MOVEM.L   (SP)+,D2-D7/A2-A4
@@ -1341,7 +1341,7 @@ teDoBye:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; EraseTextLine                                                                             $010E78
+; DoErase                                                                                   $010E78
 ;
 ; Erases the part of a line that DoDraw draws again. If the part does not start at the start of the
 ; line, the first character of the part stays on the screen. This character is before the change in
@@ -1360,21 +1360,21 @@ teDoBye:
 ;        teSelRect  rectangle of the part
 ; Out:   none. teSelRect has its initial value again.
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
-; Name:  ours, DoErase in StyledTextEdit.a:2254
+; Name:  Apple, StyledTextEdit.a:2254
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:2254-2295. In 1994 it erases the full part in the mode
 ;        srcXor, and also the last column of the character
 ;---------------------------------------------------------------------------------------------------
-EraseTextLine:
+DoErase:
         MOVE.W    teSelRect+left(A3),-(SP)
         CMP.W     (A2),D3
-        BEQ.S     EraseTextLine.erase           ; the part starts with the line
+        BEQ.S     DoErase.GoErase               ; the part starts with the line
         TST.W     teSize(A3)
-        BPL.S     EraseTextLine.measure
+        BPL.S     DoErase.measure
         MOVE.W    D3,D0
         MOVE.W    D0,D1
         BSR.W     Get1stStyle                   ; A0 = the StyleRun of the character
         BSR.W     SetStyle                      ; the port gets its font
-EraseTextLine.measure:
+DoErase.measure:
         SUBQ.L    #2,SP                         ; space for the result
         MOVEA.L   teTextH(A3),A0
         MOVE.L    (A0),-(SP)
@@ -1383,7 +1383,7 @@ EraseTextLine.measure:
         _TextWidth
         MOVE.W    (SP)+,D0                      ; its width
         ADD.W     D0,teSelRect+left(A3)         ; erase after this character
-EraseTextLine.erase:
+DoErase.GoErase:
         PEA       teSelRect(A3)
         _EraseRect
         MOVE.W    (SP)+,teSelRect+left(A3)
@@ -1474,7 +1474,7 @@ PrepLine.measure:
 ; finds the line where it starts.
 ;
 ; The routine takes its return address from the stack, saves the registers, and puts the address
-; back. Thus the registers stay on the stack for teDoBye.
+; back. Thus the registers stay on the stack for doBye.
 ;
 ; In:    A3.L  the TextEdit record
 ;        D3.W, D4.W  the 2 ends of the range, in any order
@@ -1482,7 +1482,7 @@ PrepLine.measure:
 ;        D3.L  start of the range
 ;        D4.L  end of the range, not more than teLength
 ;        D5.W  the same as D4
-; Uses:  D0, D3-D5, A0, A2. The stack has the registers that teDoBye gives back.
+; Uses:  D0, D3-D5, A0, A2. The stack has the registers that doBye gives back.
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:2405-2430
 ;---------------------------------------------------------------------------------------------------
 Preamble:
@@ -1574,7 +1574,7 @@ XDoText:
         LINK.W    A6,#teSaveJust                ; 2 words
         TST.W     D7
         BEQ.W     DoSearch                      ; 0: find
-        BGT.S     XDoText.hilite                ; 1: highlight
+        BGT.S     XDoText.RomanDoHilite         ; 1: highlight
         CMPI.W    #teDrawCode,D7
         BEQ.W     DoDraw                        ; -1: draw
         ; The caret code. A text offset at the start of a line has 2 positions. One is before the
@@ -1582,24 +1582,24 @@ XDoText:
         ; The next tests select one of them.
         BSR.S     Preamble                      ; A2 = line of D3
         TST.W     D3
-        BEQ.S     XDoText.lineOK                ; offset 0: the first line
+        BEQ.S     XDoText.GetSelRect            ; offset 0: the first line
         CMP.W     (A2),D3
-        BNE.S     XDoText.lineOK                ; not at the start of a line
+        BNE.S     XDoText.GetSelRect            ; not at the start of a line
         MOVE.W    teLength(A3),D0
-        BEQ.S     XDoText.lineOK                ; no text
+        BEQ.S     XDoText.GetSelRect            ; no text
         CMP.W     D0,D3
-        BCS.S     XDoText.notAtEnd
+        BCS.S     XDoText.LeftCaret
         MOVEA.L   teTextH(A3),A0
         MOVEA.L   (A0),A0
         CMPI.B    #returnChar,-1(A0,D3.W)
-        BEQ.S     XDoText.lineOK                ; a carriage return ends the text: the caret goes to the empty line after it
-        BRA.S     XDoText.lineBefore            ; the last character is not a carriage return: stay after it
-XDoText.notAtEnd:
+        BEQ.S     XDoText.GetSelRect            ; a carriage return ends the text: the caret goes to the empty line after it
+        BRA.S     XDoText.PrevLine              ; the last character is not a carriage return: stay after it
+XDoText.LeftCaret:
         TST.B     teLftCaret(A3)
-        BNE.S     XDoText.lineOK                ; not 0: stay at the start of this line
-XDoText.lineBefore:
+        BNE.S     XDoText.GetSelRect            ; not 0: stay at the start of this line
+XDoText.PrevLine:
         SUBQ.W    #2,A2
-XDoText.lineOK:
+XDoText.GetSelRect:
         BSR.W     LineRect                      ; teSelRect = the line
         BSR.W     PrepLine                      ; measures the text before the caret
         ; A fault: the code does not compare the caret with teViewRect. After spaces at the end of a
@@ -1609,20 +1609,20 @@ XDoText.lineOK:
         MOVE.W    D0,teSelRect+right(A3)
         SUBQ.W    #1,D0                         ; 1 pixel wide
         MOVE.W    D0,teSelRect+left(A3)
-        BRA.W     teDoBye
+        BRA.W     doBye
         ; The highlight code. A range has at most 3 rectangles: the first line, all full lines
         ; between, and the last line.
-XDoText.hilite:
+XDoText.RomanDoHilite:
         BSR.W     PinDisplay                    ; cuts D3 and D4 to the visible lines
         BSR.W     Preamble
         BSR.W     LineRect
         BSR.W     PrepLine
-        BLS.S     XDoText.exit                  ; an empty range
+        BLS.S     XDoText.done                  ; an empty range
         BSR.W     ChkBounds                     ; a full line goes to the far sides
         MOVE.L    teHiHook(A3),D0               ; the flags of this MOVE tell InvertHook if there is a hook
         BSR.W     InvertHook                    ; the first line
         CMP.W     nextLnStart(A2),D5
-        BLS.S     XDoText.exit                  ; the range ends in this line
+        BLS.S     XDoText.done                  ; the range ends in this line
         BSR.W     PtrToLine
         MOVE.W    D0,D1                         ; D1 = number of the first line
         MOVE.W    D5,D0
@@ -1630,7 +1630,7 @@ XDoText.hilite:
         BSR.W     PtrToLine                     ; D0 = number of the last line
         ADDQ.W    #1,D1
         CMP.W     D0,D1
-        BEQ.S     XDoText.lastLine              ; no lines between
+        BEQ.S     XDoText.LastLine              ; no lines between
         MOVE.W    D0,-(SP)                      ; keeps the number of the last line
         EXG       D0,D1
         MOVE.W    teSelRect+bottom(A3),teSelRect+top(A3) ; starts below the first line
@@ -1641,16 +1641,16 @@ XDoText.hilite:
         MOVE.L    teHiHook(A3),D0
         BSR.W     InvertHook                    ; the lines between, as 1 rectangle
         MOVE.W    (SP)+,D0
-XDoText.lastLine:
+XDoText.LastLine:
         BSR.W     NextLineRect
         MOVE.W    (A2),D3                       ; from the start of the last line
         BSR.W     PrepLine
-        BLS.S     XDoText.exit                  ; the range has no text in it
+        BLS.S     XDoText.done                  ; the range has no text in it
         BSR.W     ChkBounds
         MOVE.L    teHiHook(A3),D0
         BSR.W     InvertHook                    ; the last line
-XDoText.exit:
-        BRA.W     teDoBye
+XDoText.done:
+        BRA.W     doBye
 
 ;---------------------------------------------------------------------------------------------------
 ; ChkBounds                                                                                 $01100E
@@ -1675,35 +1675,35 @@ ChkBounds:
         MOVE.W    (A2),D0                       ; left end of the line
         MOVE.W    nextLnStart(A2),D1            ; right end of the line
         TST.W     teSize(A3)
-        BPL.S     ChkBounds.compare             ; a TENew record
+        BPL.S     ChkBounds.TestLineStart       ; a TENew record
         TST.W     TESysJust
-        BEQ.S     ChkBounds.compare             ; left to right
+        BEQ.S     ChkBounds.TestLineStart       ; left to right
         BSR.W     Get1stStyle                   ; A0 = the last StyleRun of the line, D0 = number of StyleRuns
         SUBQ.W    #1,D0
-        BNE.S     ChkBounds.manyRuns
+        BNE.S     ChkBounds.ManyStyles
         MOVE.W    (A2),D0                       ; one StyleRun: D0 and D1 have the limits of the line again
         MOVE.W    nextLnStart(A2),D1
-        BRA.S     ChkBounds.compare
+        BRA.S     ChkBounds.TestLineStart
         ; The last StyleRun is at A0. The second StyleRun of the line is (number of StyleRuns - 2)
         ; entries before it. Its start is the end of the first one.
-ChkBounds.manyRuns:
+ChkBounds.ManyStyles:
         SUBQ.W    #1,D0
         LSL.W     #2,D0
         NEG.W     D0
         MOVE.W    0(A0,D0.W),D1                 ; end of the first StyleRun = right end on the screen
         MOVE.W    (A2),D0
         CMP.W     (A0),D0                       ; left end = start of the last StyleRun, but not before the line
-        BCC.S     ChkBounds.compare
+        BCC.S     ChkBounds.TestLineStart
         MOVE.W    (A0),D0
-ChkBounds.compare:
+ChkBounds.TestLineStart:
         CMP.W     D0,D3
         BNE.S     ChkBounds.checkRight
         MOVE.W    #UnboundLeft,teSelRect+left(A3)
 ChkBounds.checkRight:
         CMP.W     D1,D4
-        BNE.S     ChkBounds.exit
+        BNE.S     ChkBounds.EdgesSet
         MOVE.W    #UnboundRight,teSelRect+right(A3)
-ChkBounds.exit:
+ChkBounds.EdgesSet:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1802,7 +1802,7 @@ DoJust:
         MOVE.W    teJust(A3),-(SP)
         BNE.S     DoJust.moveRight
         MOVE.W    TESysJust,(SP)                ; teJust is 0: the direction of the system
-        BEQ.S     DoJust.atLeft
+        BEQ.S     DoJust.LRFLow
 DoJust.moveRight:
         BSR.W     LineWidth                     ; D0 = width of the text in the line
         MOVE.W    teDestRect+right(A3),D1
@@ -1810,11 +1810,11 @@ DoJust.moveRight:
         SUB.W     D0,D1                         ; D1 = free width
         SUBQ.W    #1,D1                         ; 1 pixel for the caret
         TST.W     (SP)                          ; negative: text at the right side
-        BMI.S     DoJust.addSpace
+        BMI.S     DoJust.RLFlow
         ASR.W     #1,D1                         ; positive: center
-DoJust.addSpace:
+DoJust.RLFlow:
         ADD.W     D1,teSelRect+left(A3)
-DoJust.atLeft:
+DoJust.LRFLow:
         ADDQ.W    #1,teSelRect+left(A3)         ; space for the caret before the first character
         MOVE.W    teSelRect+left(A3),teSelRect+right(A3)
         MOVE.W    teSelRect+left(A3),teSaveJust(A6) ; no code in this ROM reads it
@@ -1954,12 +1954,12 @@ XTrimMeasure:
         BLS.W     zeroExit                      ; no text: width 0
         MOVEA.L   teTextH(A3),A0
         MOVEA.L   (A0),A0
-XTrimMeasure.trim:
+XTrimMeasure.TrimLoop:
         SUBQ.W    #1,D7
         CMP.W     D6,D7
         BEQ.S     XTrimMeasure.measure          ; only the first character stays
         CMPI.B    #$20,0(A0,D7.W)               ; a space or a control character
-        BLS.S     XTrimMeasure.trim
+        BLS.S     XTrimMeasure.TrimLoop
 XTrimMeasure.measure:
         ADDQ.W    #1,D7                         ; D7 = after the last character that is not a space
 
@@ -2348,36 +2348,36 @@ PtToLine.done:
 ;---------------------------------------------------------------------------------------------------
 InvertHook:
         PEA       teSelRect(A3)                 ; the argument for both ways
-        BEQ.S     InvertHook.default
+        BEQ.S     InvertHook.defHilite
         MOVEA.L   D0,A0
         JMP       (A0)                          ; the procedure of the program. It removes the argument.
-InvertHook.default:
-        _InverRect
+InvertHook.defHilite:
+        _InverRect                              ; no hook: the usual highlight
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; teStdEntry                                                                                $011352
+; StdEntry_TEXTEDIT                                                                         $011352
 ;
-; Starts most TextEdit routines. It continues into teStdEntry2 with D0 = 0: the handle is the last
+; Starts most TextEdit routines. It continues into StdEntry2 with D0 = 0: the handle is the last
 ; argument.
 ;
-; In:    as for teStdEntry2
-; Out:   as for teStdEntry2
+; In:    as for StdEntry2
+; Out:   as for StdEntry2
 ; Uses:  D0-D3, A0-A4, A6. The values of the caller are on the stack.
-; Name:  ours, StdEntry in StyledTextEdit.a:3357
+; Name:  Apple, StyledTextEdit.a:3357 (StdEntry)
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:3357-3358
 ;
 ;---------------------------------------------------------------------------------------------------
-teStdEntry:
+StdEntry_TEXTEDIT:
         MOVEQ     #0,D0
 
 ;---------------------------------------------------------------------------------------------------
-; teStdEntry2                                                                               $011354
+; StdEntry2                                                                                 $011354
 ;
 ; Prepares the work of a TextEdit routine. It makes a stack frame, saves the registers, and locks
 ; the record and its text. It sets the port of the record, cuts the clip region of this port to
-; teViewRect, and corrects the selection. The routines at teStdExit and StdExit2 put all of this
-; back, but not the text mode (txMode) and the selection.
+; teViewRect, and corrects the selection. The routines at StdExit_TEXTEDIT and StdExit2 put all of
+; this back, but not the text mode (txMode) and the selection.
 ;
 ; The frame stays on the stack after the return, thus the routine moves its return address. A call
 ; through TEDispatch has a selector word above the return address of the trap. The routine then also
@@ -2397,16 +2397,16 @@ teStdEntry:
 ;        D0.L  the selection: start in the high word, end in the low word
 ;        D3.L  for TEDispatch: address of the selected routine, also in A0. If not: 0.
 ; Uses:  D0-D3, A0-A4, A6. The values of the caller are on the stack.
-; Name:  ours, StdEntry2 in StyledTextEdit.a:3359
+; Name:  Apple, StyledTextEdit.a:3359
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:3359-3452
 ;---------------------------------------------------------------------------------------------------
-teStdEntry2:
+StdEntry2:
         MOVEA.L   (SP)+,A0                      ; the return address
         LINK.W    A6,#stdLink
         MOVEM.L   D2-D7/A2-A4,-(SP)
         MOVE.L    A0,-(SP)
         TST.W     D0
-        BEQ.S     teStdEntry2.usual
+        BEQ.S     StdEntry2.NotStyleTrap
         ; A call through TEDispatch. Entry n of the table is the offset of routine n from the start
         ; of the table.
         MOVE.W    inHandle(A6),D0               ; the selector
@@ -2416,11 +2416,11 @@ teStdEntry2:
         LEA       0(A0,D0.W),A0
         MOVE.L    A0,D3                         ; D3 = address of the selected routine
         MOVEA.L   inHandle+2(A6),A4             ; the handle is after the selector
-        BRA.S     teStdEntry2.haveHandle
-teStdEntry2.usual:
+        BRA.S     StdEntry2.StyleTrap
+StdEntry2.NotStyleTrap:
         MOVEQ     #0,D3                         ; no routine
         MOVEA.L   inHandle(A6),A4
-teStdEntry2.haveHandle:
+StdEntry2.StyleTrap:
         MOVEA.L   A4,A0
         _HGetState
         MOVE.B    D0,saveHandle(A6)             ; flags of the handle for the exit
@@ -2446,12 +2446,12 @@ teStdEntry2.haveHandle:
         ; This is a bug: for a TEStylNew record the port also does not get teMode. The text uses the
         ; mode that the port has at this time.
         TST.W     teSize(A3)
-        BMI.S     teStdEntry2.fontOK            ; a TEStylNew record: each StyleRun sets its font
+        BMI.S     StdEntry2.DontSet             ; a TEStylNew record: each StyleRun sets its font
         MOVE.L    teFont(A3),txFont(A0)         ; font and face
         MOVE.L    teMode(A3),txMode(A0)         ; mode and size
         ; This is a bug: the save comes after the 2 writes above. For a TENew record the exit thus
         ; puts the font of the record into the port. The program does not get its font again.
-teStdEntry2.fontOK:
+StdEntry2.DontSet:
         MOVE.W    txFont(A0),saveFont(A6)
         MOVE.W    txFace(A0),saveFace(A6)
         MOVE.W    txSize(A0),saveSize(A6)
@@ -2468,11 +2468,11 @@ teStdEntry2.fontOK:
 ; CleanUpSel                                                                                $0113FC
 ;
 ; Makes the selection correct: not after the end of the text, and the start not after the end. It is
-; the last part of teStdEntry2. TESetSelect also calls it, but does not use the results in A0 and
+; the last part of StdEntry2. TESetSelect also calls it, but does not use the results in A0 and
 ; A2.
 ;
 ; In:    A3.L  the TextEdit record
-;        A6    the frame of teStdEntry2
+;        A6    the frame of StdEntry2
 ;        D3.L  address of a selected routine, or 0
 ; Out:   A0.L  D3, if it is not 0
 ;        A2.L  address of the argument before the handle
@@ -2484,30 +2484,30 @@ CleanUpSel:
         MOVE.W    teLength(A3),D0
         MOVE.W    teSelEnd(A3),D1
         SUB.W     D0,D1
-        BLS.S     CleanUpSel.endOK
+        BLS.S     CleanUpSel.okSelEnd
         MOVE.W    D0,teSelEnd(A3)               ; end = text length
-CleanUpSel.endOK:
+CleanUpSel.okSelEnd:
         MOVE.W    teSelStart(A3),D1
         SUB.W     teSelEnd(A3),D1
-        BLS.S     CleanUpSel.startOK
+        BLS.S     CleanUpSel.okSelStart
         SUB.W     D1,teSelStart(A3)             ; start = end
-CleanUpSel.startOK:
+CleanUpSel.okSelStart:
         BSR.S     SelSort
         TST.L     D3
         BEQ.S     CleanUpSel.usual              ; not a call through TEDispatch
         MOVEA.L   D3,A0
         LEA       inHandle+6(A6),A2             ; after the selector and the handle
-        BRA.S     CleanUpSel.exit
+        BRA.S     CleanUpSel.endEntry
 CleanUpSel.usual:
         LEA       inHandle+4(A6),A2
-CleanUpSel.exit:
+CleanUpSel.endEntry:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
 ; TEDISPATCH                                                                                $01142E
 ;
 ; Starts the newer TextEdit routines, all of them for styles. They use one trap with a selector
-; word. teStdEntry2 finds the routine in TEXTEDIT, and this routine jumps to it.
+; word. StdEntry2 finds the routine in TEXTEDIT, and this routine jumps to it.
 ;
 ; PROCEDURE TEDispatch(...; hTE: TEHandle; selector: INTEGER)
 ;
@@ -2519,7 +2519,7 @@ CleanUpSel.exit:
 ;---------------------------------------------------------------------------------------------------
 TEDISPATCH:
         MOVEQ     #1,D0                         ; there is a selector
-        BSR.W     teStdEntry2
+        BSR.W     StdEntry2
 teDispJump:
         JMP       (A0)                          ; the routine ends with StdExit2
 
@@ -2566,7 +2566,7 @@ SelSort.exit:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:3573-3620
 ;---------------------------------------------------------------------------------------------------
 TECopy:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         BSR.S     SelSort
         SUB.W     (A2),D0                       ; length = end - start
         MOVE.W    D0,TEScrpLength
@@ -2599,7 +2599,7 @@ TECopy:
         _PutScrap                               ; PutScrap(length, theType, source)
         ADDQ.L    #4,SP
 goEpilog4:
-        BRA.W     teExit4                       ; 4 bytes of arguments
+        BRA.W     epilog4                       ; 4 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; CopyStyle                                                                                 $01149E
@@ -2630,6 +2630,7 @@ CopyStyle:
         SWAP      D0                            ; D0 = start
         CMP.W     D0,D1
         BEQ.S     CopyStyle.exit                ; no text selected
+CopyStyle.CopyGuts:
         MOVE.W    D0,D5                         ; D5 = start
         BSR.W     GetCurStyle
         BSR.W     GetNumStyles                  ; D0 = number of StyleRuns in the selection
@@ -2691,7 +2692,7 @@ CopyStyle.exit:
 ;
 ;---------------------------------------------------------------------------------------------------
 TECut:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         MOVE.L    A4,-(SP)
         _TECopy
         MOVE.L    A4,-(SP)
@@ -2711,7 +2712,7 @@ TECut:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:3750-3762
 ;---------------------------------------------------------------------------------------------------
 TEDELETE:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         BSR.W     HideCaret
         BSR.S     DelGuts                       ; D7 = number of characters that go
         BSR.W     RecalDraw                     ; calculates the lines again and draws
@@ -2739,7 +2740,7 @@ DelGuts:
         BSR.W     SelSort
         MOVE.W    D0,D7
         SUB.W     (A2),D7                       ; D7 = end - start
-        BEQ.S     DelGuts.exit                  ; no text selected
+        BEQ.S     DelGuts.outGuts               ; no text selected
         MOVE.W    D0,D1                         ; D1 = end
         SWAP      D0                            ; D0 = start
         BSR.W     DeleteStyle
@@ -2752,7 +2753,7 @@ DelGuts:
         ADDQ.L    #4,SP                         ; removes the result
         SUB.W     D7,teLength(A3)
         MOVE.W    (A2)+,(A2)                    ; end = start
-DelGuts.exit:
+DelGuts.outGuts:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2879,7 +2880,7 @@ RecalDraw:
         BSR.W     GetLineHites                  ; D0 = new height
         MOVE.W    (SP)+,D1                      ; D1 = last height
         CMP.W     D0,D1
-        BCS.S     RecalDraw.draw                ; the new height is larger
+        BCS.S     RecalDraw.noErase             ; the new height is larger
         LEA       teSelRect(A3),A0
         ADD.W     (A3),D1                       ; teDestRect: its top
         MOVE.W    D1,bottom(A0)                 ; from the new end of the text to the last end
@@ -2889,7 +2890,7 @@ RecalDraw:
         MOVE.W    #$7FF0,right(A0)              ; far to the right
         MOVE.L    A0,-(SP)
         _EraseRect
-RecalDraw.draw:
+RecalDraw.noErase:
         MOVEQ     #teDrawCode,D7
         BRA.W     DoText                        ; also the return to the caller
 
@@ -2933,18 +2934,18 @@ XFindWord:
         SWAP      D2                            ; number of the caller
         MOVE.W    D0,D2                         ; the text offset
         MOVE.W    D0,D1
-        BEQ.S     XFindWord.right               ; offset 0: there is no text to the left
+        BEQ.S     XFindWord.RightScan           ; offset 0: there is no text to the left
         BSR.S     LeftScan
-XFindWord.right:
+XFindWord.RightScan:
         BCLR      #17,D2                        ; direction: right
-XFindWord.nextChar:
+XFindWord.RS1:
         CMP.W     teLength(A3),D1
         BCC.S     XFindWord.exit                ; the end of the text ends the word
         MOVEA.W   D1,A1                         ; the offset for CallBreak
         BSR.S     CallBreak
         BNE.S     XFindWord.exit                ; a break
         ADDQ.W    #1,D1
-        BRA.S     XFindWord.nextChar
+        BRA.S     XFindWord.RS1
 XFindWord.exit:
         RTS
 
@@ -2962,14 +2963,14 @@ XFindWord.exit:
 ;---------------------------------------------------------------------------------------------------
 LeftScan:
         BSET      #17,D2                        ; direction: left
-LeftScan.nextChar:
+LeftScan.LS1:
         SUBQ.W    #1,D0
         MOVEA.W   D0,A1                         ; the offset for CallBreak
         BSR.S     CallBreak
         BNE.S     LeftScan.isBreak
         TST.W     D0                            ; the start of the text?
         BEQ.S     LeftScan.exit
-        BRA.S     LeftScan.nextChar
+        BRA.S     LeftScan.LS1
 LeftScan.isBreak:
         ADDQ.W    #1,D0                         ; the word starts after the break
 LeftScan.exit:
@@ -3193,7 +3194,7 @@ XFindLine:
         MOVE.W    D6,D7                         ; D6 = start of the next piece, D7 = its end
         MOVEQ     #0,D3                         ; D3 has no use here
         MOVEQ     #0,D5                         ; D5 = end of the last word that goes into the line
-XFindLine.nextWord:
+XFindLine.wordLoop:
         MOVE.W    D7,D0
         MOVEQ     #teFromFind,D2
         BSR.W     FindWord                      ; D1 = end of the word
@@ -3202,24 +3203,24 @@ XFindLine.nextWord:
         BNE.S     XFindLine.wordFits            ; lines end only at a carriage return: do not measure
         BSR.W     StylMeasure                   ; subtracts the width of the piece from D4
         TST.W     D0
-        BNE.S     XFindLine.wordTooLong
+        BNE.S     XFindLine.spilled
 XFindLine.wordFits:
         MOVE.W    D7,D5
         ADDQ.W    #1,A2
         CMP.W     teLength(A3),D7
-        BEQ.S     XFindLine.haveLine            ; end of the text
+        BEQ.S     XFindLine.foundLine           ; end of the text
         MOVEA.L   teTextH(A3),A0
         MOVEA.L   (A0),A0
         AND.L     DefWordBrk+2(PC),D7           ; high word = 0
         CMPI.B    #returnChar,0(A0,D7.L)
         BNE.S     XFindLine.notCR
         ADDQ.W    #1,D5                         ; the next line starts after the carriage return
-        BRA.S     XFindLine.haveLine
+        BRA.S     XFindLine.foundLine
 XFindLine.notCR:
         MOVE.W    D7,D6                         ; the next piece starts with this space
         ADDQ.W    #1,D7                         ; find the word after it
-        BRA.S     XFindLine.nextWord
-XFindLine.wordTooLong:
+        BRA.S     XFindLine.wordLoop
+XFindLine.spilled:
         MOVE.W    A2,D0
         BEQ.S     XFindLine.cutWord             ; no word is in the line
         MOVEA.L   teTextH(A3),A0
@@ -3231,14 +3232,14 @@ XFindLine.wordTooLong:
 XFindLine.nextSpace:
         ADDQ.W    #1,D5
         CMP.W     teLength(A3),D5
-        BCC.S     XFindLine.haveLine
+        BCC.S     XFindLine.foundLine
         CMPI.B    #$20,0(A0,D5.W)
         BEQ.S     XFindLine.nextSpace           ; one more space
-        BRA.S     XFindLine.haveLine
+        BRA.S     XFindLine.foundLine
 XFindLine.cutWord:
         SUBQ.W    #1,D1                         ; the character at D1 - 1 does not go into the line: the next line starts with it
         MOVE.W    D1,D5
-XFindLine.haveLine:
+XFindLine.foundLine:
         MOVE.W    D5,D0
         MOVEM.L   (SP)+,D1-D7/A1-A2
         RTS
@@ -3302,7 +3303,7 @@ XReCalLines:
         CLR.W     savedD2(A6)                   ; first value: draw all
         MOVE.W    teLength(A3),savedD4(A6)
         TST.W     teLength(A3)
-        BEQ.W     XReCalLines.setHeights        ; no text
+        BEQ.W     XReCalLines.reCalDone         ; no text
         ; Step 1. D3 is the start of the word at the selection. Count the lines until the line that
         ; contains it.
         LEA       teLines(A3),A2
@@ -3310,50 +3311,50 @@ XReCalLines:
         MOVE.W    teSelStart(A3),D0
         BSR.W     FindWord
         MOVE.W    D0,D3
-XReCalLines.nextLine:
+XReCalLines.stage1:
         MOVE.W    (A2)+,D6                      ; D6 = start of the line
         MOVE.W    D6,savedD2(A6)                ; first value: draw from the start of the line
         CMP.W     (A2),D3                       ; start of the next line
-        BCS.S     XReCalLines.inLine            ; the word is in this line
-        BEQ.S     XReCalLines.atNextLine        ; the word starts the next line
+        BCS.S     XReCalLines.stage2x           ; the word is in this line
+        BEQ.S     XReCalLines.stage2y           ; the word starts the next line
         ADDQ.W    #1,teNLines(A3)
-        BRA.S     XReCalLines.nextLine
-XReCalLines.inLine:
+        BRA.S     XReCalLines.stage1
+XReCalLines.stage2x:
         BSR.W     FindLine                      ; D0 = new end of the line
         CMP.W     D0,D3
-        BCC.S     XReCalLines.drawWord          ; the word goes out of this line
-XReCalLines.sameBreak:
-        TST.B     WordRedraw
-        BGT.S     XReCalLines.drawWord          ; the program wants the full word
-        BLT.S     XReCalLines.step2             ; it wants the full line
+        BCC.S     XReCalLines.stageBad          ; the word goes out of this line
+XReCalLines.stageGood:
+        TST.B     WordRedraw                    ; the line ends at the same position
+        BGT.S     XReCalLines.stageBad          ; the program wants the full word
+        BLT.S     XReCalLines.stage2A           ; it wants the full line
         MOVE.W    teSelStart(A3),D3             ; draw only from the change
         ; If the text is not at the left side, each change moves the full line. Then the start of
         ; the line stays in savedD2. There is an error: this code does not examine WordRedraw.
         ; If it is negative, the caller must draw the full line here too.
-XReCalLines.drawWord:
+XReCalLines.stageBad:
         TST.W     teJust(A3)
-        BNE.S     XReCalLines.step2
+        BNE.S     XReCalLines.stage2A
         TST.W     TESysJust
-        BNE.S     XReCalLines.step2
+        BNE.S     XReCalLines.stage2A
         MOVE.W    D3,savedD2(A6)
-        BEQ.S     XReCalLines.step2
-        SUBQ.W    #1,savedD2(A6)                ; 1 character before, see EraseTextLine
-        BRA.S     XReCalLines.step2
-XReCalLines.atNextLine:
+        BEQ.S     XReCalLines.stage2A
+        SUBQ.W    #1,savedD2(A6)                ; 1 character before, see DoErase
+        BRA.S     XReCalLines.stage2A
+XReCalLines.stage2y:
         BSR.W     FindLine                      ; does the line before the word change?
         CMP.W     D0,D3
-        BNE.S     XReCalLines.drawWord          ; the word goes into that line, or the break moves
+        BNE.S     XReCalLines.stageBad          ; the word goes into that line, or the break moves
         MOVE.W    D3,savedD2(A6)                ; no change: draw from the word
-        BRA.S     XReCalLines.sameBreak
-XReCalLines.step2:
+        BRA.S     XReCalLines.stageGood
+XReCalLines.stage2A:
         MOVE.W    D0,D3                         ; D3 = start of the next line
         TST.W     D7                            ; a shorter text?
         BLE.S     XReCalLines.insert
         BSR.S     DeleteRecal                   ; steps 2 and 3 for a shorter text
-        BRA.S     XReCalLines.setHeights
+        BRA.S     XReCalLines.reCalDone
 XReCalLines.insert:
         BSR.W     InsertRecal                   ; steps 2 and 3 for a longer text, or the same length
-XReCalLines.setHeights:
+XReCalLines.reCalDone:
         BSR.W     SetLineHite                   ; calculates the line heights, and can make the range larger
         MOVE.W    savedD4(A6),D4
         MOVE.W    savedD2(A6),D2
@@ -3402,16 +3403,16 @@ DeleteRecal:
         MOVEA.L   (A0),A1                       ; A1 = the text
         ; Step 2. A new start agrees with an initial one if the difference is D7. This is possible
         ; only after the selection.
-DeleteRecal.nextLine:
-        CMP.W     teSelEnd(A3),D3
-        BLS.S     DeleteRecal.store             ; in the changed text
+DeleteRecal.dStage2:
+        CMP.W     teSelEnd(A3),D3               ; the next line
+        BLS.S     DeleteRecal.dSkip3            ; in the changed text
         MOVE.L    A2,savePtr(A6)
         MOVE.W    (A2),D0                       ; the initial start
         SUB.W     D3,D0
         CMP.W     D0,D7
-        BEQ.S     DeleteRecal.moveRest          ; it agrees
+        BEQ.S     DeleteRecal.dStage3           ; it agrees
         CMPI.B    #returnChar,-1(A1,D3.W)
-        BNE.S     DeleteRecal.store             ; no carriage return before this line
+        BNE.S     DeleteRecal.dSkip3            ; no carriage return before this line
         ; After a carriage return the start is always the same as an initial one. Find that entry.
         ; The entries between are lines that go away.
         MOVEA.L   A2,A0
@@ -3422,19 +3423,19 @@ DeleteRecal.findOld:
         BHI.S     DeleteRecal.findOld
         SUBQ.W    #2,A0                         ; back to the entry
         MOVE.L    A0,savePtr(A6)
-        BRA.S     DeleteRecal.moveRest
-DeleteRecal.store:
-        ADDQ.W    #1,teNLines(A3)
+        BRA.S     DeleteRecal.dStage3
+DeleteRecal.dSkip3:
+        ADDQ.W    #1,teNLines(A3)               ; put the new start of a line in the list
         MOVE.W    D3,(A2)+
         MOVE.W    D3,D6
         CMP.W     teLength(A3),D6
-        BCC.S     DeleteRecal.exit              ; that was the last line
+        BCC.S     DeleteRecal.endDRecal         ; that was the last line
         BSR.W     FindLine
         MOVE.W    D0,D3                         ; D3 = start of the next line
-        BRA.S     DeleteRecal.nextLine
+        BRA.S     DeleteRecal.dStage2
         ; Step 3. Copy the other entries down and subtract D7 from each. If the number of lines is
         ; the same, the range to draw ends at D3. If not, the range goes to the end of the text.
-DeleteRecal.moveRest:
+DeleteRecal.dStage3:
         MOVEA.L   A2,A0                         ; no effect: the next instruction writes A0 also
         MOVEA.L   savePtr(A6),A0
         CMPA.L    A2,A0
@@ -3442,15 +3443,15 @@ DeleteRecal.moveRest:
         MOVE.W    teLength(A3),D3
 DeleteRecal.sameCount:
         MOVE.W    D3,savedD4(A6)
-DeleteRecal.nextEntry:
+DeleteRecal.dStage3A:
         ADDQ.W    #1,teNLines(A3)
         MOVE.W    (A0)+,D0
         SUB.W     D7,D0
         MOVE.W    D0,(A2)
         MOVE.W    (A2)+,D6
         CMP.W     teLength(A3),D6               ; the entry after the last line has the text length
-        BCS.S     DeleteRecal.nextEntry
-DeleteRecal.exit:
+        BCS.S     DeleteRecal.dStage3A
+DeleteRecal.endDRecal:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -3502,9 +3503,9 @@ InsertRecal:
         MOVE.L    A2,savePtr(A6)                ; the end of the entries that _Munger replaces: none until now
         ; Step 2. Find new starts until one agrees with an initial start. This is possible only
         ; after the new text.
-InsertRecal.nextLine:
+InsertRecal.CharWidthOK:
         CMP.W     D4,D3
-        BLS.S     InsertRecal.store             ; in the new text
+        BLS.S     InsertRecal.SaveLineSt        ; in the new text
         MOVEA.L   teTextH(A3),A0
         MOVEA.L   (A0),A0
         CMPI.B    #returnChar,-1(A0,D3.W)
@@ -3512,21 +3513,21 @@ InsertRecal.nextLine:
         MOVEA.L   A2,A0                         ; after a carriage return: find the entry with the same start
         MOVE.W    D3,D0
         ADD.W     D7,D0                         ; D0 = the initial value of this start
-InsertRecal.findOld:
+InsertRecal.OldLineStLoop:
         CMP.W     (A0)+,D0
-        BHI.S     InsertRecal.findOld
+        BHI.S     InsertRecal.OldLineStLoop
         SUBQ.W    #2,A0                         ; back to the entry
         MOVE.L    A0,savePtr(A6)                ; _Munger replaces the entries before this one
-        BRA.S     InsertRecal.agrees
+        BRA.S     InsertRecal.iStage3
 InsertRecal.compare:
         MOVE.W    0(A2,D5.L),D0                 ; the initial start with the same line number
         SUB.W     D3,D0
         CMP.W     D0,D7
-        BNE.S     InsertRecal.store
+        BNE.S     InsertRecal.SaveLineSt
         ADD.L     D5,savePtr(A6)                ; as many initial entries as new ones
-        BRA.S     InsertRecal.agrees
+        BRA.S     InsertRecal.iStage3
         ; Put the new start into the block. Make the block 256 bytes larger if it is full.
-InsertRecal.store:
+InsertRecal.SaveLineSt:
         CMP.L     D5,D2
         BGT.S     InsertRecal.haveSpace
         MOVEA.L   startHndl(A6),A0
@@ -3543,27 +3544,27 @@ InsertRecal.haveSpace:
         ADDQ.W    #1,teNLines(A3)
         ADDQ.L    #2,D5
         CMP.W     teLength(A3),D6
-        BCS.S     InsertRecal.findNext
+        BCS.S     InsertRecal.FindNextLine
         MOVE.W    oldNLines(A6),D0              ; the end of the text: replace all remaining entries
         ADDQ.W    #1,D0                         ; also the entry after the last line
         ADD.W     D0,D0
         LEA       teLines(A3,D0.W),A0
         MOVE.L    A0,savePtr(A6)
-        BRA.S     InsertRecal.replace
-InsertRecal.findNext:
+        BRA.S     InsertRecal.iStage3A
+InsertRecal.FindNextLine:
         BSR.W     FindLine
         MOVE.W    D0,D3                         ; D3 = start of the next line
-        BRA.S     InsertRecal.nextLine
-InsertRecal.agrees:
+        BRA.S     InsertRecal.CharWidthOK
+InsertRecal.iStage3:
         MOVE.W    D3,savedD4(A6)                ; the lines from here stay the same: draw to here
         TST.L     D5
-        BEQ.W     InsertRecal.dispose           ; no new starts, see the first fault above
+        BEQ.W     InsertRecal.sameLine          ; no new starts, see the first fault above
         MOVE.L    savePtr(A6),D0
         SUB.L     A2,D0
         SUB.L     D5,D0
-        BEQ.S     InsertRecal.replace           ; the same number of lines
+        BEQ.S     InsertRecal.iStage3A          ; the same number of lines
         MOVE.W    teLength(A3),D3               ; a different number: draw to the end of the text
-InsertRecal.replace:
+InsertRecal.iStage3A:
         MOVE.W    D3,savedD4(A6)
         MOVEA.L   A4,A0
         _HUnlock                                ; the record can change its size
@@ -3587,19 +3588,19 @@ InsertRecal.replace:
         MOVEA.L   (A4),A3                       ; the record can be at a new position
         ADDA.L    A3,A2
         ADDA.L    D5,A2                         ; A2 = the entry after the new ones
-InsertRecal.dispose:
-        MOVEA.L   startHndl(A6),A0
+InsertRecal.sameLine:
+        MOVEA.L   startHndl(A6),A0              ; release the list of the initial starts
         _DisposHandle
         CMP.W     teLength(A3),D6
-        BCC.S     InsertRecal.exit              ; the new starts go to the end of the text
+        BCC.S     InsertRecal.endIRecal         ; the new starts go to the end of the text
         ; Step 3. Add the number of new characters to the starts that follow. D7 is 0 or negative.
-InsertRecal.nextEntry:
+InsertRecal.iStage3B:
         ADDQ.W    #1,teNLines(A3)
         SUB.W     D7,(A2)
         MOVE.W    (A2)+,D6
         CMP.W     teLength(A3),D6
-        BCS.S     InsertRecal.nextEntry
-InsertRecal.exit:
+        BCS.S     InsertRecal.iStage3B
+InsertRecal.endIRecal:
         MOVEM.L   (SP)+,D2/D4
         RTS
 
@@ -3635,7 +3636,7 @@ InsertRecal.exit:
 SetLineHite:
         MOVEM.L   D2-D5/A2/A4,-(SP)
         TST.W     teSize(A3)
-        BPL.W     SetLineHite.exit              ; a TENew record
+        BPL.W     SetLineHite.endSetLH          ; a TENew record
         MOVEA.L   teStylesH(A3),A0
         MOVEA.L   (A0),A0
         MOVEA.L   lhTab(A0),A0
@@ -3652,7 +3653,7 @@ SetLineHite:
         MOVEA.L   lhTab(A1),A4
         MOVEA.L   (A4),A4                       ; A4 = the first entry
         TST.W     teLength(A3)
-        BNE.S     SetLineHite.haveText
+        BNE.S     SetLineHite.GetStyles
         ; No text. Calculate one entry from font 0, the system font.
         ; A bug: if the font must load, the table can move, but A4 does not change.
         MOVEA.L   teGrafPort(A3),A0
@@ -3663,11 +3664,11 @@ SetLineHite:
         MOVE.W    D0,(A4)
         MOVEA.L   teGrafPort(A3),A0
         MOVE.W    (SP)+,txFont(A0)
-        BRA.W     SetLineHite.exit
+        BRA.W     SetLineHite.endSetLH
         ; Go through the lines and the StyleRuns together. A1 is the StyleRun, A2 the line, A4 the
         ; entry in the table. D1 is the largest height in the line, D2 the line number. D4 is the
         ; first line with a new height, or negative.
-SetLineHite.haveText:
+SetLineHite.GetStyles:
         MOVEA.L   styleTab(A1),A0
         MOVEA.L   (A0),A0                       ; A0 = the first style
         LEA       runs(A1),A1
@@ -3676,29 +3677,29 @@ SetLineHite.haveText:
         MOVEQ     #0,D2
         MOVEQ     #-1,D4
         MOVE.W    (A4),D5                       ; D5 = the last height of this line
-SetLineHite.nextRun:
-        MOVE.W    styleIndex(A1),D0
+SetLineHite.setLoop:
+        MOVE.W    styleIndex(A1),D0             ; the next StyleRun
         MULU.W    #stRecSize,D0                 ; D0 = offset of the style
         CMP.W     stHeight(A0,D0.L),D1
-        BGE.S     SetLineHite.checkEnd          ; not larger than the maximum
+        BGE.S     SetLineHite.CmpStarts         ; not larger than the maximum
         MOVE.W    stHeight(A0,D0.L),D1
         CMP.W     D2,D3
         BLE.S     SetLineHite.setEntry          ; a new entry: it has no flag
         TST.W     (A4)
-        BMI.S     SetLineHite.checkEnd          ; bit 15 is 1: keep the entry
+        BMI.S     SetLineHite.CmpStarts         ; bit 15 is 1: keep the entry
 SetLineHite.setEntry:
         MOVE.W    D1,(A4)
         MOVE.W    stAscent(A0,D0.L),lhAscent(A4)
-SetLineHite.checkEnd:
+SetLineHite.CmpStarts:
         MOVE.W    nextLnStart(A2),D0
         CMP.W     stStartSize(A1),D0            ; start of the next StyleRun
-        BCS.S     SetLineHite.nextLine          ; the StyleRun continues in the next line
-        BEQ.S     SetLineHite.bothEnd
+        BCS.S     SetLineHite.GetNxtLine        ; the StyleRun continues in the next line
+        BEQ.S     SetLineHite.GetNxtStyle
         ADDQ.L    #stStartSize,A1               ; the line has one more StyleRun
-        BRA.S     SetLineHite.nextRun
-SetLineHite.bothEnd:
-        ADDQ.L    #stStartSize,A1
-SetLineHite.nextLine:
+        BRA.S     SetLineHite.setLoop
+SetLineHite.GetNxtStyle:
+        ADDQ.L    #stStartSize,A1               ; the style and the line end at the same position
+SetLineHite.GetNxtLine:
         ADDQ.L    #2,A2
         TST.L     D4
         BPL.S     SetLineHite.noChange          ; there is a changed line before this one
@@ -3712,19 +3713,19 @@ SetLineHite.noChange:
         MOVEQ     #0,D1
         ADDQ.W    #1,D2
         CMP.W     teNLines(A3),D2
-        BCS.S     SetLineHite.nextRun
+        BCS.S     SetLineHite.setLoop
         MOVE.L    -4(A4),(A4)                   ; the entry after the last line is a copy of the last one
         TST.L     D4
-        BMI.S     SetLineHite.exit              ; all heights are the same as before
+        BMI.S     SetLineHite.endSetLH          ; all heights are the same as before
         ; A line has a new height, thus all lines below it move. Draw from this line to the end of
         ; the text.
         MOVE.W    teLength(A3),savedD4(A6)
         ADD.W     D4,D4                         ; 2 bytes for each line start
         MOVE.W    teLines(A3,D4.W),D0
         CMP.W     savedD2(A6),D0
-        BCC.S     SetLineHite.exit              ; the range starts at this line or before it
+        BCC.S     SetLineHite.endSetLH          ; the range starts at this line or before it
         MOVE.W    D0,savedD2(A6)
-SetLineHite.exit:
+SetLineHite.endSetLH:
         MOVEM.L   (SP)+,D2-D5/A2/A4
         RTS
 
@@ -3824,9 +3825,9 @@ noDrawIt:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:4940-4956
 ;---------------------------------------------------------------------------------------------------
 TEActivate:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         TST.B     teActive(A3)
-        BNE.S     TEActivate.exit               ; it is active
+        BNE.S     TEActivate.goGoHome           ; it is active
         MOVE.W    teSelStart(A3),D0
         CMP.W     teSelEnd(A3),D0
         BNE.S     TEActivate.active             ; a selection: no caret
@@ -3834,8 +3835,8 @@ TEActivate:
 TEActivate.active:
         ST        teActive(A3)                  ; HiLite works only for an active record
         BSR.W     HiLite                        ; draws the highlight
-TEActivate.exit:
-        BRA.S     teGoHome
+TEActivate.goGoHome:
+        BRA.S     goHome_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
 ; TEDeactivate                                                                              $011B2A
@@ -3851,13 +3852,13 @@ TEActivate.exit:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:4958-4968
 ;---------------------------------------------------------------------------------------------------
 TEDeactivate:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         TST.B     teActive(A3)
-        BEQ.S     teGoHome                      ; it is not active
+        BEQ.S     goHome_TEXTEDIT               ; it is not active
         BSR.S     HideCaret
         BSR.W     HiLite                        ; removes the highlight, while the record is active
         SF        teActive(A3)
-        BRA.S     teGoHome
+        BRA.S     goHome_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
 ; TEIdle                                                                                    $011B40
@@ -3873,20 +3874,20 @@ TEDeactivate:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:4975-4999
 ;---------------------------------------------------------------------------------------------------
 TEIdle:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         TST.B     teCarAct(A3)
-        BEQ.S     teGoHome                      ; no caret
+        BEQ.S     goHome_TEXTEDIT               ; no caret
         SUBQ.W    #4,SP
         _TickCount
         MOVEA.L   (SP)+,A0                      ; A0 = the time now, in ticks
         CMPA.L    teCarTime(A3),A0
-        BCS.S     teGoHome                      ; too early
+        BCS.S     goHome_TEXTEDIT               ; too early
         ADDA.L    CaretTime,A0
         MOVE.L    A0,teCarTime(A3)              ; time of the next change
         BSR.S     DrawIt                        ; inverts the caret
         NOT.B     teCarOn(A3)
-teGoHome:
-        BRA.W     teExit4
+goHome_TEXTEDIT:
+        BRA.W     epilog4
 
 ;---------------------------------------------------------------------------------------------------
 ; TEPASTE                                                                                   $011B68
@@ -3902,13 +3903,13 @@ teGoHome:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5006-5012
 ;---------------------------------------------------------------------------------------------------
 TEPASTE:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         MOVEQ     #0,D7                         ; without the styles of the scrap
-        BSR.W     PasteTextScrap
-        BRA.S     teGoHome
+        BSR.W     DoPaste
+        BRA.S     goHome_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
-; PasteTextScrap                                                                            $011B74
+; DoPaste                                                                                   $011B74
 ;
 ; Gets the text of the scrap and puts it into the record. For a TEStylNew record, the text comes
 ; from the desk scrap ('TEXT'). For a TENew record, it comes from the TextEdit scrap. TECopy writes
@@ -3928,12 +3929,12 @@ TEPASTE:
 ; Out:   A3.L  the address of the record, which can move
 ; Uses:  D0-D7, A0-A4, and what teWordBreak, teCarHook and the grafProcs of the port change. A4
 ;        changes only if ZeroScrap gives an error in FailSafe
-; Name:  ours, DoPaste in StyledTextEdit.a:5015
+; Name:  Apple, StyledTextEdit.a:5015
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5015-5065, and 5080-5085 for iTEStylPaste
 ;---------------------------------------------------------------------------------------------------
-PasteTextScrap:
+DoPaste:
         TST.W     teSize(A3)
-        BPL.S     PasteTextScrap.textEditScrap
+        BPL.S     DoPaste.textEditScrap
         ; A TEStylNew record. Get the text of the desk scrap into a temporary block.
         MOVEQ     #0,D0
         BSR.W     MyNewHandle                   ; 0 bytes
@@ -3951,37 +3952,37 @@ PasteTextScrap:
         MOVE.L    (SP)+,D0                      ; D0 = length of the text, or an error
         ADDQ.L    #4,SP                         ; the offset has no use
         TST.L     D0
-        BLE.S     PasteTextScrap.release        ; no text: go to the exit
+        BLE.S     DoPaste.release               ; no text: go to the exit
         MOVE.L    D0,D5                         ; D5 = length
         MOVEA.L   D6,A0
         _HLock
         MOVE.L    (A0),D6                       ; D6 = address of the text
-        BSR.W     ReplaceSelText
-PasteTextScrap.release:
+        BSR.W     PasteGuts
+DoPaste.release:
         MOVEA.L   (SP)+,A0
         _DisposHandle
-        BRA.S     PasteTextScrap.exit
-PasteTextScrap.textEditScrap:
+        BRA.S     DoPaste.exit
+DoPaste.textEditScrap:
         MOVEA.L   TEScrpHandle,A0
         _HLock
         MOVE.L    (A0),D6                       ; D6 = address of the text
         MOVEQ     #0,D5
         MOVE.W    TEScrpLength,D5               ; D5 = length
-        BSR.S     ReplaceSelText
+        BSR.S     PasteGuts
         MOVEA.L   TEScrpHandle,A0
         _HUnlock
-PasteTextScrap.exit:
+DoPaste.exit:
         RTS
 iTEStylPaste:
         ; TEStylPaste, from TEDispatch. It replaces the selection with the text and the styles of
         ; the desk scrap. For a TENew record, it does the same as TEPaste.
         MOVEQ     #1,D7                         ; with the styles of the scrap
-        BSR.S     PasteTextScrap
+        BSR.S     DoPaste
         MOVEQ     #6,D0                         ; bytes of arguments: the handle and the selector
         BRA.W     StdExit2
 
 ;---------------------------------------------------------------------------------------------------
-; ReplaceSelText                                                                            $011BD2
+; PasteGuts                                                                                 $011BD2
 ;
 ; Replaces the selected text with other text, and draws the result. The paste routines use it, and
 ; TEKey uses it for each character that it puts into the text.
@@ -3997,24 +3998,24 @@ iTEStylPaste:
 ; Out:   teSelStart, teSelEnd  the 2 are after the new text
 ;        A3.L  the address of the record, which can move
 ; Uses:  D0-D4, D7, A0-A3, and what teWordBreak, teCarHook and the grafProcs of the port change
-; Name:  ours, PasteGuts in StyledTextEdit.a:5151
+; Name:  Apple, StyledTextEdit.a:5151
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5151-5199
 ;---------------------------------------------------------------------------------------------------
-ReplaceSelText:
+PasteGuts:
         MOVE.W    D7,-(SP)                      ; keeps the flag
         BSR.W     HideCaret
         BSR.W     HiLite                        ; removes the highlight
         ; Change the StyleRuns first, while teSelStart and teSelEnd have the initial selection.
         TST.W     teSize(A3)
-        BPL.S     ReplaceSelText.text
+        BPL.S     PasteGuts.text
         TST.W     (SP)
-        BEQ.S     ReplaceSelText.sameStyle
-        BSR.W     PasteStyles
-        BRA.S     ReplaceSelText.text
-ReplaceSelText.sameStyle:
+        BEQ.S     PasteGuts.sameStyle
+        BSR.W     PasteStyle
+        BRA.S     PasteGuts.text
+PasteGuts.sameStyle:
         BSR.W     ExtendStyle                   ; the style at the selection is for the new text also
         ; Replace the text.
-ReplaceSelText.text:
+PasteGuts.text:
         BSR.W     SelSort
         MOVE.W    D0,D7
         SUB.W     (A2),D7                       ; D7 = length of the selection
@@ -4040,7 +4041,7 @@ ReplaceSelText.text:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PasteStyles                                                                               $011C30
+; PasteStyle                                                                                $011C30
 ;
 ; Puts the styles of the desk scrap ('styl') into the StyleRuns of a record, for a text that
 ; replaces the selection. If the scrap has no 'styl' data, the new text gets the style that is at
@@ -4064,12 +4065,12 @@ ReplaceSelText.text:
 ;        D5.W  number of new characters
 ; Out:   A3.L  the address of the record, which can move
 ; Uses:  D0, D1, D7, A0, A1, A3. D7 changes only if ZeroScrap gives an error in FailSafe
-; Name:  ours, PasteStyle and PstStylGuts in StyledTextEdit.a:5218, 5288
+; Name:  Apple, StyledTextEdit.a:5218. In this form, the code of PstStylGuts (:5288) is in it
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5218-5267 and 5288-5360, a later version
 ;---------------------------------------------------------------------------------------------------
-PasteStyles:
+PasteStyle:
         TST.W     teSize(A3)
-        BPL.W     PasteStyles.noStyles
+        BPL.W     PasteStyle.EndPStyl
         MOVEM.L   D2-D6/A2/A4,-(SP)
         BSR.W     SelSort
         MOVE.W    D0,D4                         ; D4 = end of the selection
@@ -4090,17 +4091,18 @@ PasteStyles:
         MOVE.L    (SP)+,D0                      ; D0 = length of the data, or an error
         ADDQ.L    #4,SP                         ; the offset has no use
         TST.L     D0
-        BPL.S     PasteStyles.haveStyles
+        BPL.S     PasteStyle.haveStyles
         BSR.W     ExtendStyle                   ; no 'styl' data
-        BRA.W     PasteStyles.release
+        BRA.W     PasteStyle.release
         ; Remove the StyleRuns of the selection. Then make space for the new ones, between the
         ; StyleRun before the selection and the next one. If none starts at D3, copy the first one.
-PasteStyles.haveStyles:
+PasteStyle.haveStyles:
         MOVEA.L   A4,A0
         _HLock
         MOVE.W    D3,D0
         MOVE.W    D4,D1
         BSR.W     DeleteStyle                   ; D3 = start, D4 = end
+PasteStyle.PstStylGuts:
         MOVE.W    D3,D0
         SUBQ.W    #1,D0                         ; the character before the selection
         BSR.W     GetCurStyle                   ; A0 = its StyleRun
@@ -4117,28 +4119,28 @@ PasteStyles.haveStyles:
         MOVEA.L   teStylesH(A3),A0              ; A2 is an address in this block
         _HLock
         ; For each scrap record: find its style in styleTab, or add it. Then write the StyleRun.
-PasteStyles.nextRecord:
+PasteStyle.nextRecord:
         MOVE.L    (A4),D1                       ; scrpStartChar
         ADD.L     D3,D1                         ; D1 = offset in the text of the record
         CMPI.L    #$FFFF,D1
-        BHI.S     PasteStyles.skip              ; too large for a text offset
+        BHI.S     PasteStyle.skip               ; too large for a text offset
         MOVE.W    D1,-(SP)
         MOVEA.L   A4,A0                         ; see the fault above
         BSR.W     FindStyle                     ; D0 = style number, high word 1 = found
         TST.L     D0
-        BNE.S     PasteStyles.haveStyle
+        BNE.S     PasteStyle.haveStyle
         MOVEA.L   A4,A0
         ADDQ.L    #2,A0                         ; from here the scrap record has the format of stCount and its style
         MOVE.W    #1,(A0)                       ; stCount = 1
         BSR.W     AddStyle                      ; D0 = number of the new style
-PasteStyles.haveStyle:
+PasteStyle.haveStyle:
         MOVE.W    (SP)+,D1
         MOVE.W    D1,(A2)+                      ; startChar
         MOVE.W    D0,(A2)+                      ; styleIndex
-PasteStyles.skip:
+PasteStyle.skip:
         ADDA.W    #scrpRecSize,A4
         SUBQ.W    #1,D2
-        BNE.S     PasteStyles.nextRecord
+        BNE.S     PasteStyle.nextRecord
         SUBQ.W    #stStartSize,A2               ; A2 = the last new StyleRun
         MOVEA.L   teStylesH(A3),A0
         _HUnlock
@@ -4146,11 +4148,11 @@ PasteStyles.skip:
         MOVE.W    D4,D0
         BSR.W     RecalStStarts                 ; moves the starts after it by D5
         BSR.W     ConcatStyles                  ; makes one StyleRun from neighbors with the same style
-PasteStyles.release:
+PasteStyle.release:
         MOVEA.L   (SP)+,A0
         _DisposHandle
         MOVEM.L   (SP)+,D2-D6/A2/A4
-PasteStyles.noStyles:
+PasteStyle.EndPStyl:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -4437,7 +4439,7 @@ InsGuts.done:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5727-5746
 ;---------------------------------------------------------------------------------------------------
 TEInsert:
-        BSR.W     teStdEntry                    ; A2 = the arguments, A3 = the record, A4 = its handle
+        BSR.W     StdEntry_TEXTEDIT             ; A2 = the arguments, A3 = the record, A4 = its handle
         BSR.W     HideCaret                     ; removes the caret
         BSR.W     HiLite                        ; removes the highlight
         MOVEQ     #0,D7                         ; no text removed
@@ -4448,9 +4450,9 @@ TEInsert:
         ADD.W     D5,teSelEnd(A3)
         BSR.W     ShowCaret                     ; shows the caret again
         BSR.W     HiLite                        ; shows the highlight again
-teInsertExit:
+epilog12:
         MOVEQ     #$C,D0                        ; bytes of arguments
-        BRA.W     teStdExit
+        BRA.W     StdExit_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
 ; TEKey                                                                                     $011E86
@@ -4466,8 +4468,8 @@ teInsertExit:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5755-5860
 ;---------------------------------------------------------------------------------------------------
 TEKey:
-        BSR.W     teStdEntry
-        ; This is an error: .down and HideCaret use this value. With the caret at the end of a line,
+        BSR.W     StdEntry_TEXTEDIT
+        ; This is an error: .downArrow and HideCaret use this value. With the caret at the end of a line,
         ; the up and down arrows start from the next line. The down arrow then goes 2 lines down.
         ; The caret at the end of the line stays on the screen.
         ST        teLftCaret(A3)
@@ -4480,21 +4482,21 @@ TEKey:
         MOVEQ     #downArrowChar,D0
         SUB.B     D1,D0
         BLT.S     TEKey.other                   ; not an arrow key
-        BEQ.S     TEKey.down                    ; $1F: down
+        BEQ.S     TEKey.downArrow               ; $1F: down
         SUBQ.B    #1,D0
-        BEQ.S     TEKey.up                      ; $1E: up
+        BEQ.S     TEKey.upArrow                 ; $1E: up
         SUBQ.B    #1,D0
-        BEQ.S     TEKey.right                   ; $1D: right
+        BEQ.S     TEKey.rightArrow              ; $1D: right
         SUBQ.B    #1,D0
-        BEQ.S     TEKey.left                    ; $1C: left
+        BEQ.S     TEKey.leftArrow               ; $1C: left
 TEKey.other:
-        BRA.S     TEKey.insert                  ; also the other control characters
-TEKey.up:
+        BRA.S     TEKey.PasteChar               ; also the other control characters
+TEKey.upArrow:
         MOVEQ     #-1,D2                        ; -1 = up
         ; Up and down have the effect of a click above or below the caret. The distance is the
         ; height of the line of the caret. For the up arrow this is incorrect if the heights are
         ; different. From a high line, the caret can go above more than one low line.
-TEKey.down:
+TEKey.downArrow:
         MOVE.W    D2,-(SP)
         MOVE.W    teSelStart(A3),D3
         MOVE.W    D3,D4
@@ -4507,44 +4509,44 @@ TEKey.down:
         ADD.W     D2,teSelPoint(A3)             ; the vertical coordinate
         BSR.W     DoFind                        ; D6 = the offset at that point
         ST        teLftCaret(A3)
-        BRA.S     TEKey.moveTo
-TEKey.right:
+        BRA.S     TEKey.leftRight
+TEKey.rightArrow:
         MOVE.W    teSelEnd(A3),D6
         ADDQ.W    #1,D6
-        BRA.S     TEKey.moveTo
-TEKey.left:
+        BRA.S     TEKey.leftRight
+TEKey.leftArrow:
         MOVE.W    teSelStart(A3),D6
-        BEQ.S     TEKey.moveTo                  ; at the start of the text: no move
+        BEQ.S     TEKey.leftRight               ; at the start of the text: no move
         SUBQ.W    #1,D6
-TEKey.moveTo:
+TEKey.leftRight:
         EXT.L     D6                            ; start and end are the same offset
         MOVE.L    D6,-(SP)
         MOVE.L    D6,-(SP)
         MOVE.L    A4,-(SP)
         _TESetSelect                            ; also scrolls to the selection, if TEAutoView permits it
         BSR.W     DrawCaret                     ; show the caret before the next TEIdle, also in a record that is not active
-        BRA.S     teKeyExit
-TEKey.insert:
+        BRA.S     epilog6
+TEKey.PasteChar:
         MOVE.L    A2,D6
         ADDQ.W    #1,D6                         ; D6 = address of the character: the low byte of the argument
         MOVEQ     #1,D5                         ; length 1
         MOVEQ     #0,D7                         ; 0: do not use the 'styl' data of the scrap
-        BSR.W     ReplaceSelText                ; replaces the selection
-        BRA.S     teKeyExit
+        BSR.W     PasteGuts                     ; replaces the selection
+        BRA.S     epilog6
 TEKey.backspace:
         MOVE.W    teSelStart(A3),D0
         CMP.W     teSelEnd(A3),D0
-        BNE.S     TEKey.delete                  ; not empty: remove the selection
+        BNE.S     TEKey.cutit                   ; not empty: remove the selection
         TST.W     D0
-        BEQ.S     teKeyExit                     ; at the start of the text: no operation
+        BEQ.S     epilog6                       ; at the start of the text: no operation
         BSR.W     HideCaret                     ; removes the caret
         SUBQ.W    #1,teSelStart(A3)             ; select the character before the caret
-TEKey.delete:
+TEKey.cutit:
         MOVE.L    A4,-(SP)
         _TEDelete
-teKeyExit:
+epilog6:
         MOVEQ     #6,D0                         ; bytes of arguments
-        BRA.W     teStdExit
+        BRA.W     StdExit_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
 ; ExtendStyle                                                                               $011F2A
@@ -4618,9 +4620,9 @@ FindLineHite:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5947-5952
 ;---------------------------------------------------------------------------------------------------
 TESetJust:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         MOVE.W    (A2),teJust(A3)
-        BRA.S     teKeyExit
+        BRA.S     epilog6
 
 ;---------------------------------------------------------------------------------------------------
 ; Refresh                                                                                   $011F7A
@@ -4643,7 +4645,7 @@ Refresh:
         BSR.W     DoText
         BSR.W     HiLite                        ; highlight
         TST.B     teCarOn(A3)                   ; did the screen have the caret?
-        BEQ.S     teReturn
+        BEQ.S     handyReturn
         BRA.W     ForceCaret                    ; draws it again
 
 ;---------------------------------------------------------------------------------------------------
@@ -4660,16 +4662,16 @@ Refresh:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:5988-5998
 ;---------------------------------------------------------------------------------------------------
 TEScroll:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         ; This clears teCarAct, and only Scroll sets it again. If both distances are 0, Scroll
         ; returns immediately. Then the caret is gone until the next call that shows it. Apple
         ; corrected this later.
         BSR.W     HideCaret                     ; removes the caret
         MOVE.L    (A2)+,D3                      ; D3 = vertical and horizontal distance
         BSR.S     Scroll
-teScrollExit:
+epilog8:
         MOVEQ     #8,D0                         ; bytes of arguments
-        BRA.W     teStdExit
+        BRA.W     StdExit_TEXTEDIT
 
 ;---------------------------------------------------------------------------------------------------
 ; Scroll                                                                                    $011FA8
@@ -4686,7 +4688,7 @@ teScrollExit:
 ;---------------------------------------------------------------------------------------------------
 Scroll:
         TST.L     D3
-        BEQ.S     teReturn                      ; no move
+        BEQ.S     handyReturn                   ; no move
         PEA       (A3)                          ; teDestRect
         MOVE.L    D3,-(SP)
         _OffsetRect
@@ -4705,7 +4707,7 @@ Scroll:
         BSR.S     Refresh
         MOVE.L    A2,-(SP)
         _DisposRgn
-teReturn:
+handyReturn:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -4745,10 +4747,10 @@ ActCaret.done:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:6059-6127
 ;---------------------------------------------------------------------------------------------------
 TEPinScroll:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         BSR.W     HideCaret                     ; removes the caret
         MOVE.W    (A2),D0                       ; D0 = vertical distance
-        BPL.S     TEPinScroll.down              ; the text goes down
+        BPL.S     TEPinScroll.PinTop            ; the text goes down
         ; The text goes up. Find the bottom of the text. If the text ends with a return, there is
         ; one more line, which is empty.
         MOVE.W    teNLines(A3),D1
@@ -4769,44 +4771,44 @@ TEPinScroll.lines:
         SUB.W     teViewRect+bottom(A3),D1      ; D1 = the height that is below the view
         BLE.S     TEPinScroll.subtract          ; nothing is below: no scroll
         ADD.W     D1,D0
-        BPL.S     TEPinScroll.horizontal        ; sufficient text: keep the distance
+        BPL.S     TEPinScroll.pinH              ; sufficient text: keep the distance
         ; This is a bug: D0 is negative here, and it is the part of the distance that is too much.
         ; The code must subtract it. With ADD, the scroll goes farther than without the limit.
         ; Example: 5 pixels are below and the distance is -12. The result is -19, not -5. Apple
         ; corrected the vertical part later.
         ADD.W     D0,(A2)                       ; incorrect
-        BRA.S     TEPinScroll.horizontal
-TEPinScroll.down:
+        BRA.S     TEPinScroll.pinH
+TEPinScroll.PinTop:
         MOVE.W    (A3),D1                       ; teDestRect+top
         SUB.W     teViewRect(A3),D1
         BPL.S     TEPinScroll.subtract          ; the first line is at the top or below it: no scroll
         ADD.W     D1,D0
-        BMI.S     TEPinScroll.horizontal        ; it stays above the top: keep the distance
+        BMI.S     TEPinScroll.pinH              ; it stays above the top: keep the distance
 TEPinScroll.subtract:
         SUB.W     D0,(A2)                       ; remove the part that is too much, or all
-TEPinScroll.horizontal:
+TEPinScroll.pinH:
         MOVE.W    h(A2),D0                      ; horizontal distance
         BPL.S     TEPinScroll.toRight           ; the text goes to the right
         MOVE.W    teDestRect+right(A3),D1
         SUB.W     teViewRect+right(A3),D1       ; D1 = the width that is outside the view
         BLE.S     TEPinScroll.subtractH         ; nothing: no scroll
         ADD.W     D1,D0
-        BPL.S     TEPinScroll.scroll            ; sufficient: keep the distance
+        BPL.S     TEPinScroll.pinDone           ; sufficient: keep the distance
         ADD.W     D0,h(A2)                      ; the same bug. TextEdit.a:13184-13185 corrects it
-        BRA.S     TEPinScroll.scroll
+        BRA.S     TEPinScroll.pinDone
 TEPinScroll.toRight:
         MOVE.W    teDestRect+left(A3),D1
         SUB.W     teViewRect+left(A3),D1
         BPL.S     TEPinScroll.subtractH         ; the left edge is in the view: no scroll
         ADD.W     D1,D0
-        BMI.S     TEPinScroll.scroll            ; it stays outside: keep the distance
+        BMI.S     TEPinScroll.pinDone           ; it stays outside: keep the distance
 TEPinScroll.subtractH:
         SUB.W     D0,h(A2)
-TEPinScroll.scroll:
+TEPinScroll.pinDone:
         MOVE.L    (A2)+,D3                      ; D3 = both distances, with the limits
         BSR.W     Scroll
         BSR.W     ActCaret                      ; necessary if both are 0: then Scroll does nothing
-        BRA.W     teScrollExit
+        BRA.W     epilog8
 
 ;---------------------------------------------------------------------------------------------------
 ; TESelView                                                                                 $01207A
@@ -4820,9 +4822,9 @@ TEPinScroll.scroll:
 ;
 ;---------------------------------------------------------------------------------------------------
 TESelView:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         BSR.S     SelView
-        BRA.W     teExit4
+        BRA.W     epilog4
 
 ;---------------------------------------------------------------------------------------------------
 ; SelView                                                                                   $012084
@@ -4839,7 +4841,7 @@ TESelView:
 ;---------------------------------------------------------------------------------------------------
 SelView:
         BTST      #teFAutoPos,TEFlags(A3)
-        BEQ.S     SelView.done                  ; no automatic scroll
+        BEQ.S     SelView.Exit                  ; no automatic scroll
         BSR.W     SelSort
         MOVE.W    teSelStart(A3),D3
         MOVE.W    D3,D4
@@ -4862,7 +4864,7 @@ SelView:
         MOVE.L    A2,-(SP)
         _PtInRect
         TST.B     (SP)+
-        BNE.S     SelView.done                  ; visible: no scroll
+        BNE.S     SelView.Exit                  ; visible: no scroll
         ; Calculate (bottom right - top left) + top left - caret. The first two steps cancel: the
         ; sum is the bottom right corner again. Apple's comment says that this centers the caret,
         ; but the code does not divide by 2.
@@ -4878,7 +4880,7 @@ SelView:
         _SubPt                                  ; the distance from the caret to the corner
         MOVE.L    A4,-(SP)                      ; the 2 distances on the stack are the first arguments
         _TEPinScroll
-SelView.done:
+SelView.Exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -4893,7 +4895,7 @@ SelView.done:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:6213-6231. The flag is in a different place there.
 ;---------------------------------------------------------------------------------------------------
 TEAutoView:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         TST.B     (A2)+
         BEQ.S     TEAutoView.off
         BSET      #teFAutoPos,TEFlags(A3)
@@ -4901,7 +4903,7 @@ TEAutoView:
 TEAutoView.off:
         BCLR      #teFAutoPos,TEFlags(A3)
 TEAutoView.set:
-        BRA.W     teKeyExit
+        BRA.W     epilog6
 
 ;---------------------------------------------------------------------------------------------------
 ; DefClikProc                                                                               $012102
@@ -4921,7 +4923,7 @@ TEAutoView.set:
 DefClikProc:
         MOVEM.L   D0-A4,-(SP)
         BTST      #teFAutoPos,TEFlags(A3)
-        BEQ.S     DefClikProc.done              ; no automatic scroll
+        BEQ.S     DefClikProc.doneAuto          ; no automatic scroll
         LEA       teViewRect+8(A3),A0
         LEA       TempRect+8,A2
         MOVE.L    -(A0),-(A2)                   ; TempRect = the view rectangle
@@ -4942,32 +4944,32 @@ DefClikProc:
         MOVE.W    teDestRect+bottom(A3),D0
 DefClikProc.find:
         BSR.W     PtToLine                      ; D0 = line number
-        BGE.S     DefClikProc.done              ; below the last line
+        BGE.S     DefClikProc.doneAuto          ; below the last line
         BSR.W     GetHite                       ; D1 = its height
 DefClikProc.compare:
         CMP.W     (A2)+,D6                      ; top
-        BLT.S     DefClikProc.above             ; above the view: the text goes down
+        BLT.S     DefClikProc.scrollUp          ; above the view: the text goes down
         CMP.W     (A2)+,D7                      ; left
-        BLT.S     DefClikProc.toLeft
+        BLT.S     DefClikProc.scrollLeft
         CMP.W     (A2)+,D6                      ; bottom
-        BGT.S     DefClikProc.below
+        BGT.S     DefClikProc.scrollDown
         CMP.W     (A2)+,D7                      ; right
-        BGT.S     DefClikProc.toRight
+        BGT.S     DefClikProc.scrollRight
         ; MOVEM does not change the condition codes. The caller gets its D0 back and also the NE
         ; from the MOVEQ.
-DefClikProc.done:
+DefClikProc.doneAuto:
         MOVEQ     #1,D0
         MOVEM.L   (SP)+,D0-A4
         RTS
-DefClikProc.below:
+DefClikProc.scrollDown:
         NEG.W     D1                            ; the text goes up
-DefClikProc.above:
-        BRA.S     DefClikProc.scroll
-DefClikProc.toRight:
+DefClikProc.scrollUp:
+        BRA.S     DefClikProc.scrollEm
+DefClikProc.scrollRight:
         NEG.W     D1                            ; the text goes to the left
-DefClikProc.toLeft:
+DefClikProc.scrollLeft:
         EXG       D4,D1                         ; the distance is horizontal, the vertical distance is 0
-DefClikProc.scroll:
+DefClikProc.scrollEm:
         MOVE.W    D4,-(SP)                      ; horizontal
         MOVE.W    D1,-(SP)                      ; vertical
         ; A bug: this is the frame of the trap only if TEClick calls the routine directly. A click
@@ -4975,7 +4977,7 @@ DefClikProc.scroll:
         ;        long is not the handle, but _TEPinScroll uses it as the handle.
         MOVE.L    inHandle(A6),-(SP)            ; the TextEdit handle
         _TEPinScroll
-        BRA.S     DefClikProc.done
+        BRA.S     DefClikProc.doneAuto
 
 ;---------------------------------------------------------------------------------------------------
 ; GetCurStyle                                                                               $01216E
@@ -5132,40 +5134,40 @@ iTESetStyle:
         ; Apple: Toolbox/TextEdit/StyledTextEdit.a:6633-6667. The later SetRsrved, with the style
         ;        for an empty selection, is not in this ROM.
         TST.W     teSize(A3)
-        BPL.S     RecalStStarts.exitSet         ; no StyleRuns: no operation
+        BPL.S     RecalStStarts.DontSet         ; no StyleRuns: no operation
         MOVE.W    (A2)+,D0
         ANDI.W    #$FF00,D0                     ; a Boolean is in the high byte of the word
         BNE.S     RecalStStarts.drawSet
-        BSR.S     SetStyleGuts                  ; redraw is false: only change the style
-        BRA.S     RecalStStarts.exitSet
+        BSR.S     SetGuts_TEXTEDIT              ; redraw is false: only change the style
+        BRA.S     RecalStStarts.DontSet
 RecalStStarts.drawSet:
         MOVE.L    A2,-(SP)                      ; a procedure in teCarHook can change A2
         BSR.W     HideCaret                     ; removes the caret
         BSR.W     HiLite                        ; removes the highlight
         MOVEA.L   (SP)+,A2
-        BSR.S     SetStyleGuts
+        BSR.S     SetGuts_TEXTEDIT
         MOVEQ     #0,D7                         ; the text length does not change
         BSR.W     RecalDraw                     ; calculates teLines, and draws
         BSR.W     ShowCaret                     ; shows the caret again
         BSR.W     HiLite                        ; shows the highlight again
         BSR.W     SelView                       ; scrolls to the selection, if TEAutoView permits it
-RecalStStarts.exitSet:
+RecalStStarts.DontSet:
         MOVEQ     #$E,D0                        ; bytes of arguments
         BRA.W     StdExit2
 
 ;---------------------------------------------------------------------------------------------------
-; SetStyleGuts                                                                              $012244
+; SetGuts_TEXTEDIT                                                                          $012244
 ;
 ; Does the work of TESetStyle without the screen.
 ;
-; Name:  ours, SetGuts in StyledTextEdit.a:6672
+; Name:  Apple, StyledTextEdit.a:6672 (SetGuts)
 ; In:    A2  the arguments: the address of newStyle, mode.W
 ;        A3  the TextEdit record
 ; Out:   none
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change, but not D2-D7, A2, A4 and A6
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:6672-6714. The mode doToggle is not in this ROM.
 ;---------------------------------------------------------------------------------------------------
-SetStyleGuts:
+SetGuts_TEXTEDIT:
         MOVEM.L   D2-D7/A2/A4/A6,-(SP)
         MOVEA.L   (A2)+,A4
         MOVE.W    (A2)+,D7
@@ -5174,9 +5176,9 @@ SetStyleGuts:
         SUBA.L    A6,A6
         ; A mode above 16 does nothing. Thus addSize must be the only bit in the mode.
         CMPI.W    #addSize,D7
-        BHI.S     SetStyleGuts.done
+        BHI.S     SetGuts_TEXTEDIT.done
         BSR.S     StyleGuts
-SetStyleGuts.done:
+SetGuts_TEXTEDIT.done:
         MOVEM.L   (SP)+,D2-D7/A2/A4/A6
         RTS
 
@@ -5207,14 +5209,14 @@ SetStyleGuts.done:
 ;---------------------------------------------------------------------------------------------------
 StyleGuts:
         TST.W     D7
-        BEQ.W     StyleGuts.done                ; mode 0
+        BEQ.W     StyleGuts.EndStyle            ; mode 0
         BSR.W     SelSort
         MOVE.W    D0,D5                         ; D5 and D4 = end of the selection
         MOVE.W    D0,D4
         SWAP      D0
         MOVE.W    D0,D3                         ; D3 = start
         SUB.W     D3,D5
-        BEQ.W     StyleGuts.done                ; empty
+        BEQ.W     StyleGuts.EndStyle            ; empty
         ; Put all the data in registers, because A4 gets a different use below. Some registers have
         ; 2 values, the high word first.
         ; D2 = number of StyleRuns. D3 = start and end of the selection. D4 = face and font. D5 =
@@ -5242,12 +5244,12 @@ StyleGuts:
         MOVEA.L   A0,A2
         MOVEA.L   teStylesH(A3),A0
         _HLock
-StyleGuts.nextRun:
+StyleGuts.styleLoop:
         MOVE.W    styleIndex(A2),D0
         BSR.W     GetStyle                      ; A0 = its STElement
         BSR.W     CheckMatch                    ; D0 = 0 if TEReplaceStyle looks for a different style
         TST.W     D0
-        BEQ.W     StyleGuts.skip
+        BEQ.W     StyleGuts.NoMatch
         MOVEQ     #stRecSize,D0
         MOVEA.L   A4,A1                         ; copy it to the temporary STElement
         _BlockMove
@@ -5330,15 +5332,15 @@ StyleGuts.findStyle:
         BSR.W     AddStyle
 StyleGuts.store:
         MOVE.W    D0,styleIndex(A2)
-StyleGuts.skip:
+StyleGuts.NoMatch:
         ADDQ.W    #stStartSize,A2
         SUBQ.W    #1,D2
-        BNE.W     StyleGuts.nextRun
+        BNE.W     StyleGuts.styleLoop
         MOVEA.L   teStylesH(A3),A0
         _HUnlock
         BSR.W     ConcatStyles                  ; 2 adjacent StyleRuns can have the same style now
         ADDA.W    #stRecSize,SP                 ; remove the temporary STElement
-StyleGuts.done:
+StyleGuts.EndStyle:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -5509,36 +5511,36 @@ ConcatStyles.done:
 CheckMatch:
         MOVEQ     #1,D0
         CMPA.W    #0,A6
-        BEQ.S     CheckMatch.done               ; TESetStyle
+        BEQ.S     CheckMatch.exit               ; TESetStyle
         BTST      #fontBit,D7
         BEQ.S     CheckMatch.face
         MOVE.W    (A6),D1                       ; tsFont
         CMP.W     stFont(A0),D1
-        BNE.S     CheckMatch.different
+        BNE.S     CheckMatch.noMatch
 CheckMatch.face:
         BTST      #faceBit,D7
         BEQ.S     CheckMatch.size
         MOVE.W    tsFace(A6),D1
         CMP.W     stFace(A0),D1
-        BNE.S     CheckMatch.different
+        BNE.S     CheckMatch.noMatch
 CheckMatch.size:
         BTST      #sizeBit,D7
         BEQ.S     CheckMatch.color
         MOVE.W    tsSize(A6),D1
         CMP.W     stSize(A0),D1
-        BNE.S     CheckMatch.different
+        BNE.S     CheckMatch.noMatch
 CheckMatch.color:
         BTST      #clrBit,D7
-        BEQ.S     CheckMatch.done
+        BEQ.S     CheckMatch.exit
         MOVE.L    tsColor(A6),D1
         CMP.L     stColor(A0),D1                ; red and green
-        BNE.S     CheckMatch.different
+        BNE.S     CheckMatch.noMatch
         MOVE.W    tsColor+4(A6),D1
         CMP.W     stColor+4(A0),D1              ; blue
-        BEQ.S     CheckMatch.done
-CheckMatch.different:
+        BEQ.S     CheckMatch.exit
+CheckMatch.noMatch:
         MOVEQ     #0,D0
-CheckMatch.done:
+CheckMatch.exit:
         RTS
 iTEReplaceStyle:
         ; TEDispatch, selector 2. Changes the style of those parts of the selection that have a
@@ -5613,13 +5615,13 @@ ReplaceGuts.done:
 ; Apple: Toolbox/TextEdit/StyledTextEdit.a:7363-7374
 ;---------------------------------------------------------------------------------------------------
 TEGetOffset:
-        BSR.W     teStdEntry
+        BSR.W     StdEntry_TEXTEDIT
         MOVE.L    teSelPoint(A3),-(SP)          ; keep the point of the last click
         MOVE.L    (A2)+,teSelPoint(A3)
         BSR.W     DoFind                        ; D6 = the offset at that point
         MOVE.W    D6,(A2)                       ; the result
         MOVE.L    (SP)+,teSelPoint(A3)
-        BRA.W     teScrollExit
+        BRA.W     epilog8
 iGetStylHandle:
         ; TEDispatch, selector 4. Gives the handle of the styles of a record. The handle is not a
         ; copy.
@@ -5681,7 +5683,7 @@ RGBForeColor:
         MOVE.W    (A1)+,D1                      ; blue
         LSL.L     #1,D1
         SWAP      D1                            ; D1 = the number of the color
-        LEA       RGBForeColor.1(PC),A0
+        LEA       RGBForeColor.MapTBL(PC),A0
         MOVEQ     #0,D0
         LSL.W     #1,D1                         ; 2 bytes for each entry. The high word has no effect: the index is a word.
         MOVE.W    0(A0,D1.W),D0
@@ -5691,8 +5693,8 @@ RGBForeColor:
         MOVEA.L   (SP)+,A0
         ADDQ.W    #4,SP                         ; remove the argument
         JMP       (A0)
-RGBForeColor.1:
         ; The colors of the first QuickDraw. The index is 4 * red + 2 * green + blue.
+RGBForeColor.MapTBL:
         DC.W      blackColor                    ; 0: no part is on
         DC.W      blueColor                     ; 1: blue
         DC.W      greenColor                    ; 2: green

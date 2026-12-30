@@ -111,9 +111,9 @@ RgnBlt:
         LSL.W     D4,D0                         ; times the depth
         SUBQ.W    #1,D0
         MOVE.W    D0,-qfBufSize(A6)
-RgnBlt.clearMask:
+RgnBlt.CLRMASK:
         CLR.L     -(SP)                         ; the mask starts with no pixel
-        DBF       D0,RgnBlt.clearMask
+        DBF       D0,RgnBlt.CLRMASK
         MOVE.L    SP,-qfRgnBuf(A6)
         ; The state records of the 3 regions first get the values of a rectangle: no row has a
         ; change.
@@ -131,19 +131,19 @@ RgnBlt.clearMask:
         MOVEA.L   qfRgnA(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)                 ; size 10: a rectangle
-        BEQ.S     RgnBlt.regionB
+        BEQ.S     RgnBlt.ARECT
         ADDQ.W    #2,D5
         LEA       -qfStateA(A6),A1
         BSR.S     INITONE_RgnBlt
-RgnBlt.regionB:
+RgnBlt.ARECT:
         MOVEA.L   qfRgnB(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)                 ; size 10: a rectangle
-        BEQ.S     RgnBlt.regionC
+        BEQ.S     RgnBlt.BRECT
         ADDQ.W    #4,D5
         LEA       -qfStateB(A6),A1
         BSR.S     INITONE_RgnBlt
-RgnBlt.regionC:
+RgnBlt.BRECT:
         MOVEA.L   qfRgnC(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)                 ; size 10: a rectangle
@@ -179,23 +179,23 @@ CRECT_RgnBlt:
         ; mask. Its state record gets the address of the mask, and SeekRgn writes into the mask
         ; directly.
         TST.W     D4
-        BNE.S     INITONE_RgnBlt.getSeek        ; more bits: the mask needs an expansion
+        BNE.S     INITONE_RgnBlt.COK            ; more bits: the mask needs an expansion
         CMPI.W    #2,D5                         ; only the first region?
-        BNE.S     INITONE_RgnBlt.notA
+        BNE.S     INITONE_RgnBlt.AOK
         MOVE.L    D7,scanBuf-qfStateA(A6)
-        BRA.S     INITONE_RgnBlt.getSeek
-INITONE_RgnBlt.notA:
+        BRA.S     INITONE_RgnBlt.COK
+INITONE_RgnBlt.AOK:
         CMPI.W    #4,D5                         ; only the second?
-        BNE.S     INITONE_RgnBlt.notB
+        BNE.S     INITONE_RgnBlt.BOK
         MOVE.L    D7,scanBuf-qfStateB(A6)
-        BRA.S     INITONE_RgnBlt.getSeek
-INITONE_RgnBlt.notB:
+        BRA.S     INITONE_RgnBlt.COK
+INITONE_RgnBlt.BOK:
         CMPI.W    #8,D5                         ; only the third?
-        BNE.S     INITONE_RgnBlt.getSeek        ; 2 or 3 regions: each keeps its buffer
+        BNE.S     INITONE_RgnBlt.COK            ; 2 or 3 regions: each keeps its buffer
         MOVE.L    D7,scanBuf-qfStateC(A6)
         ; GETSEEK selects the routine that makes the mask, by the regions and by the depth, and puts
         ; it in qfSeekMask.
-INITONE_RgnBlt.getSeek:
+INITONE_RgnBlt.COK:
         MOVE.W    D4,-(SP)                      ; the depth as a shift count
         JSR       ([$1A34.W,ZA0,ZA0.W])         ; trap $AB0D: GETSEEK
         ; Prepare for the usual direction: down, and to the right.
@@ -208,15 +208,15 @@ INITONE_RgnBlt.getSeek:
         MOVE.W    -qfLocMode(A6),D2
         MOVE.W    D2,D1                         ; the mode for the test of the pattern bit
         CMPI.W    #$20,D2
-        BCS.S     INITONE_RgnBlt.oldMode        ; an old mode
+        BCS.S     INITONE_RgnBlt.doOldWay       ; an old mode
         CMPI.W    #$40,D2
-        BCC.W     INITONE_RgnBlt.return
+        BCC.W     INITONE_RgnBlt.DONE
         CMPI.W    #$30,D2
         BLT.S     INITONE_RgnBlt.newMode        ; an arithmetic mode
         CMPI.W    #$32,D2
         BEQ.S     INITONE_RgnBlt.newMode        ; highlight through a source
         CMPI.W    #$3A,D2                       ; highlight through a pattern?
-        BNE.W     INITONE_RgnBlt.return
+        BNE.W     INITONE_RgnBlt.DONE
         ; Highlight with a solid pattern has its own fast loop. A program gets it for example with
         ; InvertRect when the highlight bit is clear.
         TST.W     -qfPatRow(A6)
@@ -235,28 +235,28 @@ INITONE_RgnBlt.nextPatRow:
         BFEXTU    -qfHilitColor(A6){0:D7},D3    ; D3 = one highlight pixel
         BFEXTU    -qfTransColor(A6){0:D7},D6    ; D6 = one background pixel
         CLR.W     -qfPatRow(A6)                 ; the loop uses no pattern
-        BRA.W     INITONE_RgnBlt.dest
+        BRA.W     INITONE_RgnBlt.GETDST
         ; Arithmetic modes. The table has 4 bytes for each loop. D2 becomes 2 * (mode AND 7) + $18,
         ; and $2C for highlight. The index register has the scale 2.
 INITONE_RgnBlt.newMode:
         ANDI.W    #$37,D2                       ; removes the pattern bit
         BCLR      #4,D2                         ; highlight?
-        BEQ.S     INITONE_RgnBlt.times2
+        BEQ.S     INITONE_RgnBlt.noHilite
         ADDQ.W    #8,D2                         ; past the 8 arithmetic loops
-INITONE_RgnBlt.times2:
-        ADD.W     D2,D2
+INITONE_RgnBlt.noHilite:
+        ADD.W     D2,D2                         ; 2 * the number of the loop
         SUBI.W    #$28,D2
         BRA.S     INITONE_RgnBlt.getCase
         ; Old modes. D2 becomes 0 to 6 for a source, 8 to $E for a small pattern, and $10 to $16 for
         ; a large one, in steps of 2. qfInvert or PatExpand inverts, thus this code removes bit 2 of
         ; the mode.
-INITONE_RgnBlt.oldMode:
+INITONE_RgnBlt.doOldWay:
         ANDI.W    #$B,D2
         MOVEQ     #3,D0
         AND.W     D2,D0
         ADD.W     D0,D2
         CMPI.W    #8,D2
-        BGE.S     INITONE_RgnBlt.isPattern      ; a pattern
+        BGE.S     INITONE_RgnBlt.checkBigPat    ; a pattern
         CMPI.W    #4,D2
         BEQ.S     INITONE_RgnBlt.getCase        ; XOR has no colors
         ; Black on white, foreground -1 and background 0, has simple loops without colors. ColorMap
@@ -266,8 +266,8 @@ INITONE_RgnBlt.oldMode:
         OR.L      -qfBColor(A6),D0              ; and the background is white
         BEQ.S     INITONE_RgnBlt.getCase        ; yes: the simple loops
         ADDI.W    #$28,D2                       ; the loops RCMASK0, RCMASK1 and RCMASK3: $28, $2A, $2E
-INITONE_RgnBlt.isPattern:
-        TST.W     -qfPatRow(A6)
+INITONE_RgnBlt.checkBigPat:
+        TST.W     -qfPatRow(A6)                 ; is it a large pattern?
         BEQ.S     INITONE_RgnBlt.getCase
         ADDQ.W    #8,D2                         ; the loops for a large pattern
 INITONE_RgnBlt.getCase:
@@ -275,7 +275,7 @@ INITONE_RgnBlt.getCase:
         MOVE.L    0(A0,D2.W*2),-qfModeCase(A6)
         MOVE.L    -qfInvert(A6),D7              ; for the source modes
         BTST      #3,D1                         ; a pattern?
-        BEQ.S     INITONE_RgnBlt.source         ; no, a source
+        BEQ.S     INITONE_RgnBlt.USESRC         ; no, a source
         ; Large pattern: D6 = the byte offset of the pattern row for the top of the area. The rows
         ; align to the coordinates of the port.
         MOVE.W    -qfPatRow(A6),D1
@@ -291,38 +291,38 @@ INITONE_RgnBlt.getCase:
         MOVEA.L   -qfExPat(A6),A0
         MOVE.L    A0,-qfSrcAddr(A6)
         MOVE.W    -qfPatHMask(A6),D7            ; the loops wrap with it at the end of a pattern row
-        BRA.W     INITONE_RgnBlt.dest
+        BRA.W     INITONE_RgnBlt.GETDST
         ; Small pattern: 16 rows of one long word each. D7 = the row, D6 = its 32 bits.
 INITONE_RgnBlt.smallPat:
         MOVEQ     #$F,D7
         AND.W     top-qfMinRect(A6),D7          ; vertical coordinate modulo 16
         MOVE.L    ([-qfExPat.W,A6],D7.W*4),D6
-        BRA.W     INITONE_RgnBlt.dest
+        BRA.W     INITONE_RgnBlt.GETDST
         ; Source: if source and destination are in the same bitmap, they can overlap. Find a
         ;         direction that reads each long word before it writes there.
-INITONE_RgnBlt.source:
+INITONE_RgnBlt.USESRC:
         MOVEA.L   qfSrcRect(A6),A2
         LEA       -qfSrcPix(A6),A4
         MOVE.L    baseAddr(A4),D0
         CMP.L     baseAddr(A5),D0               ; the same baseAddr?
-        BNE.S     INITONE_RgnBlt.srcShift       ; no: no overlap
+        BNE.S     INITONE_RgnBlt.SRCOK          ; no: no overlap
         MOVE.W    top(A3),D0
         SUB.W     bounds+top(A5),D0             ; destination top, counted from the first row of the bitmap
         MOVE.W    top(A2),D1
         SUB.W     bounds+top(A4),D1             ; the same for the source
         SUB.W     D1,D0
-        BLT.S     INITONE_RgnBlt.srcShift       ; the copy moves up: down is the correct direction
-        BGT.S     INITONE_RgnBlt.upward         ; the copy moves down
+        BLT.S     INITONE_RgnBlt.SRCOK          ; the copy moves up: down is the correct direction
+        BGT.S     INITONE_RgnBlt.UPSIDE         ; the copy moves down
         MOVE.W    left(A3),D0
         SUB.W     bounds+left(A5),D0
         MOVE.W    left(A2),D1
         SUB.W     bounds+left(A4),D1
         SUB.W     D1,D0
-        BLE.S     INITONE_RgnBlt.srcShift       ; the copy moves left or not at all: correct
+        BLE.S     INITONE_RgnBlt.SRCOK          ; the copy moves left or not at all: correct
         NEG.W     -qfHBump(A6)                  ; the copy moves right: start each row at its right end
-        BRA.S     INITONE_RgnBlt.srcShift
+        BRA.S     INITONE_RgnBlt.SRCOK
         ; The copy moves down: start with the last row and go up.
-INITONE_RgnBlt.upward:
+INITONE_RgnBlt.UPSIDE:
         NEG.W     -qfVBump(A6)
         NEG.L     -qfSrcRow(A6)
         NEG.L     -qfDstRow(A6)
@@ -333,7 +333,7 @@ INITONE_RgnBlt.upward:
         ; D6 = the horizontal distance from source to destination modulo 32, as a negative number of
         ; bits. The loops read with BFEXTU at this offset: it gives 32 bits that start at any bit,
         ; thus they have no shift.
-INITONE_RgnBlt.srcShift:
+INITONE_RgnBlt.SRCOK:
         MOVE.W    left(A3),D6
         SUB.W     bounds+left(A5),D6
         EXT.L     D6
@@ -369,7 +369,7 @@ INITONE_RgnBlt.srcShift:
         MOVE.L    A0,-qfSrcAddr(A6)
         ; Calculate the address of the first destination long word. It is at the boundary where the
         ; mask starts.
-INITONE_RgnBlt.dest:
+INITONE_RgnBlt.GETDST:
         MOVE.W    -qfFirstV(A6),D0
         SUB.W     bounds+top(A5),D0
         MOVE.W    pmRowBytes(A5),D1
@@ -387,46 +387,46 @@ INITONE_RgnBlt.dest:
         ADD.L     A0,D0
         MOVE.L    D0,-qfDstAddr(A6)
         TST.W     -qfPatRow(A6)
-        BEQ.S     INITONE_RgnBlt.direction      ; no large pattern
+        BEQ.S     INITONE_RgnBlt.NOTBIGPAT      ; no large pattern
         ; Large pattern: the start column in the pattern is the column in the bitmap, modulo the
         ; width.
         AND.W     D7,D1
         MOVE.W    D1,-qfPatHPos(A6)             ; for each new row
         MOVE.W    D1,D6
         SWAP      D6                            ; high word = column, low word = row, both in bytes
-INITONE_RgnBlt.direction:
-        MOVE.W    -qfLocMode(A6),D2
+INITONE_RgnBlt.NOTBIGPAT:
+        MOVE.W    -qfLocMode(A6),D2             ; the mode selects the loop
         MOVE.L    -qfHilitColor(A6),D4          ; for the fast highlight loop
         MOVE.L    -qfTransColor(A6),D5
         CMPI.W    #$10,D2
-        BEQ.S     INITONE_RgnBlt.setVert        ; it goes only to the right
+        BEQ.S     INITONE_RgnBlt.skipBump       ; it goes only to the right
         ; To the left: each pointer starts at the last long word of its row.
         TST.W     -qfHBump(A6)
-        BPL.S     INITONE_RgnBlt.loadRegs       ; to the right
+        BPL.S     INITONE_RgnBlt.HBUMPOK        ; to the right
         MOVE.W    -qfBufSize(A6),D0             ; long words - 1
         EXT.L     D0
         LSL.L     #2,D0
         ADD.L     D0,-qfDstAddr(A6)
         ADD.L     D0,-qfRgnAddr(A6)
         ADD.L     D0,-qfSrcAddr(A6)
-INITONE_RgnBlt.loadRegs:
+INITONE_RgnBlt.HBUMPOK:
         MOVE.W    -qfHBump(A6),D3               ; 4 or -4, for the loops
         ; From here on, D5 is the background of the drawing (qfBColor), and not that of the port
         ; (qfTransColor). RTRANSPARENT uses this value.
         MOVE.L    -qfFColor(A6),D4
         MOVE.L    -qfBColor(A6),D5
-INITONE_RgnBlt.setVert:
-        MOVE.W    -qfFirstV(A6),-qfVert(A6)
+INITONE_RgnBlt.skipBump:
+        MOVE.W    -qfFirstV(A6),-qfVert(A6)     ; the first row
         ; The arithmetic and highlight loops draw one pixel at a time, with bit fields. Their values
         ; are bit offsets from A3, A4 and A5, and not steps of 4 bytes.
         BTST      #5,D2                         ; an arithmetic or highlight mode?
-        BEQ.W     INITONE_RgnBlt.nextRow        ; no
+        BEQ.W     INITONE_RgnBlt.NXTMASK        ; no
         MOVEQ     #0,D1
         MOVE.W    pixelSize-qfDstPix(A6),D1     ; D1 = bits in a pixel
         BTST      #3,D2                         ; with a pattern?
-        BEQ.S     INITONE_RgnBlt.fromSource
+        BEQ.S     INITONE_RgnBlt.newSource
         TST.W     -qfPatRow(A6)
-        BEQ.S     INITONE_RgnBlt.smallPat2
+        BEQ.S     INITONE_RgnBlt.smallPattern
         MOVE.B    #1,-qfEndSwitch(A6)           ; a large pattern
         MOVE.W    D6,-qfPatPos(A6)              ; the row, as a byte offset
         MOVEA.L   -qfSrcAddr(A6),A0
@@ -444,8 +444,8 @@ INITONE_RgnBlt.setVert:
         SUBQ.W    #1,D0
         AND.W     D3,D0
         MOVE.W    D0,-qfPatHMask(A6)
-        BRA.S     INITONE_RgnBlt.pixelRegs
-INITONE_RgnBlt.smallPat2:
+        BRA.S     INITONE_RgnBlt.skipMaskSetup
+INITONE_RgnBlt.smallPattern:
         CLR.B     -qfEndSwitch(A6)              ; a small pattern
         LEA       ([-qfExPat.W,A6],D7.W*4),A3   ; address of its row
         MOVE.L    A3,-qfSrcAddr(A6)
@@ -453,23 +453,23 @@ INITONE_RgnBlt.smallPat2:
         MOVEQ     #0,D6
         MOVE.L    D6,-qfPatOffset(A6)
         MOVE.W    #$1F,-qfPatHMask(A6)          ; offsets go from 0 to 31 bits in the row
-        BRA.S     INITONE_RgnBlt.pixelRegs
-INITONE_RgnBlt.fromSource:
+        BRA.S     INITONE_RgnBlt.skipMaskSetup
+INITONE_RgnBlt.newSource:
         ST        -qfEndSwitch(A6)              ; a source
         MOVE.L    D6,-qfPatOffset(A6)           ; the distance, 0 to -31 bits
         MOVE.W    #-1,-qfPatHMask(A6)           ; no limit for the offset
-INITONE_RgnBlt.pixelRegs:
+INITONE_RgnBlt.skipMaskSetup:
         MOVE.W    D1,D7                         ; D7 = bits in a pixel
         ANDI.W    #$37,D2
         CMPI.W    #$24,D2                       ; transparent keeps the background in D5
-        BEQ.S     INITONE_RgnBlt.isHilite
+        BEQ.S     INITONE_RgnBlt.skipColorTable
         MOVE.W    -qfInvSize(A6),D5             ; for the index into the inverse table
-INITONE_RgnBlt.isHilite:
+INITONE_RgnBlt.skipColorTable:
         CMPI.W    #$32,D2                       ; highlight?
-        BNE.S     INITONE_RgnBlt.pixPerLong
+        BNE.S     INITONE_RgnBlt.notHilite
         BFEXTU    -qfHilitColor(A6){0:D7},D5    ; D5 = one highlight pixel
-INITONE_RgnBlt.pixPerLong:
-        MOVEQ     #$20,D0
+INITONE_RgnBlt.notHilite:
+        MOVEQ     #$20,D0                       ; pixels in a long word
         DIVU.W    D7,D0
         MOVE.W    D0,-qfPixInLong(A6)
         MOVE.W    D0,D2
@@ -477,7 +477,7 @@ INITONE_RgnBlt.pixPerLong:
         MOVE.L    D7,D3                         ; D3 = the step to the next pixel
         MOVEQ     #$20,D1
         TST.W     -qfHBump(A6)
-        BPL.S     INITONE_RgnBlt.saveSteps
+        BPL.S     INITONE_RgnBlt.bumpOK
         ; A fault. To the left, the first offset has to be 32 minus the bits in a pixel, but D0 has
         ; the pixels in a long word. The result is wrong at each depth: 16 and not 30 for 2 bits, 24
         ; and not 28 for 4 bits, 28 and not 24 for 8 bits.
@@ -489,7 +489,7 @@ INITONE_RgnBlt.pixPerLong:
         MOVEQ     #$20,D4
         SUB.W     D0,D4
         ADD.L     D4,D6                         ; the source offset starts at the same place
-INITONE_RgnBlt.saveSteps:
+INITONE_RgnBlt.bumpOK:
         MOVE.W    D4,-qfDestPixOff(A6)
         MOVE.W    D1,-qfLongBump(A6)
         MOVE.W    -qfBufSize(A6),D0
@@ -499,7 +499,7 @@ INITONE_RgnBlt.saveSteps:
         MOVE.W    D0,-qfBufSize(A6)
         ; Draw one row: make the mask for it, load the pointers, and jump to the loop of the mode.
         ; The loop goes back to one of the 5 entries below.
-INITONE_RgnBlt.nextRow:
+INITONE_RgnBlt.NXTMASK:
         JSR       ([-qfSeekMask.W,A6,ZA0.W])    ; the mask for row qfVert
         MOVEA.L   -qfSrcAddr(A6),A3
         MOVEA.L   -qfDstAddr(A6),A5             ; A5 is not the globals until StretchBits gets it back
@@ -532,16 +532,16 @@ BUMPV_RgnBlt:
         ADD.W     -qfVBump(A6),D0               ; up or down
         MOVE.W    D0,-qfVert(A6)
         CMP.W     -qfLastV(A6),D0
-        BNE.S     INITONE_RgnBlt.nextRow
-INITONE_RgnBlt.return:
+        BNE.S     INITONE_RgnBlt.NXTMASK
+INITONE_RgnBlt.DONE:
         MOVEA.L   -qfSaveStk2(A6),SP            ; removes the mask and the buffers of the regions
         RTS
 NXTNEWSRC_RgnBlt:
         ; The arithmetic modes and RSLOWHILITE come here after each row. They changed D4 and D6.
-        MOVE.W    -qfDestPixOff(A6),D4           ; only the low word: a fault if the loop goes to the left
+        MOVE.W    -qfDestPixOff(A6),D4          ; only the low word: a fault if the loop goes to the left
         MOVE.L    -qfPatOffset(A6),D6           ; D6 does not get its first offset again: a fault if the loop goes to the left
         TST.B     -qfEndSwitch(A6)
-        BEQ.S     INITONE_RgnBlt.smallPatRow    ; a small pattern
+        BEQ.S     INITONE_RgnBlt.nxtNewPat      ; a small pattern
         BMI.S     NEXTSRC_RgnBlt                ; a source
         MOVE.W    -qfPatPos(A6),D0
         SUBA.W    D0,A3                         ; back to the first row of the pattern
@@ -549,14 +549,14 @@ NXTNEWSRC_RgnBlt:
         AND.W     -qfPatVMask(A6),D0            ; after the last row comes the first
         ADDA.W    D0,A3
         MOVE.W    D0,-qfPatPos(A6)
-        BRA.S     INITONE_RgnBlt.savePat
-INITONE_RgnBlt.smallPatRow:
-        MOVE.W    -qfPatPos(A6),D0
+        BRA.S     INITONE_RgnBlt.saveSrcAddr
+INITONE_RgnBlt.nxtNewPat:
+        MOVE.W    -qfPatPos(A6),D0              ; the next row of a small pattern
         ADDQ.W    #1,D0
         ANDI.W    #$F,D0                        ; after row 15 comes row 0
         LEA       ([-qfExPat.W,A6],D0.W*4),A3
         MOVE.W    D0,-qfPatPos(A6)
-INITONE_RgnBlt.savePat:
+INITONE_RgnBlt.saveSrcAddr:
         MOVE.L    A3,-qfSrcAddr(A6)
         BRA.S     BUMPV_RgnBlt
 
@@ -988,7 +988,7 @@ RXMASK11.nextLong:
 RADDOVER:
         MOVEA.L   -qfColorTable(A6),A0          ; red of color 0. Each entry of the table has 8 bytes
         MOVE.W    -qfPatHMask(A6),D1
-RADDOVER.nextPixel:
+RADDOVER.loopTop:
         AND.W     D1,D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RADDOVER.skip                 ; the mask is 0: keep this pixel
@@ -1011,7 +1011,7 @@ RADDOVER.nextPixel:
 RADDOVER.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RADDOVER.nextPixel
+        DBF       D2,RADDOVER.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
 ;---------------------------------------------------------------------------------------------------
@@ -1027,7 +1027,7 @@ RADDOVER.skip:
 ;---------------------------------------------------------------------------------------------------
 RADDPIN:
         MOVEA.L   -qfColorTable(A6),A0
-RADDPIN.nextPixel:
+RADDPIN.loopTop:
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RADDPIN.skip                  ; the mask is 0: keep this pixel
@@ -1036,24 +1036,24 @@ RADDPIN.nextPixel:
         BFEXTU    (A5){D4:D7},D0
         LEA       0(A0,D0.W*8),A1               ; A1 = color of the destination pixel
         MOVEQ     #2,D1                         ; 3 parts. qfWeight has them in the opposite order: blue, green, red
-RADDPIN.nextPart:
+RADDPIN.nextColor:
         MOVE.W    (A2)+,D0
         ADD.W     (A1)+,D0
-        BCS.S     RADDPIN.pin                   ; more than 65535
+        BCS.S     RADDPIN.tooBig                ; more than 65535
         CMP.W     (-qfWeight.W,A6,D1.W*2),D0
-        BLS.S     RADDPIN.addPart               ; not more than the limit
-RADDPIN.pin:
+        BLS.S     RADDPIN.notTooBig             ; not more than the limit
+RADDPIN.tooBig:
         MOVE.W    (-qfWeight.W,A6,D1.W*2),D0    ; the limit
-RADDPIN.addPart:
+RADDPIN.notTooBig:
         ASL.L     D5,D0                         ; its high bits go into the index
-        DBF       D1,RADDPIN.nextPart
+        DBF       D1,RADDPIN.nextColor
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A5){D4:D7}
 RADDPIN.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RADDPIN.nextPixel
+        DBF       D2,RADDPIN.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
 ;---------------------------------------------------------------------------------------------------
@@ -1070,7 +1070,7 @@ RADDPIN.skip:
 RSUBOVER:
         MOVEA.L   -qfColorTable(A6),A0
         MOVE.W    -qfPatHMask(A6),D1
-RSUBOVER.nextPixel:
+RSUBOVER.loopTop:
         AND.W     D1,D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RSUBOVER.skip                 ; the mask is 0: keep this pixel
@@ -1093,7 +1093,7 @@ RSUBOVER.nextPixel:
 RSUBOVER.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RSUBOVER.nextPixel
+        DBF       D2,RSUBOVER.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
 ;---------------------------------------------------------------------------------------------------
@@ -1110,7 +1110,7 @@ RSUBOVER.skip:
 ;---------------------------------------------------------------------------------------------------
 RSUBPIN:
         MOVEA.L   -qfColorTable(A6),A0
-RSUBPIN.nextPixel:
+RSUBPIN.loopTop:
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RSUBPIN.skip                  ; the mask is 0: keep this pixel
@@ -1119,24 +1119,24 @@ RSUBPIN.nextPixel:
         BFEXTU    (A5){D4:D7},D0
         LEA       0(A0,D0.W*8),A1               ; A1 = color of the destination pixel
         MOVEQ     #2,D1                         ; 3 parts. qfWeight has them in the opposite order: blue, green, red
-RSUBPIN.nextPart:
+RSUBPIN.nextColor:
         MOVE.W    (A1)+,D0
         SUB.W     (A2)+,D0
-        BCS.S     RSUBPIN.pin                   ; less than 0
+        BCS.S     RSUBPIN.tooBig                ; less than 0
         CMP.W     (-qfWeight.W,A6,D1.W*2),D0
-        BCC.S     RSUBPIN.addPart               ; not less than the limit
-RSUBPIN.pin:
+        BCC.S     RSUBPIN.notTooBig             ; not less than the limit
+RSUBPIN.tooBig:
         MOVE.W    (-qfWeight.W,A6,D1.W*2),D0    ; the limit
-RSUBPIN.addPart:
+RSUBPIN.notTooBig:
         ASL.L     D5,D0                         ; its high bits go into the index
-        DBF       D1,RSUBPIN.nextPart
+        DBF       D1,RSUBPIN.nextColor
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A5){D4:D7}
 RSUBPIN.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RSUBPIN.nextPixel
+        DBF       D2,RSUBPIN.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
 ;---------------------------------------------------------------------------------------------------
@@ -1153,7 +1153,7 @@ RSUBPIN.skip:
 RMAX:
         MOVEA.L   -qfColorTable(A6),A0
         MOVE.W    -qfPatHMask(A6),D1
-RMAX.nextPixel:
+RMAX.loopTop:
         AND.W     D1,D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RMAX.skip                     ; the mask is 0: keep this pixel
@@ -1163,31 +1163,31 @@ RMAX.nextPixel:
         LEA       0(A0,D0.W*8),A1               ; A1 = color of the destination pixel
         MOVE.W    (A2)+,D0                      ; red
         CMP.W     (A1),D0
-        BCC.S     RMAX.green
+        BCC.S     RMAX.gotTheMaxRed
         MOVE.W    (A1),D0
-RMAX.green:
-        ADDQ.W    #2,A1
+RMAX.gotTheMaxRed:
+        ADDQ.W    #2,A1                         ; next: green
         ASL.L     D5,D0
         MOVE.W    (A2)+,D0
         CMP.W     (A1),D0
-        BCC.S     RMAX.blue
+        BCC.S     RMAX.gotTheMaxGreen
         MOVE.W    (A1),D0
-RMAX.blue:
-        ADDQ.W    #2,A1
+RMAX.gotTheMaxGreen:
+        ADDQ.W    #2,A1                         ; next: blue
         ASL.L     D5,D0
         MOVE.W    (A2)+,D0
         CMP.W     (A1),D0
-        BCC.S     RMAX.lookup
+        BCC.S     RMAX.gotTheMaxBlue
         MOVE.W    (A1),D0
-RMAX.lookup:
-        ASL.L     D5,D0
+RMAX.gotTheMaxBlue:
+        ASL.L     D5,D0                         ; the 3 parts are complete
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A5){D4:D7}
 RMAX.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RMAX.nextPixel
+        DBF       D2,RMAX.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
 ;---------------------------------------------------------------------------------------------------
@@ -1204,7 +1204,7 @@ RMAX.skip:
 RMIN:
         MOVEA.L   -qfColorTable(A6),A0
         MOVE.W    -qfPatHMask(A6),D1
-RMIN.nextPixel:
+RMIN.loopTop:
         AND.W     D1,D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RMIN.skip                     ; the mask is 0: keep this pixel
@@ -1214,31 +1214,31 @@ RMIN.nextPixel:
         LEA       0(A0,D0.W*8),A1               ; A1 = color of the destination pixel
         MOVE.W    (A2)+,D0                      ; red
         CMP.W     (A1),D0
-        BLS.S     RMIN.green
+        BLS.S     RMIN.gotTheMinRed
         MOVE.W    (A1),D0
-RMIN.green:
-        ADDQ.W    #2,A1
+RMIN.gotTheMinRed:
+        ADDQ.W    #2,A1                         ; next: green
         ASL.L     D5,D0
         MOVE.W    (A2)+,D0
         CMP.W     (A1),D0
-        BLS.S     RMIN.blue
+        BLS.S     RMIN.gotTheMinGreen
         MOVE.W    (A1),D0
-RMIN.blue:
-        ADDQ.W    #2,A1
+RMIN.gotTheMinGreen:
+        ADDQ.W    #2,A1                         ; next: blue
         ASL.L     D5,D0
         MOVE.W    (A2)+,D0
         CMP.W     (A1),D0
-        BLS.S     RMIN.lookup
+        BLS.S     RMIN.gotTheMinBlue
         MOVE.W    (A1),D0
-RMIN.lookup:
-        ASL.L     D5,D0
+RMIN.gotTheMinBlue:
+        ASL.L     D5,D0                         ; the 3 parts are complete
         SWAP      D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A5){D4:D7}
 RMIN.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RMIN.nextPixel
+        DBF       D2,RMIN.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
 ;---------------------------------------------------------------------------------------------------
@@ -1261,7 +1261,7 @@ RMIN.skip:
 ;---------------------------------------------------------------------------------------------------
 RAVG:
         MOVEA.L   D3,A0                         ; the step to the next pixel
-RAVG.nextPixel:
+RAVG.loopTop:
         AND.W     -qfPatHMask(A6),D6
         BFEXTU    (A4){D4:D7},D0
         BEQ.S     RAVG.skip                     ; the mask is 0: keep this pixel
@@ -1273,7 +1273,7 @@ RAVG.nextPixel:
         MOVE.W    -qfInvSize(A6),D3
         ADD.W     D3,D3                         ; red goes to the top of the index: 2 * qfInvSize
         CLR.W     -(SP)                         ; the index
-RAVG.nextPart:
+RAVG.nextColor:
         MOVE.W    (A2)+,D1
         MULU.W    (-qfWeight.W,A6,D0.W*2),D1
         MOVE.W    (A1)+,D5
@@ -1285,14 +1285,14 @@ RAVG.nextPart:
         LSL.W     D3,D1
         OR.W      D1,(SP)
         SUB.W     -qfInvSize(A6),D3             ; 1 * qfInvSize for green, 0 for blue
-        DBF       D0,RAVG.nextPart
+        DBF       D0,RAVG.nextColor
         MOVE.W    (SP)+,D0
         MOVE.B    ([-qfInvColor.W,A6],D0.W,iTTable.W),D0 ; the inverse color table
         BFINS     D0,(A5){D4:D7}
 RAVG.skip:
         ADD.L     A0,D6
         ADD.L     A0,D4
-        DBF       D2,RAVG.nextPixel
+        DBF       D2,RAVG.loopTop
         MOVE.L    A0,D3
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 
@@ -1439,7 +1439,7 @@ RTRANSPARENT:
         MOVEA.W   -qfLongBump(A6),A2            ; 32 or -32
         BFEXTU    D5{0:D7},D0
         MOVEA.L   D0,A1                         ; A1 = one background pixel
-RTRANSPARENT.nextPixel:
+RTRANSPARENT.loopTop:
         AND.W     D1,D6
         BFEXTU    (A3){D6:32},D0
         CMP.L     D0,D5
@@ -1453,11 +1453,11 @@ RTRANSPARENT.nextPixel:
 RTRANSPARENT.skip:
         ADD.L     D3,D6
         ADD.L     D3,D4
-        DBF       D2,RTRANSPARENT.nextPixel
+        DBF       D2,RTRANSPARENT.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row
 RTRANSPARENT.skipLong:
         ADD.L     A2,D6
         ADD.L     A2,D4
         SUB.W     A0,D2                         ; that many pixels less
-        BGE.S     RTRANSPARENT.nextPixel
+        BGE.S     RTRANSPARENT.loopTop
         BRA.W     NXTNEWSRC_RgnBlt              ; next row

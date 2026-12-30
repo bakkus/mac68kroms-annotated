@@ -1,5 +1,5 @@
 ; AllocFakeRgns.s
-; The box with the bomb: DSErrorHandler with its routines, and MicroBug
+; The box of a system error: DSErrorHandler with its routines, and MicroBug
 ; $0013F4-$0019E8
 ;
 ; The start of SysErrInit.s also tells about this file.
@@ -115,27 +115,27 @@ DSErrorHandler:
         JMP       CritErr.L
 DSErrorHandler.table:
         MOVE.W    (SP),D0
-        BMI.S     DSErrorHandler.inBox          ; negative: the box is there
+        BMI.S     DSErrorHandler.SkipDBox       ; negative: the box is there
         CMPI.W    #dsIrqErr,D0                  ; programmer's button, and no debugger
         BEQ.W     MicroBug
         BSR.W     DrawBox
-DSErrorHandler.inBox:
+DSErrorHandler.SkipDBox:
         BSR.S     ClipBox
         MOVE.W    (SP)+,D0
         BSR.S     FindObject
         ; If the table has no alert for this error, use the first alert of the table. That is the
         ; general system error alert in 'DSAT' 2. In 'DSAT' 0 it is the start message.
-        BNE.S     DSErrorHandler.found
+        BNE.S     DSErrorHandler.GotAlert
         MOVEA.L   D7,A0
         ADDQ.L    #6,A0                         ; after the entry count, the ID and the size
-DSErrorHandler.found:
+DSErrorHandler.GotAlert:
         MOVEA.L   A0,A3                         ; A3 goes through the 5 IDs
-        BSR.S     DSDrawText                    ; message text
-        BSR.S     DSDrawText                    ; next text
+        BSR.S     DrawText_AllocFakeRgns        ; message text
+        BSR.S     DrawText_AllocFakeRgns        ; next text
         MOVE.W    (A3)+,D0
-        BEQ.S     DSErrorHandler.procedure      ; no icon
+        BEQ.S     DSErrorHandler.NoIcon         ; no icon
         BSR.S     FindObject
-        BEQ.S     DSErrorHandler.procedure
+        BEQ.S     DSErrorHandler.NoIcon
         ; The entry of an icon is a rectangle, then the dots. PlotIcon must have a handle, thus the
         ; address of the pointer on the stack is the handle.
         PEA       icnDots(A0)                   ; pointer to the dots
@@ -143,19 +143,19 @@ DSErrorHandler.found:
         PEA       4(SP)                         ; simulated handle to the dots
         _PlotIcon
         ADDQ.W    #4,SP                         ; remove the pointer
-DSErrorHandler.procedure:
-        MOVE.W    (A3)+,D0
-        BEQ.S     DSErrorHandler.buttons        ; no procedure
+DSErrorHandler.NoIcon:
+        MOVE.W    (A3)+,D0                      ; the ID of the procedure
+        BEQ.S     DSErrorHandler.NoProc         ; no procedure
         BSR.S     FindObject
-        BEQ.S     DSErrorHandler.buttons
+        BEQ.S     DSErrorHandler.NoProc
         JSR       (A0)
-DSErrorHandler.buttons:
-        MOVE.W    (A3)+,D0
+DSErrorHandler.NoProc:
+        MOVE.W    (A3)+,D0                      ; the ID of the buttons
         BEQ.S     RTS2SysErr                    ; no buttons: return
         TST.L     RestProc
-        BEQ.S     DSErrorHandler.draw           ; no procedure to continue the program
+        BEQ.S     DSErrorHandler.NoRestart      ; no procedure to continue the program
         ADDQ.W    #1,D0                         ; the next entry has one more button: Resume
-DSErrorHandler.draw:
+DSErrorHandler.NoRestart:
         BSR.W     DoButtons
         BNE.S     RunButtonProc                 ; the button has a procedure
 
@@ -202,23 +202,23 @@ RunButtonProc:
 FindObject:
         MOVEA.L   D7,A0
         MOVE.W    (A0)+,D1
-        BRA.S     FindObject.next
-FindObject.entry:
+        BRA.S     FindObject.GoFindIt
+FindObject.NextObject:
         CMP.W     (A0)+,D0
-        BEQ.S     FindObject.found
+        BEQ.S     FindObject.FoundObj
         ADDA.W    (A0)+,A0                      ; to the next entry
-FindObject.next:
-        DBF       D1,FindObject.entry
+FindObject.GoFindIt:
+        DBF       D1,FindObject.NextObject
         MOVEQ     #0,D0
         SUBA.L    A0,A0
         RTS
-FindObject.found:
+FindObject.FoundObj:
         MOVEQ     #-1,D0
         ADDQ.W    #2,A0                         ; after the size word
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DSDrawText                                                                                $001510
+; DrawText_AllocFakeRgns                                                                    $001510
 ;
 ; Draws one text of the alert. The entry has the position of the first row and then the text. A `/`
 ; starts a new row, and a zero byte ends the text.
@@ -226,21 +226,21 @@ FindObject.found:
 ; In:    A3    pointer to the ID word of the text
 ; Out:   A3    after the ID word
 ; Uses:  D0, D1, D3, A0-A3
-; Name:  ours. Apple calls it DrawText, StartAlert.a:350
+; Name:  Apple, StartAlert.a:350 (DrawText)
 ;---------------------------------------------------------------------------------------------------
-DSDrawText:
+DrawText_AllocFakeRgns:
         MOVE.W    (A3)+,D0
-        BEQ.S     DSDrawText.done               ; no text
+        BEQ.S     DrawText_AllocFakeRgns.NoText ; no text
         BSR.S     FindObject
-        BEQ.S     DSDrawText.done               ; not in the table
+        BEQ.S     DrawText_AllocFakeRgns.NoText ; not in the table
         MOVE.L    (A0)+,D3                      ; D3 = position: vertical, horizontal
         MOVEA.L   A0,A2                         ; A2 = start of the row
-DSDrawText.scan:
+DrawText_AllocFakeRgns.ScanForEOL:
         MOVE.B    (A0)+,D0
-        BEQ.S     DSDrawText.row                ; end of the text
+        BEQ.S     DrawText_AllocFakeRgns.DrawTxLine ; end of the text
         CMPI.B    #'/',D0
-        BNE.S     DSDrawText.scan
-DSDrawText.row:
+        BNE.S     DrawText_AllocFakeRgns.ScanForEOL
+DrawText_AllocFakeRgns.DrawTxLine:
         MOVE.B    D0,-(SP)                      ; keep `/` or zero
         ; Push the arguments of DrawText first, then those of MoveTo.
         MOVE.L    A2,-(SP)
@@ -256,8 +256,8 @@ DSDrawText.row:
         ADDI.L    #$E0000,D3                    ; 14 pixels down
         MOVEA.L   A2,A0
         MOVE.B    (SP)+,D0
-        BNE.S     DSDrawText.scan               ; it was a `/`: next row
-DSDrawText.done:
+        BNE.S     DrawText_AllocFakeRgns.ScanForEOL ; it was a `/`: next row
+DrawText_AllocFakeRgns.NoText:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -275,11 +275,11 @@ DSDrawText.done:
 ;---------------------------------------------------------------------------------------------------
 DrawBox:
         MOVE.L    DSDrawProc,D0
-        BLE.S     DrawBox.standard              ; none, or used before
+        BLE.S     DrawBox.StdProc               ; none, or used before
         MOVE.L    D0,-(SP)                      ; the RTS jumps to the procedure
         BSET      #7,DSDrawProc                 ; now negative: do not use it again
         RTS
-DrawBox.standard:
+DrawBox.StdProc:
         LEA       DSAlertRect,A0
         BTST      #7,DSAlertRect
         BEQ.S     DrawSysAlert                  ; a caller gave the rectangle (the Disk Switch alert)
@@ -363,7 +363,7 @@ DoButtons:
         MOVEA.L   A0,A2                         ; A2 = the list
         MOVE.W    (A0)+,D3                      ; D3 = number of buttons
         MOVEA.L   A0,A3                         ; A3 = the first button
-DoButtons.draw:
+DoButtons.DrawBtnLp:
         MOVE.L    btnRect(A3),-(SP)
         ADDI.L    #$E0004,(SP)                  ; 14 pixels down, 4 to the right
         _MoveTo
@@ -379,7 +379,7 @@ DoButtons.draw:
         _FrameRoundRect
         ADDA.W    #btnSize,A3
         SUBQ.W    #1,D3
-        BNE.S     DoButtons.draw
+        BNE.S     DoButtons.DrawBtnLp
         MOVEA.L   (A5),A0
         PEA       arrow(A0)                     ; the arrow in the QuickDraw variables
         _SetCursor
@@ -389,35 +389,35 @@ DoButtons.draw:
         CLR.B     VBLQueue                      ; remove the flag "VBL tasks in operation". An error in a VBL task does not remove it
         ; Wait until the user pushes the mouse button, and find the button of the alert below the
         ; mouse.
-DoButtons.wait:
+DoButtons.Wait4Click:
         TST.B     MBState                       ; 0 = the mouse button is down
-        BNE.S     DoButtons.wait
+        BNE.S     DoButtons.Wait4Click
         MOVEA.L   A2,A3
         MOVE.W    (A3)+,D3
         ADDQ.W    #btnRect,A3                   ; A3 = rectangle of the first button
-DoButtons.find:
+DoButtons.FindBtnHit:
         BSR.S     myPtInRect
         BNE.S     DoButtons.track               ; the mouse is in this button
         ADDA.W    #btnSize,A3
         SUBQ.W    #1,D3
-        BNE.S     DoButtons.find
-        BRA.S     DoButtons.wait                ; in none of them: wait again
+        BNE.S     DoButtons.FindBtnHit
+        BRA.S     DoButtons.Wait4Click          ; in none of them: wait again
         ; Show the button in black while the mouse is in it, until the user releases the mouse
         ; button. D3 = 1: it is black.
 DoButtons.track:
         BSR.S     InvertBut
         MOVEQ     #1,D3
-DoButtons.follow:
+DoButtons.TrackLoop:
         BSR.S     myPtInRect
         CMP.B     D0,D3
-        BEQ.S     DoButtons.same                ; no change
+        BEQ.S     DoButtons.NoChange            ; no change
         EORI.W    #1,D3                         ; the mouse went in or out
         BSR.S     InvertBut
-DoButtons.same:
+DoButtons.NoChange:
         TST.B     MBState
-        BEQ.S     DoButtons.follow              ; the mouse button is down: continue
+        BEQ.S     DoButtons.TrackLoop           ; the mouse button is down: continue
         TST.B     D3
-        BEQ.S     DoButtons.wait                ; not in the button: no click
+        BEQ.S     DoButtons.Wait4Click          ; not in the button: no click
         MOVE.W    btnProc(A3),D0                ; ID of the procedure
         BSR.W     FindObject
         RTS
@@ -478,7 +478,7 @@ MicroBug:
         CLR.L     mbugNext
         ; Start a new command: erase the row and fill the 34 bytes with the word $0020. Thus each
         ; odd byte is a space, and a command of 1 letter, such as G, reads as 'G '.
-InvertBut.newLine:
+InvertBut.CmdReset:
         MOVE.L    #$1101B0,-(SP)                ; 17 rows, 432 columns
         CLR.L     -(SP)
         BSR.W     MBDoErase
@@ -495,11 +495,11 @@ InvertBut.space:
         MOVEQ     #'>',D0
         MOVE.W    D0,-(SP)
         _DrawChar
-InvertBut.key:
+InvertBut.CmdLoop:
         MOVEA.L   SP,A0                         ; event record
         MOVEQ     #8,D0                         ; mask: key-down events only
         _GetOSEvent
-        BNE.S     InvertBut.key                 ; no key
+        BNE.S     InvertBut.CmdLoop             ; no key
         MOVE.L    evtMessage(SP),D0             ; low byte = ASCII code
         BCLR      #7,D0                         ; only 7 bits
         CMPI.B    #'a',D0
@@ -507,11 +507,11 @@ InvertBut.key:
         BCLR      #5,D0                         ; small letter to capital letter
 InvertBut.upper:
         CMPI.B    #$D,D0                        ; Return: do the command
-        BEQ.S     InvertBut.return
+        BEQ.S     InvertBut.GotCommand
         CMPI.B    #8,D0                         ; Backspace
-        BNE.S     InvertBut.letter
+        BNE.S     InvertBut.RegChar
         CMPA.L    A6,A4
-        BEQ.S     InvertBut.key                 ; no text
+        BEQ.S     InvertBut.CmdLoop             ; no text
         ; Backspace. The letter stays in memory after the new end. Return always reads 2 letters.
         ; Thus it can read a letter that the user removed.
         ADDQ.W    #1,D6
@@ -536,18 +536,18 @@ InvertBut.upper:
         NEG.W     (SP)
         CLR.W     -(SP)
         _Move
-        BRA.S     InvertBut.key
-InvertBut.letter:
+        BRA.S     InvertBut.CmdLoop
+InvertBut.RegChar:
         TST.W     D6
-        BEQ.S     InvertBut.key                 ; no free bytes
+        BEQ.S     InvertBut.CmdLoop             ; no free bytes
         SUBQ.W    #1,D6
         MOVE.B    D0,(A6)+
         MOVE.W    D0,-(SP)
         _DrawChar
-        BRA.S     InvertBut.key
+        BRA.S     InvertBut.CmdLoop
         ; Return. Without text, the last command starts again. Thus DM shows the next part of the
         ; memory.
-InvertBut.return:
+InvertBut.GotCommand:
         CMPA.L    A4,A6
         BNE.S     InvertBut.search
         MOVE.W    D7,(A6)+
@@ -571,7 +571,7 @@ InvertBut.compare:
         LEA       InvertBut.commands(PC),A0
         JSR       0(A0,D2.W)
 InvertBut.lineDone:
-        BRA.W     InvertBut.newLine
+        BRA.W     InvertBut.CmdReset
 InvertBut.commands:
         DC.W      'G ',GCmd-InvertBut.commands  ; G [address]: go
         DC.W      'DM',DMCmd-InvertBut.commands ; DM [address]: show memory
@@ -600,11 +600,11 @@ InvertBut.commands:
 ;---------------------------------------------------------------------------------------------------
 GCmd:
         BSR.W     ReadToken
-        BEQ.S     GCmd.resume                   ; no address
+        BEQ.S     GCmd.GotResume                ; no address
         MOVE.L    D0,-(SP)
         BSR.W     OpenClip
         RTS                                     ; jump to the address
-GCmd.resume:
+GCmd.GotResume:
         ADDA.W    #$14,SP                       ; remove the return address and the event record
         CLR.B     DSWndUpdate                   ; GetNextEvent then draws the windows behind the box again
         BRA.W     RTS2SysErr
@@ -869,12 +869,12 @@ SetR:
         ADDA.L    D0,A3
 SetR0:
         BSR.S     ReadToken
-        BEQ.S     SetR.show                     ; no value: show it. ReadToken gave D6 = 0
+        BEQ.S     SetR.SetR1                    ; no value: show it. ReadToken gave D6 = 0
         MOVE.L    D0,(A3)
         RTS
 SetR2:
         MOVEQ     #-1,D6                        ; D6 not 0 = only a word
-SetR.show:
+SetR.SetR1:
         MOVE.L    #$7001B0,-(SP)
         CLR.L     -(SP)
         BSR.W     MBDoErase
@@ -947,46 +947,46 @@ ReadToken:
         MOVEQ     #0,D4                         ; D4 = sum
         MOVEQ     #0,D6                         ; D6 = size of the largest number
         ; Read one number of the sum: D5 = digits, D3 = number of `@` signs, D1 = the number.
-ReadToken.number:
+ReadToken.ReadMore:
         MOVEQ     #0,D5
         CLR.W     mbugSign
         MOVEQ     #0,D3
         MOVEQ     #0,D0
         MOVEQ     #0,D1
-ReadToken.spaces:
+ReadToken.blanks:
         CMPA.L    A6,A4                         ; end of the text
-        BGE.W     ReadToken.end
-ReadToken.prefix:
-        MOVE.B    (A4)+,D0
+        BGE.W     ReadToken.ReadExit
+ReadToken.leadSP:
+        MOVE.B    (A4)+,D0                      ; read the prefix of the number
         CMPI.B    #$20,D0                       ; a space, or a code below it
-        BLE.S     ReadToken.spaces
+        BLE.S     ReadToken.blanks
         CMPI.B    #'@',D0
         BNE.S     ReadToken.notAt
         ADDQ.W    #1,D3
-        BRA.S     ReadToken.prefix
+        BRA.S     ReadToken.leadSP
 ReadToken.notAt:
         CMPI.B    #'+',D0
-        BEQ.S     ReadToken.prefix
+        BEQ.S     ReadToken.leadSP
         CMPI.B    #'-',D0
-        BNE.S     ReadToken.notSign
+        BNE.S     ReadToken.getBase
         NOT.B     mbugSign
-        BRA.S     ReadToken.prefix
-ReadToken.notSign:
+        BRA.S     ReadToken.leadSP
+ReadToken.getBase:
         CMPI.B    #'$',D0
-        BNE.W     ReadToken.name
+        BNE.W     ReadToken.getLabel
         MOVEQ     #0,D0
         MOVE.B    (A4)+,D0                      ; the digit after `$`
-ReadToken.digit:
+ReadToken.getNumber:
         BSR.S     GetHex
         ADDQ.W    #1,D5
         LSL.L     #4,D1                         ; number = number * 16 + digit
         ADD.L     D0,D1
         CMPA.L    A6,A4
-        BGE.S     ReadToken.end
+        BGE.S     ReadToken.ReadExit
         MOVE.B    (A4)+,D0                      ; a code below `0` is the end of the number, for example a space or `+`
         CMPI.B    #'0',D0
-        BGE.S     ReadToken.digit
-ReadToken.end:
+        BGE.S     ReadToken.getNumber
+ReadToken.ReadExit:
         TST.W     D3
         BEQ.S     ReadToken.sign
         MOVEQ     #8,D5                         ; a long word
@@ -1020,25 +1020,25 @@ ReadToken.next:
         BNE.S     ReadToken.return
 ReadToken.again:
         MOVE.B    D0,-(A4)                      ; read the sign again as part of the next number
-        BRA.W     ReadToken.number
+        BRA.W     ReadToken.ReadMore
 ReadToken.return:
         MOVE.L    D4,D0
         MOVE.L    D6,D1                         ; also sets Z
         RTS
         ; Not `$`: a name or a number. D2 = number of letters to read: the letters of the
         ; name after the first one, and one more for the next letter.
-ReadToken.name:
+ReadToken.getLabel:
         CMPI.B    #'.',D0
         BNE.S     ReadToken.notDot
         MOVE.L    mbugDot,D1
         MOVEQ     #1,D2
-ReadToken.long:
+ReadToken.goLabel:
         MOVEQ     #8,D5                         ; 8 digits: a long word
-ReadToken.skip:
+ReadToken.cleanExit:
         MOVE.B    (A4)+,D0
         SUBQ.W    #1,D2
-        BNE.S     ReadToken.skip
-        BRA.S     ReadToken.end
+        BNE.S     ReadToken.cleanExit
+        BRA.S     ReadToken.ReadExit
 ReadToken.notDot:
         MOVE.W    D0,D2
         LSL.W     #8,D2
@@ -1047,26 +1047,26 @@ ReadToken.notDot:
         BNE.S     ReadToken.notPC
         MOVE.L    errPC,D1
         MOVEQ     #2,D2
-        BRA.S     ReadToken.long
+        BRA.S     ReadToken.goLabel
 ReadToken.notPC:
         CMPI.B    #'R',D0
-        BNE.W     ReadToken.digit               ; no name: a number
+        BNE.W     ReadToken.getNumber           ; no name: a number
         CMPI.B    #'A',D2
-        BNE.S     ReadToken.notA
+        BNE.S     ReadToken.notAs
         LEA       seRegs+$20,A0                 ; the saved A0 to A7
 ReadToken.doReg:
         MOVEQ     #0,D2                         ; the name of a register
         MOVE.B    1(A4),D2                      ; number of the register
         SUBI.W    #'0',D2
-        BMI.W     ReadToken.digit               ; not 0-7: no register
+        BMI.W     ReadToken.getNumber           ; not 0-7: no register
         CMPI.W    #7,D2
-        BGT.W     ReadToken.digit
+        BGT.W     ReadToken.getNumber
         LSL.W     #2,D2
         MOVE.L    0(A0,D2.W),D1                 ; the register from the save area
         MOVEQ     #3,D2
-        BRA.S     ReadToken.long
-ReadToken.notA:
+        BRA.S     ReadToken.goLabel
+ReadToken.notAs:
         CMPI.B    #'D',D2
-        BNE.W     ReadToken.digit
+        BNE.W     ReadToken.getNumber
         LEA       seRegs,A0
         BRA.S     ReadToken.doReg

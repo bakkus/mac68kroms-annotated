@@ -135,9 +135,9 @@ NextDirSlot:
         BRA.W     NextDirTry
 NextDirExit:
         CMPI.B    #sLastSlot,spSlot(A0)
-        BLS.S     NextDirBusErr.found
+        BLS.S     NextDirBusErr.exit
         MOVE.L    #smNoMoresRsrcs,D0
-NextDirBusErr.found:
+NextDirBusErr.exit:
         MOVE.L    (SP)+,spSPointer(A0)
         MOVEM.L   (SP)+,D2-D7/A4-A5
         TST.L     D0

@@ -22,15 +22,15 @@ SetPortBits:
         MOVEA.L   thePort(A0),A0
         LEA       portBits(A0),A0
         TST.W     rowBytes(A0)                  ; bit 15 = a color port
-        BMI.S     QDPop4C                       ; a color port: change nothing
+        BMI.S     DONESHARE                     ; a color port: change nothing
         MOVEA.L   4(SP),A1
         MOVE.L    (A1)+,(A0)+                   ; baseAddr
         MOVE.W    (A1)+,(A0)+                   ; rowBytes
-Copy8Pop4:
+SHARE_SetPortBits:
         MOVE.L    (A1)+,(A0)+                   ; bounds, or the pattern of BackPat
         MOVE.L    (A1)+,(A0)+
-QDPop4C:
-        MOVE.L    (SP)+,(SP)
+DONESHARE:
+        MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -50,12 +50,12 @@ BackPat:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         TST.W     portBits+rowBytes(A0)         ; bit 15 = a color port
-        BMI.S     BackPat.color
+        BMI.S     BackPat.NEWBACKPAT
         LEA       bkPat(A0),A0
         MOVEA.L   4(SP),A1
-        BRA.S     Copy8Pop4
-BackPat.color:
+        BRA.S     SHARE_SetPortBits
+BackPat.NEWBACKPAT:
         MOVE.L    4(SP),-(SP)
         PEA       bkPixPat(A0)                  ; the address of the field, because the handle can change
         JSR       ([$1A44.W,ZA0,ZA0.W])         ; trap $AB11: OLDPATTONEW
-        BRA.S     QDPop4C
+        BRA.S     DONESHARE

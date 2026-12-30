@@ -44,10 +44,10 @@ GETCICON:
         JSR       ([$1480.W,ZA0,ZA0.W])         ; _GetResource
         MOVEA.L   (SP)+,A4
         MOVE.L    A4,D0
-        BEQ.W     GETCICON.exit                 ; no resource, or an error of its load
+        BEQ.W     GETCICON.NoGetNew             ; no resource, or an error of its load
         MOVEQ     #2,D0                         ; a small block, because COPYHANDLE sets the size
         _NewHandle
-        BNE.W     GETCICON.exit                 ; no memory
+        BNE.W     GETCICON.NoGetNew             ; no memory
         EXG       A0,A4                         ; A0 = the resource, A4 = the new block
         MOVE.L    A0,-(SP)
         MOVE.L    A4,-(SP)
@@ -76,7 +76,7 @@ GETCICON:
         EXT.L     D0
         MOVE.L    D0,D3                         ; D3 = the size of the color table
         JSR       ([$158C.W,ZA0,ZA0.W])         ; _PtrToHand
-        BNE.W     GETCICON.exit                 ; no memory
+        BNE.W     GETCICON.NoGetNew             ; no memory
         MOVE.L    A0,iconPMap+pmTable(A3)
         MOVEA.L   A2,A0
         ADDA.L    D3,A0                         ; the pixels
@@ -85,7 +85,7 @@ GETCICON:
         MULU.W    D4,D0                         ; rowBytes * height: the correct size
         MULU.W    iconPMap+pixelSize(A3),D0     ; the fault: 2, 4 or 8 times too large
         JSR       ([$158C.W,ZA0,ZA0.W])         ; _PtrToHand
-        BNE.W     GETCICON.exit                 ; no memory
+        BNE.W     GETCICON.NoGetNew             ; no memory
         MOVE.L    A0,iconData(A3)
         MOVEA.L   A4,A0
         _HUnlock
@@ -94,7 +94,7 @@ GETCICON:
         MOVEA.L   A4,A0
         JSR       RSETHSIZE(PC)                 ; cut off the color table and the pixels
         MOVE.L    A4,gciResult(A6)
-GETCICON.exit:
+GETCICON.NoGetNew:
         MOVEM.L   (SP)+,D3-D4/A2-A4
         UNLK      A6
         RTD       #2

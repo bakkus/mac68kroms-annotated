@@ -39,7 +39,7 @@
 ; of rectangles, ovals and regions. CloseRgn sorts the list and makes the region from it.
 ;
 ; WHERE TO START. Read LineTo, StdLine and DoLine first. Then read PutLine, and then DrawLine. The
-; second half of DrawLine starts at DrawLineMask, after the small routine INITONE_DrawLine.
+; second half of DrawLine starts at BRECT_DrawLine, after the small routine INITONE_DrawLine.
 
 ;---------------------------------------------------------------------------------------------------
 ; StdLine
@@ -62,7 +62,7 @@ StdLine:
         LINK.W    A6,#0
         MOVEM.L   D5-D7/A3-A4,-(SP)
         JSR       CheckPic(PC)                  ; A4 = the QuickDraw globals, A3 = the port, GT = write the picture
-        BLE.S     StdLine.draw                  ; no picture, or pnVis is less than -1: only draw
+        BLE.S     StdLine.NOTPIC                ; no picture, or pnVis is less than -1: only draw
         CLR.B     -(SP)                         ; the verb frame: the line uses the size, mode and pattern of the pen
         JSR       PutPicVerb(PC)                ; writes those of them that changed
         ; D7 = the opcode. $20: start and end. Bit 0: no start. Bit 1: the distance in 2 bytes, not
@@ -72,36 +72,36 @@ StdLine:
         MOVEA.L   (A4),A4                       ; A4 = the record of the state that the picture has
         MOVE.L    pnLoc(A3),D0
         CMP.L     picPnLoc(A4),D0               ; does the picture stop at the same location?
-        BNE.S     StdLine.checkShort            ; no: the start is necessary
+        BNE.S     StdLine.NOTFROM               ; no: the start is necessary
         ADDQ.W    #1,D7
-StdLine.checkShort:
+StdLine.NOTFROM:
         MOVE.W    slnNewPt+h(A6),D6             ; D6 = horizontal distance
         SUB.W     D0,D6
         MOVE.W    D6,D0
         EXT.W     D0                            ; does it fit in a signed byte?
         CMP.W     D6,D0
-        BNE.S     StdLine.putOpcode             ; no: write all of the point
+        BNE.S     StdLine.PUTOP                 ; no: write all of the point
         MOVE.W    slnNewPt+v(A6),D5
         SUB.W     pnLoc+v(A3),D5                ; D5 = vertical distance
         MOVE.W    D5,D0
         EXT.W     D0
         CMP.W     D5,D0
-        BNE.S     StdLine.putOpcode             ; no: write all of the point
+        BNE.S     StdLine.PUTOP                 ; no: write all of the point
         ADDQ.W    #2,D7
-StdLine.putOpcode:
+StdLine.PUTOP:
         MOVE.B    D7,-(SP)
         JSR       PutPicByte(PC)
         ROR.W     #1,D7                         ; bit 0 goes to carry
-        BCS.S     StdLine.putEnd                ; no start
+        BCS.S     StdLine.STARTOK               ; no start
         MOVE.L    pnLoc(A3),-(SP)
         JSR       PutPicLong(PC)
-StdLine.putEnd:
+StdLine.STARTOK:
         ROR.W     #1,D7                         ; bit 1 goes to carry
-        BCS.S     StdLine.putShort              ; only the distance
+        BCS.S     StdLine.DHDV                  ; only the distance
         MOVE.L    slnNewPt(A6),-(SP)
         JSR       PutPicLong(PC)
         BRA.S     StdLine.update
-StdLine.putShort:
+StdLine.DHDV:
         MOVE.B    D6,-(SP)                      ; horizontal distance first
         JSR       PutPicByte(PC)
         MOVE.B    D5,-(SP)
@@ -110,7 +110,7 @@ StdLine.update:
         MOVEA.L   picSave(A3),A4                ; load it again: the block can move when the picture becomes larger
         MOVEA.L   (A4),A4
         MOVE.L    slnNewPt(A6),picPnLoc(A4)     ; the next line can start here
-StdLine.draw:
+StdLine.NOTPIC:
         MOVE.L    slnNewPt(A6),-(SP)
         JSR       DoLine(PC)
         MOVEM.L   (SP)+,D5-D7/A3-A4

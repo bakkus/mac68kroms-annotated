@@ -9,9 +9,9 @@
 ;
 ;     $021DF0   glLongMul to glUnsignedMod: arithmetic with longs, for C
 ;     $021EAE   glCompactMem to glPBHOpen: the Memory Manager and other traps
-;     $021F9C   OpenXPP to glCtlCall: the calls of the drivers .MPP, .ATP and .XPP
+;     $021F9C   OpenXPP to CtlCall_BootGlue: the calls of the drivers .MPP, .ATP and .XPP
 ;     $0220E4   BuildDDPwds and NBPSetEntity: data for the calls of .MPP
-;     $022160   skVars: the variables of the AppleTalk glue
+;     $022160   ListEl1: the variables of the AppleTalk glue
 ;     $022250   RemoveHdlBlks to NBPExtract: open .MPP, sockets, names
 ;     $0225B2   glMemset
 ;     $0225EA   826 bytes of picture 0 of the SE
@@ -24,7 +24,7 @@
 ; calls to the AppleTalk drivers, .ATBOOT uses PWriteDDP and PLookupName. Routines with no caller
 ; have this in their description.
 ;
-; STRANGE. The variables at skVars are in the ROM, and cannot change. The library is for programs in
+; STRANGE. The variables at ListEl1 are in the ROM, and cannot change. The library is for programs in
 ; RAM. The routines write to them with no effect. This gives no error: .ATBOOT gives a socket
 ; listener to .MPP, and the list of handles is always empty.
 ;
@@ -58,7 +58,7 @@ glLongMulArgs:
 ;        D1.L  the second long
 ; Out:   D0.L  the low 32 bits of the product, with a sign or without
 ; Uses:  D0, D1, A0
-; Name:  ours
+; Name:  ours, ULMULT in iopruntime_a.txt:232: a C library of Apple, with other code for the same job
 ;---------------------------------------------------------------------------------------------------
 glLongMul:
         MOVE.L    D2,-(SP)
@@ -102,7 +102,7 @@ glLongDivArgs:
 ;        D1.L  the divisor
 ; Out:   D0.L and D1.L  the quotient, rounded to 0
 ; Uses:  D0, D1
-; Name:  ours
+; Name:  ours, LDIVT in iopruntime_a.txt:77: a C library of Apple, with other code for the same job
 ;---------------------------------------------------------------------------------------------------
 glLongDiv:
         JSR       glLongMod(PC)
@@ -136,7 +136,7 @@ glLongModArgs:
 ; Out:   D0.L  the remainder
 ;        D1.L  the quotient
 ; Uses:  D0, D1
-; Name:  ours
+; Name:  ours, LMODT in iopruntime_a.txt:112: a C library of Apple, with other code for the same job
 ;---------------------------------------------------------------------------------------------------
 glLongMod:
         MOVEM.L   D5-D6,-(SP)
@@ -191,7 +191,7 @@ glUnsignedModArgs:
 ; Out:   D0.L  the remainder
 ;        D1.L  the quotient
 ; Uses:  D0, D1
-; Name:  ours
+; Name:  ours, ULMODT in iopruntime_a.txt:211: a C library of Apple, with other code for the same job
 ;---------------------------------------------------------------------------------------------------
 glUnsignedMod:
         MOVEM.L   D2-D4,-(SP)
@@ -370,11 +370,11 @@ glGetPtrSize:
         MOVEA.L   (SP)+,A0
         _GetPtrSize
         MOVE.L    D0,(SP)
-        BPL.S     glGetPtrSize.sizeOK           ; a size
+        BPL.S     glGetPtrSize.done             ; a size
         CLR.L     (SP)                          ; D0 is the error
         JMP       glMemExit(PC)
-glGetPtrSize.sizeOK:
-        JMP       glNoMemError(PC)
+glGetPtrSize.done:
+        JMP       glNoMemError(PC)              ; the size is correct
 
 ;---------------------------------------------------------------------------------------------------
 ; glBlockMove                                                                               $021F08
@@ -606,7 +606,7 @@ OpenXPP:
 OpenXPP.open:
         SUBA.W    #ioQElSize,SP
         MOVEA.L   SP,A0
-        LEA       glXPPName(PC),A1
+        LEA       XPPName(PC),A1
         MOVE.L    A1,ioFileName(A0)
         CLR.B     ioPermssn(A0)
         _Open
@@ -1181,7 +1181,7 @@ PKillGetReq:
 ;---------------------------------------------------------------------------------------------------
 glASPOpenSession:
         MOVE.W    #openSess,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPCloseSession                                                                         $022080
@@ -1200,7 +1200,7 @@ glASPOpenSession:
 ;---------------------------------------------------------------------------------------------------
 glASPCloseSession:
         MOVE.W    #closeSess,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPAbortOS                                                                              $022086
@@ -1219,7 +1219,7 @@ glASPCloseSession:
 ;---------------------------------------------------------------------------------------------------
 glASPAbortOS:
         MOVE.W    #abortOS,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPGetParms                                                                             $02208C
@@ -1240,7 +1240,7 @@ glASPAbortOS:
 ;---------------------------------------------------------------------------------------------------
 glASPGetParms:
         MOVE.W    #getParms,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPCloseAll                                                                             $022092
@@ -1259,7 +1259,7 @@ glASPGetParms:
 ;---------------------------------------------------------------------------------------------------
 glASPCloseAll:
         MOVE.W    #closeAll,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPUserWrite                                                                            $022098
@@ -1281,7 +1281,7 @@ glASPCloseAll:
 ;---------------------------------------------------------------------------------------------------
 glASPUserWrite:
         MOVE.W    #userWrite,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPUserCommand                                                                          $02209E
@@ -1310,7 +1310,7 @@ glASPUserWrite:
 ;---------------------------------------------------------------------------------------------------
 glASPUserCommand:
         MOVE.W    #userCommand,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glASPGetStatus                                                                            $0220A4
@@ -1336,7 +1336,7 @@ glASPUserCommand:
 ;---------------------------------------------------------------------------------------------------
 glASPGetStatus:
         MOVE.W    #getStatus,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; glAFPCommand                                                                              $0220AA
@@ -1362,19 +1362,19 @@ glASPGetStatus:
 ;---------------------------------------------------------------------------------------------------
 glAFPCommand:
         MOVE.W    #afpCall,D0
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 MPPCtlCall:
         ; MPPCtlCall: the end of the calls to .MPP. It puts the reference number into the parameter
         ;             block.
         MOVEA.L   6(SP),A0
         MOVE.W    #-(mppUnitNum+1),ioRefNum(A0) ; .MPP
-        BRA.S     glCtlCall
+        BRA.S     CtlCall_BootGlue
 
 ;---------------------------------------------------------------------------------------------------
 ; ATPCtlCall                                                                                $0220BC
 ;
-; The end of the calls to .ATP and, from glCtlCall, of all 32 calls of this glue. It puts the code
-; into the parameter block and makes the Control call. The result replaces the arguments on the
+; The end of the calls to .ATP and, from CtlCall_BootGlue, of all 32 calls of this glue. It puts the
+; code into the parameter block and makes the Control call. The result replaces the arguments on the
 ; stack.
 ;
 ; An asynchronous call returns immediately, and the result 0 shows only that the driver has the
@@ -1394,7 +1394,7 @@ MPPCtlCall:
 ATPCtlCall:
         MOVEA.L   6(SP),A0
         MOVE.W    #-(atpUnitNum+1),ioRefNum(A0) ; .ATP
-glCtlCall:
+CtlCall_BootGlue:
         MOVEA.L   (SP)+,A1                      ; the return address
         MOVE.B    (SP)+,D1                      ; the flag for asynchronous
         MOVEA.L   (SP)+,A0
@@ -1408,7 +1408,7 @@ ATPCtlCall.async:
 ATPCtlCall.done:
         MOVE.W    D0,(SP)
         JMP       (A1)
-glXPPName:
+XPPName:
         DC.B      4,'.XPP',0                    ; the name of the driver, for OpenXPP
 
 ;---------------------------------------------------------------------------------------------------
@@ -1498,17 +1498,17 @@ MoveAstring:
         ADD.L     D0,$20(SP)                    ; the next string goes after this one
         _BlockMove
         RTS
-skVars:
+ListEl1:
         ; The variables of the socket glue. In a program, the linker puts them with the code in RAM.
         ; In the ROM they are always 0, and a write to them has no effect. The routines after them
         ; that use these variables thus cannot do all their work here. .ATBOOT has its own socket
         ; listener and does not need the variables.
         DC.L      0                             ; ListEl1: the first handle to dispose of
         DCB.B     4*6,0                         ; myHndlrTable: 4 protocol handlers, no code here uses them
-skSockets: DCB.B  12,0                          ; theSocketTable: 12 socket numbers
+theSocketTable: DCB.B  12,0                     ; theSocketTable: 12 socket numbers
         DCB.B     12,0                          ; 12 flags: a packet came in
         DCB.B     12*4,0                        ; 12 addresses of read blocks
-skSaved: DC.W   0                               ; saveArea: offset of the entry in the table
+saveArea: DC.W   0                              ; saveArea: offset of the entry in the table
         DC.L      0                             ; the end of the header in the read header area
         ; No code of this ROM uses the next 6 variables. In the full library they are for .MPP
         ; protocol handlers, DDPWrite, DDPRead and .ATP.
@@ -1518,7 +1518,7 @@ skSaved: DC.W   0                               ; saveArea: offset of the entry 
         DC.L      0                             ; retAddr
         DC.L      0                             ; returnAddr
         DC.L      0                             ; SktQElList
-glMPPName:
+MPPName:
         DC.B      4,'.MPP '                     ; MPPName
         DC.B      4,'.ATP '                     ; ATPName
         DC.B      0                             ; NBPLoadStatus
@@ -1541,7 +1541,7 @@ glMPPName:
 ;---------------------------------------------------------------------------------------------------
 RemoveHdlBlks:
         MOVEM.L   A1-A2,-(SP)
-        LEA       skVars(PC),A1                 ; the list head
+        LEA       ListEl1(PC),A1                ; the list head
 RemoveHdlBlks.next:
         MOVE.W    SR,-(SP)
         MOVE.W    #$2600,SR                     ; interrupts off: levels 1 to 6
@@ -1585,8 +1585,8 @@ UnlockAndLinkHdl:
         MOVEA.L   (A0),A1                       ; the block
         MOVE.W    SR,-(SP)
         MOVE.W    #$2600,SR                     ; interrupts off
-        MOVE.L    skVars(PC),(A1)               ; the link to the first handle
-        LEA       skVars(PC),A1
+        MOVE.L    ListEl1(PC),(A1)              ; the link to the first handle
+        LEA       ListEl1(PC),A1
         MOVE.L    A0,skListHead(A1)
         MOVE.W    (SP)+,SR
         MOVEA.L   (SP)+,A1
@@ -1646,7 +1646,7 @@ glMPPOpen.free:
 glMPPOpen.open:
         SUBA.W    #ioQElSize,SP
         MOVEA.L   SP,A0
-        LEA       glMPPName(PC),A1
+        LEA       MPPName(PC),A1
         MOVE.L    A1,ioFileName(A0)
         CLR.B     ioPermssn(A0)
         _Open
@@ -1680,7 +1680,7 @@ SocketListener:
         BCC.S     SocketListener.readFirst
         MOVE.W    D1,D3                         ; the packet has less than 4 bytes
 SocketListener.readFirst:
-        LEA       skSaved(PC),A5                ; A5 = the saved values
+        LEA       saveArea(PC),A5               ; A5 = the saved values
         MOVE.L    A3,skRHAPtr(A5)
         MOVE.W    D3,D2
         SWAP      D2                            ; D2 = number of bytes and the socket
@@ -1691,7 +1691,7 @@ SocketListener.readFirst:
         BNE.S     SocketListener.error          ; an error
         ; Find the socket in the table, and its read block.
 SocketListener.find:
-        LEA       skSockets(PC),A3
+        LEA       theSocketTable(PC),A3
         MOVEQ     #12-1,D3
 SocketListener.nextSocket:
         CMP.B     0(A3,D3.W),D2
@@ -1725,8 +1725,8 @@ SocketListener.havePacket:
         MOVE.W    #buf2SmallErr,D0
 SocketListener.setRecord:
         MOVE.L    A2,-(SP)                      ; keep the variables of .MPP
-        LEA       skSaved(PC),A1
-        LEA       skSockets(PC),A2
+        LEA       saveArea(PC),A1
+        LEA       theSocketTable(PC),A2
         MOVE.W    (A1),D1
         MOVEA.L   skReadPtr(A2,D1.W),A2
         MOVEA.L   rbRecord(A2),A0
@@ -1757,7 +1757,7 @@ SocketListener.copied:
         MOVE.W    (A1),D2
         MOVE.W    D2,D1
         LSR.W     #2,D1                         ; the index for the flags
-        LEA       skSockets(PC),A1
+        LEA       theSocketTable(PC),A1
         CMPI.B    #shortDDP,toRHA+lapType(A2)
         BNE.S     SocketListener.longHeader     ; a long header
         MOVE.B    toRHA+lapSrcAdr(A2),abNode(A0)
@@ -1863,7 +1863,7 @@ DoCheckSum.next:
 ; Apple: Libs/InterfaceSrcs/piDDP.a:326-333
 ;---------------------------------------------------------------------------------------------------
 LookUpSkt:
-        LEA       skSockets(PC),A1
+        LEA       theSocketTable(PC),A1
         MOVEQ     #12-1,D1
 LookUpSkt.next:
         CMP.B     0(A1,D1.W),D3
@@ -1910,7 +1910,7 @@ DDPOpenSocket.haveListener:
         LEA       SocketListener(PC),A0
         CMPA.L    D1,A0
         BNE.S     DDPOpenSocket.done            ; the listener of the caller: no entry in the table
-        LEA       skSockets(PC),A1
+        LEA       theSocketTable(PC),A1
         MOVE.W    #12-1,D1
 DDPOpenSocket.nextEntry:
         TST.B     0(A1,D1.W)
@@ -1997,13 +1997,13 @@ NBPExtract:
         LEA       $C(SP),A0
         MOVE.W    #extractErr,D2                ; if the number is not good
         MOVE.W    (A0)+,D1
-        BEQ.S     NBPExtract.done               ; 0 is not a number of an entry
+        BEQ.S     NBPExtract.ExtError           ; 0 is not a number of an entry
         CMP.W     (A0)+,D1
-        BHI.S     NBPExtract.done               ; too large
+        BHI.S     NBPExtract.ExtError           ; too large
         MOVEA.L   (A0),A1
-NBPExtract.nextEntry:
-        SUBQ.W    #1,D1
-        BEQ.S     NBPExtract.found
+NBPExtract.ExtLoop:
+        SUBQ.W    #1,D1                         ; the next entry
+        BEQ.S     NBPExtract.ExtGot
         ADDQ.W    #tupleName,A1
         CLR.W     D2
         MOVE.B    (A1),D2                       ; D2 = the sizes of the 3 strings
@@ -2011,8 +2011,8 @@ NBPExtract.nextEntry:
         ADD.B     2(A1,D2.W),D2
         ADDQ.B    #3,D2                         ; and their 3 length bytes
         ADDA.W    D2,A1
-        BRA.S     NBPExtract.nextEntry
-NBPExtract.found:
+        BRA.S     NBPExtract.ExtLoop
+NBPExtract.ExtGot:
         MOVEA.L   4(SP),A0                      ; the address, 4 bytes
         MOVE.B    (A1)+,(A0)+
         MOVE.B    (A1)+,(A0)+
@@ -2031,7 +2031,7 @@ NBPExtract.nextByte:
         ADDI.L    #34,D0                        ; space for one string
         SUBQ.W    #1,D2
         BNE.S     NBPExtract.nextString
-NBPExtract.done:
+NBPExtract.ExtError:
         MOVEA.L   (SP)+,A1
         ADDA.W    #$10,SP                       ; remove the 16 bytes of arguments
         MOVE.W    D2,(SP)

@@ -37,30 +37,30 @@ STDOPCODEPROC:
         MOVE.L    #$100,D6                      ; D6 = 256, the size of the buffer
         SUBA.L    D6,SP
         MOVE.W    sopOpcode(A6),D0
-        BMI.S     STDOPCODEPROC.sizeInData      ; $8000 or more
+        BMI.S     STDOPCODEPROC.GETSIZE         ; $8000 or more
         LSR.W     #8,D0                         ; the high byte * 2 = the size
         ADD.W     D0,D0
         EXT.L     D0
-        BRA.S     STDOPCODEPROC.haveSize
-STDOPCODEPROC.sizeInData:
+        BRA.S     STDOPCODEPROC.SHARE
+STDOPCODEPROC.GETSIZE:
         ANDI.W    #$7F00,D0
-        BEQ.S     STDOPCODEPROC.done            ; $80xx: no data
+        BEQ.S     STDOPCODEPROC.DONE            ; $80xx: no data
         JSR       GetLong(PC)                   ; the size
-STDOPCODEPROC.haveSize:
+STDOPCODEPROC.SHARE:
         MOVE.L    D0,D7                         ; D7 = the bytes that remain
-STDOPCODEPROC.part:
+STDOPCODEPROC.NXTCHNK:
         MOVE.W    D6,D0                         ; at most 256 bytes in one call
         CMP.L     D6,D7
-        BGE.S     STDOPCODEPROC.read
+        BGE.S     STDOPCODEPROC.SIZEOK
         MOVE.W    D7,D0                         ; the last part
-STDOPCODEPROC.read:
+STDOPCODEPROC.SIZEOK:
         MOVE.L    SP,-(SP)                      ; the data goes into the buffer, and no code looks at it
         MOVE.W    D0,-(SP)
         JSR       GetPicData(PC)
         SUB.L     D6,D7
-        BGT.S     STDOPCODEPROC.part
-STDOPCODEPROC.done:
-        ADDA.L    D6,SP
+        BGT.S     STDOPCODEPROC.NXTCHNK
+STDOPCODEPROC.DONE:
+        ADDA.L    D6,SP                         ; remove the buffer
         MOVEM.L   (SP)+,D6-D7
         UNLK      A6
         RTD       #$C

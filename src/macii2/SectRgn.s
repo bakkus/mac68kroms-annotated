@@ -87,68 +87,68 @@ DoRgnOp:
         ; Bit 1 of the operation is 0 for the intersection and the union: the result is A. It is 1
         ; for the difference and the exclusive OR: the result is empty.
         AND.W     D7,D5
-        BNE.S     XorRgn.setEmpty
-XorRgn.copyA:
+        BNE.S     XorRgn.ZERO
+XorRgn.COPY:
         MOVE.L    A2,-(SP)                      ; srcRgnA
         MOVE.L    A4,-(SP)                      ; dstRgn
         JSR       ([$1170.W,ZA0,ZA0.W])         ; _CopyRgn
-        BRA.S     XorRgn.toExit
-XorRgn.setEmpty:
+        BRA.S     XorRgn.JDONE
+XorRgn.ZERO:
         MOVE.L    A4,-(SP)
         JSR       ([$1174.W,ZA0,ZA0.W])         ; _SetEmptyRgn
-        BRA.S     XorRgn.toExit
+        BRA.S     XorRgn.JDONE
         ; Easy case 2: A minus B, where B is empty. The result is A.
 XorRgn.notSame:
         MOVEA.L   (A2),A0                       ; A0 = data of A
         MOVEA.L   (A3),A1                       ; A1 = data of B
         CMP.W     D7,D5
-        BGT.S     XorRgn.unionOrXor             ; union or exclusive OR
-        BLT.S     XorRgn.trySect                ; intersection
+        BGT.S     XorRgn.UNIXOR                 ; union or exclusive OR
+        BLT.S     XorRgn.BBOXES                 ; intersection
         MOVE.W    rgnBBox+left(A1),D0
         CMP.W     rgnBBox+right(A1),D0
-        BGE.S     XorRgn.copyA                  ; B is empty
+        BGE.S     XorRgn.COPY                   ; B is empty
         ; Easy case 3: intersection or difference, and the bounds do not touch. The intersection is
         ; empty, the difference is A.
-XorRgn.trySect:
+XorRgn.BBOXES:
         PEA       rgnBBox(A0)
         PEA       rgnBBox(A1)
         MOVE.W    D7,-(SP)                      ; 2 rectangles
         PEA       -dopMinRect(A6)               ; the intersection of the bounds
         JSR       ([$1A84.W,ZA0,ZA0.W])         ; trap $AB21: RSect
-        BNE.S     XorRgn.touch                  ; the bounds touch
+        BNE.S     XorRgn.NOTEMPTY               ; the bounds touch
         TST.W     D5                            ; intersection?
-        BEQ.S     XorRgn.setEmpty
-        BRA.S     XorRgn.copyA
+        BEQ.S     XorRgn.ZERO
+        BRA.S     XorRgn.COPY
         ; Easy case 4: the intersection of 2 rectangles. RSect calculated it above.
-XorRgn.touch:
+XorRgn.NOTEMPTY:
         MOVEA.L   (A2),A0
         MOVEA.L   (A3),A1
         TST.W     D5
-        BNE.S     XorRgn.general                ; A minus B
+        BNE.S     XorRgn.NOTEASY                ; A minus B
         MOVEQ     #rgnData,D0
         CMP.W     (A0),D0                       ; rgnSize of A
-        BNE.S     XorRgn.general
+        BNE.S     XorRgn.NOTEASY
         CMP.W     (A1),D0                       ; rgnSize of B
-        BNE.S     XorRgn.general
+        BNE.S     XorRgn.NOTEASY
         MOVE.L    A4,-(SP)                      ; dstRgn
         PEA       -dopMinRect(A6)
         JSR       ([$117C.W,ZA0,ZA0.W])         ; _RectRgn
-XorRgn.toExit:
-        BRA.S     XorRgn.exit                   ; the exit is too far for the short branches above
+XorRgn.JDONE:
+        BRA.S     XorRgn.DONE                   ; the exit is too far for the short branches above
         ; Easy case 5: union or exclusive OR, and one region is empty. The result is the other
         ; region.
-XorRgn.unionOrXor:
+XorRgn.UNIXOR:
         MOVE.W    rgnBBox+left(A1),D0
         CMP.W     rgnBBox+right(A1),D0
-        BGE.S     XorRgn.copyA                  ; B is empty
+        BGE.S     XorRgn.COPY                   ; B is empty
         MOVE.W    rgnBBox+left(A0),D0
         CMP.W     rgnBBox+right(A0),D0
-        BLT.S     XorRgn.general                ; A is not empty
+        BLT.S     XorRgn.NOTEASY                ; A is not empty
         MOVEA.L   A3,A2                         ; copy B in place of A
-        BRA.S     XorRgn.copyA
+        BRA.S     XorRgn.COPY
         ; The general case. The buffer for the points has 2 times the size of the 2 regions. RgnOp
         ; makes it larger if necessary.
-XorRgn.general:
+XorRgn.NOTEASY:
         MOVE.W    (A0),D4                       ; rgnSize of A
         ADD.W     (A1),D4                       ; rgnSize of B
         ADD.W     D4,D4
@@ -172,7 +172,7 @@ XorRgn.general:
         JSR       ([$1A48.W,ZA0,ZA0.W])         ; trap $AB12: PackRgn
         MOVEA.L   A3,A0
         _DisposHandle
-XorRgn.exit:
+XorRgn.DONE:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         RTD       #$C

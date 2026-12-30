@@ -22,7 +22,7 @@ CopyRgn:
         MOVEA.L   cpgSrcRgn(A6),A0
         MOVEA.L   cpgDstRgn(A6),A1
         CMPA.L    A0,A1
-        BEQ.S     CopyRgn.exit                  ; the same handle: no copy
+        BEQ.S     CopyRgn.DONE                  ; the same handle: no copy
         MOVEA.L   (A0),A0
         MOVEA.L   (A1),A1
         MOVE.W    (A0),D0                       ; rgnSize
@@ -40,14 +40,14 @@ CopyRgn:
         MOVEA.L   (A1),A1
 CopyRgn.copy:
         LSR.W     #2,D0                         ; number of longs, C flag = 1 more word
-        BCC.S     CopyRgn.count
+        BCC.S     CopyRgn.EVEN
         MOVE.W    (A0)+,(A1)+
-        BRA.S     CopyRgn.count
-CopyRgn.nextLong:
+        BRA.S     CopyRgn.EVEN
+CopyRgn.COPYLP:
         MOVE.L    (A0)+,(A1)+
-CopyRgn.count:
-        DBF       D0,CopyRgn.nextLong
-CopyRgn.exit:
+CopyRgn.EVEN:
+        DBF       D0,CopyRgn.COPYLP
+CopyRgn.DONE:
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP                         ; remove the arguments

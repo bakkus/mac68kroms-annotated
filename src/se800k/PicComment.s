@@ -25,8 +25,8 @@ PicComment:
         MOVE.L    grafProcs(A0),D0
         ; From the trap table, thus a patch of the trap has an effect. MOVEA keeps the flags.
         MOVEA.L   JStdComment,A0
-        BEQ.S     PicComment.call               ; grafProcs is nil
+        BEQ.S     PicComment.USESTD             ; grafProcs is nil
         MOVEA.L   D0,A0
         MOVEA.L   commentProc(A0),A0
-PicComment.call:
+PicComment.USESTD:
         JMP       (A0)                          ; the routine returns to our caller

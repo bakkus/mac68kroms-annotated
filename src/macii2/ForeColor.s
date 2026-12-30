@@ -25,7 +25,7 @@
 ;---------------------------------------------------------------------------------------------------
 ForeColor:
         MOVEQ     #fgColor,D0
-OldColorShare:
+CSHARE:
         MOVEA.L   (A5),A0                       ; for BackColor, D0 = bkColor
         MOVEA.L   (A0),A0
         TST.W     portBits+rowBytes(A0)
@@ -44,10 +44,10 @@ ForeColor.index:
         MOVEA.L   QDColors,A0
         PEA       rgb(A0,D0.W*8)                ; the RGBColor in the ColorSpec
         CMPI.W    #fgColor,4(SP)                ; foreground or background?
-        BNE.S     ForeColor.back
+        BNE.S     ForeColor.DOBACK
         JSR       ([$1650.W,ZA0,ZA0.W])         ; _RGBForeColor
         BRA.S     ForeColor.done
-ForeColor.back:
+ForeColor.DOBACK:
         JSR       ([$1654.W,ZA0,ZA0.W])         ; _RGBBackColor
 ForeColor.done:
         MOVE.W    (SP)+,D0
@@ -72,7 +72,7 @@ ForeColor.done:
 ;---------------------------------------------------------------------------------------------------
 BackColor:
         MOVEQ     #bkColor,D0
-        BRA.S     OldColorShare
+        BRA.S     CSHARE
 
 ;---------------------------------------------------------------------------------------------------
 ; PortLong                                                                                  $01D88E

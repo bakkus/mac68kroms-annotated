@@ -25,11 +25,11 @@ InternalWait:
         CMPI.W    #9,D1
         BHI.S     InternalWait.exit
         LSL.W     #1,D1                         ; 2 bytes for each entry
-        LEA       InternalWait.table(PC),A1
+        LEA       InternalWait.MyTable(PC),A1
         MOVE.W    0(A1,D1.W),D1
         JSR       0(A1,D1.W)
 InternalWait.exit:
         RTS
         ; The table contains the distance from its start to each routine.
-InternalWait.table:
-        DC.W      GetTimeout-InternalWait.table,SetTimeout-InternalWait.table,GetWaitFlags-InternalWait.table,SetWaitFlags-InternalWait.table,DisableDynWait-InternalWait.table,EnableDynWait-InternalWait.table,DisablePermWait-InternalWait.table,EnablePermWait-InternalWait.table
+InternalWait.MyTable:
+        DC.W      GetTimeout-InternalWait.MyTable,SetTimeout-InternalWait.MyTable,GetWaitFlags-InternalWait.MyTable,SetWaitFlags-InternalWait.MyTable,DisableDynWait-InternalWait.MyTable,EnableDynWait-InternalWait.MyTable,DisablePermWait-InternalWait.MyTable,EnablePermWait-InternalWait.MyTable

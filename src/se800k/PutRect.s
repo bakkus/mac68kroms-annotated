@@ -34,7 +34,7 @@ PutRect:
         MOVEQ     #16,D0                        ; 4 points
         ADD.W     (A0),D0
         CMP.W     (A1),D0                       ; is the block large enough?
-        BLE.S     PutRect.1
+        BLE.S     PutRect.SIZEOK
         ADDI.W    #1024,(A1)                    ; no: add space for 256 points
         ; SetHSize does not use D3 and A2. QuickDraw of 1984 has the same save (Rects.a:648).
         ; NewRgn, CopyRgn and SetRectRgn also save these 2 registers around such a call. Thus an
@@ -45,7 +45,7 @@ PutRect:
         JSR       SetHSize(PC)
         MOVEM.L   (SP)+,D3/A2
         MOVEA.L   prtIndex(A6),A0
-PutRect.1:
+PutRect.SIZEOK:
         MOVEA.L   prtBuf(A6),A1
         MOVEA.L   (A1),A1
         ADDA.W    (A0),A1                       ; extends the sign of the index

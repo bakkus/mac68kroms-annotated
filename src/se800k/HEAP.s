@@ -81,9 +81,9 @@ HEAP:
         MOVEA.L   D0,A0
         SUBA.W    #minFree24,A0                 ; the new last block of the system heap
         CMPA.L    bkLim(A6),A0
-        BLS.S     SetApplBase.makeApplHeap      ; the system heap is larger than this
+        BLS.S     SetApplBase.SABInitAppl       ; the system heap is larger than this
         JSR       ZoneAdjustEnd(PC)             ; make the system heap larger
-SetApplBase.makeApplHeap:
+SetApplBase.SABInitAppl:
         BSR.S     IAZ
         MOVEM.L   (SP)+,D3/A2-A6
         RTS
@@ -214,9 +214,9 @@ InitZone:
         MOVEA.L   A6,A0
         MOVEA.L   A6,A2
         MOVEQ     #heapData/4-1,D1              ; clear the zone header
-InitZone.clear:
+InitZone.IZClr24:
         CLR.L     (A0)+                         ; this leaves A0 at the first block
-        DBF       D1,InitZone.clear
+        DBF       D1,InitZone.IZClr24
         MOVE.L    (A1)+,D1                      ; limitPtr
         AND.L     Lo3Bytes,D1
         ANDI.W    #$FFFC,D1                     ; round down to a multiple of 4
@@ -254,7 +254,7 @@ InitZone.makeLast:
         ; after it start at a multiple of 4.
         MOVE.L    A6,D0
         BTST      #1,D0
-        BEQ.S     InitZone.aligned              ; the zone is at a multiple of 4
+        BEQ.S     InitZone.postMPAlign          ; the zone is at a multiple of 4
         SUBQ.L    #2,zcbFree(A6)
         LEA       heapData(A6),A0               ; the block of master pointers
         MOVEA.L   A0,A1
@@ -267,7 +267,7 @@ InitZone.makeLast:
         MOVE.L    (A1),2(A1)                    ; move the header of the free block
         ADDQ.L    #2,A1
         MOVE.L    A1,allocPtr(A6)
-InitZone.aligned:
+InitZone.postMPAlign:
         MOVEM.L   (SP)+,A2-A3/A6
 IZCleanExit:
         ; The end of some traps that cannot have an error.
@@ -383,10 +383,10 @@ PurgeMem:
         JSR       PurgeHeap(PC)
 PMExitA0:
         MOVE.L    A0,D0                         ; A0 = the block, or 0
-        BNE.S     PurgeMem.found
+        BNE.S     PurgeMem.PMNNil24
         MOVEQ     #memFullErr,D0
         BRA.S     PMExit
-PurgeMem.found:
+PurgeMem.PMNNil24:
         MOVEQ     #0,D0
 PMExitOk:
         ADDQ.L    #blkData24,A0
@@ -442,6 +442,7 @@ ResrvMem:
         ; If there is no free master pointer, the next NewHandle first allocates a block of them.
         ; Then the space must have room for that block also. If mAllocCnt is 0, HMakeMoreMasters
         ; makes 32 master pointers, but this routine adds only the header.
+ResrvMem.v24ResrvMem:
         TST.L     hFstFree(A6)
         BNE.S     ResrvMem.makeSpace
         MOVE.W    mAllocCnt(A6),D2
@@ -482,12 +483,12 @@ MaxMem.size:
         ; gets the growth of the application heap, if that is the current zone.
         MOVEA.L   ApplZone,A1
         CMPA.L    TheZone,A1
-        BNE.S     MaxMem.exit                   ; a different zone
+        BNE.S     MaxMem.MMExit24               ; a different zone
         MOVE.L    ApplLimit,D2                  ; D1 = this limit, or a lower one if the stack is near
         JSR       MaxLimit(PC)
         SUB.L     HeapEnd,D1                    ; less the end of the heap now
         MOVEA.L   D1,A0
-MaxMem.exit:
+MaxMem.MMExit24:
         JMP       MMEpilogue(PC)
 
 ;---------------------------------------------------------------------------------------------------
@@ -528,11 +529,11 @@ SetApplLimit:
         MOVEA.L   bkLim(A1),A1
         MOVEQ     #memFullErr,D0
         CMPA.L    A0,A1
-        BHI.S     SetApplLimit.exit             ; the heap ends above the limit. The variables keep the new value.
+        BHI.S     SetApplLimit.SALNotOk         ; the heap ends above the limit. The variables keep the new value.
 SALOk:
         MOVEQ     #0,D0
-SetApplLimit.exit:
-        MOVE.W    D0,MemErr
+SetApplLimit.SALNotOk:
+        MOVE.W    D0,MemErr                     ; the exit, with or without an error
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -581,7 +582,7 @@ MaxApplZone:
         SUB.L     (A1),D0                       ; D0 = the new bytes
         MOVEQ     #minFree24,D2
         CMP.L     D2,D0
-        BCS.S     MaxApplZone.done              ; too few for a block
+        BCS.S     MaxApplZone.MAZFini           ; too few for a block
         MOVEA.L   (A1),A0                       ; the last block is now the start of the free block
         MOVE.L    D0,(A0)
         MOVE.L    D1,(A1)                       ; HeapEnd
@@ -590,7 +591,7 @@ MaxApplZone:
         MOVE.L    A0,bkLim(A1)
         MOVE.L    D2,(A0)                       ; the new last block
         ADD.L     D0,zcbFree(A1)
-MaxApplZone.done:
+MaxApplZone.MAZFini:
         BRA.S     SALOk
 
 ;---------------------------------------------------------------------------------------------------
@@ -611,13 +612,13 @@ NewPtr:
         SUBA.L    A1,A1                         ; no handle: a nonrelocatable block
         JSR       MakePtrSpc(PC)
         JSR       AllocBk(PC)
-        BEQ.S     NewPtr.full                   ; A0 = 0: no space
+        BEQ.S     NewPtr.NPNoMem24              ; A0 = 0: no space
         BSR.S     CheckClear
 NPOk:
         MOVEQ     #0,D0
 NPExit:
         JMP       MMEpilogue(PC)
-NewPtr.full:
+NewPtr.NPNoMem24:
         MOVEQ     #memFullErr,D0
         BRA.S     NPExit
 
@@ -640,10 +641,10 @@ DisposePtr:
         JSR       MMPPrologue(PC)
 DisposeTail:
         BTST      #ROZ,flags(A6)                ; is the zone read-only?
-        BNE.S     DisposePtr.readOnly           ; do nothing, and give a warning
+        BNE.S     DisposePtr.DisposeSkip        ; do nothing, and give a warning
         JSR       FreeBk(PC)
         BRA.S     NPOk
-DisposePtr.readOnly:
+DisposePtr.DisposeSkip:
         MOVEQ     #memROZWarn,D0
         BRA.S     NPExit
 
@@ -758,13 +759,13 @@ NewEmptyHandle:
 NwHandle:
         JSR       MMPrologue(PC)
         JSR       NextMaster(PC)                ; A1 = a free master pointer
-        BNE.S     NwHandle.allocate
+        BNE.S     NwHandle.NHMaster
 NHNoMaster:
         MOVEQ     #memFullErr,D0
         BRA.S     HNilResult
-NwHandle.allocate:
+NwHandle.NHMaster:
         JSR       AllocBk(PC)                   ; this also sets the master pointer
-        BEQ.S     NwHandle.full
+        BEQ.S     NwHandle.NHNoMem
 HCheckHandle:
         BSR.S     CheckClear
         MOVEA.L   A1,A0                         ; the result is the handle
@@ -772,7 +773,7 @@ NHOk:
         MOVEQ     #0,D0
 NHExit:
         JMP       MMEpilogue(PC)
-NwHandle.full:
+NwHandle.NHNoMem:
         MOVEQ     #memFullErr,D0
         BRA.S     HReleaseMP                    ; give the master pointer back
 
@@ -793,14 +794,14 @@ DsposeHandle:
         MOVE.L    A1,D0
         BEQ.S     HNilResult                    ; the handle is NIL
         BTST      #ROZ,flags(A6)
-        BNE.S     DsposeHandle.readOnly
+        BNE.S     DsposeHandle.HROZResult
         MOVEQ     #0,D0
 HReleaseMP:
         JSR       ReleaseMP(PC)                 ; into the list of free master pointers
 HNilResult:
         SUBA.L    A0,A0
         BRA.S     NHExit
-DsposeHandle.readOnly:
+DsposeHandle.HROZResult:
         CLR.L     (A1)                          ; only set the master pointer to NIL
         BRA.S     NHOk
 
@@ -834,11 +835,11 @@ GetHandleSize:
 ;---------------------------------------------------------------------------------------------------
 SetHandleSize:
         JSR       MMHPrologue(PC)
-        BNE.S     SetHandleSize.notNil
+        BNE.S     SetHandleSize.SHSOk
 SHSNil:
         MOVEQ     #nilHandleErr,D0
         BRA.S     SHSExit
-SetHandleSize.notNil:
+SetHandleSize.SHSOk:
         JSR       SetSize(PC)
 SHSExit:
         MOVEA.L   A1,A0                         ; the handle goes back to the caller
@@ -889,9 +890,9 @@ RecoverHandle:
         MOVE.L    A0,D1
         AND.L     Lo3Bytes,D1
         SUB.L     D1,D2                         ; 0 if it points to this block
-        BEQ.S     RecoverHandle.good
+        BEQ.S     RecoverHandle.RecoverExit
         MOVEQ     #memBCErr,D2
-RecoverHandle.good:
+RecoverHandle.RecoverExit:
         MOVE.W    D2,MemErr
         MOVEA.L   A1,A0
         JMP       MMNoErrEpilogue(PC)           ; D0 is not a result code here
@@ -911,12 +912,12 @@ RecoverHandle.good:
 ;---------------------------------------------------------------------------------------------------
 EmptyHandle:
         JSR       MMHPrologue(PC)
-        BNE.S     EmptyHandle.purge             ; there is a block
+        BNE.S     EmptyHandle.EHNotNIL          ; there is a block
         MOVEQ     #0,D0
-        BRA.S     EmptyHandle.exit              ; it is empty already: no error
-EmptyHandle.purge:
+        BRA.S     EmptyHandle.EHExit            ; it is empty already: no error
+EmptyHandle.EHNotNIL:
         JSR       EH(PC)
-EmptyHandle.exit:
+EmptyHandle.EHExit:
         BRA.S     SHSExit
 
 ;---------------------------------------------------------------------------------------------------
@@ -937,13 +938,13 @@ EmptyHandle.exit:
 ReallocHandle:
         JSR       MMHPrologue(PC)
         TST.L     (A1)
-        BEQ.S     ReallocHandle.allocate        ; no block: only allocate
+        BEQ.S     ReallocHandle.RAHCont         ; no block: only allocate
         BTST      #ROZ,flags(A6)
-        BNE.S     ReallocHandle.readOnly
+        BNE.S     ReallocHandle.RAHSkip
         JSR       EH(PC)
         BNE.S     SHSExit                       ; the block is locked
         MOVE.L    D2,D0                         ; the size, from MMHPrologue
-ReallocHandle.allocate:
+ReallocHandle.RAHCont:
         MOVE.L    A1,GZRootHnd                  ; a GrowZone procedure must not touch this handle
         CLR.L     GZRootPtr
         JSR       AllocBk(PC)
@@ -954,13 +955,13 @@ ReallocHandle.allocate:
         BRA.S     SHSExit
         ; A read-only zone: the block stays. It is an error only if the caller wants a larger block.
         ; But the two codes have the same value.
-ReallocHandle.readOnly:
+ReallocHandle.RAHSkip:
         JSR       GetSize(PC)
         CMP.L     D0,D2
-        BHI.S     ReallocHandle.tooLarge        ; larger than the block
+        BHI.S     ReallocHandle.RAHError        ; larger than the block
         MOVEQ     #memROZWarn,D0
         BRA.S     SHSExit
-ReallocHandle.tooLarge:
+ReallocHandle.RAHError:
         MOVEQ     #memROZErr,D0
         BRA.W     SHSExit
 
@@ -1029,10 +1030,10 @@ HNoPurge:
         BCLR      #purge,(A1)
 HGood:
         MOVEQ     #0,D0
-        BRA.S     HNoPurge.exit
+        BRA.S     HNoPurge.HExit
 HFail:
         MOVEQ     #nilHandleErr,D0
-HNoPurge.exit:
+HNoPurge.HExit:
         MOVE.W    D0,MemErr
         RTS
 
@@ -1187,18 +1188,18 @@ StripAddress:
 ;---------------------------------------------------------------------------------------------------
 MoveHHi:
         JSR       MMHPrologue(PC)
-        BNE.S     MoveHHi.notNil                ; there is a block
+        BNE.S     MoveHHi.goBubble              ; there is a block
         MOVEQ     #nilHandleErr,D0
 MoveHHi.exit1:
         JMP       MMEpilogue(PC)
         ; A4 = the handle, A3 = the end of the zone, D7 = the number of data bytes to move.
-MoveHHi.notNil:
-        MOVEA.L   A1,A4
+MoveHHi.goBubble:
+        MOVEA.L   A1,A4                         ; the handle is not NIL
         TST.B     (A4)
-        BPL.S     MoveHHi.unlocked              ; the block is not locked
+        BPL.S     MoveHHi.goAhead               ; the block is not locked
         MOVEQ     #memLockedErr,D0
         BRA.S     MoveHHi.exit1
-MoveHHi.unlocked:
+MoveHHi.goAhead:
         MOVEA.L   bkLim(A6),A3
         SUBQ.L    #blkData24,A0
         MOVE.L    (A0),D1
@@ -1209,14 +1210,14 @@ MoveHHi.unlocked:
         MOVEQ     #0,D0
         ADDA.L    D1,A0
         CMPA.L    A3,A0                         ; A0 = the next block
-        BCC.W     MoveHHi.exit                  ; it is the last block of the zone
+        BCC.W     MoveHHi.MHHExit               ; it is the last block of the zone
         TST.B     (A0)
         BEQ.S     MoveHHi.makeBuffer            ; a free block: there is work to do
-        BPL.W     MoveHHi.exit                  ; a nonrelocatable block
+        BPL.W     MoveHHi.MHHExit               ; a nonrelocatable block
         MOVEA.L   handle(A0),A0                 ; its master pointer
         ADDA.L    A6,A0
         TST.B     (A0)
-        BMI.W     MoveHHi.exit                  ; it is locked
+        BMI.W     MoveHHi.MHHExit               ; it is locked
         ; Get the size of the buffer from the free space on the stack. The largest necessary space
         ; is the size of the block + 1K. The buffer gets this less 896 bytes, which stay for the
         ; calls below. Thus it has at least 128 bytes.
@@ -1233,7 +1234,7 @@ MoveHHi.makeBuffer:
 MoveHHi.haveSize:
         MOVEQ     #-1,D0                        ; no name for this error in Apple's files
         CMP.L     D2,D1
-        BLT.W     MoveHHi.exit                  ; not sufficient stack
+        BLT.W     MoveHHi.MHHExit               ; not sufficient stack
         SUBI.L    #$80,D2                       ; 1024 - 128 = 896
         SUB.L     D2,D1
         SUBA.L    D1,SP
@@ -1255,39 +1256,39 @@ MoveHHi.haveSize:
         ; the header of this block.
         BSR.W     FindRgnTop
         TST.B     (A2)
-        BNE.S     MoveHHi.inPieces              ; the top block is not free
+        BNE.S     MoveHHi.goCont                ; the top block is not free
         MOVE.L    (A2),D1
         MOVE.L    D1,D0
         SUBQ.L    #blkData24,D0
         CMP.L     D0,D7
-        BHI.S     MoveHHi.inPieces              ; too small
+        BHI.S     MoveHHi.goCont                ; too small
         SUB.L     D7,D0
         BEQ.S     MoveHHi.fits                  ; the same size
         MOVEQ     #minFree24,D2
         CMP.L     D2,D0
-        BCS.S     MoveHHi.inPieces              ; the remaining bytes are too small for a free block
+        BCS.S     MoveHHi.goCont                ; the remaining bytes are too small for a free block
 MoveHHi.fits:
         MOVEA.L   (A4),A0
         MOVEA.L   A2,A1
         ADDA.L    D1,A1                         ; A1 = the end of the free block
         ; Copy all remaining data in one step. Then make the initial block free. EmptyHandle also
         ; calls the purge procedure of the zone, although the data is safe.
-MoveHHi.copyRest:
+MoveHHi.moveRest:
         MOVE.L    D7,D0
         SUBA.L    D0,A1
         SUB.L     D0,zcbFree(A6)
         _BlockMove
         MOVEA.L   A4,A0
         _EmptyHandle
-        BRA.S     MoveHHi.finish
+        BRA.S     MoveHHi.MNSFinish
         ; The slow method. D6 = the number of bytes at the top.
-MoveHHi.inPieces:
+MoveHHi.goCont:
         MOVEQ     #0,D6
         BSR.W     FillStkBuf                    ; the last piece goes to the stack buffer
         BSR.W     DoCompact                     ; the free space goes up to the top of the area
         BSR.W     FindRgnTop
         ; Copy the buffer to the end of the free block at the top, below the pieces that are there.
-MoveHHi.nextPiece:
+MoveHHi.MoveNxtSeg:
         MOVE.L    (A2),D1
         MOVE.L    mhhBufCnt(A5),D0
         LEA       mhhBuffer(A5),A0
@@ -1298,17 +1299,17 @@ MoveHHi.nextPiece:
         SUB.L     D0,zcbFree(A6)
         _BlockMove
         TST.L     D7
-        BEQ.S     MoveHHi.finish                ; that was the last piece
+        BEQ.S     MoveHHi.MNSFinish             ; that was the last piece
         ; If the free space below this piece is sufficient for all other bytes, copy them in one
         ; step.
         MOVE.L    A1,D0
         SUB.L     A2,D0
-        BEQ.S     MoveHHi.protect               ; no free space: only protect the pieces
+        BEQ.S     MoveHHi.MNSExact              ; no free space: only protect the pieces
         MOVE.L    D0,D1
         SUBQ.L    #blkData24,D1
         SUB.L     D7,D1
-        BCS.S     MoveHHi.makeTemp              ; not sufficient: the next piece
-        BEQ.S     MoveHHi.restFits              ; the same size
+        BCS.S     MoveHHi.MNSAdj                ; not sufficient: the next piece
+        BEQ.S     MoveHHi.MNSEscape             ; the same size
         ; An error in the ROM: the condition of this branch is incorrect. If the remaining space is
         ; more than 12 bytes, the routine uses the slow method again. If it is less than 12 bytes,
         ; the routine uses the fast method. Then the remaining free block is too small. If it has 2
@@ -1319,16 +1320,16 @@ MoveHHi.nextPiece:
         ; because it goes back to this loop. System 4.2, 4.3 and 6.0.8 have the full loop in RAM.
         MOVEQ     #minFree24,D2
         CMP.L     D1,D2
-        BCS.S     MoveHHi.makeTemp
-MoveHHi.restFits:
+        BCS.S     MoveHHi.MNSAdj
+MoveHHi.MNSEscape:
         MOVEA.L   (A4),A0
-        BRA.S     MoveHHi.copyRest
+        BRA.S     MoveHHi.moveRest
         ; Protect the pieces at the top during the next compaction. They get the header of a
         ; nonrelocatable block, which does not move. The header replaces the first 8 data bytes, and
         ; D4 and D5 keep these.
-MoveHHi.makeTemp:
+MoveHHi.MNSAdj:
         MOVE.L    D0,(A2)                       ; the free block becomes smaller
-MoveHHi.protect:
+MoveHHi.MNSExact:
         MOVEM.L   (A1),D4-D5
         MOVE.L    A6,handle(A1)                 ; for a nonrelocatable block this is the zone
         MOVE.L    D6,(A1)                       ; the size is the number of data bytes
@@ -1339,9 +1340,9 @@ MoveHHi.protect:
         BSR.S     FindRgnTop
         MOVEA.L   (SP)+,A1
         MOVEM.L   D4-D5,(A1)                    ; the data bytes again
-        BRA.S     MoveHHi.nextPiece
+        BRA.S     MoveHHi.MoveNxtSeg
         ; All data is at the top. Make the header below it and change the master pointer.
-MoveHHi.finish:
+MoveHHi.MNSFinish:
         SUBQ.L    #blkData24,A1
         SUBQ.L    #blkData24,zcbFree(A6)
         MOVE.L    A1,D0
@@ -1360,7 +1361,7 @@ MoveHHi.makeHeader:
         MOVEQ     #0,D0
         ADDA.L    mhhBufSize(A5),SP             ; remove the buffer
         ADDA.W    #mhhBuffer,SP
-MoveHHi.exit:
+MoveHHi.MHHExit:
         JMP       MMEpilogue(PC)
 
 ;---------------------------------------------------------------------------------------------------
@@ -1387,10 +1388,10 @@ FindRgnTop:
         AND.L     Lo3Bytes,D0
         MOVEA.L   D0,A0
         SUBQ.W    #blkData24,A0
-        BRA.S     FindRgnTop.nextBlock
+        BRA.S     FindRgnTop.FRTLoop
 FindRgnTop.fromStart:
         LEA       heapData(A6),A0
-FindRgnTop.nextBlock:
+FindRgnTop.FRTLoop:
         MOVE.L    (A0),D1
         AND.L     Lo3Bytes,D1
         TST.B     (A0)
@@ -1404,7 +1405,7 @@ FindRgnTop.movable:
         MOVEA.L   A0,A2                         ; the last block of the area at this time
         ADDA.L    D1,A0
         CMPA.L    A3,A0
-        BCS.S     FindRgnTop.nextBlock
+        BCS.S     FindRgnTop.FRTLoop
         BRA.S     FindRgnTop.done               ; the end of the zone
 FindRgnTop.areaEnd:
         CMPA.L    mhhStart(A5),A0

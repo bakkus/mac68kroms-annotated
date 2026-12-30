@@ -38,9 +38,9 @@ ScrollRect:
         MOVE.L    picSave(A3),-(SP)             ; no record in the picture
         CLR.L     picSave(A3)
         TST.W     pnVis(A3)
-        BLT.W     ScrollRect.noScroll           ; the pen is hidden: no drawing
+        BLT.W     ScrollRect.ABORT              ; the pen is hidden: no drawing
         TST.L     srDhDv(A6)                    ; dh and dv together
-        BEQ.W     ScrollRect.noScroll           ; no distance
+        BEQ.W     ScrollRect.ABORT              ; no distance
         SUBQ.W    #6,SP                         ; space for an RGBColor
         MOVE.L    SP,-(SP)
         JSR       ([$1664.W,ZA0,ZA0.W])         ; _GetForeColor
@@ -108,25 +108,25 @@ ScrollRect:
         ; updateRgn = srcRgn minus dstRgn: the pixels that no copy goes to. The first MOVE is the
         ; argument for EraseRgn, the other 3 are for DiffRgn.
         MOVE.L    srUpdateRgn(A6),D0
-        BEQ.S     ScrollRect.release            ; NIL
+        BEQ.S     ScrollRect.NOUDR              ; NIL
         MOVE.L    D0,-(SP)                      ; for _EraseRgn
         MOVE.L    D7,-(SP)
         MOVE.L    D6,-(SP)
         MOVE.L    D0,-(SP)
         JSR       ([$1198.W,ZA0,ZA0.W])         ; _DiffRgn
         JSR       ([$1150.W,ZA0,ZA0.W])         ; _EraseRgn
-ScrollRect.release:
-        MOVEA.L   D7,A0
+ScrollRect.NOUDR:
+        MOVEA.L   D7,A0                         ; release the source region
         _DisposHandle                           ; release the 2 regions
         MOVEA.L   D6,A0
         _DisposHandle
-        BRA.S     ScrollRect.exit
-ScrollRect.noScroll:
-        MOVE.L    srUpdateRgn(A6),D0
-        BEQ.S     ScrollRect.exit               ; NIL
+        BRA.S     ScrollRect.DONE
+ScrollRect.ABORT:
+        MOVE.L    srUpdateRgn(A6),D0            ; nothing to move
+        BEQ.S     ScrollRect.DONE               ; NIL
         MOVE.L    D0,-(SP)
         JSR       ([$1174.W,ZA0,ZA0.W])         ; _SetEmptyRgn
-ScrollRect.exit:
+ScrollRect.DONE:
         MOVE.L    (SP)+,picSave(A3)
         MOVEM.L   (SP)+,D6-D7/A3-A4
         UNLK      A6

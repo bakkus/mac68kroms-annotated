@@ -36,10 +36,10 @@ DoLine:
         MOVEA.L   (A1),A0
         MOVE.W    (A0),D0                       ; D0 = polySize, the first free byte
         CMPI.W    #polyPoints,D0                ; no points at this time?
-        BNE.S     DoLine.putPoint
+        BNE.S     DoLine.FIRSTOK
         MOVE.L    D6,0(A0,D0.W)                 ; the first line: also save its start
         ADDQ.W    #4,D0
-DoLine.putPoint:
+DoLine.FIRSTOK:
         MOVE.L    D7,0(A0,D0.W)
         ADDQ.W    #4,D0
         MOVE.W    D0,(A0)                       ; the new polySize
@@ -50,25 +50,25 @@ DoLine.putPoint:
         MOVE.W    polyMax(A4),-(SP)
         JSR       SetHSize(PC)
 DoLine.SIZEOK:
-        BRA.S     DoLine.draw
+        BRA.S     DoLine.NOTRGN
 DoLine.NOTPOLY:
         TST.L     rgnSave(A3)                   ; no open polygon
-        BEQ.S     DoLine.draw                   ; no open region
+        BEQ.S     DoLine.NOTRGN                 ; no open region
         MOVE.L    D6,-(SP)
         MOVE.L    D7,-(SP)
         MOVE.L    rgnBuf(A4),-(SP)
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       ([$1A64.W,ZA0,ZA0.W])         ; trap $AB19: PutLine
-DoLine.draw:
+DoLine.NOTRGN:
         MOVE.L    D6,-(SP)
         MOVE.L    D7,-(SP)
         JSR       ([$1A28.W,ZA0,ZA0.W])         ; trap $AB0A: DrawLine
         MOVE.L    D7,pnLoc(A3)                  ; the pen always moves
         TST.W     portVersion(A3)               ; negative in a color port
-        BPL.S     DoLine.oldPort
+        BPL.S     DoLine.skipFract
         MOVE.W    #-$8000,pnLocHFrac(A3)        ; a line stops at a full pixel: the fraction for text is one half again
-DoLine.oldPort:
+DoLine.skipFract:
         MOVEM.L   (SP)+,D6-D7/A3-A4
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS

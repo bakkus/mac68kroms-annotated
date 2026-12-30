@@ -19,8 +19,8 @@ SDISPOSEPTR:
         MOVEM.L   A0,-(SP)
         MOVEA.L   spSPointer(A0),A0
         _DisposPtr
-        BEQ.S     SDISPOSEPTR.done
+        BEQ.S     SDISPOSEPTR.End
         MOVE.L    #smDisposePErr,D0
-SDISPOSEPTR.done:
+SDISPOSEPTR.End:
         MOVEM.L   (SP)+,A0
         RTS

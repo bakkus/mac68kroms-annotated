@@ -14,8 +14,8 @@
 ; from a file can be in the heap that goes away. InitAllPacks also sets the floating-point
 ; environment (FPState) to its initial condition.
 ;
-; A CALL. Each package trap is only a BSR.S to PackJump, which finds the number of the package from
-; the return address. If the package is not in memory, PackJump loads it. Then it jumps to the first
+; A CALL. Each package trap is only a BSR.S to PackCom, which finds the number of the package from
+; the return address. If the package is not in memory, PackCom loads it. Then it jumps to the first
 ; byte of the package, with the registers and the stack of the caller. If there is no package, the
 ; result is system error 17 plus the number of the package.
 ;
@@ -23,7 +23,7 @@
 ; between seconds since 1904-01-01 and a record of 7 words: year, month, day, hour, minute, second
 ; and day of the week. For the months they use a linear formula, not a table.
 ;
-; FAULTS. PackJump has a fault.
+; FAULTS. PackCom has a fault.
 
 ;---------------------------------------------------------------------------------------------------
 ; InitPack                                                                                  $019FFE
@@ -127,24 +127,24 @@ GetPHand.index:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PackJump                                                                                  $01A058
+; PackCom                                                                                   $01A058
 ;
 ; The code for all 16 package traps. It finds which trap made the call, loads the package if it is
 ; not in memory, and jumps to its first byte. All registers stay as they are, because a package can
 ; have arguments in registers.
 ;
 ; Each package trap is one BSR.S, 2 bytes long. Its return address, less the address of Pack1, is
-; thus 2 times the number of the package. No code returns to that address: PackJump puts the address
+; thus 2 times the number of the package. No code returns to that address: PackCom puts the address
 ; of the package there, and RTS jumps to it.
 ;
 ; In:    (SP).L  return address of the BSR.S in the package trap
 ;        4(SP)   return address and arguments of the caller
 ; Out:   does not return to the trap. The package gets the stack of the caller.
 ; Uses:  none, and what ResErrProc and the package change
-; Name:  ours (Apple: PackCom, PackageMgr.a:211)
+; Name:  Apple, PackageMgr.a:211
 ; Apple: Toolbox/PackageMgr.a:211-249
 ;---------------------------------------------------------------------------------------------------
-PackJump:
+PackCom:
         MOVEM.L   D0/A0,-(SP)
         MOVE.L    8(SP),D0                      ; the return address of the BSR.S
         LEA       Pack1(PC),A0
@@ -152,10 +152,10 @@ PackJump:
         LSR.W     #1,D0                         ; the number of the package
         BSR.S     GetPHand                      ; A0 = position of the handle
         TST.L     (A0)
-        BEQ.S     PackJump.noPack               ; no handle: InitPack did not get the resource
+        BEQ.S     PackCom.noPack                ; no handle: InitPack did not get the resource
         MOVEA.L   (A0),A0                       ; A0 = the handle
         TST.L     (A0)
-        BNE.S     PackJump.loaded               ; the package is in memory
+        BNE.S     PackCom.GoToPack              ; the package is in memory
         ; The package is not in memory: InitPack did not load it, or the Memory Manager purged it.
         ; $FFFF (MapTrue of Apple): look also in the ROM resources, and read the data.
         MOVE.L    A0,-(SP)
@@ -164,9 +164,9 @@ PackJump:
         ; A bug: the code does not test ResErr. After a read error the master pointer is not 0, and
         ; the block has incorrect data. Then the RTS goes into that data.
         TST.L     (A0)
-        BEQ.S     PackJump.noPack               ; not loaded: error
+        BEQ.S     PackCom.noPack                ; not loaded: error
         ; The flags in the high byte of the master pointer must not go into the PC.
-PackJump.loaded:
+PackCom.GoToPack:
         MOVE.L    (A0),D0
         _StripAddress
         MOVE.L    D0,8(SP)                      ; replaces the return address of the BSR.S
@@ -175,7 +175,7 @@ PackJump.loaded:
         ; There is no package. The system error is 17 plus the number of the package. Apple has
         ; names for packages 0 to 7 only. Packages 8 to 15 give 25 to 32. Some of these numbers are
         ; also other errors: 25 is dsMemFullErr and 26 is dsBadLaunch.
-PackJump.noPack:
+PackCom.noPack:
         MOVE.L    8(SP),D0
         LEA       Pack1(PC),A0
         SUB.L     A0,D0
@@ -194,7 +194,7 @@ PackJump.noPack:
 ; Apple: Toolbox/PackageMgr.a:255
 ;---------------------------------------------------------------------------------------------------
 Pack0:
-        BSR.S     PackJump                      ; the return address gives the number 0
+        BSR.S     PackCom                       ; the return address gives the number 0
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack1                                                                                     $01A0A4
@@ -207,7 +207,7 @@ Pack0:
 ; Apple: Toolbox/PackageMgr.a:256
 ;---------------------------------------------------------------------------------------------------
 Pack1:
-        BSR.S     PackJump                      ; the return address gives the number 1
+        BSR.S     PackCom                       ; the return address gives the number 1
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack2                                                                                     $01A0A6
@@ -220,7 +220,7 @@ Pack1:
 ; Apple: Toolbox/PackageMgr.a:257
 ;---------------------------------------------------------------------------------------------------
 Pack2:
-        BSR.S     PackJump                      ; the return address gives the number 2
+        BSR.S     PackCom                       ; the return address gives the number 2
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack3                                                                                     $01A0A8
@@ -233,7 +233,7 @@ Pack2:
 ; Apple: Toolbox/PackageMgr.a:258
 ;---------------------------------------------------------------------------------------------------
 Pack3:
-        BSR.S     PackJump                      ; the return address gives the number 3
+        BSR.S     PackCom                       ; the return address gives the number 3
 
 ;---------------------------------------------------------------------------------------------------
 ; PACK4                                                                                     $01A0AA
@@ -246,7 +246,7 @@ Pack3:
 ; Apple: Toolbox/PackageMgr.a:259
 ;---------------------------------------------------------------------------------------------------
 PACK4:
-        BSR.S     PackJump                      ; the return address gives the number 4
+        BSR.S     PackCom                       ; the return address gives the number 4
 
 ;---------------------------------------------------------------------------------------------------
 ; PACK5                                                                                     $01A0AC
@@ -259,7 +259,7 @@ PACK4:
 ; Apple: Toolbox/PackageMgr.a:260
 ;---------------------------------------------------------------------------------------------------
 PACK5:
-        BSR.S     PackJump                      ; the return address gives the number 5
+        BSR.S     PackCom                       ; the return address gives the number 5
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack6                                                                                     $01A0AE
@@ -272,7 +272,7 @@ PACK5:
 ; Apple: Toolbox/PackageMgr.a:261
 ;---------------------------------------------------------------------------------------------------
 Pack6:
-        BSR.S     PackJump                      ; the return address gives the number 6
+        BSR.S     PackCom                       ; the return address gives the number 6
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack7                                                                                     $01A0B0
@@ -286,7 +286,7 @@ Pack6:
 ; Apple: Toolbox/PackageMgr.a:262
 ;---------------------------------------------------------------------------------------------------
 Pack7:
-        BSR.S     PackJump                      ; the return address gives the number 7
+        BSR.S     PackCom                       ; the return address gives the number 7
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack8                                                                                     $01A0B2
@@ -299,7 +299,7 @@ Pack7:
 ; Apple: Toolbox/PackageMgr.a:263
 ;---------------------------------------------------------------------------------------------------
 Pack8:
-        BSR.S     PackJump                      ; the return address gives the number 8
+        BSR.S     PackCom                       ; the return address gives the number 8
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack9                                                                                     $01A0B4
@@ -312,7 +312,7 @@ Pack8:
 ; Apple: Toolbox/PackageMgr.a:264
 ;---------------------------------------------------------------------------------------------------
 Pack9:
-        BSR.S     PackJump                      ; the return address gives the number 9
+        BSR.S     PackCom                       ; the return address gives the number 9
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack10                                                                                    $01A0B6
@@ -325,7 +325,7 @@ Pack9:
 ; Apple: Toolbox/PackageMgr.a:265
 ;---------------------------------------------------------------------------------------------------
 Pack10:
-        BSR.S     PackJump                      ; the return address gives the number 10
+        BSR.S     PackCom                       ; the return address gives the number 10
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack11                                                                                    $01A0B8
@@ -338,7 +338,7 @@ Pack10:
 ; Apple: Toolbox/PackageMgr.a:266
 ;---------------------------------------------------------------------------------------------------
 Pack11:
-        BSR.S     PackJump                      ; the return address gives the number 11
+        BSR.S     PackCom                       ; the return address gives the number 11
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack12                                                                                    $01A0BA
@@ -351,7 +351,7 @@ Pack11:
 ; Apple: Toolbox/PackageMgr.a:267
 ;---------------------------------------------------------------------------------------------------
 Pack12:
-        BSR.S     PackJump                      ; the return address gives the number 12
+        BSR.S     PackCom                       ; the return address gives the number 12
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack13                                                                                    $01A0BC
@@ -364,7 +364,7 @@ Pack12:
 ; Apple: Toolbox/PackageMgr.a:268
 ;---------------------------------------------------------------------------------------------------
 Pack13:
-        BSR.S     PackJump                      ; the return address gives the number 13
+        BSR.S     PackCom                       ; the return address gives the number 13
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack14                                                                                    $01A0BE
@@ -377,7 +377,7 @@ Pack13:
 ; Apple: Toolbox/PackageMgr.a:269
 ;---------------------------------------------------------------------------------------------------
 Pack14:
-        BSR.S     PackJump                      ; the return address gives the number 14
+        BSR.S     PackCom                       ; the return address gives the number 14
 
 ;---------------------------------------------------------------------------------------------------
 ; Pack15                                                                                    $01A0C0
@@ -390,5 +390,5 @@ Pack14:
 ; Apple: Toolbox/PackageMgr.a:270
 ;---------------------------------------------------------------------------------------------------
 Pack15:
-        BSR.S     PackJump                      ; the return address gives the number 15
+        BSR.S     PackCom                       ; the return address gives the number 15
 PACKMGREND:

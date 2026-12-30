@@ -55,33 +55,33 @@ CopyBits:
         ; If the source is the screen, the cursor can be in the source rectangle. Hide it, so that
         ; it does not get into the copy.
         CMP.L     D6,D7
-        BNE.S     CopyBits.srcReady             ; not the screen
+        BNE.S     CopyBits.SRCOK                ; not the screen
         MOVE.L    cbSrcRect(A6),-(SP)
         MOVE.L    bounds(A2),-(SP)              ; topLeft, to change srcRect to global coordinates
         JSR       ([$F54.W,ZA0,ZA0.W])          ; _ShieldCursor
-CopyBits.srcReady:
+CopyBits.SRCOK:
         MOVEA.L   cbDstBits(A6),A0
         JSR       ([$1A04.W,ZA0,ZA0.W])         ; trap $AB01: BITSTOMAP
         MOVEA.L   A0,A1                         ; A1 = the destination
         MOVE.L    A3,D0
-        BEQ.S     CopyBits.notPort              ; no current port
+        BEQ.S     CopyBits.NOTPORT              ; no current port
         BTST      #0,D0
-        BNE.S     CopyBits.notPort              ; an odd address is not a port
+        BNE.S     CopyBits.NOTPORT              ; an odd address is not a port
         MOVEA.L   A3,A0
         JSR       ([$1A5C.W,ZA0,ZA0.W])         ; trap $AB17: PORTTOMAP
         MOVE.L    baseAddr(A1),D1
         CMP.L     baseAddr(A0),D1
-        BNE.S     CopyBits.notPort              ; a different bitmap
+        BNE.S     CopyBits.NOTPORT              ; a different bitmap
         MOVE.L    bounds(A0),D0
         CMP.L     bounds(A1),D0
-        BEQ.S     CopyBits.toPort               ; the same bitmap: use the port
+        BEQ.S     CopyBits.TOPORT               ; the same bitmap: use the port
         ; Not the current port. Without a port, D1 is not set, and its test looks at a value of the
         ; caller.
-CopyBits.notPort:
+CopyBits.NOTPORT:
         CMP.L     D6,D7                         ; is the source the screen?
-        BEQ.S     CopyBits.useLoop
+        BEQ.S     CopyBits.UseDevLoop
         CMP.L     D6,D1                         ; is the destination the screen?
-        BEQ.S     CopyBits.useLoop
+        BEQ.S     CopyBits.UseDevLoop
         ; The destination is not the current port. Call StretchBits directly. The clip regions of
         ; the port do not apply, and wideOpen takes their place.
         MOVE.L    A2,-(SP)
@@ -96,24 +96,24 @@ CopyBits.notPort:
         MOVE.L    wideOpen(A4),-(SP)            ; first clip region
         MOVE.L    (SP),-(SP)                    ; second clip region: the same
         MOVE.L    cbMaskRgn(A6),-(SP)           ; third clip region
-        BNE.S     CopyBits.haveMask             ; the caller gave a region
+        BNE.S     CopyBits.MASKOK               ; the caller gave a region
         MOVE.L    wideOpen(A4),(SP)             ; NIL: no limit
-CopyBits.haveMask:
+CopyBits.MASKOK:
         CLR.W     -(SP)                         ; the source is no color font
         JSR       ([$1A9C.W,ZA0,ZA0.W])         ; trap $AB27: StretchBits
-        BRA.S     CopyBits.cleanUp
+        BRA.S     CopyBits.CLEANUP
         ; The screen, but not the current port. A1 = the destination for GODEVLOOP.
-CopyBits.useLoop:
+CopyBits.UseDevLoop:
         MOVE.L    A2,-(SP)
         MOVE.L    cbSrcRect(A6),-(SP)
         MOVE.L    cbDstRect(A6),-(SP)
         MOVE.W    cbMode(A6),-(SP)
         MOVE.L    cbMaskRgn(A6),-(SP)
         JSR       GODEVLOOP(PC)
-        BRA.S     CopyBits.cleanUp
+        BRA.S     CopyBits.CLEANUP
         ; The destination is the current port. The bitsProc gets no destination bitmap, because it
         ; draws in the port.
-CopyBits.toPort:
+CopyBits.TOPORT:
         MOVE.L    A2,-(SP)
         MOVE.L    cbSrcRect(A6),-(SP)
         MOVE.L    cbDstRect(A6),-(SP)
@@ -122,18 +122,18 @@ CopyBits.toPort:
         MOVE.L    grafProcs(A3),D0              ; the port's own drawing procedures, or NIL
         ; The MOVEA does not change the condition codes. The branch still sees grafProcs.
         MOVEA.L   ToolTable+4*$EB,A0            ; entry of the trap _StdBits ($A8EB), so a patch of that trap also works here
-        BEQ.S     CopyBits.callProc             ; no own procedures
+        BEQ.S     CopyBits.USESTD               ; no own procedures
         MOVEA.L   D0,A0
         MOVEA.L   bitsProc(A0),A0
-CopyBits.callProc:
+CopyBits.USESTD:
         JSR       (A0)
         ; D6 and D7 are still equal if the source was the screen. Then ShowCursor cancels the
         ; ShieldCursor above.
-CopyBits.cleanUp:
+CopyBits.CLEANUP:
         CMP.L     D6,D7
-        BNE.S     CopyBits.exit
+        BNE.S     CopyBits.DONE
         JSR       ([$F4C.W,ZA0,ZA0.W])          ; _ShowCursor
-CopyBits.exit:
+CopyBits.DONE:
         MOVEM.L   (SP)+,D6-D7/A2-A4
         UNLK      A6
         RTD       #$16

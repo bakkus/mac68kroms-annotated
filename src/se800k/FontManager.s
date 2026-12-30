@@ -118,24 +118,24 @@ INITFONTS:
         ADDQ.W    #1,ApFontID
         MOVE.B    #12,FMDefaultSize
         MOVE.L    WidthTabHandle,D0
-        BNE.S     FontManager.haveTables        ; not the first call
+        BNE.S     FontManager.doneAlloc         ; not the first call
         ; The current width table, and a list for 12 previous ones. A machine with 128K gets no
         ; list.
         MOVE.L    #widthASize+2,D0              ; size of a width table
         DC.W      $A522                         ; _NewHandle ,SYS
-        BNE.S     FontManager.noMemory
+        BNE.S     FontManager.CantAllocWTab
         MOVE.L    A0,WidthTabHandle
         CLR.L     WidthListHand
         CMPI.W    #2,MemTop                     ; the high word: 2 is less than 192K
-        BLS.S     FontManager.haveTables
+        BLS.S     FontManager.doneAlloc
         MOVEQ     #WidListSize,D0
         DC.W      $A722                         ; _NewHandle ,SYS,CLEAR
-        BNE.S     FontManager.haveTables        ; no list: only the current table
+        BNE.S     FontManager.doneAlloc         ; no list: only the current table
         MOVE.L    A0,WidthListHand
         ; QuickDraw calls FMSwapFont through JSwapFont, not with the trap. This is faster. $1204 is
         ; the position of trap $A901 in the trap table in RAM. Thus a patch from before this call
         ; also gets these calls.
-FontManager.haveTables:
+FontManager.doneAlloc:
         MOVE.L    $1204,JSwapFont
         BSR.S     InvalWidths
         ; A font input record on the stack: system font, default size, plain, the screen, scale 1 to
@@ -150,7 +150,7 @@ FontManager.haveTables:
         ADDA.W    #20,SP                        ; the record and the result
         MOVE.L    FOutFontHandle,RomFont0       ; the system font, for programs that use RomFont0
         RTS
-FontManager.noMemory:
+FontManager.CantAllocWTab:
         MOVEQ     #dsMemFullErr,D0
         _SysError                               ; there is no RTS. If a debugger continues, the code goes into InvalWidths
 
@@ -240,21 +240,21 @@ FamSizeInD0:
         BNE.S     FamSizeInD0.notSystem         ; not the system font
         MOVE.W    SysFontFam,D0
         MOVE.W    SysFontSize,D1
-        BNE.S     FamSizeInD0.haveDefault
+        BNE.S     FamSizeInD0.sysSizeOK
 FamSizeInD0.notSystem:
         MOVE.B    FMDefaultSize,D1              ; D1 = the size if the request has none
-        BNE.S     FamSizeInD0.haveSize
+        BNE.S     FamSizeInD0.sizeNonZero
         MOVEQ     #12,D1
-FamSizeInD0.haveSize:
+FamSizeInD0.sizeNonZero:
         CMPI.W    #1,D0                         ; the application font?
-        BNE.S     FamSizeInD0.haveDefault
+        BNE.S     FamSizeInD0.sysSizeOK
         MOVE.W    ApFontID,D0
-FamSizeInD0.haveDefault:
+FamSizeInD0.sysSizeOK:
         SWAP      D0
         MOVE.W    fmInSize(A3),D0
-        BNE.S     FamSizeInD0.exit
+        BNE.S     FamSizeInD0.notSizeZero
         MOVE.W    D1,D0                         ; size 0
-FamSizeInD0.exit:
+FamSizeInD0.notSizeZero:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -285,21 +285,21 @@ FMSwapFont:
         MOVE.L    A0,8(SP)
         MOVEQ     #-1,D2
         CMP.L     LastSPExtra,D2                ; no table is valid
-        BEQ.W     FMSwapFont.different
+        BEQ.W     FMSwapFont.GoDifFont
         ADDQ.B    #1,FontFlag
-        BEQ.S     FMSwapFont.notNested          ; it was -1: the usual condition
+        BEQ.S     FMSwapFont.notReentrant       ; it was -1: the usual condition
         ; A call in a call. The data of the outer call is not complete.
         BSR.S     InvalWidthTab
         CMPI.B    #9,FontFlag
         BEQ.W     GoTryChicago                  ; it was 8: the outer call looks for Chicago
-        BGT.W     FMSwapFont.done               ; no replacement loaded: give the last font
+        BGT.W     FMSwapFont.FMSwapDone         ; no replacement loaded: give the last font
         MOVE.B    #8,FontFlag                   ; DifFont uses font 0, Chicago, from 6 up
         ; Compare the request with the last one.
-FMSwapFont.notNested:
+FMSwapFont.notReentrant:
         MOVEA.L   4(SP),A0
         LEA       CurFMInput,A1
         CMPM.L    (A0)+,(A1)+                   ; family and size
-        BEQ.S     FMSwapFont.sameFamily
+        BEQ.S     FMSwapFont.okFamSize
         ; The numbers are different, but the font can be the same. For example, 0 and the number of
         ; the system font.
         MOVE.L    A3,-(SP)
@@ -310,33 +310,33 @@ FMSwapFont.notNested:
         BSR.S     FamSizeInD0
         MOVEA.L   (SP)+,A3
         CMP.L     D2,D0
-        BNE.S     FMSwapFont.different
+        BNE.S     FMSwapFont.GoDifFont
         MOVE.L    fmInFamily-fmInFace(A0),fmInFamily-fmInFace(A1) ; the next compare is faster
-FMSwapFont.sameFamily:
+FMSwapFont.okFamSize:
         CMPM.L    (A0)+,(A1)+                   ; face, needBits, device
-        BEQ.S     FMSwapFont.sameFace
+        BEQ.S     FMSwapFont.okFaceBitsDev
         MOVE.L    -(A0),D0
         MOVE.L    -(A1),D1
         EOR.L     D0,D1
         ANDI.L    #$FF00FFFF,D1                 ; all bits but needBits
-        BNE.S     FMSwapFont.different
+        BNE.S     FMSwapFont.GoDifFont
         MOVE.L    (A0)+,(A1)+
-FMSwapFont.sameFace:
+FMSwapFont.okFaceBitsDev:
         CMPM.L    (A0)+,(A1)+                   ; numerators
-        BNE.S     FMSwapFont.different
+        BNE.S     FMSwapFont.GoDifFont
         CMPM.L    (A0)+,(A1)+                   ; denominators
-        BNE.S     FMSwapFont.different
+        BNE.S     FMSwapFont.GoDifFont
         ; The same font. But spExtra of the port changes the width of the space character, thus it
         ; must also be the same.
         TST.B     QDExist
-        BMI.S     FMSwapFont.same               ; there is no QuickDraw
+        BMI.S     FMSwapFont.StraightLineCP     ; there is no QuickDraw
         MOVEA.L   (A5),A0
         MOVE.L    (A0),D0                       ; thePort
-        BEQ.S     FMSwapFont.same               ; no port
+        BEQ.S     FMSwapFont.StraightLineCP     ; no port
         MOVEA.L   D0,A0
         MOVE.L    LastSPExtra,D0
         CMP.L     spExtra(A0),D0
-        BEQ.S     FMSwapFont.same
+        BEQ.S     FMSwapFont.StraightLineCP
         ; Only spExtra is different. Make the frame of DifFont, and go to the step that corrects the
         ; space character.
         LINK.W    A6,#-fmWidStyle
@@ -345,16 +345,16 @@ FMSwapFont.sameFace:
         MOVEA.L   fmRequest(A6),A3
         SUBQ.B    #2,FontFlag                   ; -2
         BRA.W     AdjustSpace
-FMSwapFont.different:
+FMSwapFont.GoDifFont:
         BRA.S     DifFont
-FMSwapFont.same:
+FMSwapFont.StraightLineCP:
         SUBQ.B    #2,FontFlag                   ; -2
 CheckPurged:
         ; DifFont also ends here. The Memory Manager can purge the font, thus make sure that it is
         ; in memory.
         MOVEA.L   FOutFontHandle,A0
         TST.L     (A0)
-        BNE.S     FMSwapFont.done
+        BNE.S     FMSwapFont.FMSwapDone
         ; There is a bug here. If the font does not load, LoadPurgedFont does not return. It goes to
         ; Pop4SubFont, which must have the frame of DifFont. There is no frame here. A3 and A6 are
         ; registers of the caller. Thus Pop4SubFont writes a family and a size to an incorrect
@@ -364,10 +364,10 @@ CheckPurged:
         ; branch at any time. The newer source loads the font here and goes to DifFont after an
         ; error (FontMgrPatch.a:491-497).
         BSR.S     LoadPurgedFont
-        BEQ.S     FMSwapFont.different
+        BEQ.S     FMSwapFont.GoDifFont
         MOVEA.L   FOutFontHandle,A0
         BSR.W     BuildCharTable                ; make a height table, if the font has none
-FMSwapFont.done:
+FMSwapFont.FMSwapDone:
         MOVEA.L   WidthTabHandle,A0
         MOVE.L    (A0),WidthPtr                 ; again for each call: the table can move
         ST        FontFlag                      ; no call is active
@@ -417,7 +417,7 @@ SetUpScale:
 ;---------------------------------------------------------------------------------------------------
 DerefResource:
         TST.L     (A0)
-        BNE.S     FontLoaded
+        BNE.S     alreadyLoaded
 
 ;---------------------------------------------------------------------------------------------------
 ; LoadPurgedFont                                                                            $01933E
@@ -436,13 +436,13 @@ LoadPurgedFont:
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue: look also in the resources in ROM, and load the data
         _LoadResource
         CMPI.B    #fmIdle,FontFlag              ; did an alert draw text?
-        BEQ.S     LoadPurgedFont.failed         ; the data of this call is incorrect: start again
+        BEQ.S     LoadPurgedFont.badLoad        ; the data of this call is incorrect: start again
         TST.L     (A0)
-        BEQ.S     LoadPurgedFont.failed         ; no data. ResErr is not tested: after a read error the data is incorrect
-FontLoaded:
+        BEQ.S     LoadPurgedFont.badLoad        ; no data. ResErr is not tested: after a read error the data is incorrect
+alreadyLoaded:
         MOVEA.L   (A0),A0
         RTS
-LoadPurgedFont.failed:
+LoadPurgedFont.badLoad:
         BRA.W     Pop4SubFont                   ; it removes the return address
 
 ;---------------------------------------------------------------------------------------------------
@@ -477,43 +477,43 @@ MoreDifFont:
         MOVE.B    fmInFace(A3),FOutUnused       ; the style that QuickDraw must make
         MOVE.W    fmInDevice(A3),D0
         CMP.W     CurFMDevice,D0
-        BEQ.S     FMTryAgain                    ; same device
+        BEQ.S     TryAgain_FontManager          ; same device
         BSR.W     SetNewDevice
-FMTryAgain:
+TryAgain_FontManager:
         ; Each replacement starts here again, with a new family in the copy.
         BSR.W     FamSizeInD0
         MOVE.L    D0,(A3)                       ; the correct family and size
         CLR.B     fmInNeedBits(A3)              ; not important for the compare below
         LEA       FontFlag,A4                   ; A4 = address of FontFlag
         CMPI.B    #6,(A4)                       ; is it time for font 0?
-        BLT.S     DifFont.familyOK
+        BLT.S     DifFont.skipROMFamily
         ; From 6 up, always use family 0, Chicago. Pop4SubFont adds 2 to FontFlag before it calls
         ; TrySysFontFam. Thus this instruction also removes the family from TrySysFontFam, and that
         ; step also gets Chicago.
         CLR.W     (A3)
-DifFont.familyOK:
+DifFont.skipROMFamily:
         TST.B     (A4)
-        BPL.S     DifFont.search
+        BPL.S     DifFont.DoMapFont
         ; FontFlag is negative only if FMSwapFont found -1 in LastSPExtra: no table is correct. Do
         ; the full work.
         BSR.W     InvalWidthTab
         CLR.B     (A4)
-DifFont.search:
-        MOVE.L    WidthListHand,D0
-        BEQ.S     DifFont.noCache               ; a small machine, or no memory for the list: only one table
+DifFont.DoMapFont:
+        MOVE.L    WidthListHand,D0              ; examine the list of width tables
+        BEQ.S     DifFont.shortSkip             ; a small machine, or no memory for the list: only one table
         MOVEQ     #-1,D2
         CMP.L     LastSPExtra,D2
         BEQ.S     DifFont.invalAll
         CMP.W     CurFMFamily,D2                ; the current table is not valid: use it for the new font
-        BNE.S     DifFont.lookInList
-        BRA.S     DifFont.noCache
+        BNE.S     DifFont.notInvalid
+        BRA.S     DifFont.shortSkip
 DifFont.invalAll:
         BSR.W     InvalWidths
-DifFont.noCache:
-        BRA.W     DifFont.mapFont
+DifFont.shortSkip:
+        BRA.W     DifFont.skipCache
         ; Look in the list for a width table for this request. The table from the most recent
         ; request is first.
-DifFont.lookInList:
+DifFont.notInvalid:
         MOVEA.L   D0,A4
         MOVEA.L   (A4),A4
         MOVEQ     #-1,D2
@@ -522,25 +522,25 @@ DifFont.lookInList:
         MOVEQ     #-4,D5
         SF        D6
         MOVEQ     #-1,D7
-DifFont.entry:
-        ADDQ.W    #4,D5
+DifFont.loopTop:
+        ADDQ.W    #4,D5                         ; the next entry
         MOVE.L    (A4),D1
-        BEQ.S     DifFont.endOfList             ; no more tables
+        BEQ.S     DifFont.outOfLoop             ; no more tables
         MOVEA.L   D1,A0
         MOVE.L    (A0),D0
-        BEQ.S     DifFont.purged
+        BEQ.S     DifFont.rememberPurge
         MOVE.W    D5,D7                         ; a table in memory
         MOVEA.L   D0,A1
         MOVEQ     #3,D1                         ; 4 longs: family and size, face and device, numerators, denominators
         MOVEA.L   A3,A0
         LEA       widthFID(A1),A1
         CMPI.W    #-1,(A1)                      ; not valid?
-        BNE.S     DifFont.compare
+        BNE.S     DifFont.valid
         MOVE.W    D5,D3
-DifFont.compare:
+DifFont.valid:
         CMPM.L    (A0)+,(A1)+
-        DBNE      D1,DifFont.compare
-        BNE.S     DifFont.nextEntry
+        DBNE      D1,DifFont.valid
+        BNE.S     DifFont.loopBottom
         ; Found. The table also has all that MapFont finds: the FOND, the font, the remaining style
         ; and the scale factors.
         ST        D6
@@ -562,29 +562,29 @@ DifFont.noFOND:
         BSR.W     SetUpScale
         MOVEQ     #2,D1                         ; horizontal
         BSR.W     SetUpScale
-        MOVEA.L   (A4),A0                       ; A0 = the handle of the table, for .toFront
+        MOVEA.L   (A4),A0                       ; A0 = the handle of the table, for .newWidthTable
         MOVEA.L   (A0),A1
         MOVEA.L   widTabFont(A1),A1
         MOVE.L    A1,FOutFontHandle
-        BRA.S     DifFont.toFront
-DifFont.purged:
+        BRA.S     DifFont.newWidthTable
+DifFont.rememberPurge:
         MOVE.W    D5,D2
-DifFont.nextEntry:
+DifFont.loopBottom:
         ADDQ.W    #4,A4
         CMPI.W    #WidListSize-4,D5
-        BCS.S     DifFont.entry
+        BCS.S     DifFont.loopTop
         ST        D4                            ; all 12 positions are in use
         SUBQ.W    #4,A4                         ; back to the last position
         ; Not found. Find a position for the current table in the list, and a table for the new
         ; font.
-DifFont.endOfList:
+DifFont.outOfLoop:
         MOVEA.L   WidthTabHandle,A1
         MOVEA.L   (A1),A1
         CMPI.W    #-1,widthFID(A1)
-        BEQ.S     DifFont.mapFont               ; the current table is not valid: use it
+        BEQ.S     DifFont.skipCache             ; the current table is not valid: use it
         EXG       D3,D5                         ; 1: a table of the list that is not valid
         TST.W     D5
-        BPL.S     DifFont.useEntry
+        BPL.S     DifFont.reuseIt
         ; FreeMem looks at the current zone, thus the system zone becomes current for this call. It
         ; gives the sum of all free blocks, not the largest one. Thus this test can be good although
         ; there is no block of this size. The newer source uses _MaxBlock (FontMgrPatch.a:811).
@@ -594,40 +594,40 @@ DifFont.endOfList:
         _FreeMem
         MOVE.L    A1,TheZone
         CMP.L     D1,D0
-        BLE.S     DifFont.useOld                ; the system heap is full
+        BLE.S     DifFont.useNonpurged          ; the system heap is full
         MOVE.L    D1,D0
         MOVE.W    D2,D5                         ; 2: a purged table gets a new block
-        BPL.S     DifFont.useEntry
+        BPL.S     DifFont.reuseIt
         TST.B     D4                            ; 3: a new table at the end of the list
-        BNE.S     DifFont.useOld
+        BNE.S     DifFont.useNonpurged
         MOVE.W    D3,D5                         ; D5 = end of the list
         DC.W      $A522                         ; _NewHandle ,SYS
-        BNE.S     DifFont.mapFont               ; no memory: continue without the cache
-        BRA.S     DifFont.useEntry
-DifFont.useOld:
+        BNE.S     DifFont.skipCache             ; no memory: continue without the cache
+        BRA.S     DifFont.reuseIt
+DifFont.useNonpurged:
         MOVE.W    D7,D5                         ; 4: the last table that is in memory
-        BMI.S     DifFont.mapFont               ; there is none
-DifFont.useEntry:
+        BMI.S     DifFont.skipCache             ; there is none
+DifFont.reuseIt:
         MOVEA.L   WidthListHand,A4              ; again: the list can move
         MOVEA.L   (A4),A4
         LEA       0(A4,D5.W),A4
         MOVE.L    (A4),D1
-        BEQ.S     DifFont.toFront               ; a new table, A0 = its handle
+        BEQ.S     DifFont.newWidthTable         ; a new table, A0 = its handle
         MOVEA.L   D1,A0
         TST.L     (A0)
-        BNE.S     DifFont.toFront               ; it has its block
+        BNE.S     DifFont.newWidthTable         ; it has its block
         _ReallocHandle                          ; D0 = size
-        BNE.S     DifFont.mapFont
-        BRA.S     DifFont.useEntry              ; the list can move: calculate A4 again
+        BNE.S     DifFont.skipCache
+        BRA.S     DifFont.reuseIt               ; the list can move: calculate A4 again
         ; Put the table in use. The tables before its position move one position down, and the table
         ; that was current gets the first position.
-DifFont.toFront:
-        BRA.S     DifFont.shift
-DifFont.down:
-        MOVE.L    -(A4),4(A4)
-DifFont.shift:
+DifFont.newWidthTable:
+        BRA.S     DifFont.skipNew
+DifFont.skipNext:
+        MOVE.L    -(A4),4(A4)                   ; move the entry 1 position down
+DifFont.skipNew:
         SUBQ.W    #4,D5
-        BPL.S     DifFont.down
+        BPL.S     DifFont.skipNext
         MOVE.L    WidthTabHandle,D1
         MOVE.L    A0,WidthTabHandle
         _HNoPurge                               ; the current table must stay
@@ -635,13 +635,13 @@ DifFont.shift:
         MOVEA.L   D1,A0
         _HPurge                                 ; the Memory Manager can purge the previous one
         TST.B     D6
-        BNE.S     DifFont.haveFont              ; the cache has all data
-DifFont.mapFont:
-        BSR.W     InvalWidthTab
+        BNE.S     DifFont.GotFontHandle         ; the cache has all data
+DifFont.skipCache:
+        BSR.W     InvalWidthTab                 ; no table for this request: map the font
         BSR.W     MapFont                       ; the result is in FOutFontHandle
         ; The measures of the font go to the output record. If QuickDraw must not scale the font,
         ; the code below scales the measures.
-DifFont.haveFont:
+DifFont.GotFontHandle:
         MOVEA.L   FOutFontHandle,A0
         BSR.W     DerefResource
         TST.B     FScaleDisable
@@ -724,16 +724,16 @@ DoStyle:
         LEA       FMStyleTab,A1
         MOVEQ     #6,D0                         ; 7 styles
         LEA       FOutBold,A0
-ByteHScale.style:
+ByteHScale.fmStyloop:
         MOVE.B    (A1)+,D2                      ; field, from FOutBold
         MOVE.B    (A1)+,D3                      ; number to add
         MOVE.B    (A1)+,D4                      ; more width
         LSR.W     #1,D1                         ; bit 0 = bold
-        BCC.S     ByteHScale.nextStyle
+        BCC.S     ByteHScale.nextSBit
         ADD.B     D3,0(A0,D2.W)
         ADD.B     D4,FOutExtra
-ByteHScale.nextStyle:
-        DBF       D0,ByteHScale.style
+ByteHScale.nextSBit:
+        DBF       D0,ByteHScale.fmStyloop
         ; An underline has 3 fields of its own. Its screen row is all zero, and the correct 3
         ; bytes are at the end of the table.
         BTST      #ulineBit,FOutUnused
@@ -751,20 +751,21 @@ ByteHScale.widths:
         ; Find the additional width for the styles, D6, a Fixed number. It comes from the FOND (a
         ; fraction for 1 point) or from the table of the device (FOutExtra, an integer). The FOND is
         ; correct only if all these conditions are true.
+ByteHScale.CheckWTable:
         MOVE.L    LastFOND,D0
         BEQ.W     ByteHScale.intExtra           ; there is no FOND
         TST.B     FDevDisable                   ; on: the width from the device is not important
-        BNE.S     ByteHScale.fondOK
+        BNE.S     ByteHScale.skipDevice
         TST.B     fmInDevice(A3)                ; a printer gives its own widths
         BNE.W     ByteHScale.intExtra
-ByteHScale.fondOK:
+ByteHScale.skipDevice:
         BTST      #fmIntExtra,SaveFondFlags
         BNE.S     ByteHScale.intExtra
         BTST      #fmIgnoreFract,SaveFondFlags
-        BNE.S     ByteHScale.useFond
+        BNE.S     ByteHScale.computeFractExtra
         TST.B     FractEnable                   ; does the program permit fractions?
         BEQ.S     ByteHScale.intExtra
-ByteHScale.useFond:
+ByteHScale.computeFractExtra:
         MOVEA.L   D0,A0                         ; A0 = the FOND, for DerefResource
         BSR.W     DerefResource
         TST.W     ffLast(A0)                    ; last character 0: the FOND has no data, only the list of fonts
@@ -773,35 +774,35 @@ ByteHScale.useFond:
         MOVE.W    (A0)+,D6                      ; 4.12 format: 12 bits of fraction
         EXT.L     D6
         MOVE.B    FOutUnused,D1
-        BEQ.S     ByteHScale.scaleExtra         ; plain
+        BEQ.S     ByteHScale.gotFractExtra      ; plain
         ; If the widths come from a width table for a style, they include the additional width of
         ; that style. Remove those styles. There is an error if the font gives the widths
         ; (FractEnable is 0 or fmHasWidths is on): bold characters are too near to each other.
         BTST      #fmNoWidthTab,SaveFondFlags
-        BNE.S     ByteHScale.allStyles
+        BNE.S     ByteHScale.noStyleInWidths
         MOVE.W    -fmWidStyle(A6),D0
         NOT.W     D0
         AND.W     D0,D1
-ByteHScale.allStyles:
+ByteHScale.noStyleInWidths:
         MOVEQ     #7,D0                         ; 8 styles
-ByteHScale.fondStyle:
+ByteHScale.exStyloop:
         MOVE.W    (A0)+,D2
         LSR.W     #1,D1                         ; bit 0 = bold
-        BCC.S     ByteHScale.nextFond
+        BCC.S     ByteHScale.nextExBit
         ; Some fonts have a negative number as a sign bit and a magnitude. A value from $8000 to
         ; $8FFF is less than -7 as a usual number, which is not possible for a width. Change it to a
         ; usual negative number.
         CMPI.W    #$8FFF,D2
-        BGT.S     ByteHScale.number
+        BGT.S     ByteHScale.doNormalAdd
         BCLR      #$F,D2
         NEG.W     D2
-ByteHScale.number:
+ByteHScale.doNormalAdd:
         EXT.L     D2
         ADD.L     D2,D6
-ByteHScale.nextFond:
-        DBF       D0,ByteHScale.fondStyle
+ByteHScale.nextExBit:
+        DBF       D0,ByteHScale.exStyloop
         ; Multiply by the size of the font. 4.12 becomes 16.16.
-ByteHScale.scaleExtra:
+ByteHScale.gotFractExtra:
         ASL.L     #4,D6
         SUBQ.W    #6,SP                         ; space for the 2 results
         CLR.W     -(SP)
@@ -814,14 +815,14 @@ ByteHScale.scaleExtra:
         MOVE.W    (SP)+,D0
         MOVE.B    D0,FOutExtra                  ; QuickDraw gets the integer
         TST.B     FractEnable
-        BNE.S     ByteHScale.makeTable
+        BNE.S     ByteHScale.MakeWTab
 ByteHScale.intExtra:
         MOVEQ     #0,D6
         MOVE.B    FOutExtra,D6                  ; no fractions: D6 = the integer
         EXT.W     D6
         SWAP      D6
         ; Make the width table. First write its description.
-ByteHScale.makeTable:
+ByteHScale.MakeWTab:
         BSR.W     DerefWidthTab
         LEA       widthSExtra(A0),A1
         CLR.L     (A1)+                         ; no space extra in the table
@@ -847,13 +848,13 @@ ByteHScale.makeTable:
         ; in the font.
         MOVEQ     #0,D7
         TST.B     FractEnable
-        BEQ.S     ByteHScale.integers
+        BEQ.S     ByteHScale.noExWidth
         BTST      #fmHasWidths,D2
-        BNE.S     ByteHScale.accurate
+        BNE.S     ByteHScale.gotExWidth
         BTST      #fmNoWidthTab,SaveFondFlags
-        BNE.S     ByteHScale.integers
+        BNE.S     ByteHScale.noExWidth
         MOVE.L    A4,D0                         ; MapFont found no table in the FOND
-        BEQ.S     ByteHScale.integers
+        BEQ.S     ByteHScale.noExWidth
         MOVEA.L   LastFOND,A1                   ; A4 = offset of the width table in the FOND
         MOVEA.L   (A1),A1
         ADDA.L    A4,A1
@@ -862,18 +863,18 @@ ByteHScale.makeTable:
         MOVE.W    -4(A1,D5.W),D7
         MULS.W    D0,D7                         ; 4.12 for 1 point
         ASL.L     #4,D7                         ; 16.16
-        BRA.S     ByteHScale.haveMissing
-ByteHScale.integers:
+        BRA.S     ByteHScale.DoWTable
+ByteHScale.noExWidth:
         MOVE.B    -3(A1,D5.W),D7                ; the low byte of each entry is the width
         SWAP      D7
-        BRA.S     ByteHScale.haveMissing
-ByteHScale.accurate:
+        BRA.S     ByteHScale.DoWTable
+ByteHScale.gotExWidth:
         ADDA.L    D5,A1                         ; this table is after the offset/width table
         MOVE.W    -4(A1,D5.W),D7
         ASL.L     #8,D7                         ; 8.8 becomes 16.16
         ; D5 tells AddD6ScaleD0 to scale each width. This is necessary if QuickDraw must not scale,
         ; and the factor is not 1.
-ByteHScale.haveMissing:
+ByteHScale.DoWTable:
         CMPI.L    #$10000,FScaleHFact
         SNE       D5
         AND.B     FScaleDisable,D5
@@ -882,35 +883,35 @@ ByteHScale.haveMissing:
         MOVE.L    D0,D7
         ; The characters before the first one of the font get the width of the missing character.
         BSR.W     DerefWidthTab
-        BRA.S     ByteHScale.beforeNext
-ByteHScale.before:
-        MOVE.L    D7,(A0)+
-ByteHScale.beforeNext:
-        DBF       D3,ByteHScale.before
+        BRA.S     ByteHScale.minCharSkip
+ByteHScale.minCharLoop:
+        MOVE.L    D7,(A0)+                      ; a character before the first one of the font
+ByteHScale.minCharSkip:
+        DBF       D3,ByteHScale.minCharLoop
         CLR.B     UsedFWidths
         TST.B     FractEnable
         BEQ.S     CalcOldWLoop
         BTST      #fmHasWidths,D2
-        BEQ.S     ByteHScale.tryFond
+        BEQ.S     ByteHScale.CheckFracWidths
         ; Source 1: the accurate widths in the font.
-ByteHScale.fontWidth:
+ByteHScale.gotXWid1:
         MOVEQ     #0,D0
         MOVE.W    (A1)+,D3
         CMPI.W    #$FFFF,D3                     ; $FFFF = the font does not have this character
-        BNE.S     ByteHScale.present
+        BNE.S     ByteHScale.notMissing
         MOVE.L    D7,D0
-        BRA.S     ByteHScale.storeFont
-ByteHScale.present:
+        BRA.S     ByteHScale.stuffWidth
+ByteHScale.notMissing:
         MOVE.W    D3,D0
         ASL.L     #8,D0
         BSR.S     AddD6ScaleD0
-ByteHScale.storeFont:
+ByteHScale.stuffWidth:
         MOVE.L    D0,(A0)+
-        DBF       D1,ByteHScale.fontWidth
+        DBF       D1,ByteHScale.gotXWid1
         ST        UsedFWidths
         BRA.S     FillTheRest
         ; Source 2: the width table of the FOND, for a font of 1 point.
-ByteHScale.tryFond:
+ByteHScale.CheckFracWidths:
         BTST      #fmNoWidthTab,SaveFondFlags
         BNE.S     CalcOldWLoop
         MOVE.L    A4,D0
@@ -919,7 +920,7 @@ ByteHScale.tryFond:
         MOVEA.L   (A4),A4
         MOVE.W    widthASize(A4),-(SP)
         MOVEA.L   D0,A4
-ByteHScale.fondWidth:
+ByteHScale.fxWidLoop:
         MOVEQ     #0,D0
         MOVE.W    (A1)+,D3
         CMPI.W    #$FFFF,D3
@@ -933,7 +934,7 @@ ByteHScale.inFond:
         BSR.S     AddD6ScaleD0
 ByteHScale.storeFond:
         MOVE.L    D0,(A0)+
-        DBF       D1,ByteHScale.fondWidth
+        DBF       D1,ByteHScale.fxWidLoop
         ADDQ.W    #2,SP                         ; remove the size
         ST        UsedFWidths
         BRA.S     FillTheRest
@@ -972,25 +973,25 @@ CalcOldWLoop:
         MOVEQ     #0,D0
         MOVE.W    (A1)+,D3
         CMPI.W    #$FFFF,D3                     ; $FFFF = the font does not have this character
-        BNE.S     AddD6ScaleD0.present
+        BNE.S     AddD6ScaleD0.skipMiss
         MOVE.L    D7,D0
-        BRA.S     AddD6ScaleD0.store
-AddD6ScaleD0.present:
+        BRA.S     AddD6ScaleD0.stuffIt
+AddD6ScaleD0.skipMiss:
         MOVE.B    D3,D0                         ; the high byte is the offset, the low byte is the width
         SWAP      D0
         BSR.S     AddD6ScaleD0
-AddD6ScaleD0.store:
+AddD6ScaleD0.stuffIt:
         MOVE.L    D0,(A0)+
         DBF       D1,CalcOldWLoop
 FillTheRest:
         ; The characters after the last one of the font.
         MOVE.W    #255,D0
         SUB.W     D4,D0
-        BRA.S     AddD6ScaleD0.afterNext
-AddD6ScaleD0.after:
-        MOVE.L    D7,(A0)+
-AddD6ScaleD0.afterNext:
-        DBF       D0,AddD6ScaleD0.after
+        BRA.S     AddD6ScaleD0.whileStart
+AddD6ScaleD0.maxCharLoop:
+        MOVE.L    D7,(A0)+                      ; a character after the last one of the font
+AddD6ScaleD0.whileStart:
+        DBF       D0,AddD6ScaleD0.maxCharLoop
 AdjustSpace:
         ; Correct the width of the space character, if spExtra of the port is different from the
         ; value in the table. FMSwapFont also comes here directly.
@@ -998,16 +999,16 @@ AdjustSpace:
         LEA       widthSExtra(A0),A1
         MOVE.L    (A1),D7                       ; without a port: no change
         TST.B     QDExist
-        BMI.S     AddD6ScaleD0.haveExtra
+        BMI.S     AddD6ScaleD0.noQuickDraw
         MOVEA.L   (A5),A0                       ; thePort
         MOVE.L    (A0),D0
-        BEQ.S     AddD6ScaleD0.haveExtra
+        BEQ.S     AddD6ScaleD0.noQuickDraw
         MOVEA.L   D0,A0
         MOVE.L    spExtra(A0),D7
-AddD6ScaleD0.haveExtra:
+AddD6ScaleD0.noQuickDraw:
         MOVE.L    D7,LastSPExtra
         SUB.L     (A1),D7                       ; D7 = the difference
-        BEQ.S     AddD6ScaleD0.device           ; none
+        BEQ.S     AddD6ScaleD0.checkDevice      ; none
         ADD.L     D7,(A1)                       ; the table has the new value
         ; spExtra is a width before the scale of the request. The table is for the font before
         ; QuickDraw scales it. Thus multiply by (request: numerator / denominator) * (output:
@@ -1027,10 +1028,10 @@ AddD6ScaleD0.haveExtra:
         MOVE.L    (SP)+,D0
         ADD.L     D0,4*32(A0)                   ; the space character
         ; Let the driver of a printer change the output record and the widths.
-AddD6ScaleD0.device:
+AddD6ScaleD0.checkDevice:
         MOVEQ     #-1,D0                        ; the high byte of a driver number is $FF
         MOVE.B    fmInDevice(A3),D0             ; high byte = driver number, low byte = for the driver
-        BEQ.S     AddD6ScaleD0.remember         ; 0 = the screen
+        BEQ.S     AddD6ScaleD0.doneStyle        ; 0 = the screen
         LEA       -fmParamBlk(A6),A0
         MOVE.W    D0,ioRefNum(A0)
         MOVE.W    #fMgrCtl1,csCode(A0)
@@ -1038,7 +1039,7 @@ AddD6ScaleD0.device:
         MOVE.W    fmInDevice(A3),csParam+4(A0)
         _Control
         ; Keep the request. FMSwapFont compares the next one with it.
-AddD6ScaleD0.remember:
+AddD6ScaleD0.doneStyle:
         MOVEA.L   fmRequest(A6),A3              ; the request of the caller, without our changes
         MOVEA.L   A3,A0
         LEA       CurFMInput,A1
@@ -1048,7 +1049,7 @@ AddD6ScaleD0.remember:
         MOVE.L    (A0)+,(A1)+
         BSR.W     DerefWidthTab
         CMPI.W    #-1,widthFID(A0)
-        BNE.S     AddD6ScaleD0.restore          ; the table is from the cache: it has its description
+        BNE.S     AddD6ScaleD0.skipFill         ; the table is from the cache: it has its description
         MOVE.B    UsedFWidths,widthUsedFam(A0)
         MOVE.B    FOutUnused,widthAFace(A0)
         LEA       widthFID(A0),A1
@@ -1059,12 +1060,12 @@ AddD6ScaleD0.remember:
         CLR.B     fmInNeedBits-fmInNumer(A1)    ; this byte is not important for a compare
         MOVE.L    (A3)+,(A1)+                   ; numerators, denominators
         MOVE.L    (A3),(A1)
-AddD6ScaleD0.restore:
+AddD6ScaleD0.skipFill:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         MOVE.W    -fmSaveMap(A6),D0
-        BEQ.S     AddD6ScaleD0.leave
+        BEQ.S     AddD6ScaleD0.skipSave
         MOVE.W    D0,CurMap                     ; TryChicago changed it
-AddD6ScaleD0.leave:
+AddD6ScaleD0.skipSave:
         UNLK      A6
         BRA.W     CheckPurged                   ; back to FMSwapFont
 
@@ -1107,7 +1108,7 @@ MapFont:
         _FixMul
         _FixRound
         CMP.W     FONDID,D3
-        BEQ.S     MapFont.haveFOND              ; the same family as last time: LastFOND has its FOND, or 0
+        BEQ.S     MapFont.sameFDef              ; the same family as last time: LastFOND has its FOND, or 0
         ; The FOND in use must stay in memory. Give the previous FOND its state back, and prevent a
         ; purge of the new one.
         MOVEA.L   LastFOND,A0
@@ -1116,18 +1117,18 @@ MapFont:
         MOVE.W    D3,D1
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue: look also in the resources in ROM, for the next call only
         BSR.W     GetFOND
-        BEQ.S     MapFont.checkAlert            ; no FOND
+        BEQ.S     MapFont.doneFDEFGet           ; no FOND
         MOVEA.L   (A0),A1
         MOVE.B    (A1),SaveFondFlags            ; the high byte of ffFlags
         _HGetState
         MOVE.B    D0,FondState
         _HNoPurge
-MapFont.checkAlert:
+MapFont.doneFDEFGet:
         CMPI.B    #fmIdle,FontFlag              ; an inner call sets it
         BEQ.W     Pop6SubFont                   ; an alert drew text: start again
         MOVE.W    D3,FONDID
         MOVE.L    A0,LastFOND                   ; 0 if there is none
-MapFont.haveFOND:
+MapFont.sameFDef:
         MOVE.L    LastFOND,D0
         BNE.W     NewFontLookUp
         CMPI.W    #512,D3                       ; a FONT has only 9 bits for the family
@@ -1157,9 +1158,9 @@ OrInSize:
 OldFontLookUp:
         ; The family has no FOND. D3 = the resource ID of the FONT.
         MOVE.W    (SP)+,D0
-        BNE.S     OrInSize.sizeOK               ; a size of 0 becomes 1
+        BNE.S     OrInSize.notZero              ; a size of 0 becomes 1
         MOVEQ     #1,D0
-OrInSize.sizeOK:
+OrInSize.notZero:
         ANDI.W    #127,D0                       ; an error: 128 becomes 0, and the FONT of size 0 has only a name
         ASL.W     #7,D3
         OR.W      D0,D3
@@ -1171,20 +1172,20 @@ OrInSize.sizeOK:
         MOVE.W    D3,D4                         ; D4 = the ID that we want
         MOVE.W    D7,D0
         CMPI.W    #64,D0                        ; the double size must fit in 7 bits
-        BGE.S     OrInSize.half
+        BGE.S     OrInSize.SkipDouble
         ADD.W     D0,D0
         BSR.S     OrInSize
         BNE.S     GotTheFont
-OrInSize.half:
-        MOVE.W    D7,D0
+OrInSize.SkipDouble:
+        MOVE.W    D7,D0                         ; try half of the size
         LSR.W     #1,D0
-        BCS.S     OrInSize.scan                 ; an odd size has no half
+        BCS.S     OrInSize.SkipHalf             ; an odd size has no half
         BSR.S     OrInSize
         BNE.S     GotTheFont
         ; Try each size, 1 more or 1 less each time. The first direction is up. But if QuickDraw
         ; must not scale, the first direction is down, thus the characters are smaller than the
         ; request and not larger.
-OrInSize.scan:
+OrInSize.SkipHalf:
         MOVE.W    D4,D3
         MOVEQ     #1,D6
         TST.B     FScaleDisable
@@ -1262,7 +1263,7 @@ MapScale:
         MOVE.W    #256,FOutDenom-FOutNumer(A0,D5.W)
         MOVE.L    FPOINTONE(PC),D1              ; factor 1: QuickDraw does all
         TST.B     FScaleDisable
-        BEQ.S     MapScale.store                ; scaling is on
+        BEQ.S     MapScale.GoScaleLess          ; scaling is on
         ; Scaling is off. D0 = the scale for QuickDraw, D1 = the remaining factor, both with 256 as
         ; 1. Move powers of 2 from D1 to D0 until D1 is from 3/4 to 2.
         ; If D1 is 0, or $8000 and more, this has no end: the routine does not return.
@@ -1283,7 +1284,7 @@ MapScale.small:
         BRA.S     MapScale.small
 MapScale.middle:
         CMPI.W    #256,D1                       ; from 1 to 2: good
-        BCC.S     MapScale.factorOK
+        BCC.S     MapScale.doneScale
         ; From 3/4 to 1: move a factor 3/4 to D0. Then D1 is from 1 to 4/3.
         MOVE.W    D0,D2
         ADD.W     D0,D0
@@ -1292,17 +1293,17 @@ MapScale.middle:
         ASL.W     #2,D1
         DIVU.W    #3,D1
         EXT.L     D1                            ; remove the remainder
-MapScale.factorOK:
+MapScale.doneScale:
         MOVE.W    D0,0(A0,D5.W)
         ASL.L     #8,D1                         ; Fixed
-MapScale.store:
+MapScale.GoScaleLess:
         TST.W     D5                            ; which direction?
-        BEQ.S     MapScale.vertical
+        BEQ.S     MapScale.didVChange
         MOVE.L    D1,FScaleHFact
-        BRA.S     MapScale.inTable
-MapScale.vertical:
+        BRA.S     MapScale.scaleless
+MapScale.didVChange:
         MOVE.L    D1,FScaleVFact
-MapScale.inTable:
+MapScale.scaleless:
         MOVEA.L   WidthTabHandle,A1             ; the cache also keeps the scale
         MOVEA.L   (A1),A1
         LEA       widthVOutput(A1),A1
@@ -1342,7 +1343,7 @@ Pop4SubFont:
         ; after the bug at CheckPurged. The family can be good, thus try it again, from the start.
         BSR.W     InvalWidthTab
         CLR.B     FontFlag
-        BRA.S     MapScale.again
+        BRA.S     MapScale.skipDispatch
         ; A bug: there is no test for the end of the table. If FontFlag is 10, the routine reads the
         ; first instruction after the table as an offset, and the JSR goes to $01CC6A, in PACK 4.
         ; This is possible only if the system file has a FOND for Chicago that gives no font. For a
@@ -1356,11 +1357,11 @@ MapScale.nextStep:
         ADDQ.B    #2,FontFlag
         MOVE.W    MapScale.subTable(PC,D0.W),D0
         JSR       MapScale.subTable(PC,D0.W)    ; D3 = the new family
-MapScale.again:
+MapScale.skipDispatch:
         MOVEA.L   fmRequest(A6),A1              ; the request of the caller
         MOVE.W    D3,fmInFamily(A3)
         MOVE.W    fmInSize(A1),fmInSize(A3)
-        BRA.W     FMTryAgain
+        BRA.W     TryAgain_FontManager
         ; The routines for each value of FontFlag.
 MapScale.subTable:
         DC.W      tryApFontID-MapScale.subTable ; 0  the application font
@@ -1387,15 +1388,15 @@ CheckNeighborhood:
         MOVEQ     #9,D2                         ; divide by 512
         LSR.W     D2,D1
         SUBI.W    #31,D1                        ; $4000 becomes 1
-        BPL.S     tryApFontID.haveOurs
+        BPL.S     tryApFontID.apForiegn
         MOVEQ     #0,D1                         ; Roman = 0
-tryApFontID.haveOurs:
+tryApFontID.apForiegn:
         MOVE.W    D3,D0
         LSR.W     D2,D0
         SUBI.W    #31,D0
-        BPL.S     tryApFontID.haveBoth
+        BPL.S     tryApFontID.notRoman
         MOVEQ     #0,D0
-tryApFontID.haveBoth:
+tryApFontID.notRoman:
         CMP.W     D0,D1
         BNE.S     Pop4SubFont                   ; a different script: try the next replacement
         ; There is a bug here. TrySysFontFam also comes here, and also gets the application font.
@@ -1416,10 +1417,10 @@ tryApFontID.haveBoth:
 ;---------------------------------------------------------------------------------------------------
 TryNeighborhoodBase:
         CMPI.W    #$4000,D3
-        BCS.S     TryNeighborhoodBase.roman
+        BCS.S     TryNeighborhoodBase.mustBeRoman
         ANDI.W    #$FE00,D3                     ; 512 families for each script
         RTS
-TryNeighborhoodBase.roman:
+TryNeighborhoodBase.mustBeRoman:
         MOVEQ     #3,D3                         ; Geneva
         RTS
 
@@ -1519,7 +1520,7 @@ SetScreenDevice:
 GoLoadStrike:
         ; FindSize comes here with the address of the style and the ID of a font in the FOND.
         MOVE.L    (A0),D0
-        MOVE.L    D0,-fmStyleID(A6)             ; FindSize.bestStyle compares the ID later
+        MOVE.L    D0,-fmStyleID(A6)             ; FindSize.foundMatch0 compares the ID later
 
 ;---------------------------------------------------------------------------------------------------
 ; LoadNewStrike                                                                             $019AD8
@@ -1561,7 +1562,7 @@ LoadNewStrike:
 GetStrike:
         MOVE.W    #$FF00,RomMapInsert           ; MapFalse: look also in the resources in ROM, but do not load
         MOVE.W    D1,-(SP)
-        BRA.S     GetFONTByID
+        BRA.S     fontOnlyNoLoad
 
 ;---------------------------------------------------------------------------------------------------
 ; GetFontHandle                                                                             $019AFE
@@ -1582,7 +1583,7 @@ GetFontHandle:
         MOVE.W    D3,-(SP)
 FontOnlyLoad:
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue
-GetFONTByID:
+fontOnlyNoLoad:
         MOVE.W    (SP)+,D0                      ; the ID
         SUBQ.W    #4,SP
         MOVE.L    #'FONT',-(SP)
@@ -1594,9 +1595,9 @@ WeGotIt:
         SEQ       D0                            ; D0 = $FF if there is no font
         ANDI.W    #4,D0                         ; bit 2 = Z
         CMPI.B    #fmIdle,FontFlag              ; an inner call sets it
-        BNE.S     GetFontHandle.setFlags
+        BNE.S     GetFontHandle.noDskSwitch
         BSET      #1,D0                         ; bit 1 = V
-GetFontHandle.setFlags:
+GetFontHandle.noDskSwitch:
         MOVE.W    D0,CCR
         RTS
 
@@ -1620,13 +1621,13 @@ FindSize:
         MOVEA.L   (A2),A0
         LEA       fmAssoc(A0),A0
         MOVE.W    (A0)+,D1                      ; number of entries - 1
-FindSize.entry:
+FindSize.fSizeLoop:
         CMP.W     (A0)+,D3
         BEQ.S     GoLoadStrike                  ; found: load it. GoLoadStrike returns to the caller
-        BLT.S     FindSize.notFound             ; the next entries are all larger
+        BLT.S     FindSize.cantFind             ; the next entries are all larger
         ADDQ.W    #4,A0                         ; style and ID
-        DBF       D1,FindSize.entry
-FindSize.notFound:
+        DBF       D1,FindSize.fSizeLoop
+FindSize.cantFind:
         MOVEQ     #0,D0                         ; Z = 1, V = 0
         RTS
 NewFontLookUp:
@@ -1637,63 +1638,63 @@ NewFontLookUp:
         MOVE.W    D5,D3
         BSR.S     FindSize                      ; the same size
         BVS.S     FindSize.failed
-        BNE.S     FindSize.haveSize
+        BNE.S     FindSize.GoFoundTheSize
         TST.B     FScaleDisable                 ; on: QuickDraw must not scale
-        BNE.S     FindSize.closest
+        BNE.S     FindSize.FindClosest
         ADD.W     D3,D3                         ; the double size
         BSR.S     FindSize
         BVS.S     FindSize.failed
-        BNE.S     FindSize.haveSize
+        BNE.S     FindSize.GoFoundTheSize
         MOVE.W    D5,D3
         LSR.W     #1,D3
-        BCS.S     FindSize.closest              ; an odd size has no half
+        BCS.S     FindSize.FindClosest          ; an odd size has no half
         BSR.S     FindSize                      ; half the size
         BVS.S     FindSize.failed
-FindSize.haveSize:
-        BNE.S     FindSize.sizeFound            ; from the half size: is there a font?
+FindSize.GoFoundTheSize:
+        BNE.S     FindSize.FoundTheSize         ; from the half size: is there a font?
         ; Find the nearest size. If QuickDraw must not scale, use the nearest size below, if there
         ; is one. A font that is more than 127 points from the size does not count. This is an
         ; error: if no size is nearer, Pop4SubFont uses a different family.
-FindSize.closest:
+FindSize.FindClosest:
         MOVEA.L   (A2),A0
         LEA       fmAssoc(A0),A0
         MOVE.W    (A0)+,D4
         MOVEQ     #0,D1                         ; D1 = the nearest size
         MOVEQ     #127,D2                       ; D2 = its difference
-FindSize.nextSize:
+FindSize.Scan4SizeLoop:
         MOVE.W    D5,D0
         SUB.W     (A0),D0
         BPL.S     FindSize.compare
         TST.B     FScaleDisable
         BEQ.S     FindSize.negate
         TST.W     D1                            ; this one is too large: is there a smaller one?
-        BNE.S     FindSize.loadBest
+        BNE.S     FindSize.sizeFound
 FindSize.negate:
         NEG.W     D0
 FindSize.compare:
         CMP.W     D2,D0
-        BGT.S     FindSize.bottom               ; not nearer. For equal differences, the larger size, or the smaller one with FScaleDisable on
+        BGT.S     FindSize.NxtSizeLoop          ; not nearer. For equal differences, the larger size, or the smaller one with FScaleDisable on
         MOVE.W    D0,D2
         MOVE.W    (A0),D1
-FindSize.bottom:
+FindSize.NxtSizeLoop:
         ADDQ.W    #FAssocSiz,A0
-        DBF       D4,FindSize.nextSize
-FindSize.loadBest:
+        DBF       D4,FindSize.Scan4SizeLoop
+FindSize.sizeFound:
         MOVE.W    D1,D3
         BSR.S     FindSize
         BVS.S     FindSize.failed
         BEQ.S     FindSize.failed               ; D1 is 0, or the font did not load
         ; The size is there, D0 = its first font. Find the first entry of this size again.
-FindSize.sizeFound:
+FindSize.FoundTheSize:
         MOVE.L    A0,D0
         MOVEA.L   (A2),A0
         LEA       fmAssoc(A0),A0
         MOVE.W    (A0)+,D1
-FindSize.findEntry:
+FindSize.FTSLoop:
         CMP.W     (A0),D3
         BEQ.S     FindSize.gotEntry
         ADDQ.W    #FAssocSiz,A0
-        DBF       D1,FindSize.findEntry
+        DBF       D1,FindSize.FTSLoop
 FindSize.failed:
         BRA.W     Pop4SubFont                   ; the newer source first looks for a FONT here
         ; The value of each style when the code compares 2 fonts. The entry with the largest sum is
@@ -1715,106 +1716,106 @@ FindSize.gotEntry:
         ADDQ.W    #2,A0
         MOVEQ     #-2,D4                        ; D4 = the best sum, less than -1: the first entry is always good
         MOVE.B    fmInFace(A3),D2
-FindSize.oneStyle:
+FindSize.selectStyleLoop:
         MOVE.W    (A0),D6
         CMP.W     D6,D2
-        BNE.S     FindSize.notExact             ; the same styles as in the request
+        BNE.S     FindSize.noStyleMatch         ; the same styles as in the request
         MOVEA.L   A0,A1
-        BRA.S     FindSize.bestStyle
-FindSize.notExact:
+        BRA.S     FindSize.foundMatch0
+FindSize.noStyleMatch:
         MOVEQ     #-1,D5
         MOVE.W    D2,D7
         NOT.W     D7
         AND.W     D6,D7
-        BNE.S     FindSize.weigh                ; it has a style that we do not want, or more depth
+        BNE.S     FindSize.nextStyle            ; it has a style that we do not want, or more depth
         MOVEQ     #0,D5
         MOVEQ     #7,D7
         AND.W     D2,D6                         ; the styles that the font gives
-FindSize.bit:
+FindSize.styMagLoop:
         ASL.B     #1,D6
-        BCC.S     FindSize.nextBit
+        BCC.S     FindSize.nextStyMag
         ADD.B     FindSize.styleWeights(PC,D7.W),D5 ; bit 7 first
-FindSize.nextBit:
-        DBF       D7,FindSize.bit
-FindSize.weigh:
+FindSize.nextStyMag:
+        DBF       D7,FindSize.styMagLoop
+FindSize.nextStyle:
         CMP.W     D5,D4
-        BGE.S     FindSize.nextStyle
+        BGE.S     FindSize.loopBottom
         MOVE.W    D5,D4
         MOVEA.L   A0,A1
-FindSize.nextStyle:
-        ADDQ.W    #4,A0
+FindSize.loopBottom:
+        ADDQ.W    #4,A0                         ; the next font of this size
         CMP.W     (A0)+,D3                      ; is there one more font of this size?
-        DBNE      D1,FindSize.oneStyle
+        DBNE      D1,FindSize.selectStyleLoop
         ; A1 = the best entry. If it is not the one that FindSize loaded, load it.
-FindSize.bestStyle:
+FindSize.foundMatch0:
         MOVE.W    (A1)+,D6
         MOVE.W    -fmStyleID+2(A6),D1
         CMP.W     (A1),D1
         MOVEA.L   D0,A0
-        BEQ.S     FindSize.haveStrike
+        BEQ.S     FindSize.foundItAll
         MOVE.L    A0,D4
         MOVE.W    (A1),D0
         BSR.W     LoadNewStrike
         BVS.S     FindSize.failed               ; an alert drew text
-        BNE.S     FindSize.haveStrike
+        BNE.S     FindSize.foundItAll
         MOVEA.L   D4,A0                         ; it did not load: use the first one
         MOVE.W    -fmStyleID(A6),D6
-FindSize.haveStrike:
+FindSize.foundItAll:
         NOT.W     D6                            ; QuickDraw must not make these styles again
         AND.B     D6,FOutUnused
         ; Find the best width table in the FOND. Each table has a style word, and then a 4.12 width
         ; for each character, for a font of 1 point.
         MOVEA.L   (A2),A1
         MOVE.W    ffLast(A1),D1
-        BEQ.S     FindSize.exit                 ; a FOND with only a list of fonts
+        BEQ.S     FindSize.noFamWidths          ; a FOND with only a list of fonts
         CLR.W     -fmWidStyle(A6)
         SUB.W     ffFirst(A1),D1
         ADDQ.W    #4,D1                         ; and: 1, the missing character, the end, the style word
         ADD.W     D1,D1                         ; D1 = size of a table
         MOVE.L    ffWTabOff(A1),D0
-        BEQ.S     FindSize.exit                 ; no width tables
+        BEQ.S     FindSize.noFamWidths          ; no width tables
         ADDA.L    D0,A1
         MOVE.W    (A1)+,D2                      ; number of tables - 1
-        BMI.S     FindSize.exit
+        BMI.S     FindSize.noFamWidths
         MOVEQ     #-1,D4
         MOVEQ     #0,D0
-FindSize.widthTab:
+FindSize.nextFamWTab:
         MOVE.B    fmInFace(A3),D0
         CMP.W     (A1),D0
-        BEQ.S     FindSize.useTab               ; the same styles as in the request
+        BEQ.S     FindSize.figureWidthPos       ; the same styles as in the request
         NOT.W     D0
         AND.W     (A1),D0
-        BNE.S     FindSize.nextTab              ; it has a style that we do not want
+        BNE.S     FindSize.wrongFamWidths       ; it has a style that we do not want
         MOVEQ     #0,D5
         MOVE.B    fmInFace(A3),D0
         AND.W     (A1),D0
         MOVEQ     #7,D7
-FindSize.widBit:
+FindSize.nextBit:
         ASL.B     #1,D0
-        BCC.S     FindSize.nextWidBit
+        BCC.S     FindSize.skipWeight
         ADD.B     FindSize.widthWeights(PC,D7.W),D5
-FindSize.nextWidBit:
-        DBF       D7,FindSize.widBit
+FindSize.skipWeight:
+        DBF       D7,FindSize.nextBit
         CMP.W     D5,D4
-        BGE.S     FindSize.nextTab              ; not better
+        BGE.S     FindSize.wrongFamWidths       ; not better
         MOVE.W    D5,D4
         MOVE.L    A1,D6
-FindSize.nextTab:
-        ADDA.W    D1,A1
-        DBF       D2,FindSize.widthTab
+FindSize.wrongFamWidths:
+        ADDA.W    D1,A1                         ; the next table
+        DBF       D2,FindSize.nextFamWTab
         ; There is a bug here. The test must be BMI, as in the newer source (FontMgrPatch.a:2321).
         ; D4 is 0 for the table without styles. Thus no request with a style uses that table. If
         ; there is no better one, the widths come from the font. Also, if there is no good table, D4
         ; is -1, and A1 gets D6. Its low word is NOT the style word of the font. For a font without
-        ; bold, this address is odd, and the read at .useTab gives an address error.
+        ; bold, this address is odd, and the read at .figureWidthPos gives an address error.
         TST.W     D4
-        BEQ.S     FindSize.exit
+        BEQ.S     FindSize.noFamWidths
         MOVEA.L   D6,A1
-FindSize.useTab:
+FindSize.figureWidthPos:
         MOVE.W    (A1)+,-fmWidStyle(A6)
         SUBA.L    (A2),A1                       ; A4 = offset in the FOND: the FOND can move
         MOVEA.L   A1,A4
-FindSize.exit:
+FindSize.noFamWidths:
         BRA.W     GotTheFont
         ; The value of each style when the code compares 2 width tables.
 FindSize.widthWeights:
@@ -1925,24 +1926,24 @@ GetFontName:
         MOVE.W    (SP)+,D1
         MOVE.W    #$FF00,RomMapInsert           ; MapFalse: look also in the resources in ROM, but do not load
         BSR.S     GetFONDMap
-        BNE.S     GetFontName.haveHandle        ; there is a FOND
+        BNE.S     GetFontName.askForName        ; there is a FOND
         CMPI.W    #512,D1                       ; a FONT has only 9 bits for the family
-        BCC.S     GetFontName.noName
+        BCC.S     GetFontName.returnNilString
         ASL.W     #7,D1                         ; resource ID for size 0
         BSR.W     GetStrike
-        BEQ.S     GetFontName.noName
-GetFontName.haveHandle:
+        BEQ.S     GetFontName.returnNilString
+GetFontName.askForName:
         MOVE.L    A0,-(SP)                      ; theResource
         CLR.L     -(SP)                         ; the ID is not necessary
         CLR.L     -(SP)                         ; the type is not necessary
         MOVE.L    D2,-(SP)                      ; the name
         MOVE.W    #$FF00,RomMapInsert
         _GetResInfo
-        BRA.S     GetFontName.exit
-GetFontName.noName:
+        BRA.S     GetFontName.doneGetFName
+GetFontName.returnNilString:
         MOVEA.L   D2,A0
         CLR.B     (A0)                          ; length 0
-GetFontName.exit:
+GetFontName.doneGetFName:
         JMP       (A1)
 
 ;---------------------------------------------------------------------------------------------------
@@ -1960,10 +1961,10 @@ GetFontName.exit:
 ;---------------------------------------------------------------------------------------------------
 GetFONDMap:
         TST.W     D1
-        BNE.S     GetFONDMap.notSystem
+        BNE.S     GetFONDMap.notSysFont
         MOVE.W    SysFontFam,D1
         BRA.S     GetFOND
-GetFONDMap.notSystem:
+GetFONDMap.notSysFont:
         CMPI.W    #1,D1
         BNE.S     GetFOND
         MOVE.W    ApFontID,D1
@@ -2006,47 +2007,47 @@ GetFOND:
 RealFont:
         MOVEA.L   (SP)+,A1
         MOVE.W    (SP)+,D2
-        BNE.S     RealFont.haveSize
+        BNE.S     RealFont.notSizeZero
         TST.W     (SP)                          ; the family
-        BNE.S     RealFont.notSystem
+        BNE.S     RealFont.notSysFont
         MOVE.W    SysFontSize,D2                ; size 0 of the system font
-        BNE.S     RealFont.haveSize
-RealFont.notSystem:
+        BNE.S     RealFont.notSizeZero
+RealFont.notSysFont:
         MOVEQ     #0,D2
         MOVE.B    FMDefaultSize,D2
-        BNE.S     RealFont.haveSize
+        BNE.S     RealFont.notSizeZero
         MOVEQ     #12,D2
-RealFont.haveSize:
+RealFont.notSizeZero:
         MOVE.W    (SP)+,D1
         CLR.W     (SP)                          ; the result: false
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue
         BSR.S     GetFONDMap
-        BEQ.S     RealFont.noFOND
+        BEQ.S     RealFont.oldKindOfFont
         ; Look for the size in the list of the FOND. The sizes are in order.
         MOVEA.L   (A0),A0
         LEA       fmAssoc(A0),A0
         MOVE.W    (A0)+,D0
-        BMI.S     RealFont.exit                 ; number of entries - 1: the list is empty
-RealFont.entry:
-        CMP.W     (A0),D2
-        BEQ.S     RealFont.real
-        BLT.S     RealFont.exit                 ; the next sizes are all larger
+        BMI.S     RealFont.notReal              ; number of entries - 1: the list is empty
+RealFont.nrfLoop:
+        CMP.W     (A0),D2                       ; the next entry
+        BEQ.S     RealFont.itsReal
+        BLT.S     RealFont.notReal              ; the next sizes are all larger
         ADDQ.W    #FAssocSiz,A0
-        DBF       D0,RealFont.entry
-        BRA.S     RealFont.exit
+        DBF       D0,RealFont.nrfLoop
+        BRA.S     RealFont.notReal
         ; No FOND: make the resource ID of a FONT from the family and the low 7 bits
         ; of the size. Thus size 140 gives the answer for size 12.
-RealFont.noFOND:
+RealFont.oldKindOfFont:
         CMPI.W    #512,D1
-        BCC.S     RealFont.exit
+        BCC.S     RealFont.notReal
         ASL.W     #7,D1
         ANDI.W    #127,D2
         OR.W      D2,D1
         BSR.W     GetStrike
-        BEQ.S     RealFont.exit
-RealFont.real:
+        BEQ.S     RealFont.notReal
+RealFont.itsReal:
         ADDQ.B    #1,(SP)
-RealFont.exit:
+RealFont.notReal:
         JMP       (A1)
 
 ;---------------------------------------------------------------------------------------------------
@@ -2092,18 +2093,18 @@ GetFNum:
         MOVEA.L   (SP)+,A1                      ; A1 = address of the result
         MOVE.L    #'FOND',D0
         BSR.S     TryForName
-        BNE.S     GetFNum.isFOND
+        BNE.S     GetFNum.gotFondFID
         MOVE.L    #'FONT',D0
         BSR.S     TryForName
-        BNE.S     GetFNum.isFONT
+        BNE.S     GetFNum.gotFontFID
         CLR.W     (A1)                          ; no such family
-        BRA.S     GetFNum.exit
-GetFNum.isFOND:
+        BRA.S     GetFNum.doneGFID
+GetFNum.gotFondFID:
         ST        D1                            ; D1.B tells how to read the resource ID
-        BRA.S     GetFNum.getID
-GetFNum.isFONT:
+        BRA.S     GetFNum.gotFID
+GetFNum.gotFontFID:
         SF        D1
-GetFNum.getID:
+GetFNum.gotFID:
         MOVE.L    D0,-(SP)
         MOVE.L    A1,-(SP)                      ; the ID goes directly to the result
         CLR.L     -(SP)                         ; the type is not necessary
@@ -2111,11 +2112,11 @@ GetFNum.getID:
         MOVE.W    #$FF00,RomMapInsert
         _GetResInfo
         TST.B     D1
-        BNE.S     GetFNum.exit                  ; FOND: the ID is the family
+        BNE.S     GetFNum.doneGFID              ; FOND: the ID is the family
         MOVE.W    (A1),D0
         LSR.W     #7,D0                         ; FONT: the family is in the high 9 bits
         MOVE.W    D0,(A1)
-GetFNum.exit:
+GetFNum.doneGFID:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2135,7 +2136,7 @@ SetFontLock:
         MOVEA.L   FOutFontHandle,A0
         MOVEA.L   (SP)+,A1
         TST.B     (SP)+
-        BEQ.S     SetFontLock.unlock
+        BEQ.S     SetFontLock.unlockFont
         MOVE.L    A0,-(SP)
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue
         _LoadResource                           ; it keeps A0
@@ -2143,11 +2144,11 @@ SetFontLock:
         ; FondState is the state that the FOND gets back when a different family comes. Thus the
         ; FOND also stays in memory, or not, after that.
         BCLR      #purge,FondState
-        BRA.S     SetFontLock.exit
-SetFontLock.unlock:
+        BRA.S     SetFontLock.doneSFL
+SetFontLock.unlockFont:
         _HPurge
         BSET      #purge,FondState
-SetFontLock.exit:
+SetFontLock.doneSFL:
         JMP       (A1)
 
 ;---------------------------------------------------------------------------------------------------
@@ -2334,7 +2335,7 @@ BuildCharTable:
         MOVEA.L   (A3),A1
         MOVE.W    (A1)+,D0                      ; fFontType
         LSR.W     #1,D0                         ; bit 0: it has the table
-        BCS.S     BuildCharTable.exit
+        BCS.S     BuildCharTable.DoneBCT
         ; Calculate the new size. The block starts with 13 words, the bits, and the location table.
         ; Then it has the offset/width table, the accurate widths if the font has them, and the
         ; height table. Each table has D5 bytes.
@@ -2355,17 +2356,17 @@ BuildCharTable:
         MOVE.L    D0,D2                         ; D2 = offset of the height table
         ADD.L     D5,D0                         ; D0 = the new size
         BTST      #fmHasWidths,fFontType+1(A1)
-        BEQ.S     BuildCharTable.grow
+        BEQ.S     BuildCharTable.growTheFont
         ADD.L     D5,D0                         ; a table of accurate widths
         ADD.L     D5,D2
-BuildCharTable.grow:
+BuildCharTable.growTheFont:
         MOVEA.L   A3,A0
         _SetHandleSize
-        BEQ.S     BuildCharTable.makeTable
-BuildCharTable.exit:
+        BEQ.S     BuildCharTable.MakeCTable
+BuildCharTable.DoneBCT:
         MOVEM.L   (SP)+,D3-D7/A2-A5
         RTS
-BuildCharTable.makeTable:
+BuildCharTable.MakeCTable:
         MOVEA.L   (A3),A2
         ORI.W     #1,(A2)                       ; the font has a height table
         MOVE.W    fFRectHeight(A2),D3           ; D3 = number of rows
@@ -2375,16 +2376,16 @@ BuildCharTable.makeTable:
         SUBQ.W    #2,D5                         ; the last word of the table gets no value
         ; For each character: D7 = its first column in the bits, D6 = its width. During the work,
         ; the 2 bytes of the table are the first row and the row after the last one.
-BuildCharTable.character:
+BuildCharTable.CTabLoop0:
         MOVE.W    #$FF00,(A4)                   ; first row = 255, last row = 0
         MOVE.W    (A2)+,D7
         MOVE.W    (A2),D6
         SUB.W     D7,D6
-        BEQ.S     BuildCharTable.empty          ; no pixels
+        BEQ.S     BuildCharTable.EmptyChar      ; no pixels
         ; A long word of each row can hold 17 to 32 columns, thus a wide character needs more than
         ; one step. First make a mask in D0 for the columns of the character. A1 = the word with the
         ; first column, in row 0.
-BuildCharTable.slice:
+BuildCharTable.CTab1Loop:
         MOVE.W    D7,D2
         MOVE.W    D7,D0
         LSR.W     #4,D0                         ; column / 16 = word
@@ -2403,27 +2404,27 @@ BuildCharTable.slice:
         SUB.W     D2,D1                         ; number of columns in this word
         ADD.W     D1,D7
         SUB.W     D1,D6                         ; D6 = number of columns after it
-        BEQ.S     BuildCharTable.haveMask
-        BPL.S     BuildCharTable.moreBits       ; the character also needs the next word
+        BEQ.S     BuildCharTable.MaskBuilt
+        BPL.S     BuildCharTable.moreMask       ; the character also needs the next word
         MOVE.W    D6,D1
         ADD.W     D4,D1
         ADD.W     D1,D1
         MOVE.L    fmRightMasks(A5,D1.W),D2      ; it ends in this word: remove the columns after it
         AND.L     D2,D0
-        BRA.S     BuildCharTable.haveMask
-BuildCharTable.moreBits:
+        BRA.S     BuildCharTable.MaskBuilt
+BuildCharTable.moreMask:
         MOVE.W    D6,D1
         CMP.W     D4,D1
-        BLE.S     BuildCharTable.rightPart
+        BLE.S     BuildCharTable.notTopEnd
         MOVE.W    D4,D1                         ; 16 at most. For 16, the mask comes from the next table: it is $FFFF
-BuildCharTable.rightPart:
+BuildCharTable.notTopEnd:
         ADD.W     D1,D1                         ; the part in the low word
         MOVE.W    fmRightMasks(A5,D1.W),D2
         OR.W      D2,D0
         SUB.W     D4,D6
         ADD.W     D4,D7
         ; Find the first row with a pixel, from the top.
-BuildCharTable.haveMask:
+BuildCharTable.MaskBuilt:
         MOVE.L    A1,-(SP)
         MOVE.W    D3,D1
         SUBQ.W    #1,D1
@@ -2431,23 +2432,23 @@ BuildCharTable.haveMask:
         MOVEA.W   fRowWords(A0),A0
         ADDA.W    A0,A0                         ; A0 = bytes in a row
         MOVEQ     #0,D4                         ; D4 = the row
-BuildCharTable.topRow:
+BuildCharTable.TopMaskLoop:
         MOVE.L    (A1),D2
         AND.L     D0,D2
-        BNE.S     BuildCharTable.haveTop
+        BNE.S     BuildCharTable.MergeInTop
         ADDQ.W    #1,D4
         ADDA.W    A0,A1
-        DBF       D1,BuildCharTable.topRow
+        DBF       D1,BuildCharTable.TopMaskLoop
         ; No pixels in these columns. A bug: this writes a height of 0, and D6 = 0 stops the work on
         ; this character. A very large character can have a space between 2 parts, for example the 2
         ; marks of ". If a step has no pixel, the routine ignores the parts of the
         ; character. QuickDraw ignores a character with the height 0, and does not draw it.
         ADDQ.L    #4,SP                         ; remove the saved A1
         MOVEQ     #0,D6
-BuildCharTable.empty:
+BuildCharTable.EmptyChar:
         CLR.W     (A4)+                         ; row 0, height 0
-        BRA.S     BuildCharTable.sliceDone
-BuildCharTable.haveTop:
+        BRA.S     BuildCharTable.NextChar
+BuildCharTable.MergeInTop:
         CMP.B     (A4),D4                       ; compare with the steps before
         BCC.S     BuildCharTable.findBottom
         MOVE.B    D4,(A4)                       ; this one is higher
@@ -2464,27 +2465,27 @@ BuildCharTable.findBottom:
         MOVE.W    D3,D4                         ; D4 = the row after it
         MOVE.W    D3,D1
         SUBQ.W    #1,D1
-BuildCharTable.bottomRow:
+BuildCharTable.BotMaskLoop:
         MOVE.L    (A1),D2
         AND.L     D0,D2
-        BNE.S     BuildCharTable.haveBottom
+        BNE.S     BuildCharTable.MergeInBot
         SUBQ.W    #1,D4
         SUBA.W    A0,A1
-        DBF       D1,BuildCharTable.bottomRow
-        BRA.S     BuildCharTable.empty          ; not possible: there is a pixel
-BuildCharTable.haveBottom:
+        DBF       D1,BuildCharTable.BotMaskLoop
+        BRA.S     BuildCharTable.EmptyChar      ; not possible: there is a pixel
+BuildCharTable.MergeInBot:
         ADDQ.L    #1,A4
         CMP.B     (A4)+,D4
-        BCS.S     BuildCharTable.sliceDone      ; the other steps came lower
+        BCS.S     BuildCharTable.NextChar       ; the other steps came lower
         MOVE.B    D4,-1(A4)
-BuildCharTable.sliceDone:
+BuildCharTable.NextChar:
         SUBQ.L    #2,A4                         ; back to the word of this character
         TST.W     D6                            ; more columns
-        BGT.W     BuildCharTable.slice
+        BGT.W     BuildCharTable.CTab1Loop
         ; The character is complete. Change the row after the last one to the number of rows.
         MOVE.B    (A4)+,D0
         SUB.B     D0,(A4)+                      ; minus the first row
         SUBQ.W    #2,D5                         ; 2 bytes for each character
-        BGT.W     BuildCharTable.character
-        BRA.W     BuildCharTable.exit
+        BGT.W     BuildCharTable.CTabLoop0
+        BRA.W     BuildCharTable.DoneBCT
 FMGREND:

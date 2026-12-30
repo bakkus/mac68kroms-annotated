@@ -4,7 +4,7 @@
 ;
 ; The start of StdComment.s also tells about this file.
 ;
-; FAULTS. PICITEM1 and SkipPicBytes have faults.
+; FAULTS. PICITEM1 and IGCOUNT have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; PICITEM1                                                                                  $01FDFE
@@ -38,7 +38,7 @@
 ; memory. The same is true for the block of a polygon or a region with a reserved verb ($75 to $77,
 ; $85 to $87).
 ;
-; The drawing opcodes come after SkipPicBytes. They are a part of this routine and use its frame.
+; The drawing opcodes come after IGCOUNT. They are a part of this routine and use its frame.
 ;
 ; FUNCTION PicItem1(VAR playState: PicPlayRec): BOOLEAN
 ;
@@ -52,7 +52,7 @@
 PICITEM1:
         LINK.W    A6,#-cpiSaveSP
         MOVEM.L   D3-D7/A2-A4,-(SP)
-        MOVE.L    SP,-cpiSaveSP(A6)             ; for PicAbort
+        MOVE.L    SP,-cpiSaveSP(A6)             ; for ABORT
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
         MOVEA.L   (A4),A3                       ; A3 = thePort
         MOVEA.L   piPlayState(A6),A2
@@ -60,27 +60,27 @@ PICITEM1:
         BSR.W     GetPicOp
         MOVE.W    D0,D7                         ; D7 = the opcode
         CMPI.W    #opEndPic,D7
-        BEQ.W     PicDone
-        BCS.S     PICITEM1.known                ; below $FF
+        BEQ.W     DONE_PicItem
+        BCS.S     PICITEM1.GoodOp               ; below $FF
         ; $100 and more: an opcode that this QuickDraw does not know. MOVEA does not change the
         ; condition codes of the MOVE before it. An old port has the short form of the QDProcs
         ; record, without opcodeProc.
         MOVE.L    grafProcs(A3),D0
         MOVEA.L   JStdOpcode,A0                 ; _StdOpcodeProc
-        BEQ.S     PICITEM1.callOpcode           ; grafProcs is nil
+        BEQ.S     PICITEM1.USESTD               ; grafProcs is nil
         TST.W     portVersion(A3)
-        BPL.S     PICITEM1.callOpcode           ; an old port
+        BPL.S     PICITEM1.USESTD               ; an old port
         MOVEA.L   D0,A0
         MOVEA.L   opcodeProc(A0),A0
-PICITEM1.callOpcode:
-        PEA       playFromRect(A2)
+PICITEM1.USESTD:
+        PEA       playFromRect(A2)              ; call opcodeProc, or the standard routine
         PEA       playToRect(A2)
         MOVE.W    D7,-(SP)
         MOVE.W    playVersion(A2),-(SP)
         JSR       (A0)
         MOVE.B    #1,piResult(A6)               ; TRUE: there are more opcodes
-        BRA.W     PicDone
-PICITEM1.known:
+        BRA.W     DONE_PicItem
+PICITEM1.GoodOp:
         MOVE.B    #1,piResult(A6)               ; TRUE: there are more opcodes
         CMPI.W    #$20,D7
         BCS.S     PICITEM1.paramOp              ; below $20: a change of the port or the play state
@@ -90,73 +90,73 @@ PICITEM1.known:
         SNE       -cpiSameFlag(A6)
         ANDI.W    #7,D7                         ; the verb
         LSR.W     #3,D0                         ; index in a table of words
-        MOVE.W    PicDrawOps(PC,D0.W),D0
+        MOVE.W    NOUNJMP(PC,D0.W),D0
 PicDrawJump:
-        JMP       PicDrawOps(PC,D0.W)
-PicDrawOps:
-        DC.W      PicDone-PicDrawOps            ; $0x: not possible here
-        DC.W      PicDone-PicDrawOps            ; $1x: not possible here
-        DC.W      PicOpLineText-PicDrawOps      ; $2x: lines, and text if bit 3 is set
-        DC.W      PicOpRects-PicDrawOps         ; $3x: rectangles
-        DC.W      PicOpRRects-PicDrawOps        ; $4x: round rectangles
-        DC.W      PicOpOvals-PicDrawOps         ; $5x: ovals
-        DC.W      PicOpArcs-PicDrawOps          ; $6x: arcs
-        DC.W      PicOpPolys-PicDrawOps         ; $7x: polygons
-        DC.W      PicOpRgns-PicDrawOps          ; $8x: regions
-        DC.W      PicOpBits-PicDrawOps          ; $9x: bitmaps and pixel maps
-        DC.W      PicOpComment-PicDrawOps       ; $Ax: comments
-        DC.W      PicDone-PicDrawOps            ; $Bx: reserved, without data
-        DC.W      PicDone-PicDrawOps            ; $Cx: reserved, without data
-        DC.W      PicSkipShort-PicDrawOps       ; $Dx: reserved, a word with the size, then the data
-        DC.W      PicSkipLong-PicDrawOps        ; $Ex: reserved, a long word with the size, then the data
-        DC.W      PicSkipLong-PicDrawOps        ; $F0 to $FE: the same
+        JMP       NOUNJMP(PC,D0.W)
+NOUNJMP:
+        DC.W      DONE_PicItem-NOUNJMP          ; $0x: not possible here
+        DC.W      DONE_PicItem-NOUNJMP          ; $1x: not possible here
+        DC.W      TXLNOP-NOUNJMP                ; $2x: lines, and text if bit 3 is set
+        DC.W      RECTOP-NOUNJMP                ; $3x: rectangles
+        DC.W      RRECTOP-NOUNJMP               ; $4x: round rectangles
+        DC.W      OVALOP-NOUNJMP                ; $5x: ovals
+        DC.W      ARCOP-NOUNJMP                 ; $6x: arcs
+        DC.W      POLYOP-NOUNJMP                ; $7x: polygons
+        DC.W      RGNOP_PicItem-NOUNJMP         ; $8x: regions
+        DC.W      BITSOP-NOUNJMP                ; $9x: bitmaps and pixel maps
+        DC.W      COMMOP-NOUNJMP                ; $Ax: comments
+        DC.W      DONE_PicItem-NOUNJMP          ; $Bx: reserved, without data
+        DC.W      DONE_PicItem-NOUNJMP          ; $Cx: reserved, without data
+        DC.W      IGNORESHORT-NOUNJMP           ; $Dx: reserved, a word with the size, then the data
+        DC.W      IGNORELONG-NOUNJMP            ; $Ex: reserved, a long word with the size, then the data
+        DC.W      IGNORELONG-NOUNJMP            ; $F0 to $FE: the same
 PICITEM1.paramOp:
         ANDI.W    #$1F,D7
         ADD.W     D7,D7                         ; index in a table of words
-        MOVE.W    PicParamOps(PC,D7.W),D0
-        JMP       PicParamOps(PC,D0.W)
-PicParamOps:
-        DC.W      PicDone-PicParamOps           ; $00: no operation
-        DC.W      PicOpClip-PicParamOps         ; $01: clip region
-        DC.W      PicOpBkPat-PicParamOps        ; $02: background pattern
-        DC.W      PicOpTxFont-PicParamOps       ; $03: font
-        DC.W      PicOpTxFace-PicParamOps       ; $04: text style
-        DC.W      PicOpTxMode-PicParamOps       ; $05: text mode
-        DC.W      PicOpSpExtra-PicParamOps      ; $06: more width for each space
-        DC.W      PicOpPnSize-PicParamOps       ; $07: pen size
-        DC.W      PicOpPnMode-PicParamOps       ; $08: pen mode
-        DC.W      PicOpPnPat-PicParamOps        ; $09: pen pattern
-        DC.W      PicOpFillPat-PicParamOps      ; $0A: fill pattern
-        DC.W      PicOpOvSize-PicParamOps       ; $0B: size of the round corners
-        DC.W      PicOpOrigin-PicParamOps       ; $0C: change of the origin
-        DC.W      PicOpTxSize-PicParamOps       ; $0D: text size
-        DC.W      PicOpFgColor-PicParamOps      ; $0E: foreground color, one of the 8 old colors
-        DC.W      PicOpBkColor-PicParamOps      ; $0F: background color, one of the 8 old colors
-        DC.W      PicOpTxRatio-PicParamOps      ; $10: scale of the text
-        DC.W      PicOpVersion-PicParamOps      ; $11: version of the picture
-        DC.W      PicOpBkPixPat-PicParamOps     ; $12: background pattern with colors
-        DC.W      PicOpPnPixPat-PicParamOps     ; $13: pen pattern with colors
-        DC.W      PicOpFillPixPat-PicParamOps   ; $14: fill pattern with colors
-        DC.W      PicOpPnLocHFrac-PicParamOps   ; $15: fraction of the horizontal text location
-        DC.W      PicOpChExtra-PicParamOps      ; $16: more width for each character
-        DC.W      PicDone-PicParamOps           ; $17 to $19: no operation
-        DC.W      PicDone-PicParamOps
-        DC.W      PicDone-PicParamOps
-        DC.W      PicOpRGBFgCol-PicParamOps     ; $1A: foreground color, RGB
-        DC.W      PicOpRGBBkCol-PicParamOps     ; $1B: background color, RGB
-        DC.W      PicOpHiliteMode-PicParamOps   ; $1C: use the highlight color for the next inversion
-        DC.W      PicOpHiliteColor-PicParamOps  ; $1D: highlight color, RGB
-        DC.W      PicOpDefHilite-PicParamOps    ; $1E: the highlight color of the system
-        DC.W      PicOpOpColor-PicParamOps      ; $1F: the color for the arithmetic modes
-PicOpClip:
+        MOVE.W    PARMJMP(PC,D7.W),D0
+        JMP       PARMJMP(PC,D0.W)
+PARMJMP:
+        DC.W      DONE_PicItem-PARMJMP          ; $00: no operation
+        DC.W      XCLIP-PARMJMP                 ; $01: clip region
+        DC.W      XBKPAT-PARMJMP                ; $02: background pattern
+        DC.W      XTXFONT-PARMJMP               ; $03: font
+        DC.W      XTXFACE-PARMJMP               ; $04: text style
+        DC.W      XTXMODE-PARMJMP               ; $05: text mode
+        DC.W      XSPXTRA-PARMJMP               ; $06: more width for each space
+        DC.W      XPNSIZE-PARMJMP               ; $07: pen size
+        DC.W      XPNMODE-PARMJMP               ; $08: pen mode
+        DC.W      XPNPAT-PARMJMP                ; $09: pen pattern
+        DC.W      XFILLPAT-PARMJMP              ; $0A: fill pattern
+        DC.W      XOVSIZE-PARMJMP               ; $0B: size of the round corners
+        DC.W      XORIGIN-PARMJMP               ; $0C: change of the origin
+        DC.W      XTXSIZE-PARMJMP               ; $0D: text size
+        DC.W      XFGCOL-PARMJMP                ; $0E: foreground color, one of the 8 old colors
+        DC.W      XBKCOL-PARMJMP                ; $0F: background color, one of the 8 old colors
+        DC.W      TXRATIO-PARMJMP               ; $10: scale of the text
+        DC.W      VERSION_PicItem-PARMJMP       ; $11: version of the picture
+        DC.W      XBkPixPat-PARMJMP             ; $12: background pattern with colors
+        DC.W      XPnPixPat-PARMJMP             ; $13: pen pattern with colors
+        DC.W      XFillPixPat-PARMJMP           ; $14: fill pattern with colors
+        DC.W      XPnLocHFrac-PARMJMP           ; $15: fraction of the horizontal text location
+        DC.W      XCHEXTRA-PARMJMP              ; $16: more width for each character
+        DC.W      DONE_PicItem-PARMJMP          ; $17 to $19: no operation
+        DC.W      DONE_PicItem-PARMJMP
+        DC.W      DONE_PicItem-PARMJMP
+        DC.W      XRGBFGCOL-PARMJMP             ; $1A: foreground color, RGB
+        DC.W      XRGBBKCOL-PARMJMP             ; $1B: background color, RGB
+        DC.W      XHiliteMode-PARMJMP           ; $1C: use the highlight color for the next inversion
+        DC.W      XHiliteColor-PARMJMP          ; $1D: highlight color, RGB
+        DC.W      XDefHilite-PARMJMP            ; $1E: the highlight color of the system
+        DC.W      XOpColor-PARMJMP              ; $1F: the color for the arithmetic modes
+XCLIP:
         ; Opcode $01, clip region. playTheClip keeps it in the coordinates of the picture, because a
         ; change of the origin must map it again.
-        BSR.W     PicReadRgn                    ; a region into piHandle1
+        BSR.W     GETHNDL                       ; a region into piHandle1
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    -piHandle1(A6),-(SP)
         MOVE.L    playTheClip(A2),-(SP)
-PICITEM1.setClip:
-        JSR       ([$1170.W,ZA0,ZA0.W])         ; _CopyRgn. PicOpOrigin comes here with 2 other regions on the stack
+PICITEM1.XCLIP2:
+        JSR       ([$1170.W,ZA0,ZA0.W])         ; _CopyRgn. XORIGIN comes here with 2 other regions on the stack
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    -piHandle1(A6),-(SP)
         PEA       playFromRect(A2)
@@ -167,43 +167,43 @@ PICITEM1.setClip:
         MOVE.L    playUserClip(A2),-(SP)
         MOVE.L    clipRgn(A3),-(SP)
         JSR       ([$1190.W,ZA0,ZA0.W])         ; _SectRgn: the clip of the program stays a limit
-        BRA.W     PicKill1
+        BRA.W     KILL1
         ; Read 8, 4 or 2 bytes into the field of the port at A3.
 PICITEM1.get8:
         MOVEQ     #8,D6
-        BRA.W     PicReadPortField
+        BRA.W     GETDONE_PicItem
 PICITEM1.get4:
         MOVEQ     #4,D6
-        BRA.W     PicReadPortField              ; 4 bytes
+        BRA.W     GETDONE_PicItem               ; 4 bytes
 PICITEM1.get2:
         MOVEQ     #2,D6
-        BRA.W     PicReadPortField              ; 2 bytes
-PicOpFgColor:
+        BRA.W     GETDONE_PicItem               ; 2 bytes
+XFGCOL:
         ; The opcodes that only change one field of the port. A3 becomes the address of the field.
         LEA       fgColor(A3),A3                ; a color port keeps its old RGB color: a fault
         BRA.S     PICITEM1.get4
-PicOpBkColor:
+XBKCOL:
         LEA       bkColor(A3),A3
         BRA.S     PICITEM1.get4
-PicOpBkPat:
+XBKPAT:
         LEA       bkPat(A3),A3                  ; in a color port, this is the handle of the pattern: a fault
         BRA.S     PICITEM1.get8
-PicOpTxFont:
+XTXFONT:
         LEA       txFont(A3),A3
         BRA.S     PICITEM1.get2
-PicOpTxFace:
+XTXFACE:
         LEA       txFace(A3),A3
         MOVEQ     #1,D6                         ; one byte
-        BRA.W     PicReadPortField
-PicOpTxMode: PEA       txMode(A3)               ; the address of the field
+        BRA.W     GETDONE_PicItem
+XTXMODE: PEA       txMode(A3)                   ; the address of the field
         BRA.W     PICITEM1.getMode
-PicOpTxSize:
+XTXSIZE:
         LEA       txSize(A3),A3                 ; the size is not scaled here: StdText gets the scale
         BRA.S     PICITEM1.get2
-PicOpSpExtra:
+XSPXTRA:
         LEA       spExtra(A3),A3
         BRA.S     PICITEM1.get4
-PicOpPnSize:
+XPNSIZE:
         ; Opcode $07, pen size: scaled. A size of more than 0 stays at least 1.
         JSR       GetLong(PC)
         MOVE.L    D0,pnSize(A3)
@@ -212,8 +212,8 @@ PicOpPnSize:
         PEA       playFromRect(A2)
         PEA       playToRect(A2)
         JSR       ([$11E0.W,ZA0,ZA0.W])         ; _ScalePt: a size of more than 0 stays at least 1
-        BRA.W     PicDone
-PicOpTxRatio:
+        BRA.W     DONE_PicItem
+TXRATIO:
         ; Opcode $10, scale of the text. The picture gives a fraction, for example 1/1. MapRatio
         ; changes it to one with the size of the frame as the denominator. Then the result of
         ; ScalePt has sufficient precision.
@@ -230,50 +230,50 @@ PicOpTxRatio:
         PEA       playFromRect(A3)
         PEA       playToRect(A3)
         JSR       ([$11E0.W,ZA0,ZA0.W])         ; _ScalePt
-        BRA.W     PicDone
+        BRA.W     DONE_PicItem
         ; Opcode $11, version. Version 1 has 1 byte with the opcode and 1 byte with the number.
         ; Version 2 has the word $0011 and the word $02FF. Until this opcode the routine reads
         ; bytes. Thus it takes the first 0 of version 2 as an opcode without operation.
-PicOpVersion: JSR       GetUByte(PC)
+VERSION_PicItem: JSR       GetUByte(PC)
         CMPI.W    #pictVersion,D0
-        BEQ.S     PICITEM1.putVersion
+        BEQ.S     PICITEM1.PUTIT
         MOVE.W    D0,D6                         ; the high byte
         LSL.W     #8,D6
         JSR       GetUByte(PC)
         MOVE.B    D0,D6
         MOVE.W    D6,D0
-PICITEM1.putVersion:
+PICITEM1.PUTIT:
         MOVEA.L   piPlayState(A6),A3
         MOVE.W    D0,playVersion(A3)
-        BRA.W     PicDone
+        BRA.W     DONE_PicItem
         ; Opcodes $08 and $05, transfer modes. An old port with its own grafProcs gets the most
         ; equivalent one of the old modes. The routines of such a port can be from before the
         ; arithmetic modes.
-PicOpPnMode: PEA       pnMode(A3)
+XPNMODE: PEA       pnMode(A3)
 PICITEM1.getMode:
         JSR       GetWord(PC)
         TST.W     portVersion(A3)
-        BMI.S     PICITEM1.setMode              ; a color port can use all modes
+        BMI.S     PICITEM1.MODEOK               ; a color port can use all modes
         TST.L     grafProcs(A3)
-        BEQ.S     PICITEM1.setMode              ; the standard routines know all modes too
+        BEQ.S     PICITEM1.MODEOK               ; the standard routines know all modes too
         BTST      #5,D0
-        BEQ.S     PICITEM1.setMode              ; not an arithmetic mode
+        BEQ.S     PICITEM1.MODEOK               ; not an arithmetic mode
         ANDI.W    #7,D0
-        MOVE.B    PICITEM1.oldModes(PC,D0.W),D0
-PICITEM1.setMode:
+        MOVE.B    PICITEM1.ARITHMODE(PC,D0.W),D0
+PICITEM1.MODEOK:
         MOVEA.L   (SP)+,A0                      ; the address of the field
         MOVE.W    D0,(A0)
-        BRA.W     PicDone
-PICITEM1.oldModes:
+        BRA.W     DONE_PicItem
+PICITEM1.ARITHMODE:
         DC.B      srcCopy,srcBic,srcXor,srcOr   ; for blend, addPin, addOver, subPin
         DC.B      srcOr,srcBic,srcXor,srcOr     ; for transparent, addMax, subOver, adMin
-PicOpPnPat:
+XPNPAT:
         LEA       pnPat(A3),A3                  ; in a color port, this is the handle of the pattern: a fault
         BRA.W     PICITEM1.get8
-PicOpFillPat:
+XFILLPAT:
         LEA       fillPat(A3),A3                ; in a color port, these are parts of the 2 RGB colors: a fault
         BRA.W     PICITEM1.get8
-PicOpOvSize:
+XOVSIZE:
         ; Opcode $0B, size of the round corners: scaled, for the subsequent round rectangles.
         JSR       GetLong(PC)
         MOVEA.L   piPlayState(A6),A2
@@ -282,8 +282,8 @@ PicOpOvSize:
         PEA       playFromRect(A2)
         PEA       playToRect(A2)
         JSR       ([$11E0.W,ZA0,ZA0.W])         ; _ScalePt
-        BRA.W     PicDone
-PicOpOrigin:
+        BRA.W     DONE_PicItem
+XORIGIN:
         ; Opcode $0C, change of the origin: horizontal change in the high word, vertical change in
         ; the low word. This is not the sequence of a Point. The frame moves with the origin, thus
         ; the image stays at the same position. patAlign moves the patterns.
@@ -296,14 +296,14 @@ PicOpOrigin:
         ADD.W     D0,playFromRect+left(A2)
         ADD.W     D0,playFromRect+right(A2)
         ADD.W     D0,patAlign+h(A4)
-        ; The clip has a new position too. The stack gets the arguments for the CopyRgn at .setClip.
+        ; The clip has a new position too. The stack gets the arguments for the CopyRgn at .XCLIP2.
         ; The result of NewRgn is the destination, and it is also piHandle1.
         MOVE.L    playTheClip(A2),-(SP)
         CLR.L     -(SP)
         JSR       ([$1160.W,ZA0,ZA0.W])         ; _NewRgn
         MOVE.L    (SP),-piHandle1(A6)
-        BRA.W     PICITEM1.setClip
-PicOpRGBFgCol: JSR       GetLong(PC)            ; red and green
+        BRA.W     PICITEM1.XCLIP2
+XRGBFGCOL: JSR       GetLong(PC)                ; red and green
         MOVE.L    D0,D6
         JSR       GetWord(PC)                   ; blue
         MOVE.W    D0,-(SP)
@@ -311,8 +311,8 @@ PicOpRGBFgCol: JSR       GetLong(PC)            ; red and green
         MOVE.L    SP,-(SP)                      ; the address of the RGBColor on the stack
         JSR       ([$1650.W,ZA0,ZA0.W])         ; _RGBForeColor
         ADDQ.W    #6,SP
-        BRA.W     PicDone
-PicOpRGBBkCol: JSR       GetLong(PC)
+        BRA.W     DONE_PicItem
+XRGBBKCOL: JSR       GetLong(PC)
         MOVE.L    D0,D6
         JSR       GetWord(PC)
         MOVE.W    D0,-(SP)
@@ -320,36 +320,36 @@ PicOpRGBBkCol: JSR       GetLong(PC)
         MOVE.L    SP,-(SP)
         JSR       ([$1654.W,ZA0,ZA0.W])         ; _RGBBackColor
         ADDQ.W    #6,SP
-        BRA.W     PicDone
+        BRA.W     DONE_PicItem
         ; Opcodes $12 to $14, color patterns. A color port has the handle of a PixPat, and an old
         ; port has 8 bytes. The addresses are the same, except for the fill pattern. GETPICPIXPAT
         ; gets the 2 arguments, and uses the one for the kind of the port.
-PicOpBkPixPat: PEA       bkPat(A3)
+XBkPixPat: PEA       bkPat(A3)
         MOVE.L    bkPixPat(A3),-(SP)
-        BRA.S     PICITEM1.getPixPat
-PicOpPnPixPat: PEA       pnPat(A3)
+        BRA.S     PICITEM1.XPixPat
+XPnPixPat: PEA       pnPat(A3)
         MOVE.L    pnPixPat(A3),-(SP)
-        BRA.S     PICITEM1.getPixPat
-PicOpFillPixPat: PEA       fillPat(A3)
+        BRA.S     PICITEM1.XPixPat
+XFillPixPat: PEA       fillPat(A3)
         MOVE.L    fillPixPat(A3),-(SP)
-PICITEM1.getPixPat:
+PICITEM1.XPixPat:
         JSR       GETPICPIXPAT(PC)
-        BRA.W     PicDone
-PicOpPnLocHFrac: JSR       GetWord(PC)
+        BRA.W     DONE_PicItem
+XPnLocHFrac: JSR       GetWord(PC)
         TST.W     portVersion(A3)
-        BPL.S     PICITEM1.ignore               ; only a color port has this field
+        BPL.S     PICITEM1.GODONE               ; only a color port has this field
         MOVEA.L   piPlayState(A6),A2
         MOVE.W    D0,playNewHFrac(A2)           ; for the next text
-PICITEM1.ignore:
-        BRA.W     PicDone
-PicOpChExtra: JSR       GetWord(PC)
+PICITEM1.GODONE:
+        BRA.W     DONE_PicItem
+XCHEXTRA: JSR       GetWord(PC)
         TST.W     portVersion(A3)
-        BPL.S     PICITEM1.ignore
+        BPL.S     PICITEM1.GODONE
         MOVE.W    D0,chExtra(A3)
-        BRA.W     PicDone
-PicOpHiliteMode: BCLR      #hiliteBit,HiliteMode ; 0 = the next inversion uses the highlight color
-        BRA.W     PicDone
-PicOpHiliteColor: JSR       GetLong(PC)         ; red and green
+        BRA.W     DONE_PicItem
+XHiliteMode: BCLR      #hiliteBit,HiliteMode    ; 0 = the next inversion uses the highlight color
+        BRA.W     DONE_PicItem
+XHiliteColor: JSR       GetLong(PC)             ; red and green
         MOVE.L    D0,D6
         JSR       GetWord(PC)                   ; blue
         TST.W     portVersion(A3)
@@ -359,16 +359,16 @@ PicOpHiliteColor: JSR       GetLong(PC)         ; red and green
         MOVE.L    D6,rgbHiliteColor(A0)
         MOVE.W    D0,rgbHiliteColor+blue(A0)
 PICITEM1.hiliteDone:
-        BRA.W     PicDone
-PicOpDefHilite: TST.W     portVersion(A3)
+        BRA.W     DONE_PicItem
+XDefHilite: TST.W     portVersion(A3)
         BPL.S     PICITEM1.defaultDone
         MOVEA.L   grafVars(A3),A0
         MOVEA.L   (A0),A0
         MOVE.L    HiliteRGB,rgbHiliteColor(A0)
         MOVE.W    HiliteRGB+4,rgbHiliteColor+blue(A0)
 PICITEM1.defaultDone:
-        BRA.W     PicDone
-PicOpOpColor: JSR       GetLong(PC)             ; red and green
+        BRA.W     DONE_PicItem
+XOpColor: JSR       GetLong(PC)                 ; red and green
         MOVE.L    D0,D6
         JSR       GetWord(PC)                   ; blue
         TST.W     portVersion(A3)
@@ -378,76 +378,76 @@ PicOpOpColor: JSR       GetLong(PC)             ; red and green
         MOVE.L    D6,rgbOpColor(A0)
         MOVE.W    D0,rgbOpColor+blue(A0)
 PICITEM1.opColorDone:
-        BRA.W     PicDone
-PicSkipObject:
-        ; Skip the data of an opcode without a function. PicSkipObject: D0 = the size, D1 = the size
+        BRA.W     DONE_PicItem
+CHKSAME:
+        ; Skip the data of an opcode without a function. CHKSAME: D0 = the size, D1 = the size
         ; if the opcode uses the last rectangle again.
         TST.B     -cpiSameFlag(A6)
-        BEQ.S     PICITEM1.skip
+        BEQ.S     PICITEM1.GOIGCOUNT
         MOVE.L    D1,D0
-        BRA.S     PICITEM1.skip
-PicSkipLong: JSR       GetLong(PC)              ; a long word with the size
-        BRA.S     PICITEM1.skip
-PicSkipShort:
+        BRA.S     PICITEM1.GOIGCOUNT
+IGNORELONG: JSR       GetLong(PC)               ; a long word with the size
+        BRA.S     PICITEM1.GOIGCOUNT
+IGNORESHORT:
         JSR       GetWord(PC)                   ; a word with the size, no sign
         SWAP      D0                            ; clear the high word
         CLR.W     D0
         SWAP      D0
-PICITEM1.skip:
-        BSR.S     SkipPicBytes
-        BRA.W     PicDone
+PICITEM1.GOIGCOUNT:
+        BSR.S     IGCOUNT
+        BRA.W     DONE_PicItem
 
 ;---------------------------------------------------------------------------------------------------
-; SkipPicBytes                                                                              $02019E
+; IGCOUNT                                                                                   $02019E
 ;
 ; Reads bytes of the picture and does not use them. It reads parts of at most 256 bytes into a
 ; buffer on the stack. Thus the position in the picture moves, also if the program has its own
 ; getPicProc.
 ;
 ; After this small routine, the drawing opcodes of PICITEM1 follow. They use its frame at A6 and end
-; at PicDone. In them, A3 is the port, A4 the QuickDraw globals, and D7 the verb.
+; at DONE_PicItem. In them, A3 is the port, A4 the QuickDraw globals, and D7 the verb.
 ;
 ; In:    D0.L     the number of bytes
 ;        (A5).L   address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change
-; Name:  ours. IGCOUNT in Apple's source
+; Name:  Apple, Pictures.a:1909
 ; Apple: QuickDraw/Pictures.a:1909-1927. The drawing opcodes: 1944-2880
 ;---------------------------------------------------------------------------------------------------
-SkipPicBytes:
+IGCOUNT:
         MOVEM.L   D6-D7,-(SP)
         MOVE.L    #$100,D6                      ; D6 = 256
         SUBA.L    D6,SP
         MOVE.L    D0,D7                         ; D7 = the bytes that remain
-        BEQ.S     SkipPicBytes.skipped
-SkipPicBytes.part:
+        BEQ.S     IGCOUNT.IGDONE
+IGCOUNT.NXTCHNK:
         MOVE.W    D6,D0
         CMP.L     D6,D7
-        BGE.S     SkipPicBytes.readPart
+        BGE.S     IGCOUNT.IGSIZEOK
         MOVE.W    D7,D0                         ; fewer than 256 bytes
-SkipPicBytes.readPart:
+IGCOUNT.IGSIZEOK:
         MOVE.L    SP,-(SP)                      ; the buffer
         MOVE.W    D0,-(SP)
         JSR       GetPicData(PC)
         SUB.L     D6,D7
-        BGT.S     SkipPicBytes.part
-SkipPicBytes.skipped:
-        ADDA.L    D6,SP
+        BGT.S     IGCOUNT.NXTCHNK
+IGCOUNT.IGDONE:
+        ADDA.L    D6,SP                         ; remove the buffer
         MOVEM.L   (SP)+,D6-D7
         RTS
         ; Lines. $20: start and end point. $21: only the end point, from the last pen location. $22:
         ; start point and a short change. $23: only a short change.
-PicOpLineText: CMPI.W    #3,D7
-        BGT.S     PicSkipShort                  ; $24 to $27, $2C to $2F: not used
+TXLNOP: CMPI.W    #3,D7
+        BGT.S     IGNORESHORT                   ; $24 to $27, $2C to $2F: not used
         TST.B     -cpiSameFlag(A6)
-        BNE.W     SkipPicBytes.text             ; bit 3 of the opcode: text
+        BNE.W     IGCOUNT.text                  ; bit 3 of the opcode: text
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    playPenLoc(A2),D0             ; the end of the last line
         ROR.W     #1,D7                         ; bit 0: start at the last pen location
-        BCS.S     SkipPicBytes.haveStart
+        BCS.S     IGCOUNT.LNFROM
         JSR       GetLong(PC)
-SkipPicBytes.haveStart:
-        MOVE.L    D0,pnLoc(A3)
+IGCOUNT.LNFROM:
+        MOVE.L    D0,pnLoc(A3)                  ; the start of the line
         MOVE.L    D0,-cpiNewPt(A6)
         MOVEA.L   piPlayState(A6),A2
         PEA       pnLoc(A3)
@@ -455,17 +455,17 @@ SkipPicBytes.haveStart:
         PEA       playToRect(A2)
         JSR       ([$11E4.W,ZA0,ZA0.W])         ; _MapPt
         ROR.W     #1,D7                         ; bit 1: the short change
-        BCS.S     SkipPicBytes.shortLine
+        BCS.S     IGCOUNT.SHORTLN
         JSR       GetLong(PC)
         MOVE.L    D0,-cpiNewPt(A6)              ; the end point
-        BRA.S     SkipPicBytes.haveEnd
-SkipPicBytes.shortLine:
+        BRA.S     IGCOUNT.LNOK
+IGCOUNT.SHORTLN:
         BSR.W     GETSBYTE                      ; 2 bytes with a sign: horizontal, vertical
         ADD.W     D0,h-cpiNewPt(A6)
         BSR.W     GETSBYTE
         ADD.W     D0,-cpiNewPt(A6)
-SkipPicBytes.haveEnd:
-        MOVEA.L   piPlayState(A6),A2
+IGCOUNT.LNOK:
+        MOVEA.L   piPlayState(A6),A2            ; the end of the line is known
         MOVE.L    -cpiNewPt(A6),playPenLoc(A2)  ; the next line can start here
         PEA       -cpiNewPt(A6)
         PEA       playFromRect(A2)
@@ -474,37 +474,37 @@ SkipPicBytes.haveEnd:
         MOVE.L    -cpiNewPt(A6),-(SP)
         MOVEA.L   JStdLine,A0                   ; _StdLine
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callLine         ; grafProcs is nil. The same test comes before each call below
+        BEQ.S     IGCOUNT.callLine              ; grafProcs is nil. The same test comes before each call below
         MOVEA.L   D0,A0
         MOVEA.L   lineProc(A0),A0
-SkipPicBytes.callLine:
-        BRA.W     PicCallProc
+IGCOUNT.callLine:
+        BRA.W     CALL0
         ; Text. $28: a full location. $29: a horizontal change. $2A: a vertical change. $2B: the two
         ; changes. A change is 1 byte without a sign.
-SkipPicBytes.text:
+IGCOUNT.text:
         MOVEA.L   piPlayState(A6),A2
         MOVE.W    playNewHFrac(A2),playTxHFrac(A2) ; the fraction from opcode $15
         MOVE.W    #-$8000,playNewHFrac(A2)      ; 1/2 for the text after this one
         ANDI.W    #3,D7
-        BEQ.S     SkipPicBytes.longText
+        BEQ.S     IGCOUNT.LONGTXT
         ROR.W     #1,D7                         ; bit 0: horizontal
-        BCC.S     SkipPicBytes.testVert
+        BCC.S     IGCOUNT.DHOK
         JSR       GetUByte(PC)
         MOVEA.L   piPlayState(A6),A2
         ADD.W     D0,playTextLoc+h(A2)
-SkipPicBytes.testVert:
+IGCOUNT.DHOK:
         ROR.W     #1,D7                         ; bit 1: vertical
-        BCC.S     SkipPicBytes.getText
+        BCC.S     IGCOUNT.TEXTOP2
         JSR       GetUByte(PC)
         MOVEA.L   piPlayState(A6),A2
         ADD.W     D0,playTextLoc(A2)
-        BRA.S     SkipPicBytes.getText
-SkipPicBytes.longText:
+        BRA.S     IGCOUNT.TEXTOP2
+IGCOUNT.LONGTXT:
         JSR       GetLong(PC)                   ; the full location
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    D0,playTextLoc(A2)
-SkipPicBytes.getText:
-        JSR       GetUByte(PC)
+IGCOUNT.TEXTOP2:
+        JSR       GetUByte(PC)                  ; the number of characters
         MOVE.W    D0,D6                         ; D6 = the number of characters
         PEA       -cpiTxData(A6)
         MOVE.W    D6,-(SP)
@@ -512,9 +512,9 @@ SkipPicBytes.getText:
         MOVE.L    playTextLoc(A2),pnLoc(A3)
         MOVEA.L   piPlayState(A6),A2
         CMPI.W    #pictVersion,playVersion(A2)
-        BEQ.S     SkipPicBytes.mapInteger       ; version 1 has no fractions
+        BEQ.S     IGCOUNT.OLDMAP                ; version 1 has no fractions
         TST.W     portVersion(A3)
-        BPL.S     SkipPicBytes.mapInteger       ; only a color port has a field for the fraction
+        BPL.S     IGCOUNT.OLDMAP                ; only a color port has a field for the fraction
         ; Map the location as 2 Fixed numbers. Thus the fraction of the position stays.
         MOVE.W    playTxHFrac(A2),-(SP)         ; horizontal, fraction
         MOVE.W    playTextLoc+h(A2),-(SP)       ; horizontal, integer
@@ -528,14 +528,14 @@ SkipPicBytes.getText:
         MOVE.W    (SP)+,D0                      ; its fraction is not used
         MOVE.W    (SP)+,pnLoc+h(A3)             ; horizontal
         MOVE.W    (SP)+,pnLocHFrac(A3)
-        BRA.S     SkipPicBytes.drawText
-SkipPicBytes.mapInteger:
-        PEA       pnLoc(A3)
+        BRA.S     IGCOUNT.NOMAP
+IGCOUNT.OLDMAP:
+        PEA       pnLoc(A3)                     ; map only the integer part
         PEA       playFromRect(A2)
         PEA       playToRect(A2)
         JSR       ([$11E4.W,ZA0,ZA0.W])         ; _MapPt
         ; StdText(byteCount, textBuf, numer, denom)
-SkipPicBytes.drawText:
+IGCOUNT.NOMAP:
         MOVE.W    D6,-(SP)
         PEA       -cpiTxData(A6)
         MOVEA.L   piPlayState(A6),A2
@@ -543,92 +543,91 @@ SkipPicBytes.drawText:
         MOVE.L    playDenom(A2),-(SP)
         MOVEA.L   JStdText,A0                   ; _StdText
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callText
+        BEQ.S     IGCOUNT.callText
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0                       ; textProc
-SkipPicBytes.callText:
-        BRA.W     PicCallProc
+IGCOUNT.callText:
+        BRA.W     CALL0
         ; Rectangles, $30 to $34. $38 to $3C use the last rectangle again, and have no data.
-PicOpRects: CMPI.W    #4,D7
-        BLE.W     PicOpRect
+RECTOP: CMPI.W    #4,D7
+        BLE.W     ROK
         MOVEQ     #8,D0                         ; verbs 5 to 7 have no function: 8 bytes
         MOVEQ     #0,D1                         ; or no data
-        BRA.W     PicSkipObject
-PicOpRect:
+        BRA.W     CHKSAME
+ROK:
         MOVE.B    D7,-(SP)                      ; the verb
-        BSR.W     PicGetRect                    ; PicGetRect puts the address of the mapped rectangle on the stack
+        BSR.W     GETRECT_PicItem               ; GETRECT_PicItem puts the address of the mapped rectangle on the stack
         MOVEA.L   JStdRect,A0                   ; _StdRect
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callRect
+        BEQ.S     IGCOUNT.callRect
         MOVEA.L   D0,A0
         MOVEA.L   rectProc(A0),A0
-SkipPicBytes.callRect:
-        BRA.W     PicCallProc
+IGCOUNT.callRect:
+        BRA.W     CALL0
         ; Round rectangles, $40 to $4C. The size of the corners comes from opcode $0B.
-PicOpRRects: CMPI.W    #4,D7
-        BLE.W     PicOpRRect
+RRECTOP: CMPI.W    #4,D7
+        BLE.W     RROK
         MOVEQ     #8,D0
         MOVEQ     #0,D1
-        BRA.W     PicSkipObject
-PicOpRRect:
-        ; In QuickDraw 1984 this is RRECTOP (Pictures.a:917).
+        BRA.W     CHKSAME
+RROK:
         MOVE.B    D7,-(SP)
-        BSR.W     PicGetRect
+        BSR.W     GETRECT_PicItem
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    playOvalSize(A2),-(SP)
         MOVEA.L   JStdRRect,A0                  ; _StdRRect
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callRRect
+        BEQ.S     IGCOUNT.callRRect
         MOVEA.L   D0,A0
         MOVEA.L   rRectProc(A0),A0
-SkipPicBytes.callRRect:
-        BRA.W     PicCallProc
+IGCOUNT.callRRect:
+        BRA.W     CALL0
         ; Ovals, $50 to $5C.
-PicOpOvals: CMPI.W    #4,D7
-        BLE.W     PicOpOval
+OVALOP: CMPI.W    #4,D7
+        BLE.W     OVOK
         MOVEQ     #8,D0
         MOVEQ     #0,D1
-        BRA.W     PicSkipObject
-PicOpOval:
+        BRA.W     CHKSAME
+OVOK:
         MOVE.B    D7,-(SP)
-        BSR.W     PicGetRect
+        BSR.W     GETRECT_PicItem
         MOVEA.L   JStdOval,A0                   ; _StdOval
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callOval
+        BEQ.S     IGCOUNT.callOval
         MOVEA.L   D0,A0
         MOVEA.L   ovalProc(A0),A0
-SkipPicBytes.callOval:
-        BRA.W     PicCallProc
+IGCOUNT.callOval:
+        BRA.W     CALL0
         ; Arcs, $60 to $6C. The rectangle can be the last one, but the 2 angles are always there.
-PicOpArcs: CMPI.W    #4,D7
-        BLE.W     SkipPicBytes.arc
+ARCOP:  CMPI.W    #4,D7
+        BLE.W     IGCOUNT.ARCOK
         MOVEQ     #$C,D0                        ; not used: a rectangle and 2 angles
         MOVEQ     #4,D1                         ; or 2 angles
-        BRA.W     PicSkipObject
-SkipPicBytes.arc:
-        MOVE.B    D7,-(SP)
-        BSR.W     PicGetRect
+        BRA.W     CHKSAME
+IGCOUNT.ARCOK:
+        MOVE.B    D7,-(SP)                      ; an arc has 2 angles
+        BSR.W     GETRECT_PicItem
         JSR       GetWord(PC)                   ; the start angle
         MOVE.W    D0,-(SP)
         JSR       GetWord(PC)                   ; the angle of the arc
         MOVE.W    D0,-(SP)
         MOVEA.L   JStdArc,A0                    ; _StdArc
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callArc
+        BEQ.S     IGCOUNT.callArc
         MOVEA.L   D0,A0
         MOVEA.L   arcProc(A0),A0
-SkipPicBytes.callArc:
-        BRA.W     PicCallProc
+IGCOUNT.callArc:
+        BRA.W     CALL0
         ; Polygons, $70 to $74. For opcodes $78 to $7C, the code reads a polygon too.
-PicOpPolys: CMPI.W    #4,D7
-        BLE.W     SkipPicBytes.poly
+POLYOP: CMPI.W    #4,D7
+        BLE.W     IGCOUNT.POLYOK
         TST.B     -cpiSameFlag(A6)              ; verbs without a function
-        BNE.S     SkipPicBytes.polyDone         ; $7D to $7F: no data
-        BSR.W     PicReadRgn                    ; the code does not release this block
-SkipPicBytes.polyDone:
-        BRA.W     PicDone
-SkipPicBytes.poly:
-        BSR.W     PicReadRgn                    ; a polygon starts with its size, the same as a region
+        BNE.S     IGCOUNT.polyDone              ; $7D to $7F: no data
+        BSR.W     GETHNDL                       ; the code does not release this block
+IGCOUNT.polyDone:
+        BRA.W     DONE_PicItem
+IGCOUNT.POLYOK:
+        BSR.W     GETHNDL                       ; a polygon starts with its size, the same as a region
         MOVE.L    -piHandle1(A6),-(SP)
         MOVEA.L   piPlayState(A6),A2
         PEA       playFromRect(A2)
@@ -638,21 +637,21 @@ SkipPicBytes.poly:
         MOVE.L    -piHandle1(A6),-(SP)
         MOVEA.L   JStdPoly,A0                   ; _StdPoly
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callPoly
+        BEQ.S     IGCOUNT.callPoly
         MOVEA.L   D0,A0
         MOVEA.L   polyProc(A0),A0
-SkipPicBytes.callPoly:
-        BRA.W     PicCallKill
+IGCOUNT.callPoly:
+        BRA.W     CALL1
         ; Regions, $80 to $84. For opcodes $88 to $8C, the code reads a region too.
-PicOpRgns: CMPI.W    #4,D7
-        BLE.W     SkipPicBytes.region
+RGNOP_PicItem: CMPI.W    #4,D7
+        BLE.W     IGCOUNT.RGNOK
         TST.B     -cpiSameFlag(A6)              ; verbs without a function
-        BNE.S     SkipPicBytes.regionDone
-        BSR.W     PicReadRgn                    ; the code does not release this block
-SkipPicBytes.regionDone:
-        BRA.W     PicDone
-SkipPicBytes.region:
-        BSR.W     PicReadRgn
+        BNE.S     IGCOUNT.regionDone
+        BSR.W     GETHNDL                       ; the code does not release this block
+IGCOUNT.regionDone:
+        BRA.W     DONE_PicItem
+IGCOUNT.RGNOK:
+        BSR.W     GETHNDL
         MOVE.L    -piHandle1(A6),-(SP)
         MOVEA.L   piPlayState(A6),A2
         PEA       playFromRect(A2)
@@ -662,34 +661,34 @@ SkipPicBytes.region:
         MOVE.L    -piHandle1(A6),-(SP)
         MOVEA.L   JStdRgn,A0                    ; _StdRgn
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callRgn
+        BEQ.S     IGCOUNT.callRgn
         MOVEA.L   D0,A0
         MOVEA.L   rgnProc(A0),A0
-SkipPicBytes.callRgn:
-        BRA.W     PicCallKill
+IGCOUNT.callRgn:
+        BRA.W     CALL1
         ; Bitmaps and pixel maps. $90: a rectangle. $91: with a mask region. $98 and $99: the same
         ; with packed rows. GETPMDATA knows from rowBytes if a row is packed, thus the 2 pairs use
         ; the same code.
-PicOpBits: CMPI.W    #1,D7
-        BGT.W     PicSkipShort                  ; the other opcodes of this group have no function
+BITSOP: CMPI.W    #1,D7
+        BGT.W     IGNORESHORT                   ; the other opcodes of this group have no function
         JSR       GetWord(PC)
         MOVE.W    D0,rowBytes-cpiSrcPix(A6)
         MOVEQ     #8,D1                         ; a bitmap: only the bounds
         MOVE.W    D0,D6                         ; D6 = rowBytes, for the test below
-        BPL.S     SkipPicBytes.getMap
+        BPL.S     IGCOUNT.BITSOP1
         MOVEQ     #pmRec-pmBounds,D1            ; a pixel map: all fields from the bounds on
-SkipPicBytes.getMap:
-        PEA       bounds-cpiSrcPix(A6)
+IGCOUNT.BITSOP1:
+        PEA       bounds-cpiSrcPix(A6)          ; read the bounds, and the fields after them
         MOVE.W    D1,-(SP)
         JSR       GetPicData(PC)
         TST.W     D6
-        BPL.S     SkipPicBytes.getRects         ; a bitmap has no color table
+        BPL.S     IGCOUNT.BITSOP2               ; a bitmap has no color table
         MOVEQ     #ctRec,D0                     ; GETPICTABLE makes the block larger
         JSR       RNEWHANDLE(PC)
         MOVE.L    A0,pmTable-cpiSrcPix(A6)
         MOVE.L    A0,-(SP)
         JSR       GETPICTABLE(PC)
-SkipPicBytes.getRects:
+IGCOUNT.BITSOP2:
         PEA       -piSrcRect(A6)                ; the 2 rectangles follow each other in the frame
         MOVE.W    #$10,-(SP)
         JSR       GetPicData(PC)
@@ -706,8 +705,8 @@ SkipPicBytes.getRects:
         MOVE.W    D0,-(SP)
         CLR.L     -(SP)                         ; maskRgn = nil
         TST.W     D7                            ; the verb: 0 = no mask region
-        BEQ.S     SkipPicBytes.haveMask
-        BSR.W     PicReadRgn
+        BEQ.S     IGCOUNT.haveMask
+        BSR.W     GETHNDL
         MOVE.L    -piHandle1(A6),-(SP)
         MOVEA.L   piPlayState(A6),A2
         PEA       playFromRect(A2)
@@ -716,7 +715,7 @@ SkipPicBytes.getRects:
         MOVE.L    -piHandle1(A6),(SP)           ; maskRgn
         MOVE.L    -piHandle1(A6),-piHandle2(A6) ; piHandle1 becomes the pixels
         ; Get a block for the pixels: height * rowBytes.
-SkipPicBytes.haveMask:
+IGCOUNT.haveMask:
         MOVE.W    bounds+bottom-cpiSrcPix(A6),D6
         SUB.W     bounds-cpiSrcPix(A6),D6       ; D6 = the height
         MOVE.W    D6,D5
@@ -725,11 +724,11 @@ SkipPicBytes.haveMask:
         MULU.W    D0,D5                         ; D5 = the size
         MOVE.L    D5,D0
         _NewHandle
-        BEQ.S     SkipPicBytes.haveBlock
+        BEQ.S     IGCOUNT.haveBlock
         MOVEA.L   (SP)+,A0                      ; no memory: release the mask region, or nil
         _DisposHandle
-        BRA.W     PicAbort                      ; the color table stays in memory: a fault
-SkipPicBytes.haveBlock:
+        BRA.W     ABORT                         ; the color table stays in memory: a fault
+IGCOUNT.haveBlock:
         MOVE.L    A0,-piHandle1(A6)
         PEA       -cpiSrcPix(A6)
         MOVE.L    A0,-(SP)
@@ -739,11 +738,11 @@ SkipPicBytes.haveBlock:
         MOVE.L    (A0),baseAddr-cpiSrcPix(A6)
         MOVEA.L   JStdBits,A0                   ; _StdBits
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callBits         ; the standard routine
+        BEQ.S     IGCOUNT.BITSOK                ; the standard routine
         TST.W     rowBytes-cpiSrcPix(A6)
-        BPL.S     SkipPicBytes.useProc          ; a bitmap
+        BPL.S     IGCOUNT.useProc               ; a bitmap
         TST.W     portVersion(A3)
-        BMI.S     SkipPicBytes.useProc          ; a color port
+        BMI.S     IGCOUNT.useProc               ; a color port
         ; A pixel map in an old port with its own grafProcs. These routines are from before color,
         ; and can know only bitmaps. Thus the routine first copies the image into a new bitmap of
         ; the same size.
@@ -755,7 +754,7 @@ SkipPicBytes.haveBlock:
         DIVU.W    pixelSize-cpiSrcPix(A6),D0    ; D0 = the pixels in a row
         ADDI.W    #$F,D0                        ; up to a full word
         LSR.L     #4,D0                         ; pixels to words
-        BEQ.S     SkipPicBytes.bitsDone         ; no width. The arguments stay on the stack here too
+        BEQ.S     IGCOUNT.bitsDone              ; no width. The arguments stay on the stack here too
         ADD.W     D0,D0                         ; words to bytes
         LEA       rowBytes-cpiSrcBits(A6),A1
         MOVE.W    D0,(A1)+
@@ -763,7 +762,7 @@ SkipPicBytes.haveBlock:
         MOVE.L    (A0)+,(A1)+                   ; bounds, bottom and right
         MULU.W    D6,D0                         ; D6 = the height
         _NewHandle
-        BNE.S     SkipPicBytes.bitsDone         ; no memory. The 18 bytes of arguments stay on the stack: a fault
+        BNE.S     IGCOUNT.bitsDone              ; no memory. The 18 bytes of arguments stay on the stack: a fault
         _HLock
         MOVE.L    (A0),baseAddr-cpiSrcBits(A6)
         MOVE.L    A0,-(SP)
@@ -780,53 +779,53 @@ SkipPicBytes.haveBlock:
         LEA       -cpiSrcBits(A6),A0
         MOVE.L    A0,$E(SP)                     ; replace the first argument, srcBits, which is above the others
         MOVE.L    grafProcs(A3),D0
-SkipPicBytes.useProc:
+IGCOUNT.useProc:
         MOVEA.L   D0,A0
         MOVEA.L   bitsProc(A0),A0
-SkipPicBytes.callBits:
+IGCOUNT.BITSOK:
         JSR       (A0)                          ; it removes the 5 arguments
-SkipPicBytes.bitsDone:
+IGCOUNT.bitsDone:
         MOVEA.L   -piHandle1(A6),A0
         _HUnlock
         TST.W     rowBytes-cpiSrcPix(A6)
-        BPL.S     SkipPicBytes.noTable
+        BPL.S     IGCOUNT.DOKILL
         MOVEA.L   pmTable-cpiSrcPix(A6),A0
         _DisposHandle
-SkipPicBytes.noTable:
+IGCOUNT.DOKILL:
         TST.W     D7                            ; was there a mask region?
-        BEQ.W     PicKill1
+        BEQ.W     KILL1
         BRA.W     KILL2
         ; Comments. $A0: only the type. $A1: the type, the size and the data.
-PicOpComment: TST.B     -cpiSameFlag(A6)
-        BNE.W     PicSkipShort                  ; $A8 to $AF: not used
+COMMOP: TST.B     -cpiSameFlag(A6)
+        BNE.W     IGNORESHORT                   ; $A8 to $AF: not used
         CMPI.W    #1,D7
-        BGT.W     PicSkipShort                  ; $A2 to $A7: not used
+        BGT.W     IGNORESHORT                   ; $A2 to $A7: not used
         JSR       GetWord(PC)                   ; the type of the comment
         MOVE.W    D0,-(SP)
         TST.B     D7
-        BNE.S     SkipPicBytes.longComment
+        BNE.S     IGCOUNT.LONGCOM
         CLR.W     -(SP)                         ; dataSize = 0
         CLR.L     -(SP)                         ; dataHandle = nil
         MOVEA.L   JStdComment,A0                ; _StdComment
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callShort
+        BEQ.S     IGCOUNT.callShort
         MOVEA.L   D0,A0
         MOVEA.L   commentProc(A0),A0
-SkipPicBytes.callShort:
-        BRA.W     PicCallProc
-SkipPicBytes.longComment:
+IGCOUNT.callShort:
+        BRA.W     CALL0
+IGCOUNT.LONGCOM:
         JSR       GetWord(PC)
         MOVE.W    D0,-(SP)                      ; the size
         CLR.W     D4                            ; the size word is not a part of the data
-        BSR.W     PicReadBlock
+        BSR.W     GETHND2
         MOVE.L    -piHandle1(A6),-(SP)
         MOVEA.L   JStdComment,A0
         MOVE.L    grafProcs(A3),D0
-        BEQ.S     SkipPicBytes.callLong
+        BEQ.S     IGCOUNT.callLong
         MOVEA.L   D0,A0
         MOVEA.L   commentProc(A0),A0
-SkipPicBytes.callLong:
-        BRA.W     PicCallKill
+IGCOUNT.callLong:
+        BRA.W     CALL1
         ; Hidden code, as evidence against a company that copies the ROM. A person starts it from a
         ; debugger with G and the address of this line, $40820638.
         ; No branch, call or address of the ROM goes to this line. A jump to a calculated address is
@@ -844,15 +843,15 @@ SkipPicBytes.callLong:
         MOVEA.L   screenBits(A0),A1             ; baseAddr: the address of the screen
         MOVE.W    screenBits+rowBytes(A0),D0
         ANDI.W    #rbMask,D0
-        LEA       SkipPicBytes.stolenImage(PC),A0
+        LEA       IGCOUNT.stolenImage(PC),A0
         MOVEQ     #24,D1                        ; 25 rows
-SkipPicBytes.stolenRow:
-        MOVE.L    (A0)+,(A1)
+IGCOUNT.LOOP1:
+        MOVE.L    (A0)+,(A1)                    ; one row of the picture on the screen
         ADDA.W    D0,A1
-        DBF       D1,SkipPicBytes.stolenRow
-SkipPicBytes.stolenStop:
-        BRA.S     SkipPicBytes.stolenStop
-SkipPicBytes.stolenImage:
+        DBF       D1,IGCOUNT.LOOP1
+IGCOUNT.LOOP2:
+        BRA.S     IGCOUNT.LOOP2                 ; the program stops here
+IGCOUNT.stolenImage:
         DC.L      $00000000                     ; ................................
         DC.L      $7EE9D200                     ; .######.###.#..###.#..#.........
         DC.L      $44A91A00                     ; .#...#..#.#.#..#...##.#.........
@@ -878,12 +877,12 @@ SkipPicBytes.stolenImage:
         DC.L      $4545154C                     ; .#...#.#.#...#.#...#.#.#.#..##..
         DC.L      $77451D7A                     ; .###.###.#...#.#...###.#.####.#.
         DC.L      $00000000                     ; ................................
-PicReadPortField:
+GETDONE_PicItem:
         ; Read D6 bytes into the field of the port at A3.
         MOVE.L    A3,-(SP)
         MOVE.W    D6,-(SP)
         JSR       GetPicData(PC)
-        BRA.W     PicDone
+        BRA.W     DONE_PicItem
 
 ;---------------------------------------------------------------------------------------------------
 ; GETSBYTE                                                                                  $0206C6
@@ -907,7 +906,7 @@ GETSBYTE:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PicGetRect                                                                                $0206D8
+; GETRECT_PicItem                                                                           $0206D8
 ;
 ; Gives the mapped rectangle for a drawing opcode. If bit 3 of the opcode is 0, the picture has a
 ; new rectangle, and it goes into playTheRect. Else the routine uses the last one again. playTheRect
@@ -920,17 +919,17 @@ GETSBYTE:
 ;        (A5).L   address of the QuickDraw globals
 ; Out:   (SP).L   the address of the mapped rectangle, piDstRect
 ; Uses:  D0, D1, A0-A2, and what the grafProcs of the port change
-; Name:  ours. GETRECT in Apple's source
+; Name:  Apple, Pictures.a:2897 (GETRECT)
 ; Apple: QuickDraw/Pictures.a:2897-2922
 ;---------------------------------------------------------------------------------------------------
-PicGetRect:
+GETRECT_PicItem:
         TST.B     -cpiSameFlag(A6)
-        BNE.S     PicGetRect.SAME1              ; use the last rectangle again
+        BNE.S     GETRECT_PicItem.SAME1         ; use the last rectangle again
         MOVEA.L   piPlayState(A6),A2
         PEA       (A2)                          ; playTheRect
         MOVE.W    #8,-(SP)
         JSR       GetPicData(PC)
-PicGetRect.SAME1:
+GETRECT_PicItem.SAME1:
         MOVEA.L   piPlayState(A6),A2
         MOVE.L    (A2),-piDstRect(A6)
         MOVE.L    playTheRect+botRight(A2),-piDstRect+botRight(A6)
@@ -959,47 +958,47 @@ PicGetRect.SAME1:
 GetPicOp:
         MOVEA.L   piPlayState(A6),A2
         CMPI.W    #pictVersion,playVersion(A2)
-        BEQ.S     GetPicOp.version1
+        BEQ.S     GetPicOp.OLDPIC
         MOVEA.L   (A5),A0
         MOVE.L    playIndex(A0),D0
         BTST      #0,D0                         ; is the position odd?
-        BEQ.S     GetPicOp.even
+        BEQ.S     GetPicOp.NOTODD
         JSR       GetUByte(PC)                  ; skip the byte
-GetPicOp.even:
-        JSR       GetWord(PC)
+GetPicOp.NOTODD:
+        JSR       GetWord(PC)                   ; the position is even
         RTS
-GetPicOp.version1:
-        JSR       GetUByte(PC)
+GetPicOp.OLDPIC:
+        JSR       GetUByte(PC)                  ; version 1: the opcode is a byte
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PicReadRgn                                                                                $02073C
+; GETHNDL                                                                                   $02073C
 ;
 ; Reads a region or a polygon from the picture into a new block. Both start with a word that is
-; their size, and this word is also a part of the block. The code continues in PicReadBlock.
+; their size, and this word is also a part of the block. The code continues in GETHND2.
 ;
 ; In:    A6             the frame of PICITEM1
 ;        (A5).L         address of the QuickDraw globals
 ; Out:   -piHandle1(A6) the new block
 ;        A0             the same handle
 ; Uses:  D0, D1, D4, D5, A0, A1, and what the grafProcs of the port change
-; Name:  ours. GETHNDL in Apple's source
+; Name:  Apple, Pictures.a:2945
 ; Apple: QuickDraw/Pictures.a:2945-2955
 ;---------------------------------------------------------------------------------------------------
-PicReadRgn:
+GETHNDL:
         MOVEQ     #2,D4                         ; the size word is already read
         JSR       GetWord(PC)                   ; the size
 
 ;---------------------------------------------------------------------------------------------------
-; PicReadBlock                                                                              $020742
+; GETHND2                                                                                   $020742
 ;
 ; Makes a new block and reads data from the picture into it. If there is not sufficient memory, the
-; routine does not return: PicAbort ends PICITEM1. A size of 32768 or more becomes negative. Then
+; routine does not return: ABORT ends PICITEM1. A size of 32768 or more becomes negative. Then
 ; the result depends on NewHandle.
 ;
-; The entries after the routine are the ends of PICITEM1. PicCallProc calls a drawing routine.
-; PicCallKill calls one and then releases piHandle1. KILL2 releases piHandle2 and piHandle1.
-; PicAbort is for the case without memory: it takes SP from the frame, because arguments can be on
+; The entries after the routine are the ends of PICITEM1. CALL0 calls a drawing routine.
+; CALL1 calls one and then releases piHandle1. KILL2 releases piHandle2 and piHandle1.
+; ABORT is for the case without memory: it takes SP from the frame, because arguments can be on
 ; the stack.
 ;
 ; In:    D0.W           the size of the block
@@ -1009,14 +1008,14 @@ PicReadRgn:
 ; Out:   -piHandle1(A6) the new block
 ;        A0             the same handle
 ; Uses:  D0, D1, D5, A0, A1, and what the grafProcs of the port change
-; Name:  ours. GETHND2 in Apple's source
+; Name:  Apple, Pictures.a:2956
 ; Apple: QuickDraw/Pictures.a:2956
 ;---------------------------------------------------------------------------------------------------
-PicReadBlock:
+GETHND2:
         EXT.L     D0
         MOVE.L    D0,D5
         _NewHandle
-        BNE.S     PicAbort                      ; no memory: the picture ends here
+        BNE.S     ABORT                         ; no memory: the picture ends here
         MOVE.L    A0,-piHandle1(A6)
         _HLock
         MOVEA.L   (A0),A0
@@ -1028,25 +1027,23 @@ PicReadBlock:
         MOVEA.L   -piHandle1(A6),A0
         _HUnlock
         RTS
-PicCallProc:
-        ; In QuickDraw 1984 this is CALL0 (Pictures.a:1281).
+CALL0:
         JSR       (A0)
-        BRA.S     PicDone
-PicCallKill:
-        ; In QuickDraw 1984 this is CALL1 (Pictures.a:1284).
+        BRA.S     DONE_PicItem
+CALL1:
         JSR       (A0)
-        BRA.S     PicKill1
+        BRA.S     KILL1
 KILL2:
         MOVEA.L   -piHandle2(A6),A0
         _DisposHandle
-PicKill1:
+KILL1:
         MOVEA.L   -piHandle1(A6),A0
         _DisposHandle
-        BRA.S     PicDone
-PicAbort:
+        BRA.S     DONE_PicItem
+ABORT:
         MOVEA.L   -cpiSaveSP(A6),SP
         CLR.B     piResult(A6)                  ; FALSE: the same as at the end of the picture
-PicDone:
+DONE_PicItem:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         RTD       #4

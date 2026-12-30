@@ -69,7 +69,7 @@
 ; The styles move bits and not pixels. They are correct only for a font with 1 bit for each pixel.
 ; The Font Manager gives such a font if DrText must make a style.
 ;
-; THE LOOP. The loop at .nextChar draws the characters for the 2 methods. In the fast one,
+; THE LOOP. The loop at .NEXTCH draws the characters for the 2 methods. In the fast one,
 ; cdtBufStart is an address on the screen. The code uses long words and bit fields (BFEXTU, BFINS),
 ; thus a shift is not necessary. For a font without colors and without a mask, and for the mask, it
 ; uses OR. For the other fonts it copies the pixels. If a different character has pixels at that
@@ -143,9 +143,9 @@ DrText:
         MOVE.L    SP,D0
         ASR.W     #2,D0                         ; bit 1 of the address goes to the carry
         SCS       D0                            ; before the BCC: SCS does not change the condition codes
-        BCC.S     DrText.aligned
+        BCC.S     DrText.STKOK
         SUBQ.W    #2,SP
-DrText.aligned:
+DrText.STKOK:
         LINK.W    A6,#-cdtFrame
         ANDI.W    #2,D0                         ; 2 or 0
         MOVE.W    D0,cdtOffset(A6)
@@ -159,19 +159,19 @@ DrText.aligned:
         MOVE.L    dtxNumer(A6,D0.W),dtxNumer0(A6) ; _StdTxMeas changes the scale. A second part of the text needs the first values
         MOVE.L    dtxDenom(A6,D0.W),dtxDenom0(A6)
         CLR.W     cdtRemain(A6)                 ; 0 = the full text at one time
-        MOVE.L    TheGDevice,LastTxGDevice      ; StdTextRect measures the next text with this device
+        MOVE.L    TheGDevice,LastTxGDevice      ; GetRect_StdText measures the next text with this device
         LEA       portBits(A3),A1
         LEA       cdtDstPix(A6),A2
         JSR       ([$1A08.W,ZA0,ZA0.W])         ; trap $AB02: BITSTOPIX
         MOVE.L    D1,cdtRealTopLeft(A6)         ; for _ShieldCursor
         ; Step 1: measure the text. This also gets the font. The loop for a text in parts comes back
         ;         here.
-DrText.part:
+DrText.Iterate:
         MOVE.W    cdtOffset(A6),D0
         CLR.W     -(SP)                         ; space for the result
         MOVE.W    dtxCount(A6,D0.W),D1
         MOVE.W    D1,-(SP)
-        BLE.W     DrText.exit                   ; no characters
+        BLE.W     DrText.GOHOME                 ; no characters
         MOVE.W    D1,cdtCount(A6)
         MOVE.L    dtxText(A6,D0.W),-(SP)
         PEA       dtxNumer(A6,D0.W)             ; the call can change numer and denom
@@ -206,27 +206,27 @@ DrText.part:
         MOVE.W    txMode(A3),D0
         ANDI.W    #$FFF7,D0                     ; without the pattern bit
         TST.B     cdtColorFont(A6)
-        BEQ.S     DrText.modeKnown              ; no colors
+        BEQ.S     DrText.noColors               ; no colors
         CMPI.W    #srcOr,D0
-        BNE.S     DrText.modeKnown
+        BNE.S     DrText.noColors
         MOVEQ     #$40,D0                       ; srcOr with colors: srcCopy through a mask, because OR gives wrong pixel values
-DrText.modeKnown:
-        MOVE.W    D0,cdtMode(A6)
+DrText.noColors:
+        MOVE.W    D0,cdtMode(A6)                ; the mode is final
         BTST      #6,D0
         SNE       D3                            ; D3 = not 0: a mask
-        BEQ.S     DrText.noMaskBit
+        BEQ.S     DrText.skipMask
         LEA       cdtSrcPix(A6),A0              ; the text is its own mask, if there is no mask font
         MOVE.L    A0,cdtMaskPtr(A6)
-DrText.noMaskBit:
+DrText.skipMask:
         BTST      #5,D0                         ; bit 5: an arithmetic mode
-        BEQ.S     DrText.modeReady
+        BEQ.S     DrText.skipArith
         CMPI.W    #1,cdtDstPix+pmPixelSize(A6)
-        BNE.S     DrText.modeReady              ; the port has space for the calculation
+        BNE.S     DrText.skipArith              ; the port has space for the calculation
         LEA       ARITHMODE(PC),A0              ; black and white: use the nearest old mode
         ANDI.W    #7,D0
         MOVE.B    0(A0,D0.W),D0
         MOVE.W    D0,cdtMode(A6)
-DrText.modeReady:
+DrText.skipArith:
         AND.B     D2,D3                         ; a mask, and a font with more than 1 bit
         BEQ.S     DrText.maskKnown
         MOVEA.L   WidthPtr,A0
@@ -261,46 +261,46 @@ DrText.maskKnown:
 DrText.noMaskMode:
         CLR.L     cdtChExtra(A6)
         TST.W     portVersion(A3)               ; negative in a color port
-        BPL.S     DrText.oldPort
+        BPL.S     DrText.useOld
         MOVE.W    chExtra(A3),D0
-        BEQ.S     DrText.fraction
+        BEQ.S     DrText.zeroCharExtra
         BSR.W     CALCCHAREXTRA
         MOVE.L    D0,cdtChExtra(A6)
         ; Are the pixels of the font right as they are? The font has 1 for black and 0 for white.
         ; For a font without colors the foreground must be black.
         ; For a font with colors the background must be white.
-DrText.fraction:
+DrText.zeroCharExtra:
         MOVE.W    pnLocHFrac(A3),D2             ; D2 = the position with its fraction
         MOVE.W    D2,cdtPenHFrac(A6)
         MOVE.L    fgColor(A3),D0                ; in a color port this is the pixel value
         CMP.L     bkColor(A3),D0
-        BEQ.S     DrText.isBlack                ; the same color: StretchBits decides what to do
+        BEQ.S     DrText.goSlow                 ; the same color: StretchBits decides what to do
         ADDQ.L    #1,D0                         ; black has a 1 in all bits, thus + 1 gives 1 in the bit after the pixel
         MOVE.W    cdtDstPix+pmPixelSize(A6),D3
         LSR.L     D3,D0                         ; not 0 = black
-DrText.isBlack:
-        SNE       D0
+DrText.goSlow:
+        SNE       D0                            ; not 0 = the text is black
         TST.B     cdtColorFont(A6)
-        BEQ.S     DrText.colorKnown
+        BEQ.S     DrText.oldCommon
         TST.L     bkColor(A3)                   ; is it white?
-        BRA.S     DrText.isWhite
-DrText.oldPort:
+        BRA.S     DrText.oldBackCommon
+DrText.useOld:
         BTST      #blackBit,fgColor+3(A3)       ; an old port has the old color numbers. Only black has bit 5
         SNE       D0
         TST.B     cdtColorFont(A6)
-        BEQ.S     DrText.colorKnown
+        BEQ.S     DrText.oldCommon
         BTST      #0,bkColor+3(A3)              ; only white has a 0 in bit 0
-DrText.isWhite:
-        SEQ       D0
-DrText.colorKnown:
-        AND.B     D0,cdtOrBlack(A6)
+DrText.oldBackCommon:
+        SEQ       D0                            ; Z = 1: the background is white
+DrText.oldCommon:
+        AND.B     D0,cdtOrBlack(A6)             ; black text, and a white background if the font has colors
         ADD.L     D1,D2                         ; the right side = the pen + the width
         SWAP      D2                            ; without the fraction
         CLR.W     cdtStyleWidth(A6)
         ; The style makes the text wider. Italic moves the top row to the right by the slope *
         ; (ascent - 1) / 16.
         TST.B     fmOutCurStyle(A4)
-        BEQ.S     DrText.rightKnown             ; no style
+        BEQ.S     DrText.NOSLOP                 ; no style
         MOVEQ     #0,D0
         MOVE.B    fmOutItalic(A4),D0
         MOVE.W    fAscent(A2),D3
@@ -314,11 +314,11 @@ DrText.colorKnown:
         EXT.W     D0
         MOVEQ     #4,D3
         CMP.B     fmOutShadow(A4),D3            ; not more than 4
-        BLE.S     DrText.shadowKnown
+        BLE.S     DrText.pinShadow
         MOVE.B    fmOutShadow(A4),D3
-        BEQ.S     DrText.shadowKnown
+        BEQ.S     DrText.pinShadow
         ADDQ.W    #1,D3                         ; and 1 pixel for the outline
-DrText.shadowKnown:
+DrText.pinShadow:
         ADD.W     D3,D0
         MOVE.W    D0,cdtStyleWidth(A6)
         ADD.W     D0,D2
@@ -327,7 +327,7 @@ DrText.shadowKnown:
         MULU.W    fDescent(A2),D0
         ASR.W     #4,D0
         SUB.W     D0,cdtKern(A6)                ; the slant starts at the last row. Go to the left, thus the base line stays at the pen
-DrText.rightKnown:
+DrText.NOSLOP:
         MOVE.W    cdtKern(A6),D0
         ADD.W     D0,dtxTextRect+left(A6)
         MOVE.W    D2,dtxTextRect+right(A6)
@@ -342,7 +342,7 @@ DrText.rightKnown:
         MOVE.L    dtxNumer(A6,D3.W),D0
         CMP.L     dtxDenom(A6,D3.W),D0
         SNE       cdtStretch(A6)
-        BEQ.S     DrText.mapped
+        BEQ.S     DrText.NOSTRCH
         ; There is a scale. The width is width * numer.h / denom.h, with 64 bits between the 2
         ; instructions.
         SWAP      D0                            ; numer.h as a Fixed number
@@ -373,7 +373,7 @@ DrText.rightKnown:
         ; Step 5: move the pen. The X bit takes the carry from the fraction to the position. An old
         ;         port has no fraction, thus X must be 0 there, and the fraction of the width is
         ;         lost.
-DrText.mapped:
+DrText.NOSTRCH:
         ANDI.B    #$F,CCR                       ; X = 0
         TST.W     portVersion(A3)               ; MOVE and TST do not change X
         BPL.S     DrText.movePen
@@ -384,7 +384,7 @@ DrText.movePen:
         ADDX.W    D1,D0
         MOVE.W    D0,pnLoc+h(A3)
         TST.W     pnVis(A3)
-        BLT.W     DrText.exit                   ; the pen is not visible
+        BLT.W     DrText.GOHOME                 ; the pen is not visible
         ; Step 6: make the intersection of the rectangle, the bounds of the bitmap, and the
         ;         rectangles of the 2 regions of the port.
         ; The right side is free, because the last characters can go past the width of the text.
@@ -401,7 +401,7 @@ DrText.movePen:
         MOVE.W    #4,-(SP)                      ; 4 rectangles
         PEA       dtxMinRect(A6)
         JSR       ([$1A84.W,ZA0,ZA0.W])         ; trap $AB21: RSect
-        BEQ.W     DrText.exit                   ; no pixel is in all 4 rectangles
+        BEQ.W     DrText.GOHOME                 ; no pixel is in all 4 rectangles
         MOVE.W    (SP)+,dtxMapRect+right(A6)
         LEA       fRowWords+2(A2),A0            ; the bitmap of the font
         MOVE.L    A0,cdtFontBits(A6)
@@ -415,22 +415,22 @@ DrText.movePen:
         ; Step 7: is the text plain, and does it need no change of depth or color? Then draw
         ;         directly on the screen.
         TST.W     fmOutBold(A4)                 ; bold and italic: the 2 bytes must be 0
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         TST.B     cdtOrBlack(A6)
-        BEQ.W     DrText.slow
+        BEQ.W     DrText.NOTFAST
         TST.W     fmOutULThick(A4)              ; underline and shadow: the 2 bytes must be 0
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         TST.B     cdtStretch(A6)
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         MOVEA.L   ([clipRgn.W,A3,ZA0.W]),A0
         MOVEQ     #rgnData,D0                   ; the size of a region that is a rectangle
         CMP.W     rgnSize(A0),D0
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         MOVEQ     #1,D0
         MOVE.W    cdtBitShift(A6),D1
         LSL.W     D1,D0
         CMP.W     cdtDstPix+pmPixelSize(A6),D0  ; the same depth?
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         MOVEA.L   visRgn(A3),A1
         MOVEA.L   (A1),A0
         CMP.W     rgnSize(A0),D0
@@ -438,8 +438,8 @@ DrText.movePen:
         MOVE.L    A1,-(SP)
         PEA       dtxMinRect(A6)
         JSR       ([$1AA4.W,ZA0,ZA0.W])         ; trap $AB29: TrimRect, cuts the rectangle to the visible part
-        BLT.W     DrText.exit                   ; no pixel is visible
-        BGT.S     DrText.slow                   ; the visible part is not a rectangle
+        BLT.W     DrText.GOHOME                 ; no pixel is visible
+        BGT.S     DrText.NOTFAST                ; the visible part is not a rectangle
 DrText.fast:
         ST        cdtFast(A6)
         CLR.B     cdtHasMask(A6)                ; on the screen a mask is not necessary
@@ -449,14 +449,14 @@ DrText.fast:
         SUB.W     dtxTextRect(A6),D0            ; D0 = the rows to leave out at the top
         BNE.S     DrText.VCLIP                  ; the top is not visible
         CMP.W     dtxTextRect+bottom(A6),D1
-        BEQ.S     DrText.allRows                ; all rows are visible
+        BEQ.S     DrText.VCLIPOK                ; all rows are visible
 DrText.VCLIP:
         CLR.B     cdtHasHeight(A6)              ; the table does not know the cut
         MOVE.B    D0,cdtTopHt(A6)
         SUB.W     dtxMinRect(A6),D1
         MOVE.B    D1,cdtTopHt+1(A6)
         ; The screen is the buffer. Hide the cursor if it is in the text.
-DrText.allRows:
+DrText.VCLIPOK:
         MOVE.W    dtxTextRect(A6),D0
         SUB.W     cdtDstPix+pmBounds(A6),D0
         MOVE.W    cdtDstPix+pmRowBytes(A6),D1
@@ -473,14 +473,14 @@ DrText.allRows:
         MOVE.L    pmBaseAddr(A0),D0
         CMP.L     cdtDstPix+pmBaseAddr(A6),D0
         SEQ       cdtOnScreen(A6)
-        BNE.S     DrText.slow                   ; fault: not the screen, but the fast way is possible here too
+        BNE.S     DrText.NOTFAST                ; fault: not the screen, but the fast way is possible here too
         PEA       dtxMinRect(A6)
         MOVE.L    cdtRealTopLeft(A6),-(SP)
         JSR       ([$F54.W,ZA0,ZA0.W])          ; _ShieldCursor
         BRA.W     DrText.GETPTRS
         ; Step 8: the slow way. The rows of the buffer start at a multiple of 32 pixels from the
         ;         left side of the bitmap. This makes the copy faster.
-DrText.slow:
+DrText.NOTFAST:
         SF        cdtFast(A6)
         MOVE.W    dtxTextRect+left(A6),D0
         SUB.W     cdtDstPix+pmBounds+left(A6),D0
@@ -498,7 +498,7 @@ DrText.slow:
         MOVE.W    cdtHeight(A6),D3
         MULU.W    D1,D3                         ; D3 = the size of the buffer in long words
         CMPI.L    #$1C00,D3                     ; more than 28 KB: draw the text in parts
-        BGT.S     DrText.split
+        BGT.S     DrText.DoSubDivide
         ; D3 becomes the size of all that must be on the stack: this buffer, and the buffers that
         ; StretchBits makes for the change of scale and depth and for the 2 regions.
         MOVE.W    D3,cdtBufSize(A6)
@@ -544,65 +544,65 @@ DrText.oneBuffer:
         MOVEA.L   $0594,A0                      ; _StackSpace: the free bytes of the stack
         JSR       (A0)
         CMP.L     D0,D3
-        BLE.S     DrText.haveSpace              ; the space is sufficient
+        BLE.S     DrText.StackAlmost            ; the space is sufficient
         ; Step 9: the buffer is too large. Draw only the first half of the characters, and try
         ;         again. The pen goes back to the start.
-DrText.split:
+DrText.DoSubDivide:
         MOVE.W    cdtOffset(A6),D6
         MOVE.W    dtxCount(A6,D6.W),D0
         MOVE.W    D0,D7
         LSR.W     #1,D7                         ; D7 = the half
-        BNE.S     DrText.half
+        BNE.S     DrText.subDivide
         SUBQ.W    #1,cdtRemain(A6)              ; one character is too large: draw nothing
-        BRA.W     DrText.exit
-DrText.half:
-        TST.W     cdtRemain(A6)
-        BNE.S     DrText.penBack                ; not the first time
+        BRA.W     DrText.GOHOME
+DrText.subDivide:
+        TST.W     cdtRemain(A6)                 ; is it the first half?
+        BNE.S     DrText.notFirst               ; not the first time
         MOVE.B    HiliteMode,cdtHilite(A6)      ; each StretchBits sets the bit in HiliteMode again
         MOVE.W    D0,cdtRemain(A6)              ; the full number
-DrText.penBack:
+DrText.notFirst:
         MOVE.L    cdtPenLoc(A6),pnLoc(A3)
         TST.W     portVersion(A3)
         BPL.S     DrText.halfCount
         MOVE.W    cdtPenHFrac(A6),pnLocHFrac(A3)
 DrText.halfCount:
         MOVE.W    D7,dtxCount(A6,D6.W)
-DrText.again:
+DrText.doIterate:
         MOVEA.L   (A5),A4
         MOVE.L    dtxNumer0(A6),dtxNumer(A6,D6.W)
         MOVE.L    dtxDenom0(A6),dtxDenom(A6,D6.W)
         MOVE.B    cdtHilite(A6),HiliteMode
-        JMP       DrText.part(PC)
+        JMP       DrText.Iterate(PC)
         ; The exit comes here if characters are left. A part never gets larger than the last one,
         ; because that size had space.
-DrText.nextPart:
+DrText.secondHalf:
         MOVEQ     #0,D7                         ; the high word for the ADD.L below
         MOVE.W    cdtOffset(A6),D6
         MOVE.W    dtxCount(A6,D6.W),D7
         MOVE.W    cdtRemain(A6),D0
         CMP.W     D0,D7
-        BLE.S     DrText.countOK
+        BLE.S     DrText.ok
         MOVE.W    D0,dtxCount(A6,D6.W)          ; fewer are left
-DrText.countOK:
+DrText.ok:
         ADD.L     D7,dtxText(A6,D6.W)           ; after the characters of the last part
-        BRA.S     DrText.again
+        BRA.S     DrText.doIterate
         ; Step 10: which background must the buffer have? White is right for a font with 1 bit, for
         ;          srcXor, and where only the characters go to the port.
         ; For a font with colors and for the arithmetic modes it must be the background color of the
         ; port.
-DrText.haveSpace:
+DrText.StackAlmost:
         MOVEQ     #0,D0                         ; white
         TST.W     cdtBitShift(A6)
-        BEQ.S     DrText.backKnown              ; 1 bit for each pixel
+        BEQ.S     DrText.whiteBackCol           ; 1 bit for each pixel
         CMPI.W    #srcXor,cdtMode(A6)
-        BEQ.S     DrText.backKnown
+        BEQ.S     DrText.whiteBackCol
         TST.B     cdtColorFont(A6)
-        BNE.S     DrText.backColor
+        BNE.S     DrText.useBackCol
         CMPI.W    #$32,cdtMode(A6)              ; the mode hilite
-        BEQ.S     DrText.backKnown
+        BEQ.S     DrText.whiteBackCol
         BTST      #5,cdtMode+1(A6)              ; an arithmetic mode?
-        BEQ.S     DrText.backKnown
-DrText.backColor:
+        BEQ.S     DrText.whiteBackCol
+DrText.useBackCol:
         SUBQ.W    #6,SP                         ; space for an RGBColor
         MOVE.L    SP,-(SP)
         JSR       ([$1668.W,ZA0,ZA0.W])         ; _GetBackColor
@@ -612,13 +612,13 @@ DrText.backColor:
         MOVEQ     #0,D0
         MOVEQ     #$20,D1                       ; fill all 32 bits with this pixel
         MOVE.W    cdtFontDepth(A6),D2
-DrText.nextPixel:
+DrText.nxtPixel:
         ASL.L     D2,D0
         OR.W      2(SP),D0                      ; the low word of the pixel value
         SUB.W     D2,D1
-        BGT.S     DrText.nextPixel
+        BGT.S     DrText.nxtPixel
         ADDA.W    #$A,SP                        ; the result and the RGBColor
-DrText.backKnown:
+DrText.whiteBackCol:
         MOVE.L    D0,cdtBack(A6)
         ; Get the buffer on the stack, full of the background. An additional long word stays before
         ; and after it.
@@ -626,9 +626,9 @@ DrText.backKnown:
         SUBQ.W    #1,D3
         MOVE.L    D0,-(SP)
         MOVE.L    SP,dtxBufEnd(A6)
-DrText.fill:
+DrText.CLRLOOP:
         MOVE.L    D0,-(SP)                      ; each cycle gets and fills 4 bytes
-        DBF       D3,DrText.fill
+        DBF       D3,DrText.CLRLOOP
         MOVE.L    SP,cdtBufStart(A6)
         MOVE.L    D0,-(SP)                      ; an empty long word before the buffer. The italic loop also writes here and below it
         TST.B     cdtHasMask(A6)
@@ -636,9 +636,9 @@ DrText.fill:
         MOVE.W    cdtMaskSize(A6),D3
         SUBQ.W    #1,D3
         CLR.L     -(SP)                         ; a free long word after the mask buffer
-DrText.clear:
+DrText.clrMask:
         CLR.L     -(SP)                         ; the mask buffer is white
-        DBF       D3,DrText.clear
+        DBF       D3,DrText.clrMask
         MOVE.L    SP,cdtMaskStart(A6)
 DrText.buffersOK:
         CLR.L     -(SP)                         ; a free long word before it
@@ -653,9 +653,9 @@ DrText.GETPTRS:
         MOVE.L    A0,cdtLocTab(A6)
         MOVE.W    fNDescent(A2),D0              ; a large font has the high word of the offset here
         SWAP      D0
-        BPL.S     DrText.highKnown              ; positive: this is a high word
+        BPL.S     DrText.notNegative            ; positive: this is a high word
         MOVEQ     #0,D0                         ; negative: a descent, as in an older font
-DrText.highKnown:
+DrText.notNegative:
         MOVE.W    fOWTLoc(A2),D0                ; fOWTLoc is a number of words from this field to the table
         LEA       fOWTLoc(A2,D0.L*2),A1
         MOVE.L    A1,cdtWidthTab(A6)
@@ -666,10 +666,10 @@ DrText.highKnown:
         MOVE.W    D0,cdtMaxMin(A6)
         ADDQ.W    #3,D0                         ; the tables have 2 more entries for the missing symbol and the end
         BTST      #1,fFontType+1(A2)            ; bit 1 of the font type: there is a width table
-        BEQ.S     DrText.noWidthTab
+        BEQ.S     DrText.NOWID
         ADD.W     D0,D0                         ; the height table comes after it
-DrText.noWidthTab:
-        LEA       0(A1,D0.W*2),A0
+DrText.NOWID:
+        LEA       0(A1,D0.W*2),A0               ; A0 = the height table
         MOVE.L    A0,cdtHeightTab(A6)
         MOVEA.L   WidthTabHandle,A0
         MOVEA.L   (A0),A0
@@ -683,28 +683,28 @@ DrText.noWidthTab:
         TST.W     portVersion(A3)
         BPL.S     DrText.oldFraction
         MOVE.W    pnLocHFrac(A3),cdtCharLoc+2(A6) ; fault: the pen moved in step 5, thus this is the fraction after the text
-        BRA.S     DrText.toBuffer
+        BRA.S     DrText.goOn
 DrText.oldFraction:
         MOVE.W    #-$8000,cdtCharLoc+2(A6)
-DrText.toBuffer:
+DrText.goOn:
         SUB.W     D1,dtxMinRect+left(A6)        ; change the left and right limits to buffer positions
         SUB.W     D1,dtxMinRect+right(A6)
         MOVE.W    cdtOffset(A6),D0
         MOVEA.L   dtxText(A6,D0.W),A1
-        BRA.S     DrText.nextChar               ; start with the first character
-DrText.space:
+        BRA.S     DrText.NEXTCH                 ; start with the first character
+DrText.SPACECH:
         MOVE.L    cdtSpWidth(A6),D1
         ADD.L     D1,cdtCharLoc(A6)
-DrText.skipChar:
+DrText.SKIPCH:
         SUBQ.W    #1,cdtRemain(A6)
         SUBQ.W    #1,cdtCount(A6)
-        BLE.W     DrText.textEnd                ; the end of the text
+        BLE.W     DrText.STRDONE                ; the end of the text
         ; Step 12: the loop for the characters. A1 is the text.
-DrText.nextChar:
+DrText.NEXTCH:
         CLR.W     D0
         MOVE.B    (A1)+,D0
         CMPI.B    #$20,D0                       ; a space
-        BEQ.S     DrText.space                  ; it has no pixels
+        BEQ.S     DrText.SPACECH                ; it has no pixels
         MOVEA.L   WidthTabHandle,A0
         MOVEA.L   (A0),A0
         MOVE.W    D0,D4
@@ -712,21 +712,21 @@ DrText.nextChar:
         ADD.L     cdtChExtra(A6),D4
         SUB.W     cdtFirstCh(A6),D0
         CMP.W     cdtMaxMin(A6),D0
-        BLS.S     DrText.inFont                 ; the font has this code
+        BLS.S     DrText.OKCHAR                 ; the font has this code
 DrText.missing:
         MOVE.W    cdtMaxMin(A6),D0
         ADDQ.W    #1,D0                         ; the missing symbol comes after the last character
         MOVEA.L   cdtWidthTab(A6),A0
         MOVE.W    0(A0,D0.W*2),D3
         CMPI.W    #-1,D3                        ; does the font have this symbol?
-        BNE.S     DrText.haveChar
-        BRA.S     DrText.nextChar               ; it does not: this branch does not count the character
-DrText.inFont:
-        MOVEA.L   cdtWidthTab(A6),A0
+        BNE.S     DrText.NOTMISS
+        BRA.S     DrText.NEXTCH                 ; it does not: this branch does not count the character
+DrText.OKCHAR:
+        MOVEA.L   cdtWidthTab(A6),A0            ; the font can have this character
         MOVE.W    0(A0,D0.W*2),D3
         CMPI.W    #-1,D3
         BEQ.S     DrText.missing                ; -1: no character for this code
-DrText.haveChar:
+DrText.NOTMISS:
         LSR.W     #8,D3                         ; the offset
         ADD.W     cdtCharLoc(A6),D3             ; D3 = the left side in the buffer
         ADD.L     D4,cdtCharLoc(A6)             ; the next character
@@ -735,35 +735,35 @@ DrText.haveChar:
         MOVE.W    0(A0,D0.W*2),D1               ; D1 = the left side in the font bitmap
         MOVE.W    2(A0,D0.W*2),D2               ; the next entry: the right side
         SUB.W     D1,D2
-        BLE.S     DrText.skipChar               ; no pixels
+        BLE.S     DrText.SKIPCH                 ; no pixels
         MOVE.W    D2,cdtCharWidth(A6)
         ADD.W     D3,D2                         ; D2 = the right side in the buffer
         TST.B     cdtHasHeight(A6)
-        BEQ.S     DrText.rowsOK
+        BEQ.S     DrText.NOHEIGHT
         MOVEA.L   cdtHeightTab(A6),A0
         MOVE.W    0(A0,D0.W*2),cdtTopHt(A6)     ; the first row and the number of rows of this character
-DrText.rowsOK:
+DrText.NOHEIGHT:
         TST.B     cdtFast(A6)
-        BEQ.S     DrText.blit                   ; the buffer has space for all characters
+        BEQ.S     DrText.HORIZOK                ; the buffer has space for all characters
         CMP.W     dtxMinRect+left(A6),D3
         BGE.S     DrText.leftOK                 ; the left side is in the clip area
         CMP.W     dtxMinRect+left(A6),D2
-        BLE.W     DrText.skipChar               ; all of it is at the left of the clip area
+        BLE.W     DrText.SKIPCH                 ; all of it is at the left of the clip area
         MOVE.W    dtxMinRect+left(A6),D0
         SUB.W     D3,D0                         ; D0 = the pixels to leave out
         ADD.W     D0,D1
         ADD.W     D0,D3
         CMP.W     dtxMinRect+right(A6),D2
-        BLE.S     DrText.newWidth               ; only the left side is cut
-        BRA.S     DrText.cutRight
+        BLE.S     DrText.fixCharWidth           ; only the left side is cut
+        BRA.S     DrText.TRIMRT
 DrText.leftOK:
         CMP.W     dtxMinRect+right(A6),D2
-        BLE.S     DrText.blit                   ; all of it is in the clip area
+        BLE.S     DrText.HORIZOK                ; all of it is in the clip area
         CMP.W     dtxMinRect+right(A6),D3
-        BGE.W     DrText.textEnd                ; all of it is at the right. No test of the characters after it
-DrText.cutRight:
+        BGE.W     DrText.STRDONE                ; all of it is at the right. No test of the characters after it
+DrText.TRIMRT:
         MOVE.W    dtxMinRect+right(A6),D2       ; cut the right side
-DrText.newWidth:
+DrText.fixCharWidth:
         MOVE.W    D2,D0
         SUB.W     D3,D0
         MOVE.W    D0,cdtCharWidth(A6)
@@ -771,7 +771,7 @@ DrText.newWidth:
         ;          of the font, A3 = bytes in a row of the buffer.
         ; A4 is in the font, A5 is in the buffer. D1 and D3 are the left sides, D2 is the right side
         ; in the buffer.
-DrText.blit:
+DrText.HORIZOK:
         MOVEM.W   D1-D3,cdtMaskBlt(A6)          ; for the second pass
         MOVE.B    cdtCopy(A6),cdtCopyPass(A6)
         ST        cdtFontPass(A6)
@@ -781,10 +781,10 @@ DrText.blit:
         LSL.W     D0,D3
         MOVEA.W   cdtBufRow(A6),A3
         MOVEM.L   cdtFontRow(A6),A2/A4-A5       ; cdtFontRow, cdtFontBits and cdtBufStart are one after the other
-DrText.pass:
-        MOVE.W    #$FF,D7
+DrText.maskBlt:
+        MOVE.W    #$FF,D7                       ; one pass: the mask or the character
         ADD.B     cdtTopHt+1(A6),D7             ; D7 = the number of rows - 1, only in the low byte
-        BMI.W     DrText.skipChar               ; 0 rows. Also more than 128 rows
+        BMI.W     DrText.SKIPCH                 ; 0 rows. Also more than 128 rows
         MOVEQ     #0,D0
         MOVE.B    cdtTopHt(A6),D0               ; the first row
         MOVE.L    A2,D4
@@ -803,14 +803,14 @@ DrText.pass:
         MOVE.W    D2,D6
         ASR.W     #5,D6                         ; the last long word
         SUB.W     D4,D6                         ; D6 = the long words after the first one
-        BEQ.W     DrText.oneLong                ; the character is in one long word
+        BEQ.W     DrText.fitsInLong             ; the character is in one long word
         ; The character goes over 2 or more long words. D3 = its bits in the first one, 1 to 32.
         NEG.W     D3
         AND.W     D0,D3
-        BNE.S     DrText.firstBits
+        BNE.S     DrText.skip32
         MOVEQ     #$20,D3                       ; it starts at bit 0 of the long word
-DrText.firstBits:
-        MOVE.W    D6,D4
+DrText.skip32:
+        MOVE.W    D6,D4                         ; D3 = the bits in the first long word
         LSL.W     #2,D4
         SUBA.W    D4,A2                         ; the loop moves A4 and A5. Take that from the distance to the next row
         SUBA.W    D4,A3
@@ -819,7 +819,7 @@ DrText.firstBits:
         MOVEQ     #$20,D4
         SUB.L     D4,D1                         ; A4 is 4 bytes farther then
         TST.B     cdtCopyPass(A6)
-        BNE.S     DrText.copyWide
+        BNE.S     DrText.DoMove
         ; OR the bits to the buffer: a font without colors and without a mask, or the mask itself.
         ; D4 = a mask for the bits in the last long word.
         AND.W     D0,D2                         ; their number
@@ -833,28 +833,28 @@ DrText.firstBits:
         ADD.W     D3,D6
         MOVEQ     #$20,D0
         SUB.L     D0,D6
-DrText.orRow:
+DrText.MAIN1:
         BFEXTU    (A4){D5:D3},D0                ; the first bits
-        BRA.S     DrText.orBits
-DrText.orLong:
+        BRA.S     DrText.checkLong
+DrText.main2:
         BFEXTU    (A4){D6:32},D0                ; 32 bits from any position in the font
-DrText.orBits:
-        OR.L      D0,(A5)+
+DrText.checkLong:
+        OR.L      D0,(A5)+                      ; add the bits to the buffer
         ADDQ.W    #4,A4
-        DBF       D2,DrText.orLong
+        DBF       D2,DrText.main2
         BFEXTU    (A4){D1:32},D0                ; the last bits, and bits of the next character
         AND.L     D4,D0                         ; remove these
         OR.L      D0,(A5)
         ADDA.L    A2,A4                         ; the next row
         ADDA.L    A3,A5
         MOVE.W    A0,D2                         ; the count again
-        DBF       D7,DrText.orRow
-        BRA.W     DrText.charDone
+        DBF       D7,DrText.MAIN1
+        BRA.W     DrText.decCount
         ; Copy the pixels: a font with colors or with a mask. Where the buffer has only background,
         ; move all bits at one time.
         ; If not, a character before this one has pixels here. Then move only the pixels that are
         ; not background, one by one.
-DrText.copyWide:
+DrText.DoMove:
         MOVE.W    D2,D4
         AND.W     D0,D4                         ; D4 = the bits in the last long word
         MOVE.W    D6,cdtLongCount(A6)
@@ -872,43 +872,43 @@ DrText.copyWide:
         MOVEA.L   D5,A0                         ; A0 = the offset in the font after it
         ADDA.W    D3,A0
         SUBA.W    #$20,A0
-DrText.copyRow:
+DrText.MoveLeft:
         BFEXTU    (A5){D6:D3},D0                ; what is there now?
         CMP.L     cdtBackLeft(A6),D0
-        BNE.S     DrText.mixFirst               ; not only background
+        BNE.S     DrText.leftOnePix             ; not only background
         BFEXTU    (A4){D5:D3},D0
         BFINS     D0,(A5){D6:D3}
 DrText.firstDone:
         EXG       D5,A0                         ; D5 = the offset for the next long words
-DrText.longDone:
-        ADDQ.W    #4,A5
-        BRA.S     DrText.copyTest
-DrText.copyLong:
-        MOVE.L    cdtBack(A6),D0
+DrText.midChkLong:
+        ADDQ.W    #4,A5                         ; one long word is complete
+        BRA.S     DrText.checkMLong
+DrText.MoveMid:
+        MOVE.L    cdtBack(A6),D0                ; the full long words in the middle
         CMP.L     (A5),D0
-        BNE.S     DrText.mixLong
+        BNE.S     DrText.midOnePix
         BFEXTU    (A4){D5:32},D0
         MOVE.L    D0,(A5)+
-DrText.copyTest:
-        ADDQ.W    #4,A4
-        DBF       D2,DrText.copyLong
+DrText.checkMLong:
+        ADDQ.W    #4,A4                         ; is there one more full long word?
+        DBF       D2,DrText.MoveMid
         EXG       D5,A0                         ; the offset for the first long word again
         TST.W     D4
-        BEQ.S     DrText.rowDone                ; the character ends at the end of a long word
+        BEQ.S     DrText.nextRow                ; the character ends at the end of a long word
         BFEXTU    (A5){0:D4},D0
         CMP.L     cdtBackRight(A6),D0
-        BNE.S     DrText.mixLast
+        BNE.S     DrText.rightOnePix
         BFEXTU    (A4){D1:D4},D0
         BFINS     D0,(A5){0:D4}
-DrText.rowDone:
-        ADDA.L    A2,A4
+DrText.nextRow:
+        ADDA.L    A2,A4                         ; the next row
         ADDA.L    A3,A5
         MOVE.W    cdtLongCount(A6),D2
-        DBF       D7,DrText.copyRow
-        BRA.W     DrText.maskPass
+        DBF       D7,DrText.MoveLeft
+        BRA.W     DrText.checkMask
         ; The first long word, pixel by pixel. D0 = a pixel of the background, D1 = the bits for
         ; each pixel.
-DrText.mixFirst:
+DrText.leftOnePix:
         MOVEM.L   D1/D3-D6,-(SP)
         MOVEM.W   cdtBackPixel(A6),D0-D1        ; and cdtFontDepth
 DrText.mixFirst1:
@@ -925,7 +925,7 @@ DrText.mixFirst2:
         BRA.S     DrText.firstDone
         ; A long word between, pixel by pixel. D1 = a pixel of the background, D3 = the bits for
         ; each pixel.
-DrText.mixLong:
+DrText.midOnePix:
         MOVEQ     #$20,D0                       ; 32 bits
         MOVEM.L   D1/D3-D6,-(SP)
         MOVEQ     #0,D6
@@ -941,10 +941,10 @@ DrText.mixLong2:
         SUB.W     D3,D0
         BGT.S     DrText.mixLong1
         MOVEM.L   (SP)+,D1/D3-D6
-        BRA.W     DrText.longDone
+        BRA.W     DrText.midChkLong
         ; The last long word, pixel by pixel. D3 = a pixel of the background, D5 = the bits for each
         ; pixel.
-DrText.mixLast:
+DrText.rightOnePix:
         MOVEM.L   D1/D3-D6,-(SP)
         MOVEQ     #0,D6
         MOVEM.W   cdtBackPixel(A6),D3/D5
@@ -959,19 +959,20 @@ DrText.mixLast2:
         SUB.W     D5,D4
         BGT.S     DrText.mixLast1
         MOVEM.L   (SP)+,D1/D3-D6
-        BRA.W     DrText.rowDone
+        BRA.W     DrText.nextRow
         ; The character is in one long word of the buffer. Most characters of a font with 1 bit are.
-DrText.oneLong:
+DrText.fitsInLong:
         MOVE.W    cdtCharWidth(A6),D3
         TST.B     cdtFontPass(A6)
-        BEQ.S     DrText.bitsKnown              ; the mask has 1 bit for each pixel
+        BEQ.S     DrText.skipMul                ; the mask has 1 bit for each pixel
         MOVE.W    cdtBitShift(A6),D4
         LSL.W     D4,D3
-DrText.bitsKnown:
-        TST.B     cdtCopyPass(A6)
-        BNE.S     DrText.copyOne
+DrText.skipMul:
+        TST.B     cdtCopyPass(A6)               ; D3 = the width of the character in bits
+        BNE.S     DrText.offLong
         ; OR. Read the character and all bits up to the end of the long word. Thus the bits are in
         ; the right position without a shift.
+DrText.LONG1:
         MOVE.W    D2,D1
         NEG.W     D1
         AND.W     D0,D1                         ; the bits from the character to the end of the long word
@@ -981,16 +982,16 @@ DrText.bitsKnown:
         ROR.L     #1,D4
         ASR.L     D2,D4                         ; D4 = a mask up to the right side of the character
         ASL.L     #1,D4
-DrText.orOne:
-        BFEXTU    (A4){D5:D3},D0
+DrText.longLoop:
+        BFEXTU    (A4){D5:D3},D0                ; one row, with OR
         AND.L     D4,D0                         ; remove the bits of the next character
         OR.L      D0,(A5)
         ADDA.L    A2,A4
         ADDA.L    A3,A5
-        DBF       D7,DrText.orOne
-        BRA.S     DrText.charDone
-DrText.copyOne:
-        MOVE.W    D2,D6
+        DBF       D7,DrText.longLoop
+        BRA.S     DrText.decCount
+DrText.offLong:
+        MOVE.W    D2,D6                         ; copy a character that is in one long word
         AND.L     D0,D6
         SUB.W     D3,D6                         ; D6 = the offset in the long word
         BFEXTU    cdtBack(A6){0:D3},D2          ; D2 = the background for this width
@@ -1000,54 +1001,54 @@ DrText.copyOne:
         MOVE.W    D0,cdtLongCount(A6)           ; the end of the character in the font
         MOVE.W    cdtFontDepth(A6),D4
         BFEXTU    D2{0:D4},D1                   ; fault: D1 is always 0, because the bits of D2 are at its right end
-DrText.copyOneRow:
-        BFEXTU    (A5){D6:D3},D0
+DrText.offLongLoop:
+        BFEXTU    (A5){D6:D3},D0                ; one row: what is in the buffer now?
         CMP.L     D2,D0
-        BEQ.S     DrText.moveOne                ; only background: move all
+        BEQ.S     DrText.okToBlast              ; only background: move all
 DrText.mixOne:
         BFEXTU    (A4){D5:D4},D0
         CMP.W     D0,D1
-        BEQ.S     DrText.mixOne2                ; 0: keep the pixel of the buffer
+        BEQ.S     DrText.skipInsert             ; 0: keep the pixel of the buffer
         BFINS     D0,(A5){D6:D4}
-DrText.mixOne2:
+DrText.skipInsert:
         ADD.W     D4,D6
         ADD.W     D4,D5
         CMP.W     cdtLongCount(A6),D5
         BLT.S     DrText.mixOne
         MOVEM.L   cdtOffsets(A6),D5-D6
         BRA.S     DrText.oneRowDone
-DrText.moveOne:
-        BFEXTU    (A4){D5:D3},D0
+DrText.okToBlast:
+        BFEXTU    (A4){D5:D3},D0                ; replace the bits
         BFINS     D0,(A5){D6:D3}
 DrText.oneRowDone:
         ADDA.L    A2,A4
         ADDA.L    A3,A5
-        DBF       D7,DrText.copyOneRow
+        DBF       D7,DrText.offLongLoop
         ; Is there a mask font? Then do the character again: from the mask font to the mask buffer,
         ; with OR.
-DrText.maskPass:
+DrText.checkMask:
         TST.W     cdtBitShift(A6)
-        BEQ.S     DrText.charDone
+        BEQ.S     DrText.decCount
         TST.B     cdtHasMask(A6)
-        BEQ.S     DrText.charDone
+        BEQ.S     DrText.decCount
         SF        cdtCopyPass(A6)
         SF        cdtFontPass(A6)
         MOVEM.W   cdtMaskBlt(A6),D1-D3/A3       ; A3 gets cdtMaskRow
         MOVEM.L   cdtMaskFontRow(A6),A2/A4-A5   ; and cdtMaskFont and cdtMaskStart
-        BRA.W     DrText.pass
-DrText.charDone:
+        BRA.W     DrText.maskBlt
+DrText.decCount:
         SUBQ.W    #1,cdtRemain(A6)
         SUBQ.W    #1,cdtCount(A6)
-        BGT.W     DrText.nextChar
-DrText.textEnd:
-        MOVEA.L   cdtSaveA5(A6),A5
+        BGT.W     DrText.NEXTCH
+DrText.STRDONE:
+        MOVEA.L   cdtSaveA5(A6),A5              ; all characters are in the buffer
         TST.B     cdtFast(A6)
         BEQ.S     DrText.style
         TST.B     cdtOnScreen(A6)
-        BEQ.S     DrText.fastDone
+        BEQ.S     DrText.NoShow
         JSR       ([$F4C.W,ZA0,ZA0.W])          ; _ShowCursor
-DrText.fastDone:
-        BRA.W     DrText.exit
+DrText.NoShow:
+        BRA.W     DrText.GOHOME
         ; Step 14: add the style to the buffer. The loop changed A2 to A5, thus get them again.
 DrText.style:
         MOVEA.L   (A5),A0                       ; the QuickDraw globals
@@ -1061,8 +1062,8 @@ DrText.style:
 DrText.CKBOLD:
         CLR.W     D2
         MOVE.B    fmOutBold(A4),D2              ; the number of pixels
-        BRA.S     DrText.boldTest               ; 0: not bold
-DrText.boldPass:
+        BRA.S     DrText.NXTBOLD                ; 0: not bold
+DrText.BOLDIT:
         MOVEA.L   cdtBufStart(A6),A0
         MOVE.W    cdtBufSize(A6),D1
         SUB.W     D0,D0                         ; clears the X bit
@@ -1071,8 +1072,8 @@ DrText.BOLDLP:
         ROXR.L    #1,D0                         ; the X bit moves a pixel from one long word to the next
         OR.L      D0,(A0)+
         DBF       D1,DrText.BOLDLP              ; one cycle more than the buffer has: the long word at its end
-DrText.boldTest:
-        DBF       D2,DrText.boldPass
+DrText.NXTBOLD:
+        DBF       D2,DrText.BOLDIT
         ; Italic: move each row to the right, more for a higher row. Start at the end, thus the bits
         ;         are read before they change.
         MOVEQ     #0,D2
@@ -1086,26 +1087,26 @@ DrText.boldTest:
         MOVE.W    cdtHeight(A6),D6
         MOVEQ     #0,D4
         BRA.S     DrText.DOSLANT                ; D4 = the distance for this row, in 1/16 pixels
-DrText.slantRow:
-        ADD.L     D2,D4
+DrText.NXTROW:
+        ADD.L     D2,D4                         ; the distance for this row
         MOVE.L    D4,D5
         LSR.L     #4,D5                         ; the full pixels
         NEG.L     D5                            ; negative: the bits come from the left
         MOVEA.L   A1,A0
         SUBQ.W    #4,A0
         MOVE.W    D3,D1
-DrText.slantWord:
+DrText.NXTLONG:
         BFEXTU    (A0){D5:32},D0                ; 32 bits, from a position before A0
         SUBQ.W    #4,A0
         MOVE.L    D0,-(A1)
-        DBF       D1,DrText.slantWord
+        DBF       D1,DrText.NXTLONG
 DrText.DOSLANT:
-        DBF       D6,DrText.slantRow
+        DBF       D6,DrText.NXTROW
         ; Underline: draw a line in row 2 below the base line. Where a character goes below the base
         ;            line, keep 1 pixel free at each side of it.
 DrText.CHECKUL:
         TST.B     fmOutULThick(A4)
-        BEQ.S     DrText.transfer               ; no underline
+        BEQ.S     DrText.NOTUL                  ; no underline
         MOVEA.L   cdtBufStart(A6),A0
         MOVE.W    cdtBufRow(A6),D1
         MOVE.W    fAscent(A2),D0                ; the first row below the base line
@@ -1116,7 +1117,7 @@ DrText.CHECKUL:
         MOVEA.L   A0,A2
         ADDA.W    D1,A1                         ; A1 = row 2
         CMPI.W    #2,D2
-        BLT.S     DrText.transfer               ; no space for an underline
+        BLT.S     DrText.NOTUL                  ; no space for an underline
         BEQ.S     DrText.ONLY2                  ; only 2 rows: A2 stays on the first one
         ADDA.W    D1,A2                         ; A2 = row 3 below the base line
         ADDA.W    D1,A2
@@ -1148,7 +1149,7 @@ DrText.UL2:
         MOVEA.L   (SP)+,A3
         ; Step 15: move the buffer to the port. StretchBits needs 3 regions. The third one is a
         ;          rectangle, the full bitmap.
-DrText.transfer:
+DrText.NOTUL:
         MOVE.W    #rgnData,cdtFakeRgn(A6)       ; its size
         MOVE.L    cdtDstPix+pmBounds(A6),cdtFakeRgn+rgnBBox(A6)
         MOVE.L    cdtDstPix+pmBounds+botRight(A6),cdtFakeRgn+rgnBBox+botRight(A6)
@@ -1164,22 +1165,22 @@ DrText.transfer:
         LEA       cdtSrcPix(A6),A2
         JSR       ([$1A08.W,ZA0,ZA0.W])         ; trap $AB02: BITSTOPIX
         TST.B     cdtHasMask(A6)
-        BEQ.S     DrText.maskDone
+        BEQ.S     DrText.finishSrcPix
         LEA       cdtMaskBits(A6),A0            ; the same for the mask buffer
         MOVE.L    cdtMaskStart(A6),(A0)+
         MOVE.W    cdtMaskRow(A6),(A0)+
         MOVE.W    dtxTextRect(A6),(A0)+
         MOVE.W    cdtBufLeft(A6),(A0)+
         MOVE.L    dtxTextRect+bottom(A6),(A0)+
-DrText.maskDone:
+DrText.finishSrcPix:
         TST.W     cdtBitShift(A6)
-        BEQ.S     DrText.shadow                 ; 1 bit: BITSTOPIX made the correct pixel map
+        BEQ.S     DrText.skipColorJam           ; 1 bit: BITSTOPIX made the correct pixel map
         MOVE.W    cdtFontDepth(A6),cdtSrcPix+pmPixelSize(A6)
         MOVE.L    cdtDstPix+pmTable(A6),cdtSrcPix+pmTable(A6) ; the colors of the port
-DrText.shadow:
+DrText.skipColorJam:
         CLR.W     D3
         MOVE.B    fmOutShadow(A4),D3            ; 1 to 3: how thick the shadow is
-        BEQ.W     DrText.characters             ; only the characters
+        BEQ.W     DrText.NOSHAD                 ; only the characters
         ; Outline and shadow. The shadow buffer below has only the outline. In a color port the
         ; interior of the characters shows what is behind the text.
         ; In an old port with srcOr the interior becomes white, and with srcBic black, for programs
@@ -1190,10 +1191,10 @@ DrText.shadow:
         BMI.S     DrText.shadowBuffer           ; a color port
         MOVE.W    cdtMode(A6),D0
         CMPI.W    #srcOr,D0
-        BEQ.S     DrText.interior
+        BEQ.S     DrText.useBic
         CMPI.W    #srcBic,D0
         BNE.S     DrText.shadowBuffer
-DrText.interior:
+DrText.useBic:
         PEA       cdtSrcBits(A6)                ; the buffer
         CLR.L     -(SP)                         ; no mask
         PEA       portBits(A3)                  ; to the port
@@ -1229,27 +1230,27 @@ DrText.COPYLP:
         CLR.L     -(SP)
         ANDI.W    #3,D3                         ; from 1 to 3
         MOVE.W    D3,D2
-DrText.right:
-        MOVEA.L   cdtShadowBuf(A6),A0
+DrText.ACROSS1:
+        MOVEA.L   cdtShadowBuf(A6),A0           ; 1 pixel more to the right
         MOVE.W    cdtBufSize(A6),D1
         SUB.W     D0,D0                         ; clears the X bit
-DrText.rightLong:
-        MOVE.L    (A0),D0
+DrText.ACROSS2:
+        MOVE.L    (A0),D0                       ; the next long word
         ROXR.L    #1,D0                         ; the X bit moves a pixel from one long word to the next
         OR.L      D0,(A0)+
-        DBF       D1,DrText.rightLong           ; one cycle more than the size: a long word of the empty rows
-        DBF       D2,DrText.right               ; D2 + 1 times
+        DBF       D1,DrText.ACROSS2             ; one cycle more than the size: a long word of the empty rows
+        DBF       D2,DrText.ACROSS1             ; D2 + 1 times
         MOVEA.L   cdtShadowBuf(A6),A2
 DrText.DOWN1:
         MOVEA.L   cdtShadowEnd(A6),A1
         MOVEA.L   A1,A0
         MOVE.W    cdtSrcBits+rowBytes(A6),D2
         SUBA.W    D2,A0                         ; A0 = one row higher
-DrText.downLong:
-        MOVE.L    -(A0),D0
+DrText.DOWN2:
+        MOVE.L    -(A0),D0                      ; from the last row up
         OR.L      D0,-(A1)
         CMPA.L    A2,A0
-        BGT.S     DrText.downLong               ; until the source is the first row
+        BGT.S     DrText.DOWN2                  ; until the source is the first row
         DBF       D3,DrText.DOWN1               ; D3 + 1 times
         ; Remove the characters from the thick text. Only the outline and the shadow stay. The
         ; characters are 1 pixel to the right and 1 row down, thus the outline has 1 pixel at each
@@ -1259,11 +1260,11 @@ DrText.downLong:
         MOVEA.L   A2,A1
         ADDA.W    D2,A1                         ; row 2
         SUB.W     D0,D0                         ; clears the X bit
-DrText.remove:
+DrText.xor:
         MOVE.L    (A0)+,D0
         ROXR.L    #1,D0
         EOR.L     D0,(A1)+
-        DBF       D1,DrText.remove
+        DBF       D1,DrText.xor
         MOVE.L    A2,cdtSrcBits(A6)             ; the shadow buffer is the source now
         ADDQ.W    #4,cdtSrcBits+bounds+bottom(A6) ; with its 4 rows
         ADDQ.W    #4,dtxTextRect+bottom(A6)
@@ -1288,7 +1289,7 @@ DrText.shadowRect:
         MOVE.L    4(SP),(SP)                    ; the outline is its own mask
 DrText.toPort:
         BRA.S     DrText.common
-DrText.characters:
+DrText.NOSHAD:
         PEA       cdtSrcPix(A6)
         MOVE.L    cdtMaskPtr(A6),-(SP)          ; the mask, or 0
 DrText.common:
@@ -1306,19 +1307,19 @@ DrText.common:
         ; The end of a part. cdtRemain counted down for each character. Characters after the right
         ; side of the clip area are still in cdtCount: take them away too.
         ; If the text was not in parts, cdtRemain started with 0, and the result is negative.
-DrText.exit:
+DrText.GOHOME:
         MOVEA.L   dtxSaveSP(A6),SP              ; releases the buffers
         MOVE.W    cdtRemain(A6),D0
         SUB.W     cdtCount(A6),D0
         MOVE.W    D0,cdtRemain(A6)
-        BGT.W     DrText.nextPart               ; more characters: the next part
+        BGT.W     DrText.secondHalf             ; more characters: the next part
         BSET      #hiliteBit,HiliteMode         ; the highlight color is for one drawing only
         TST.W     cdtOffset(A6)                 ; the condition codes stay until the BEQ
         MOVEM.L   (SP)+,D0-D7/A1-A4
         UNLK      A6
-        BEQ.S     DrText.popArgs
+        BEQ.S     DrText.skipAlign
         ADDQ.W    #2,SP                         ; the 2 bytes from the start
-DrText.popArgs:
+DrText.skipAlign:
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDA.W    #$E,SP                        ; remove the arguments
         JMP       (A0)

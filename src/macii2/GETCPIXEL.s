@@ -4,7 +4,7 @@
 ;
 ; The start of InitCursor.s also tells about this file.
 ;
-; FAULTS. ReadPortPixel has a fault.
+; FAULTS. SHARE_GETCPIXEL has a fault.
 
 ;---------------------------------------------------------------------------------------------------
 ; GETCPIXEL                                                                                 $01DBD2
@@ -23,16 +23,16 @@
 ; Map:   GETCPIXEL
 ;---------------------------------------------------------------------------------------------------
 GETCPIXEL:
-        MOVE.L    8(SP),-(SP)                   ; the point again. ReadPortPixel removes it
+        MOVE.L    8(SP),-(SP)                   ; the point again. SHARE_GETCPIXEL removes it
         MOVEQ     #1,D2                         ; get a color
-        BSR.S     ReadPortPixel
+        BSR.S     SHARE_GETCPIXEL
         RTD       #8                            ; remove the arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; GetPixel                                                                                  $01DBDE
 ;
 ; Tells if a pixel of the current port is black. On a screen with colors, each pixel value that is
-; not 0 is black. It continues in ReadPortPixel.
+; not 0 is black. It continues in SHARE_GETCPIXEL.
 ;
 ; FUNCTION GetPixel(h, v: INTEGER): BOOLEAN
 ;
@@ -47,7 +47,7 @@ GetPixel:
         MOVEQ     #0,D2                         ; get a Boolean
 
 ;---------------------------------------------------------------------------------------------------
-; ReadPortPixel                                                                             $01DBE0
+; SHARE_GETCPIXEL                                                                           $01DBE0
 ;
 ; Reads one pixel of the current port for GetPixel and GETCPIXEL. On the screen, it finds the device
 ; that has the point, and reads from the PixMap of that device. The cursor is hidden for that time.
@@ -66,10 +66,10 @@ GetPixel:
 ;        D2.W  0 = GetPixel, 1 = GETCPIXEL
 ; Out:   the result or the color. The routine removes the point
 ; Uses:  D0, D1, A0, A1
-; Name:  ours (SHARE of Apple)
+; Name:  Apple, QDUtil.a:1391 (SHARE)
 ; Apple: QuickDraw/QDUtil.a:1391-1524
 ;---------------------------------------------------------------------------------------------------
-ReadPortPixel:
+SHARE_GETCPIXEL:
         LINK.W    A6,#0
         MOVEM.L   D4-D5/A2-A3,-(SP)
         MOVE.L    TheGDevice,-(SP)
@@ -88,59 +88,59 @@ ReadPortPixel:
         MOVEA.L   (A2),A2
         MOVE.L    (A0),D1
         CMP.L     (A2),D1                       ; a port on the screen has the baseAddr of the main screen
-        BNE.S     ReadPortPixel.readPixel       ; not on the screen
+        BNE.S     SHARE_GETCPIXEL.NOTSCRN       ; not on the screen
         ; Find the active device that has the point.
         MOVEA.L   DeviceList,A3
-ReadPortPixel.nextDevice:
+SHARE_GETCPIXEL.DONXT:
         MOVEA.L   (A3),A2
         TST.W     gdFlags(A2)
-        BPL.S     ReadPortPixel.notHere         ; not active
+        BPL.S     SHARE_GETCPIXEL.NXTDEV        ; not active
         LEA       gdRect(A2),A1
         CMP.W     (A1)+,D4
-        BLE.S     ReadPortPixel.notHere         ; the fault: also the first row
+        BLE.S     SHARE_GETCPIXEL.NXTDEV        ; the fault: also the first row
         CMP.W     (A1)+,D5
-        BLE.S     ReadPortPixel.notHere         ; the fault: also the first column
+        BLE.S     SHARE_GETCPIXEL.NXTDEV        ; the fault: also the first column
         CMP.W     (A1)+,D4
-        BGE.S     ReadPortPixel.notHere         ; below the last row
+        BGE.S     SHARE_GETCPIXEL.NXTDEV        ; below the last row
         CMP.W     (A1)+,D5
-        BLT.S     ReadPortPixel.found           ; it is in this device
-ReadPortPixel.notHere:
+        BLT.S     SHARE_GETCPIXEL.GOTDEV        ; it is in this device
+SHARE_GETCPIXEL.NXTDEV:
         MOVE.L    gdNextGD(A2),D0
         MOVEA.L   D0,A3
-        BNE.S     ReadPortPixel.nextDevice
-        BRA.S     ReadPortPixel.done            ; no device: no result
-ReadPortPixel.found:
+        BNE.S     SHARE_GETCPIXEL.DONXT
+        BRA.S     SHARE_GETCPIXEL.done          ; no device: no result
+SHARE_GETCPIXEL.GOTDEV:
         MOVE.L    A3,TheGDevice                 ; for _Index2Color
         LEA       gdRect(A2),A1
         SUB.W     (A1)+,D4                      ; relative to this screen
         SUB.W     (A1)+,D5
         MOVEA.L   gdPMap(A2),A0
         MOVEA.L   (A0),A0
-ReadPortPixel.readPixel:
-        MOVE.W    rowBytes(A0),D1
+SHARE_GETCPIXEL.NOTSCRN:
+        MOVE.W    rowBytes(A0),D1               ; here directly if the map is not the screen
         ANDI.W    #$1FFF,D1                     ; without the flag bits
         MULU.W    D4,D1
         MOVEA.L   (A0),A1
         ADDA.L    D1,A1
         MOVEQ     #1,D1                         ; a BitMap has 1 bit for each pixel
         TST.W     rowBytes(A0)
-        BPL.S     ReadPortPixel.haveDepth       ; a BitMap
+        BPL.S     SHARE_GETCPIXEL.OLDMAP        ; a BitMap
         MOVE.W    pixelSize(A0),D1
-ReadPortPixel.haveDepth:
+SHARE_GETCPIXEL.OLDMAP:
         MULU.W    D1,D5                         ; bit offset in the row
         BFEXTU    (A1){D5:D1},D0
         TST.W     D2
-        BEQ.S     ReadPortPixel.boolean         ; GetPixel
+        BEQ.S     SHARE_GETCPIXEL.NOCOLOR       ; GetPixel
         MOVE.L    D0,-(SP)
         MOVE.L    gpxColor(A6),-(SP)
         JSR       ([$16D0.W,ZA0,ZA0.W])         ; _Index2Color
-        BRA.S     ReadPortPixel.done
-ReadPortPixel.boolean:
-        TST.W     D0
+        BRA.S     SHARE_GETCPIXEL.done
+SHARE_GETCPIXEL.NOCOLOR:
+        TST.W     D0                            ; the result of GetPixel
         SNE       D0
         NEG.W     D0                            ; -1 becomes 1, the TRUE of Pascal
         MOVE.B    D0,gpxResult(A6)
-ReadPortPixel.done:
+SHARE_GETCPIXEL.done:
         MOVE.L    (SP)+,TheGDevice
         MOVEM.L   (SP)+,D4-D5/A2-A3
         UNLK      A6

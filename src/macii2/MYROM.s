@@ -8,11 +8,11 @@
 ; RESET. The 68020 reads SP from address 0 and PC from address 4. After a reset, the hardware shows
 ; the ROM at address 0. Thus the 68020 gets the first 2 longs of this file. The first long is the
 ; checksum of the ROM, not an address. StartTest1 loads SP again before it uses it. The other long
-; is $4080002A, the address of ROMResetEntry in the space of the ROM. The RAM comes to address 0
+; is $4080002A, the address of ResetEntry in the space of the ROM. The RAM comes to address 0
 ; when StartTest1 clears the bit vOverlay of VIA1.
 ;
-; JUMPS. ROMResetEntry, StBoot and BadDiskEntry do the same: they go to StartBoot, and the Macintosh
-; starts. StartBoot goes to the power-on tests in MEMTEST.s. EjectEntry and Critical do not start
+; JUMPS. ResetEntry, StBoot and BadDisk do the same: they go to StartBoot, and the Macintosh
+; starts. StartBoot goes to the power-on tests in MEMTEST.s. Eject_MYROM and Critical do not start
 ; the Macintosh. They are entries to GOOFYDOEJECT and to CritErr. INITSLOTS also uses Critical.
 ;
 ; DATA. InitDispatcher finds the packed trap table with DISPOFF. The Resource Manager finds the map
@@ -21,7 +21,7 @@
 ;
 ; The ROM has 4 chips, one for each byte of the 32-bit data bus. ROMByteSums has a sum for each
 ; chip. Only RomTest uses these sums, a test of the Test Manager that shows which chip is defective.
-; ROMForeignOS has 3 offsets for a different operating system: InitDispatcher, the trap dispatcher
+; ForeignOS has 3 offsets for a different operating system: InitDispatcher, the trap dispatcher
 ; and BadTrap. No code of this ROM uses this table.
 ;
 ; THE START. The last part of this file, from StartInit1, and the 24 files from JmpTblInit.s to
@@ -109,15 +109,15 @@ BASEOFROM:
 MYROM:
 MYFIRSTPROC:
         DC.L      $9779D2C4                     ; the sum of all 16-bit words from $000004 to the end. A reset loads it into SP
-        DC.L      ROMResetEntry                 ; a reset loads this into PC
+        DC.L      ResetEntry                    ; a reset loads this into PC
         DC.B      1                             ; the number of the machine type
         DC.B      $78                           ; the version of the ROM. AppleTalk examines it to know if TimeDBRA exists (StartInit.a:1167)
 
 ;---------------------------------------------------------------------------------------------------
 ; StBoot                                                                                    $00000A
 ;
-; The entry to boot the machine again, at a constant address in the ROM header. StBoot, BadDiskEntry
-; and ROMResetEntry are equal jumps in the ROM header. Each jump starts the full boot.
+; The entry to boot the machine again, at a constant address in the ROM header. StBoot, BadDisk
+; and ResetEntry are equal jumps in the ROM header. Each jump starts the full boot.
 ;
 ; Out:   does not return
 ; Uses:  all
@@ -128,25 +128,25 @@ StBoot:
         JMP       StartBoot(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; BadDiskEntry                                                                              $00000E
+; BadDisk                                                                                   $00000E
 ;
 ; The entry to boot again after a bad startup disk. In this ROM it does the same as StBoot. It does
 ; not eject the disk, although the comment in the 1994 source tells this.
 ;
 ; Out:   does not return
 ; Uses:  all
-; Name:  ours (Apple: BadDisk, StartInit.a:1176)
+; Name:  Apple, StartInit.a:1176
 ; Apple: OS/StartMgr/StartInit.a:1176
 ;---------------------------------------------------------------------------------------------------
-BadDiskEntry:
+BadDisk:
         JMP       StartBoot(PC)
         DC.W      0                             ; the release number of the ROM: none
         DC.W      0                             ; flags for patches in later ROMs
-        DC.L      ROMForeignOS-MYFIRSTPROC      ; the offset of the table for other operating systems
+        DC.L      ForeignOS-MYFIRSTPROC         ; the offset of the table for other operating systems
         DC.L      $00027658                     ; the offset of the map of the ROM resources
 
 ;---------------------------------------------------------------------------------------------------
-; EjectEntry                                                                                $00001E
+; Eject_MYROM                                                                               $00001E
 ;
 ; The header entry to DoEject. With it, code in RAM can eject a disk at an address that is the same
 ; in each ROM.
@@ -155,10 +155,10 @@ BadDiskEntry:
 ;        D2.W  who calls: 1 = the eject key or button, 2 = the Disk Switch hook
 ; Out:   none
 ; Uses:  D0, A0, and what the routine in EjectNotify changes
-; Name:  ours (Apple: Eject, StartInit.a:1182)
+; Name:  Apple, StartInit.a:1182 (Eject)
 ; Apple: OS/StartMgr/StartInit.a:1182
 ;---------------------------------------------------------------------------------------------------
-EjectEntry:
+Eject_MYROM:
         JMP       GOOFYDOEJECT(PC)
 DISPOFF:
         DC.L      $00026EE2                     ; the offset of the packed trap table
@@ -176,7 +176,7 @@ DISPOFF:
 ;---------------------------------------------------------------------------------------------------
 Critical:
         JMP       CritErr(PC)
-ROMResetEntry:
+ResetEntry:
         ; The first instruction after a reset. The long at $000004 points to it.
         JMP       StartBoot(PC)
         DC.B      0                             ; the location of this code: 0 = in ROM
@@ -188,7 +188,7 @@ ROMByteSums:
         DC.L      $00544C37                     ; the bytes at address 1, 5, 9 and so on
         DC.L      $004BB7DF                     ; the bytes at address 2, 6, 10 and so on
         DC.L      $0054DC33                     ; the bytes at address 3, 7, 11 and so on
-ROMForeignOS:
+ForeignOS:
         ; Entries for an operating system that is not the Macintosh system. Each long is an offset
         ; from the start of the ROM (Apple: ForeignOS, StartInit.a:1204).
         DC.L      InitDispatcher-MYFIRSTPROC    ; makes the trap tables

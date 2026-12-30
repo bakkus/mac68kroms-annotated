@@ -45,11 +45,11 @@ INITCOLORSTUFF:
         JSR       ([$F8C.W,ZA0,ZA0.W])          ; _BackColor
         MOVE.L    #$8000,chExtra(A2)            ; chExtra = 0, pnLocHFrac = 1/2
         TST.L     grafVars(A2)
-        BNE.S     INITCOLORSTUFF.haveVars       ; the port already has the record
+        BNE.S     INITCOLORSTUFF.skipNew        ; the port already has the record
         MOVEQ     #grafVarRec,D0                ; the new record is all 0: no palette color
         JSR       RNEWHANDLE(PC)
         MOVE.L    A0,grafVars(A2)
-INITCOLORSTUFF.haveVars:
+INITCOLORSTUFF.skipNew:
         MOVEA.L   ([grafVars.W,A2,ZA0.W]),A0
         CLR.L     (A0)+                         ; rgbOpColor = black
         CLR.W     (A0)+

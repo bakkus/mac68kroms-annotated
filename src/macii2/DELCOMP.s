@@ -23,17 +23,17 @@ DELCOMP:
         LEA       gdCompProc(A1),A1             ; A1 = where the handle of the element is
         MOVE.L    (A1),D2                       ; D2 = the element
 DELCOMP.next:
-        BEQ.S     DELCOMP.exit                  ; end of the list
+        BEQ.S     DELCOMP.DCompDone             ; end of the list
         MOVEA.L   D2,A0
         MOVEA.L   (A0),A0
         CMP.L     compProc(A0),D1
-        BEQ.S     DELCOMP.remove
+        BEQ.S     DELCOMP.RmvComp
         LEA       (A0),A1
         MOVE.L    nxtComp(A0),D2
         BRA.S     DELCOMP.next
-DELCOMP.remove:
+DELCOMP.RmvComp:
         MOVE.L    nxtComp(A0),(A1)              ; the element before it points to the next one
         MOVEA.L   D2,A0
         _DisposHandle
-DELCOMP.exit:
+DELCOMP.DCompDone:
         RTD       #4

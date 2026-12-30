@@ -34,7 +34,7 @@ centerRect:
 ;        A1.L  the first coordinate of the rectangle to move
 ; Out:   none
 ; Uses:  D0, D1
-; Name:  ours
+; Name:  ours, @TranslateEdge in StartSearch.a:1262 (the same calculation inside a different routine)
 ;---------------------------------------------------------------------------------------------------
 CenterRectSide:
         MOVE.W    bottom-top(A0),D0

@@ -24,7 +24,7 @@
 SectScan:
         CLR.W     D2                            ; D2 = state of A: not in the region
         CLR.W     D3                            ; D3 = state of B: not in the region
-        BRA.S     MergeScans
+        BRA.S     SHARE_SectScan
 
 ;---------------------------------------------------------------------------------------------------
 ; DiffScan
@@ -38,7 +38,7 @@ SectScan:
 ;---------------------------------------------------------------------------------------------------
 DiffScan:
         CLR.W     D2                            ; A: not in the region
-        BRA.S     NotBScan
+        BRA.S     UNION2
 
 ;---------------------------------------------------------------------------------------------------
 ; UnionScan
@@ -52,10 +52,9 @@ DiffScan:
 ;---------------------------------------------------------------------------------------------------
 UnionScan:
         MOVEQ     #-1,D2                        ; A inverted
-NotBScan:
-        ; In QuickDraw 1984 this is UNION2 (RgnOp.a:319).
+UNION2:
         MOVEQ     #-1,D3                        ; B inverted
-MergeScans:
+SHARE_SectScan:
         MOVE.W    (A0)+,D0                      ; next h of A
         MOVE.W    (A1)+,D1                      ; next h of B
 UnionScan.NEXT:
@@ -65,7 +64,7 @@ UnionScan.NEXT:
         ; A and B change at the same h. The result changes only if the two states are equal: (0,0)
         ; becomes (1,1), or the reverse.
         CMPI.W    #$7FFF,D0
-        BEQ.S     UnionScan.end                 ; the two rows are at their end
+        BEQ.S     UnionScan.DONE                ; the two rows are at their end
         CMP.W     D3,D2
         BNE.S     UnionScan.SKIP0
         MOVE.W    D0,(A2)+
@@ -93,6 +92,6 @@ UnionScan.SKIP2:
         MOVE.W    (A1)+,D1                      ; the next point of B
         NOT.W     D3
         BRA.S     UnionScan.NEXT
-UnionScan.end:
+UnionScan.DONE:
         MOVE.W    #$7FFF,(A2)+                  ; end mark
         RTS

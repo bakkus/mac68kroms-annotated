@@ -17,7 +17,7 @@
 ; lock. CCDATA has none.
 ;
 ; The expanded image and the mask get 256 bytes each: 16 rows of 16 pixels with 8 bits. Thus this
-; ROM has no cursor for a screen with more than 8 bits. CoreShowCursor expands a cursor without
+; ROM has no cursor for a screen with more than 8 bits. ShowCursor_CRSRCORE expands a cursor without
 ; color, and each cursor on a screen with 1 or 2 bits.
 ;
 ; In:    A5.L  the pointer to the QuickDraw globals is at (A5). Only the first call uses it
@@ -36,10 +36,10 @@ ALLOCCRSR:
         MOVE.B    #1,CrsrBusy                   ; CrsrVBLTask must not touch the cursor
         MOVE.L    CrsrPtr,D0
         CMP.L     MinusOne,D0
-        BNE.S     ALLOCCRSR.devices             ; not the first call
+        BNE.S     ALLOCCRSR.MAINOK              ; not the first call
         ; The first call: make the cursor record.
         MOVEQ     #CCSAVEREC,D1
-        BSR.W     NewCrsrHandle
+        BSR.W     GETLOWHANDLE
         MOVE.L    A0,CrsrPtr
         MOVEA.L   (A0),A4                       ; A4 = the cursor record
         MOVEQ     #pmRec,D0                     ; the PixMap stays locked, thus put it low in the heap
@@ -55,7 +55,7 @@ ALLOCCRSR:
         ; The buffer for the saved bits. The largest area is 16 rows of 5 longs = 320 bytes. The
         ; reason for 624 bytes is not known.
         MOVE.L    #$270,D1
-        BSR.W     NewCrsrHandle
+        BSR.W     GETLOWHANDLE
         MOVE.L    A0,CCSAVE(A4)
         MOVE.W    #oldCrsrPat-$10000,(A4)       ; a cursor without color
         CLR.W     CCDEPTH(A4)                   ; not expanded
@@ -67,45 +67,45 @@ ALLOCCRSR.copyArrow:
         MOVE.L    (A0)+,(A1)+
         DBF       D0,ALLOCCRSR.copyArrow
         ; For each active screen: make the buffers if necessary, and expand a color cursor.
-ALLOCCRSR.devices:
+ALLOCCRSR.MAINOK:
         MOVEA.L   CrsrPtr,A4
         MOVEA.L   (A4),A4                       ; A4 = the cursor record
         MOVE.L    DeviceList,D4                 ; D4 = the handle to the device
         MOVEA.L   D4,A6
-ALLOCCRSR.nextDevice:
+ALLOCCRSR.NXTDEVICE:
         MOVEA.L   (A6),A6                       ; A6 = the device record, a locked block
         TST.W     gdFlags(A6)
-        BPL.W     ALLOCCRSR.link                ; not active
+        BPL.W     ALLOCCRSR.CHKNEXT             ; not active
         TST.W     gdCCDepth(A6)
-        BNE.S     ALLOCCRSR.depth               ; it has an expanded cursor, thus also its buffers
+        BNE.S     ALLOCCRSR.DOEXPAND            ; it has an expanded cursor, thus also its buffers
         MOVEA.L   gdCCXData(A6),A0
         _DisposHandle
         MOVE.L    #$100,D1                      ; 16 rows * 16 bytes
-        BSR.W     NewCrsrHandle
+        BSR.W     GETLOWHANDLE
         MOVE.L    A0,gdCCXData(A6)
         MOVEA.L   gdCCXMask(A6),A0
         _DisposHandle
-        BSR.W     NewCrsrHandle                 ; D1 still has the size
+        BSR.W     GETLOWHANDLE                  ; D1 still has the size
         MOVE.L    A0,gdCCXMask(A6)
-ALLOCCRSR.depth:
+ALLOCCRSR.DOEXPAND:
         MOVEA.L   gdPMap(A6),A0
         MOVEA.L   (A0),A0
         MOVE.W    pixelSize(A0),D3              ; D3 = the depth of the screen
         CMP.W     gdCCDepth(A6),D3
-        BEQ.W     ALLOCCRSR.link                ; the same depth: the image is good
+        BEQ.W     ALLOCCRSR.CHKNEXT             ; the same depth: the image is good
         ; D6 = the depth as a shift.
         MOVE.W    D3,D0
         MOVEQ     #0,D6
-ALLOCCRSR.shift:
+ALLOCCRSR.NXTSHFT:
         LSR.W     #1,D0
-        BCS.S     ALLOCCRSR.color               ; the bit of the depth: D6 is complete
+        BCS.S     ALLOCCRSR.GOTSHFT             ; the bit of the depth: D6 is complete
         ADDQ.W    #1,D6
-        BRA.S     ALLOCCRSR.shift
-ALLOCCRSR.color:
+        BRA.S     ALLOCCRSR.NXTSHFT
+ALLOCCRSR.GOTSHFT:
         CMPI.W    #cCrsrPat-$10000,(A4)
-        BNE.S     ALLOCCRSR.link                ; without color: CoreShowCursor expands it
+        BNE.S     ALLOCCRSR.CHKNEXT             ; without color: ShowCursor_CRSRCORE expands it
         CMPI.W    #2,D3
-        BLE.S     ALLOCCRSR.link                ; 1 or 2 bits: CoreShowCursor expands the image of 1 bit
+        BLE.S     ALLOCCRSR.CHKNEXT             ; 1 or 2 bits: ShowCursor_CRSRCORE expands the image of 1 bit
         ; PATCONVERT expands the colors of a PixPat for TheGDevice. It writes to the handle in
         ; CCXDATA.
         MOVE.L    gdCCXData(A6),CCXDATA(A4)
@@ -129,10 +129,10 @@ ALLOCCRSR.color:
         MOVE.W    D3,gdCCDepth(A6)
         ADD.W     D3,D3
         MOVE.W    D3,gdCCBytes(A6)              ; 16 pixels of n bits have 2 * n bytes
-ALLOCCRSR.link:
+ALLOCCRSR.CHKNEXT:
         MOVE.L    gdNextGD(A6),D4
         MOVEA.L   D4,A6                         ; MOVEA does not change the condition codes
-        BNE.W     ALLOCCRSR.nextDevice
+        BNE.W     ALLOCCRSR.NXTDEVICE
         ; The cursor record and low memory get the data of the screen with the cursor.
         BSR.W     GETMAINCRSR
         MOVEA.L   CrsrDevice,A1
@@ -145,26 +145,26 @@ ALLOCCRSR.link:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; NewCrsrHandle                                                                             $01B4A2
+; GETLOWHANDLE                                                                              $01B4A2
 ;
 ; Gets a locked block of zeros, as low as possible in the current heap. If there is no space, the
 ; system stops with error 25 (dsMemFullErr).
 ;
-; Name:  ours. GETLOWHANDLE in Apple's source
+; Name:  Apple, CCrsrCore.a:1125
 ; In:    D1.L  size in bytes
 ; Out:   A0.L  the handle
 ; Uses:  D0, A0
 ; Apple: QuickDraw/CCrsrCore.a:1133-1143
 ;---------------------------------------------------------------------------------------------------
-NewCrsrHandle:
+GETLOWHANDLE:
         MOVE.L    D1,D0
         _ResrvMem                               ; make space at the start of the heap
-        BNE.S     NewCrsrHandle.noMemory        ; no space
+        BNE.S     GETLOWHANDLE.MEMFULL          ; no space
         MOVE.L    D1,D0
         _NewHandleClear
         _HLock                                  ; it must not move
         RTS
-NewCrsrHandle.noMemory:
+GETLOWHANDLE.MEMFULL:
         MOVEQ     #dsMemFullErr,D0
         JSR       ([$1524.W,ZA0,ZA0.W])         ; _SysError
         _Debugger                               ; if _SysError comes back

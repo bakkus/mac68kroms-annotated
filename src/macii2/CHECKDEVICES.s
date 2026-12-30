@@ -41,13 +41,13 @@ CHECKDEVICES:
         MOVEA.L   (A0),A0                       ; the first device
         MOVE.W    gdFlags(A0),D0
         BTST      #allInit,D0
-        BNE.W     CHECKDEVICES.exit             ; the work is done
+        BNE.W     CHECKDEVICES.GoHome           ; the work is done
         CLR.L     -(SP)                         ; space for the result
         MOVE.L    #'scrn',-(SP)
         CLR.W     -(SP)                         ; ID 0
         JSR       ([$1480.W,ZA0,ZA0.W])         ; _GetResource
         MOVE.L    (SP)+,D0
-        BEQ.W     CHECKDEVICES.exit             ; no such resource, or it did not load: the screens stay as they are
+        BEQ.W     CHECKDEVICES.GoHome           ; no such resource, or it did not load: the screens stay as they are
         MOVEA.L   DeviceList,A0
         MOVEA.L   (A0),A0
         BSET      #allInit,gdFlags(A0)          ; not again, also if the resource is bad
@@ -66,16 +66,16 @@ CHECKDEVICES:
         CLR.B     spSlot(A0)                    ; from the first slot
         CLR.B     spId(A0)
         CLR.B     spExtDev(A0)
-CHECKDEVICES.nextCard:
+CHECKDEVICES.NxtDev:
         LEA       ckdSlotBlock(A6),A0
         MOVEQ     #sNextTypeSRsrc,D0
         _SlotManager
-        BEQ.S     CHECKDEVICES.card
+        BEQ.S     CHECKDEVICES.GotDev
         TST.W     D7                            ; no more cards: all screens of the resource must have one
-        BEQ.S     CHECKDEVICES.good
+        BEQ.S     CHECKDEVICES.GoodRsrc
 CHECKDEVICES.bad:
-        BRA.W     CHECKDEVICES.release
-CHECKDEVICES.card:
+        BRA.W     CHECKDEVICES.DONE
+CHECKDEVICES.GotDev:
         MOVE.W    (A4)+,D0                      ; the kind of card in the resource
         CMP.W     spDrvrHW(A0),D0               ; the same card?
         BNE.S     CHECKDEVICES.bad
@@ -93,29 +93,29 @@ CHECKDEVICES.card:
         BNE.S     CHECKDEVICES.bad
         MOVEA.L   DeviceList,A3                 ; is there a device for this driver?
         MOVE.W    spRefNum(A0),D1
-CHECKDEVICES.nextDevice:
+CHECKDEVICES.NxtGD:
         MOVEA.L   (A3),A1
         CMP.W     gdRefNum(A1),D1
-        BEQ.S     CHECKDEVICES.matches
+        BEQ.S     CHECKDEVICES.SkipData
         MOVE.L    gdNextGD(A1),D0
         MOVEA.L   D0,A3
-        BNE.S     CHECKDEVICES.nextDevice       ; MOVEA does not change the condition codes
+        BNE.S     CHECKDEVICES.NxtGD            ; MOVEA does not change the condition codes
         BRA.S     CHECKDEVICES.bad
-CHECKDEVICES.matches:
+CHECKDEVICES.SkipData:
         ADDA.W    #$12,A4                       ; go after the rectangle
         MOVE.W    (A4)+,D0                      ; number of driver calls
-        BRA.S     CHECKDEVICES.skipCalls
-CHECKDEVICES.skipCall:
+        BRA.S     CHECKDEVICES.SkipCtl
+CHECKDEVICES.SkipNxt:
         MOVE.L    (A4)+,D1                      ; code and size. Only the size counts below
         ADDA.W    D1,A4
-CHECKDEVICES.skipCalls:
-        DBF       D0,CHECKDEVICES.skipCall
+CHECKDEVICES.SkipCtl:
+        DBF       D0,CHECKDEVICES.SkipNxt
         SUBQ.W    #1,D7                         ; one screen of the resource is good
         BMI.S     CHECKDEVICES.bad              ; there are more cards than screens
-        BRA.S     CHECKDEVICES.nextCard
+        BRA.S     CHECKDEVICES.NxtDev
         ; Step 2: remove the cursor. The mouse gets the coordinates of its screen, because this
         ;         screen can get a different place.
-CHECKDEVICES.good:
+CHECKDEVICES.GoodRsrc:
         JSR       ([$F48.W,ZA0,ZA0.W])          ; _HideCursor
         MOVE.B    #1,CrsrBusy                   ; the interrupt routine does not touch the cursor
         MOVEA.L   CrsrDevice,A0
@@ -131,7 +131,7 @@ CHECKDEVICES.good:
         MOVEA.L   ckdStart(A6),A4
         MOVE.W    (A4)+,D7
         SUBQ.W    #1,D7
-CHECKDEVICES.nextScreen:
+CHECKDEVICES.DoNxt:
         LEA       ckdSlotBlock(A6),A0
         MOVE.L    #catDisplay<<16+typVideo,spCategory(A0)
         MOVE.W    #drSwApple,spDrvrSW(A0)
@@ -149,12 +149,12 @@ CHECKDEVICES.nextScreen:
 CHECKDEVICES.findDevice:
         MOVEA.L   (A3),A0
         CMP.W     gdRefNum(A0),D1
-        BEQ.S     CHECKDEVICES.found
+        BEQ.S     CHECKDEVICES.GotGD
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A3
         BNE.S     CHECKDEVICES.findDevice
         BRA.W     CHECKDEVICES.bad
-CHECKDEVICES.found:
+CHECKDEVICES.GotGD:
         MOVE.L    (A4)+,D0                      ; go after dCtlDevBase. A4 is now at the mode
         MOVEA.L   (A3),A1
         MOVE.W    gdFlags(A1),D0
@@ -165,7 +165,7 @@ CHECKDEVICES.found:
         MOVE.W    D0,gdFlags(A1)
         MOVE.W    gdFlags(A1),D0
         BTST      #mainScreen,D0                ; the screen with the menu bar
-        BEQ.S     CHECKDEVICES.init
+        BEQ.S     CHECKDEVICES.InitGD
         MOVE.L    A3,MainDevice
         MOVE.L    A3,TheGDevice
         MOVE.L    A3,SrcDevice
@@ -174,7 +174,7 @@ CHECKDEVICES.found:
         MOVEA.L   (A0),A0
         MOVE.L    pmBaseAddr(A0),D0
         MOVE.L    D0,ScrnBase
-CHECKDEVICES.init:
+CHECKDEVICES.InitGD:
         MOVE.W    D1,-(SP)                      ; the driver
         ; These 2 pushes make the long argument with the mode: the last one is its high word.
         MOVE.W    (A4)+,-(SP)
@@ -229,13 +229,13 @@ CHECKDEVICES.init:
 CHECKDEVICES.gamma:
         MOVE.W    (A4)+,D0
         CMPI.W    #-1,D0
-        BEQ.S     CHECKDEVICES.place            ; -1: none
+        BEQ.S     CHECKDEVICES.SetGRect         ; -1: none
         CLR.L     -(SP)                         ; space for the result
         MOVE.L    #'gama',-(SP)
         MOVE.W    D0,-(SP)
         JSR       ([$1480.W,ZA0,ZA0.W])         ; _GetResource
         MOVE.L    (SP)+,D0
-        BEQ.S     CHECKDEVICES.place            ; no such resource, or it did not load
+        BEQ.S     CHECKDEVICES.SetGRect         ; no such resource, or it did not load
         MOVE.L    D0,-(SP)                      ; argument for _ReleaseResource
         MOVEA.L   (SP),A0
         _HLock
@@ -253,7 +253,7 @@ CHECKDEVICES.gamma:
         _HUnlock
         JSR       ([$148C.W,ZA0,ZA0.W])         ; _ReleaseResource
         ; The place of the screen goes into the device and into its pixel map.
-CHECKDEVICES.place:
+CHECKDEVICES.SetGRect:
         MOVEA.L   (A3),A0
         MOVEA.L   gdPMap(A0),A1
         MOVEA.L   (A1),A1
@@ -265,9 +265,9 @@ CHECKDEVICES.place:
         MOVE.L    (A4),(A1)                     ; bottom and right
         MOVE.L    (A4)+,(A0)+
         MOVE.W    (A4)+,D6                      ; D6 = the number of driver calls
-        BRA.S     CHECKDEVICES.nextCall
+        BRA.S     CHECKDEVICES.ChkNxtCtl
         ; Send the driver calls that the resource has for this card.
-CHECKDEVICES.call:
+CHECKDEVICES.DoCtl:
         LEA       ckdParams(A6),A0
         LEA       4(A4),A1                      ; the data, after the code and the size
         MOVE.L    A1,csParam(A0)
@@ -279,9 +279,9 @@ CHECKDEVICES.call:
         _Control  +$200
         MOVE.W    (A4)+,D0                      ; the size
         ADDA.W    D0,A4
-CHECKDEVICES.nextCall:
-        DBF       D6,CHECKDEVICES.call
-        DBF       D7,CHECKDEVICES.nextScreen
+CHECKDEVICES.ChkNxtCtl:
+        DBF       D6,CHECKDEVICES.DoCtl
+        DBF       D7,CHECKDEVICES.DoNxt
         ; Step 4: the mouse gets global coordinates again, and the cursor comes back.
         MOVEA.L   CrsrDevice,A0
         MOVEA.L   (A0),A0
@@ -293,9 +293,9 @@ CHECKDEVICES.nextCall:
         MOVE.L    Mouse,RawMouse
         CLR.B     CrsrBusy
         JSR       ([$F4C.W,ZA0,ZA0.W])          ; _ShowCursor
-CHECKDEVICES.release:
+CHECKDEVICES.DONE:
         JSR       ([$148C.W,ZA0,ZA0.W])         ; _ReleaseResource. Its argument is on the stack
-CHECKDEVICES.exit:
+CHECKDEVICES.GoHome:
         MOVEM.L   (SP)+,D6-D7/A2-A4
         UNLK      A6
         RTS

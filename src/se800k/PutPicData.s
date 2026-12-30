@@ -23,8 +23,8 @@ PutPicData:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0
         MOVEA.L   JStdPutPic,A0                 ; MOVEA keeps the flags
-        BEQ.S     PutPicData.call               ; grafProcs is nil
+        BEQ.S     PutPicData.USESTD             ; grafProcs is nil
         MOVEA.L   D0,A0
         MOVEA.L   putPicProc(A0),A0
-PutPicData.call:
+PutPicData.USESTD:
         JMP       (A0)                          ; the routine returns to our caller

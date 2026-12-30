@@ -46,16 +46,16 @@ OPSHARE:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
         MOVEA.L   (A4),A3                       ; A3 = thePort
         TST.L     picSave(A3)
-        BNE.W     OpenPicture.exit              ; a picture is open already
+        BNE.W     OpenPicture.DONE              ; a picture is open already
         JSR       ([$1058.W,ZA0,ZA0.W])         ; _HidePen: from now on, no drawing on the screen
         TST.W     portVersion(A3)               ; bit 15 = a color port
-        BPL.S     OpenPicture.oldPort
+        BPL.S     OpenPicture.OLDGP
         MOVE.W    #npicVersion,opSaveVersion(A6)
         MOVE.L    #1000,D0                      ; is there this much memory?
         _NewHandle
-        BNE.W     OpenPicture.exit              ; no memory. The pen stays hidden: the fault
+        BNE.W     OpenPicture.DONE              ; no memory. The pen stays hidden: the fault
         _DisposHandle                           ; it was only a test
-OpenPicture.oldPort:
+OpenPicture.OLDGP:
         MOVE.L    #$8C,D0                       ; the picSave record. The code does not look for an error
         _NewHandle
         MOVEA.L   A0,A4                         ; A4 = the picSave record
@@ -116,24 +116,24 @@ OpenPicture.oldPort:
         BEQ.S     OpenPicture.putVersion        ; version 1 has no color patterns
         ; Make 3 patterns of the old kind: picFillPP, picPnPP and picBkPP.
         MOVEQ     #2,D3                         ; 3 patterns
-OpenPicture.pattern:
+OpenPicture.NXTPP:
         CLR.L     -(SP)
         JSR       ([$161C.W,ZA0,ZA0.W])         ; _NewPixPat. It can move the picSave record, but A4 does not change
         MOVEA.L   (SP)+,A0
         MOVE.L    A0,(A4)+
         MOVEA.L   (A0),A0
         CLR.W     patType(A0)                   ; an old pattern: the picture does not know a color pattern
-        DBF       D3,OpenPicture.pattern
+        DBF       D3,OpenPicture.NXTPP
         ; The first opcode of a picture tells its version.
 OpenPicture.putVersion:
         MOVEQ     #opVersion,D0
         JSR       DPUTPICOP(PC)
         MOVE.W    opSaveVersion(A6),D0
         CMPI.W    #pictVersion,D0
-        BNE.S     OpenPicture.version2
+        BNE.S     OpenPicture.NotPic
         JSR       DPutPicByte(PC)               ; version 1: one byte
-        BRA.S     OpenPicture.exit
-OpenPicture.version2:
+        BRA.S     OpenPicture.DONE
+OpenPicture.NotPic:
         MOVE.W    D0,-(SP)                      ; $02FF
         JSR       PutPicWord(PC)
         ; Version 2 has a header of 24 bytes after that: -1, the frame as 4 Fixed numbers (left,
@@ -160,7 +160,7 @@ OpenPicture.version2:
         MOVE.W    #$18,-(SP)                    ; 24 bytes
         JSR       PutPicData(PC)
         ADDA.W    #$18,SP
-OpenPicture.exit:
+OpenPicture.DONE:
         MOVEM.L   (SP)+,D3/A3-A4
         UNLK      A6
         RTD       #4

@@ -41,13 +41,13 @@ PtInRgn:
         BRA.S     PtInRgn.done
 PtInRgn.notRect:
         LEA       rgnData(A0),A0
-PtInRgn.nextRow:
+PtInRgn.NXTVERT:
         CMP.W     (A0)+,D2                      ; v of the row
         BLT.S     PtInRgn.done                  ; below the pixel: end
 PtInRgn.NEXTHOR:
         MOVE.W    (A0)+,D0                      ; h
         CMPI.W    #$7FFF,D0                     ; end mark of the row
-        BEQ.S     PtInRgn.nextRow
+        BEQ.S     PtInRgn.NXTVERT
         CMP.W     D1,D0
         BGT.S     PtInRgn.NEXTHOR               ; to the right of the pixel: ignore the point
         NOT.W     D3                            ; change the state

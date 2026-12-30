@@ -90,10 +90,10 @@ InstallNetBoot:
         LEA       InstallNetBoot.keys(PC),A1
         LEA       KeyMap,A0
         MOVEQ     #3,D0
-InstallNetBoot.compare:
-        CMPM.L    (A0)+,(A1)+
-        DBNE      D0,InstallNetBoot.compare
-        BNE.W     InstallNetBoot.install        ; different keys: install the driver
+InstallNetBoot.loop:
+        CMPM.L    (A0)+,(A1)+                   ; the next long
+        DBNE      D0,InstallNetBoot.loop
+        BNE.W     InstallNetBoot.ok             ; different keys: install the driver
         ; Command-Option-N-B: clear the permission in the parameter RAM.
         CLR.W     -(SP)
         MOVEA.W   SP,A0                         ; a fault: must be MOVEA.L. The byte goes to $FFFFxxxx and not to the stack
@@ -109,7 +109,7 @@ InstallNetBoot.keys:
         DC.L      $00080000                     ; the B key
         DC.L      $00208004                     ; the N, Command and Option keys
         DC.L      0,0                           ; no key from $40 to $7F
-InstallNetBoot.install:
+InstallNetBoot.ok:
         LEA       netBOOT(PC),A3
         MOVE.W    #nbUnit,D3
         BSR.W     DoDrvrOpen
@@ -259,11 +259,11 @@ netBOOT:
 NBOpen:
         MOVE.L    A1,-(SP)
         MOVE.L    dCtlStorage(A1),D1
-        BNE.S     NBOpen.opened                 ; the driver is open
+        BNE.S     NBOpen.Xit                    ; the driver is open
         MOVEA.L   A0,A2                         ; A2 = the parameter block
         MOVE.L    #nbVarSize,D0
         _NewPtrSysClear
-        BNE.S     NBOpen.noMemory
+        BNE.S     NBOpen.ErrXit
         MOVE.L    A0,D1
         MOVEA.L   (SP),A1
         MOVE.L    A0,dCtlStorage(A1)
@@ -273,11 +273,11 @@ NBOpen:
         MOVE.L    D0,-(SP)
         JSR       netBOOTDoOpen(PC)
         ADDQ.L    #8,SP
-NBOpen.opened:
+NBOpen.Xit:
         MOVEQ     #0,D0
         ADDQ.L    #4,SP                         ; remove the DCE
         RTS
-NBOpen.noMemory:
+NBOpen.ErrXit:
         MOVEA.L   (SP)+,A1
         MOVE.L    dCtlStorage(A1),D1            ; always 0 here: the code came from a DCE without variables
         BEQ.S     NBOpen.error
@@ -355,7 +355,7 @@ NBAnRTS:
 ;---------------------------------------------------------------------------------------------------
 NBControl:
         MOVE.W    #offLinErr,D0
-        BRA.S     NBGoHome
+        BRA.S     GoHome_NetBoot
 
 ;---------------------------------------------------------------------------------------------------
 ; NBRead                                                                                    $01DAD0
@@ -376,12 +376,12 @@ NBControl:
 ;---------------------------------------------------------------------------------------------------
 NBRead:
         BTST      #3,KeyMap+7                   ; the Control key
-        BEQ.W     NBRead.go
+        BEQ.W     NBRead.NBDontSkip
         MOVE.W    #offLinErr,D0
-        BRA.W     NBGoHome
-NBRead.go:
+        BRA.W     GoHome_NetBoot
+NBRead.NBDontSkip:
         MOVE.L    dCtlStorage(A1),D1
-        BEQ.S     NBGoHome                      ; the driver has no variables. D0 is 0 from GoDriver: the read ends with no error
+        BEQ.S     GoHome_NetBoot                ; the driver has no variables. D0 is 0 from GoDriver: the read ends with no error
         MOVEM.L   A0-A1,-(SP)
         MOVEA.L   SysZone,A1
         MOVE.L    A1,TheZone                    ; all memory comes from the system heap
@@ -395,7 +395,7 @@ NBRead.go:
         MOVEA.L   SysZone,A0
         MOVE.L    (SP)+,gzProc(A0)
         MOVEM.L   (SP)+,A0-A1
-NBGoHome:
+GoHome_NetBoot:
         MOVE.W    D0,ioResult(A0)
         MOVEA.L   JIODone,A3
         JMP       (A3)
@@ -594,7 +594,7 @@ FindNOpenDriver.slots:
         JSR       find_BPTentry(PC)
         MOVE.W    D0,D7
         LEA       $14(SP),SP
-        BNE.S     FindNOpenDriver.exit
+        BNE.S     FindNOpenDriver.error_exit
         MOVEQ     #$24,D0                       ; the size of a SlotDevParam
         MOVE.L    D0,-(SP)
         PEA       nbfPB(A6)
@@ -614,7 +614,7 @@ FindNOpenDriver.slots:
         BRA.S     FindNOpenDriver.opened
 FindNOpenDriver.noSlots:
         MOVEQ     #-$A,D7                       ; dProtocolNotFound of Apple
-        BRA.S     FindNOpenDriver.exit
+        BRA.S     FindNOpenDriver.error_exit
 FindNOpenDriver.opened:
         TST.W     D7
         BNE.S     FindNOpenDriver.failed
@@ -622,14 +622,14 @@ FindNOpenDriver.opened:
         BNE.S     FindNOpenDriver.good
 FindNOpenDriver.failed:
         TST.W     D7
-        BNE.S     FindNOpenDriver.exit
+        BNE.S     FindNOpenDriver.error_exit
         MOVEQ     #openErr,D7                   ; no error, but also no reference number
-        BRA.S     FindNOpenDriver.exit
+        BRA.S     FindNOpenDriver.error_exit
 FindNOpenDriver.good:
         MOVEA.L   nbfPram(A6),A0
         MOVE.B    bvProtocol(A0),nbProto(A3)
         MOVE.W    nbfPB+ioRefNum(A6),nbProtoRefNum(A3)
-FindNOpenDriver.exit:
+FindNOpenDriver.error_exit:
         TST.L     nbfPram(A6)
         BEQ.S     FindNOpenDriver.result
         MOVE.L    nbfPram(A6),-(SP)
@@ -996,26 +996,26 @@ AddMyDrive:
         LINK.W    A6,#-ioQElSize                ; space for a parameter block that the code does not use
         LEA       DrvQHdr,A0
         MOVEQ     #nbDrive,D0
-AddMyDrive.tryNumber:
+AddMyDrive.CheckDrvNum:
         MOVEA.L   qHead(A0),A1
-AddMyDrive.checkDrive:
+AddMyDrive.CheckDrv:
         CMP.W     dQDrive(A1),D0
-        BEQ.S     AddMyDrive.taken
+        BEQ.S     AddMyDrive.NextDrvNum
         CMPA.L    qTail(A0),A1
-        BEQ.S     AddMyDrive.free               ; no drive has this number
+        BEQ.S     AddMyDrive.GotDrvNum          ; no drive has this number
         MOVEA.L   (A1),A1
-        BRA.S     AddMyDrive.checkDrive
-AddMyDrive.taken:
+        BRA.S     AddMyDrive.CheckDrv
+AddMyDrive.NextDrvNum:
         ADDQ.W    #1,D0
-        BRA.S     AddMyDrive.tryNumber
-AddMyDrive.free:
+        BRA.S     AddMyDrive.CheckDrvNum
+AddMyDrive.GotDrvNum:
         MOVE.W    D0,nbaResult(A6)
         MOVEQ     #nbDrvSize,D0
         _NewPtrSys
-        BEQ.S     AddMyDrive.fill
+        BEQ.S     AddMyDrive.GotDQE
         MOVE.W    D0,nbaResult(A6)              ; the error
-        BRA.S     AddMyDrive.exit
-AddMyDrive.fill:
+        BRA.S     AddMyDrive.FinishUp
+AddMyDrive.GotDQE:
         MOVE.L    #$80000,(A0)+                 ; the flags before the element: the byte 8 = the disk does not come out
         MOVE.W    #1,qType(A0)                  ; 1 = dQDrvSz2 has the high word of the size
         MOVE.W    #nbFSID,dQFSID(A0)
@@ -1026,7 +1026,7 @@ AddMyDrive.fill:
         SWAP      D0
         MOVE.W    nbaDrvrRef(A6),D0
         _AddDrive
-AddMyDrive.exit:
+AddMyDrive.FinishUp:
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDA.W    #$A,SP                        ; remove the arguments
@@ -1047,13 +1047,13 @@ AddMyDrive.exit:
 pdbzero:
         MOVEA.L   4(SP),A0
         MOVE.L    8(SP),D0
-        BLE.S     pdbzero.exit                  ; 0 bytes
+        BLE.S     pdbzero.theend                ; 0 bytes
         SUBQ.L    #1,D0
         MOVEQ     #0,D1
 pdbzero.clear:
         MOVE.B    D1,(A0)+
         DBF       D0,pdbzero.clear
-pdbzero.exit:
+pdbzero.theend:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1082,21 +1082,21 @@ pdbzero.exit:
 myExtFSFilter:
         MOVEM.L   D1-D2/A0-A4,-(SP)
         CMPI.B    #$F,ioTrap+1(A0)              ; $A00F = _MountVol
-        BNE.W     myExtFSFilter.exit
+        BNE.W     myExtFSFilter.Leave
         MOVE.W    ioDrvNum(A0),D0               ; this replaces extFSErr
         CMPI.W    #nbDrive,D0
-        BNE.W     myExtFSFilter.exit
+        BNE.W     myExtFSFilter.Leave
         ; Find the drive in the drive queue.
         LEA       DrvQHdr,A2
         MOVEA.L   qHead(A2),A1
-myExtFSFilter.checkDrive:
+myExtFSFilter.CheckDrv:
         CMP.W     dQDrive(A1),D0
-        BEQ.S     myExtFSFilter.found
+        BEQ.S     myExtFSFilter.GotDrvNum
         CMPA.L    qTail(A2),A1
         BEQ.W     myExtFSFilter.error           ; there is no such drive
         MOVEA.L   (A1),A1
-        BRA.S     myExtFSFilter.checkDrive
-myExtFSFilter.found:
+        BRA.S     myExtFSFilter.CheckDrv
+myExtFSFilter.GotDrvNum:
         CMPI.W    #nbFSID,dQFSID(A1)
         BNE.W     myExtFSFilter.error           ; not the drive of .netBOOT
         MOVE.L    nbDrvStorage(A1),D0
@@ -1115,14 +1115,14 @@ myExtFSFilter.found:
         MOVE.W    #nbMountSysVol,csCode(A0)
         MOVE.W    nbProtoRefNum(A2),ioRefNum(A0)
         _Control
-        BEQ.S     myExtFSFilter.mounted         ; good
+        BEQ.S     myExtFSFilter.Good            ; good
         ADDA.W    #ioQElSize,SP
         MOVEA.L   SysZone,A0
         MOVE.L    (SP)+,gzProc(A0)
-        BRA.W     myExtFSFilter.exit            ; D0 = the error
+        BRA.W     myExtFSFilter.Leave           ; D0 = the error
         ; Make the new volume the default volume. The first working directory record gets its root
         ; folder.
-myExtFSFilter.mounted:
+myExtFSFilter.Good:
         MOVEA.L   atReturnVCB(A0),A1
         MOVE.L    A1,DefVCBPtr
         MOVEA.L   WDCBsPtr,A3
@@ -1146,10 +1146,10 @@ myExtFSFilter.mounted:
         MOVEA.L   SysZone,A0
         MOVE.L    (SP)+,gzProc(A0)
         MOVEQ     #0,D0
-        BRA.S     myExtFSFilter.exit
+        BRA.S     myExtFSFilter.Leave
 myExtFSFilter.error:
         MOVEQ     #-1,D0
-myExtFSFilter.exit:
+myExtFSFilter.Leave:
         MOVEM.L   (SP)+,D1-D2/A0-A4
         RTS
 
@@ -1189,11 +1189,11 @@ myGrowZone:
         MOVEA.L   BufPtr,A1
         SUBA.W    #8*1024,A1
         CMPA.L    A1,A0
-        BLS.S     myGrowZone.setEnd             ; there is space for all of it
+        BLS.S     myGrowZone.WithinLimit        ; there is space for all of it
         MOVE.L    A1,D1                         ; only up to the limit
         SUB.L     A2,D1
         MOVEA.L   A1,A0
-myGrowZone.setEnd:
+myGrowZone.WithinLimit:
         _SetApplBase
         MOVEA.L   SysZone,A1
         MOVE.L    A1,TheZone
@@ -1250,11 +1250,11 @@ mySetA5:
 myGetIcn:
         MOVE.L    4(SP),D0
         LSL.W     #7,D0                         ; 128 bytes for each icon
-        LEA       myGetIcn.icons(PC),A0
+        LEA       myGetIcn.myIcons(PC),A0
         ADD.L     A0,D0
         RTS
         ; Icon 0: a compact Macintosh with an empty screen.
-myGetIcn.icons:
+myGetIcn.myIcons:
         DC.L      $0FFFFFE0                     ; ....#######################.....
         DC.L      $18000030                     ; ...##.....................##....
         DC.L      $10000010                     ; ...#.......................#....

@@ -32,7 +32,7 @@
 ; ICONS. The resource ID of an icon is 256 + the icon byte. DrawTheItem looks for a 'cicn' first,
 ; which has its own colors. If it does not get one, it draws an 'ICON' in the color of the text.
 ;
-; THE COLORS. MDEFSetColors selects 2 colors for a part of an item, from the color table of the
+; THE COLORS. SetColors selects 2 colors for a part of an item, from the color table of the
 ; menus. It uses the first of these entries that the table has:
 ;
 ;     entry of       color of the part                       background
@@ -66,7 +66,7 @@
 ; then close the submenu. A draw message clears the flag.
 ;
 ; FAULTS. _MDEF_0_, InvertItem, DrawMenu, BlitUpScrollIndic, DrawTheItem, BitClearItem,
-; BlitHierArrow, MDEFGetItem and DoCalcMsg have faults.
+; BlitHierArrow, GetItemRecord_MDEF and DoCalcMsg have faults.
 
         ; The header of a heap block: $C0 = the tag, $0A3C = the length with this header. The long
         ; after it is the relative handle.
@@ -94,28 +94,28 @@
 ; Map:   _MDEF_0_
 ;---------------------------------------------------------------------------------------------------
 _MDEF_0_:
-        BRA.S     _MDEF_0_.start
+        BRA.S     _MDEF_0_.StartMDEF
         DC.W      0                             ; flags
         DC.B      'MDEF'                        ; the type of this resource
         DC.W      0                             ; its ID
         DC.W      6                             ; version 6
-_MDEF_0_.start:
+_MDEF_0_.StartMDEF:
         LINK.W    A6,#-mdfMenuRect
         MOVEM.L   D3-D7/A2-A4,-(SP)
         MOVEA.L   MMENUHANDLE(A6),A3            ; A3 = the menu, a handle, for all routines below
         MOVEA.L   A3,A0
         _HLock
         CLR.W     -mdfInvert(A6)                ; no highlight
-        LEA       _MDEF_0_.handlers(PC),A0
+        LEA       _MDEF_0_.GoMdefProc(PC),A0
         MOVE.W    MMESSAGE(A6),D0
         CMPI.W    #2,D0
-        BHI.S     _MDEF_0_.done                 ; more than 2: no such message
+        BHI.S     _MDEF_0_.InvalidMsg           ; more than 2: no such message
         CMPI.W    #0,D0
-        BCS.S     _MDEF_0_.done                 ; less than 0: the branch never occurs, because the compare above has no sign
+        BCS.S     _MDEF_0_.InvalidMsg           ; less than 0: the branch never occurs, because the compare above has no sign
         ADD.W     D0,D0
-        ADDA.W    _MDEF_0_.handlers(PC,D0.W),A0 ; the offset is relative to the table
+        ADDA.W    _MDEF_0_.GoMdefProc(PC,D0.W),A0 ; the offset is relative to the table
         JSR       (A0)
-_MDEF_0_.done:
+_MDEF_0_.InvalidMsg:
         MOVEA.L   A3,A0
         _HUnlock
         MOVEM.L   (SP)+,D3-D7/A2-A4
@@ -123,10 +123,10 @@ _MDEF_0_.done:
         MOVEA.L   (SP)+,A0
         ADDA.W    #$12,SP                       ; remove the 18 bytes of arguments
         JMP       (A0)
-_MDEF_0_.handlers:
-        DC.W   DoDrawMsg-_MDEF_0_.handlers      ; 0: draw the items
-        DC.W      DoChooseMsg-_MDEF_0_.handlers ; 1: find the item at the mouse, scroll
-        DC.W      DoCalcMsg-_MDEF_0_.handlers   ; 2: calculate the size
+_MDEF_0_.GoMdefProc:
+        DC.W   DoDrawMsg-_MDEF_0_.GoMdefProc    ; 0: draw the items
+        DC.W      DoChooseMsg-_MDEF_0_.GoMdefProc ; 1: find the item at the mouse, scroll
+        DC.W      DoCalcMsg-_MDEF_0_.GoMdefProc ; 2: calculate the size
 
 ;---------------------------------------------------------------------------------------------------
 ; DoChooseMsg                                                                               $031B74
@@ -161,7 +161,7 @@ _MDEF_0_.handlers:
 ;        edge
 ;---------------------------------------------------------------------------------------------------
 DoChooseMsg:
-        BSR.W     MDEFGetSizes
+        BSR.W     GetSizes_MDEF
         MOVEA.L   MWHICHITEM(A6),A4
         MOVE.W    (A4),D3                       ; D3 = the old item
         CLR.W     (A4)                          ; no new item yet
@@ -170,31 +170,31 @@ DoChooseMsg:
         MOVE.L    bottom(A2),-mdfMenuRect+bottom(A6)
         MOVE.W    TopMenuItem,D4                ; D4 = the top of item 1
         MOVE.L    MPOINT(A6),D5
-        BEQ.W     DoChooseMsg.compare           ; no position: no item
+        BEQ.W     DoChooseMsg.NOITEMSEL         ; no position: no item
         ; If items are below or above the rectangle, there is an arrow in the last or first line.
         ; This line is not part of the area for the items.
         MOVE.W    AtMenuBottom,D0
         CMP.W     bottom(A2),D0
-        BLE.S     DoChooseMsg.top               ; no arrow at the bottom
+        BLE.S     DoChooseMsg.NoScroll          ; no arrow at the bottom
         MOVE.W    MFHeight(A6),D0
         SUB.W     D0,bottom(A2)
-DoChooseMsg.top:
+DoChooseMsg.NoScroll:
         MOVE.W    TopMenuItem,D0
         CMP.W     (A2),D0
-        BGE.S     DoChooseMsg.where             ; no arrow at the top
+        BGE.S     DoChooseMsg.NoScroll2         ; no arrow at the top
         MOVE.W    MFHeight(A6),D0
         ADD.W     D0,(A2)
-DoChooseMsg.where:
+DoChooseMsg.NoScroll2:
         CLR.W     -(SP)                         ; space for the result
         MOVE.L    D5,-(SP)
         MOVE.L    A2,-(SP)
         _PtInRect
         TST.B     (SP)+
-        BNE.W     DoChooseMsg.inside
+        BNE.W     DoChooseMsg.DoChoose
         CMP.W     left(A2),D5
-        BLT.W     DoChooseMsg.compare           ; at the left of the menu
+        BLT.W     DoChooseMsg.NOITEMSEL         ; at the left of the menu
         CMP.W     right(A2),D5
-        BGT.W     DoChooseMsg.compare           ; at the right of the menu
+        BGT.W     DoChooseMsg.NOITEMSEL         ; at the right of the menu
         ; The mouse is above or below. D7 = the distance of the scroll, positive = down.
         MOVE.W    MFHeight(A6),D7
         SWAP      D5                            ; vertical
@@ -203,7 +203,7 @@ DoChooseMsg.where:
         ; The mouse is above, and the items must go down. D4 = the new top of item 1.
         ADD.W     D7,D4
         CMP.W     (A2),D4
-        BGT.W     DoChooseMsg.compare           ; item 1 shows already
+        BGT.W     DoChooseMsg.NOITEMSEL         ; item 1 shows already
         MOVE.W    AtMenuBottom,D0
         CMP.W     bottom(A2),D0
         BGT.S     DoChooseMsg.scroll            ; the arrow at the bottom is there already
@@ -217,32 +217,32 @@ DoChooseMsg.scroll:
         MOVEA.L   MBSaveLoc,A0
         MOVEA.L   (A0),A0
         TST.W     mbUglyScroll(A0)
-        BNE.S     DoChooseMsg.move              ; the second call: a submenu is closed now
+        BNE.S     DoChooseMsg.OkToScroll        ; the second call: a submenu is closed now
         MOVE.W    #1,mbUglyScroll(A0)
-        BRA.S     DoChooseMsg.noItem            ; do not scroll at this call
+        BRA.S     DoChooseMsg.DoneScroll        ; do not scroll at this call
         ; Move the pixels. D6 = the region that is empty after this. The stack keeps this region and
         ; a second one, for the clip region.
-DoChooseMsg.move:
+DoChooseMsg.OkToScroll:
         MOVE.W    D4,TopMenuItem
         CLR.L     -(SP)
         _NewRgn
         MOVE.L    (SP),D6
         CLR.L     -(SP)
         _NewRgn
-        BSR.W     MDEFSaveColors
-        ; The background color is for the empty area. MDEFSetColors takes D4 as an item number, but
+        BSR.W     SaveCurrentColors_MDEF
+        ; The background color is for the empty area. SetColors takes D4 as an item number, but
         ; here it has the top of item 1. If the menu has a color entry with this number, the empty
         ; area gets the background of that entry. This is the color of the menu, because
         ; MenuCTblSanityChk copies it into each entry of an item.
         MOVE.W    #mctRGB2,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         MOVE.L    A2,-(SP)
         CLR.W     -(SP)                         ; no horizontal movement
         MOVE.W    D7,-(SP)
         MOVE.L    D6,-(SP)
         _ScrollRect
         BSR.W     ChkScrollArrows
-        BSR.W     MDEFResetColors
+        BSR.W     ResetPreviousColors_MDEF
         ; Draw all items again, but the clip region lets only the empty area change.
         MOVE.L    (SP),-(SP)
         _GetClip
@@ -256,16 +256,16 @@ DoChooseMsg.move:
         _SetClip
         _DisposRgn
         _DisposRgn
-DoChooseMsg.noItem:
+DoChooseMsg.DoneScroll:
         CLR.W     MenuDisable+2                 ; the mouse is not on an item
-        BRA.W     DoChooseMsg.restore
+        BRA.W     DoChooseMsg.DoChooseDone
         ; Not above. If it is below, the items must go up.
 DoChooseMsg.notAbove:
         MOVE.W    bottom(A2),D0
         CMP.W     D0,D5
-        BLT.S     DoChooseMsg.compare           ; not below
+        BLT.S     DoChooseMsg.NOITEMSEL         ; not below
         CMP.W     AtMenuBottom,D0
-        BGE.S     DoChooseMsg.compare           ; the last item shows already
+        BGE.S     DoChooseMsg.NOITEMSEL         ; the last item shows already
         NEG.W     D7                            ; up
         ADD.W     D7,D4
         MOVE.W    TopMenuItem,D0
@@ -278,21 +278,21 @@ DoChooseMsg.notAbove:
         BRA.W     DoChooseMsg.scroll
         ; In the menu. Add the heights of the items until the sum is below the mouse. D2 = the
         ; bottom of item D4.
-DoChooseMsg.inside:
+DoChooseMsg.DoChoose:
         MOVE.W    D4,D2
         MOVEQ     #1,D4
-DoChooseMsg.item:
+DoChooseMsg.MSELOOP:
         MOVEA.L   (A3),A0
         MOVE.W    D4,D0
-        BSR.W     MDEFGetItem
-        BEQ.S     DoChooseMsg.compare           ; after the last item
+        BSR.W     GetItemRecord_MDEF
+        BEQ.S     DoChooseMsg.NOITEMSEL         ; after the last item
         BSR.W     GetItemHeight
         ADD.W     D0,D2
         CMP.W     MPOINT(A6),D2
-        BGT.S     DoChooseMsg.found             ; the mouse is in this item
+        BGT.S     DoChooseMsg.GOTSEL            ; the mouse is in this item
         ADDQ.W    #1,D4
-        BRA.S     DoChooseMsg.item
-DoChooseMsg.found:
+        BRA.S     DoChooseMsg.MSELOOP
+DoChooseMsg.GOTSEL:
         LEA       TempRect,A0
         MOVEA.L   MMENURECT(A6),A1
         MOVE.L    (A1)+,(A0)
@@ -305,27 +305,27 @@ DoChooseMsg.found:
         MOVE.L    TempRect,mbItemRect(A0)
         MOVE.L    TempRect+bottom,mbItemRect+bottom(A0)
         BSR.W     EnableTest
-        BEQ.S     DoChooseMsg.changed           ; not enabled: the caller gets 0
+        BEQ.S     DoChooseMsg.DoInverting       ; not enabled: the caller gets 0
         MOVE.W    D4,(A4)
-        BRA.S     DoChooseMsg.changed
-DoChooseMsg.compare:
-        CLR.W     D4
-DoChooseMsg.changed:
+        BRA.S     DoChooseMsg.DoInverting
+DoChooseMsg.NOITEMSEL:
+        CLR.W     D4                            ; no item: the result is 0
+DoChooseMsg.DoInverting:
         CMP.W     (A4),D3
-        BEQ.S     DoChooseMsg.record            ; the same item: nothing to draw
+        BEQ.S     DoChooseMsg.GetDisabledItem   ; the same item: nothing to draw
         MOVE.W    D3,D0                         ; the old item, in its usual colors
         BSR.W     InvertItem
         MOVE.W    (A4),D0
         NOT.W     -mdfInvert(A6)                ; the new item, with the highlight
         BSR.W     InvertItem
         CLR.W     -mdfInvert(A6)
-DoChooseMsg.record:
+DoChooseMsg.GetDisabledItem:
         MOVEA.L   (A3),A0
         SWAP      D4
         MOVE.W    menuID(A0),D4
         SWAP      D4                            ; high word = menu number, low word = item
         MOVE.L    D4,MenuDisable
-DoChooseMsg.restore:
+DoChooseMsg.DoChooseDone:
         MOVE.L    -mdfMenuRect(A6),(A2)
         MOVE.L    -mdfMenuRect+bottom(A6),bottom(A2)
         RTS
@@ -353,63 +353,63 @@ DoChooseMsg.restore:
 ;---------------------------------------------------------------------------------------------------
 ChkScrollArrows:
         TST.W     D7
-        BGE.S     ChkScrollArrows.first         ; down: the last item cannot come into view
+        BGE.S     ChkScrollArrows.ChkScrollDown ; down: the last item cannot come into view
         MOVE.W    D7,D0
         NEG.W     D0
         ADD.W     MFHeight(A6),D0               ; the line of the arrow
         ADD.W     bottom(A2),D0                 ; D0 = the bottom of the menu + one line, because AtMenuBottom does not have its new value
         CMP.W     AtMenuBottom,D0
-        BLT.S     ChkScrollArrows.first         ; there are more items below
+        BLT.S     ChkScrollArrows.ChkScrollDown ; there are more items below
         MOVEA.L   D6,A0
         MOVEA.L   (A0),A0
         MOVE.W    MFHeight(A6),D0
         ADD.W     D0,rgnBBox+bottom(A0)
         MOVE.L    D6,-(SP)
         _EraseRgn
-ChkScrollArrows.first:
+ChkScrollArrows.ChkScrollDown:
         MOVE.W    (A2),D0
         SUB.W     MFHeight(A6),D0               ; the line of the arrow
         SUB.W     D7,D0                         ; TopMenuItem already has the new value
         CMP.W     TopMenuItem,D0
-        BGE.S     ChkScrollArrows.exit          ; there are more items above
+        BGE.S     ChkScrollArrows.NotFirstItem  ; there are more items above
         MOVEA.L   D6,A0
         MOVEA.L   (A0),A0
         MOVE.W    MFHeight(A6),D0
         SUB.W     D0,rgnBBox(A0)
         MOVE.L    D6,-(SP)
         _EraseRgn
-ChkScrollArrows.exit:
+ChkScrollArrows.NotFirstItem:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MDEFGetSizes                                                                              $031D62
+; GetSizes_MDEF                                                                             $031D62
 ;
 ; Gets the sizes of the font of the current port, and calculates the height of an item.
 ;
 ; If the system font and the current font are Chicago, the maximum width becomes 2 less. The mark
 ; column then has 2 points less, and the space for the Command key has 4 points less.
 ;
-; Name:  ours, GetSizes in StandardMDEF.a:1002
+; Name:  Apple, StandardMDEF.a:1002 (GetSizes)
 ; In:    none
 ; Out:   MAscent(A6), MDescent(A6), MWidMax(A6), MFHeight(A6)
 ; Uses:  D0-D2, A0-A2, and what the grafProcs of the port change
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1002-1027
 ;---------------------------------------------------------------------------------------------------
-MDEFGetSizes:
+GetSizes_MDEF:
         LEA       MAscent(A6),A2
         MOVE.L    A2,-(SP)
         _GetFontInfo
         MOVE.W    (A2)+,D0                      ; ascent
         ADD.W     (A2)+,D0                      ; + descent
         TST.W     ROM85
-        BMI.S     MDEFGetSizes.last             ; a ROM of 64K does not have SysFontFam
+        BMI.S     GetSizes_MDEF.last            ; a ROM of 64K does not have SysFontFam
         TST.W     SysFontFam
-        BNE.S     MDEFGetSizes.height           ; the system font is not Chicago
-MDEFGetSizes.last:
+        BNE.S     GetSizes_MDEF.NotChicago      ; the system font is not Chicago
+GetSizes_MDEF.last:
         TST.W     CurFMInput                    ; the family of the last font that a program used
-        BNE.S     MDEFGetSizes.height           ; not Chicago
+        BNE.S     GetSizes_MDEF.NotChicago      ; not Chicago
         SUBQ.W    #2,(A2)
-MDEFGetSizes.height:
+GetSizes_MDEF.NotChicago:
         ADDQ.W    #2,A2                         ; to the leading
         ADD.W     D0,(A2)                       ; MFHeight = ascent + descent + leading
         RTS
@@ -431,11 +431,11 @@ MDEFGetSizes.height:
 GetItemHeight:
         MOVE.W    MFHeight(A6),D0
         CMPI.B    #scriptMenuCmd,itemCmd(A1)
-        BEQ.S     GetItemHeight.exit            ; no icon
+        BEQ.S     GetItemHeight.fontLarger      ; no icon
         TST.B     itemIcon(A1)
-        BEQ.S     GetItemHeight.exit            ; no icon
+        BEQ.S     GetItemHeight.fontLarger      ; no icon
         MOVEQ     #36,D0                        ; 32 for the icon, and 4 for the space
-GetItemHeight.exit:
+GetItemHeight.fontLarger:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -458,10 +458,10 @@ EnableTest:
         CMPI.W    #$1F,D4
         BGT.S     EnableTest.menu               ; no bit for this item
         BTST      D4,D0
-        BEQ.S     EnableTest.exit               ; the item is not enabled
+        BEQ.S     EnableTest.ETDONE             ; the item is not enabled
 EnableTest.menu:
         BTST      #0,D0
-EnableTest.exit:
+EnableTest.ETDONE:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -481,7 +481,7 @@ EnableTest.exit:
 ; In:    A3.L  menu handle
 ;        D0.W  item number, 0 = do nothing
 ;        TopMenuItem  top of item 1
-;        A6.L  frame of the MDEF, with MMENURECT and the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with MMENURECT and the sizes from GetSizes_MDEF
 ;        -mdfInvert(A6).W  not 0 = with the highlight
 ; Out:   none. It changes TempRect
 ; Uses:  D0-D2, A0, A1, and what ResErrProc and the grafProcs of the port change, but not D3 and D4
@@ -490,20 +490,20 @@ EnableTest.exit:
 InvertItem:
         MOVEM.L   D3-D4,-(SP)
         MOVE.W    D0,D3                         ; D3 = the item number
-        BEQ.W     InvertItem.exit               ; no item
+        BEQ.W     InvertItem.INVERTDONE         ; no item
         MOVE.W    TopMenuItem,D2                ; D2 = the top of the item
         MOVEQ     #1,D4
-InvertItem.item:
+InvertItem.IILOOP:
         MOVE.W    D4,D0
         MOVEA.L   (A3),A0
-        BSR.W     MDEFGetItem
+        BSR.W     GetItemRecord_MDEF
         BSR.S     GetItemHeight
         CMP.B     D3,D4                         ; only the low byte
-        BEQ.S     InvertItem.found
+        BEQ.S     InvertItem.GOINVERT
         ADD.W     D0,D2
         ADDQ.W    #1,D4
-        BRA.S     InvertItem.item
-InvertItem.found:
+        BRA.S     InvertItem.IILOOP
+InvertItem.GOINVERT:
         MOVE.B    1(A0),D1                      ; not in use now: see the end
         LEA       TempRect,A0
         MOVEA.L   MMENURECT(A6),A1
@@ -539,12 +539,12 @@ InvertItem.found:
         PEA       -mdfArrowRect(A6)
         _ClipRect
         ; Erase the item in the background color. For the highlight, this is the color of the text.
-        BSR.W     MDEFSaveColors
+        BSR.W     SaveCurrentColors_MDEF
         MOVE.W    #mctRGB2,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         PEA       TempRect
         _EraseRect
-        BSR.W     MDEFResetColors
+        BSR.W     ResetPreviousColors_MDEF
         ; Draw the item again.
         LEA       TempRect,A0
         MOVE.W    (A0),D3
@@ -553,7 +553,7 @@ InvertItem.found:
         MOVE.W    right(A0),D6
         MOVE.W    D4,D0
         MOVEA.L   (A3),A0
-        BSR.W     MDEFGetItem
+        BSR.W     GetItemRecord_MDEF
         MOVEA.L   A0,A2                         ; the text
         MOVEA.L   A1,A4                         ; the properties
         BSR.W     DrawTheItem
@@ -561,15 +561,15 @@ InvertItem.found:
         _SetClip
         _DisposRgn
         MOVEM.L   (SP)+,D3-D7/A2-A4
-InvertItem.exit:
+InvertItem.INVERTDONE:
         MOVEM.L   (SP)+,D3-D4
         RTS
         ; This is dead code, because no branch comes here. It made an item gray. In the ROM of the
         ; SE, a number with bit 15 set selects this work.
         CMPI.B    #'-',D1                       ; D1 = the first character
-        BEQ.S     InvertItem.exit               ; a line between items is gray already
+        BEQ.S     InvertItem.INVERTDONE         ; a line between items is gray already
         BSR.S     GrayRect
-        BRA.S     InvertItem.exit
+        BRA.S     InvertItem.INVERTDONE
 
 ;---------------------------------------------------------------------------------------------------
 ; GrayRect                                                                                  $031E88
@@ -580,7 +580,7 @@ InvertItem.exit:
 ; In:    A0.L  rectangle
 ;        A3.L  menu handle
 ;        D4.W  item number, for its background color
-;        A6.L  frame of the MDEF, with -mdfInvert and -mdfDepth, see MDEFSetColors
+;        A6.L  frame of the MDEF, with -mdfInvert and -mdfDepth, see SetColors
 ;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
@@ -594,7 +594,7 @@ GrayRect:
         MOVE.W    #patBic,-(SP)                 ; clear the points where the pattern is black
         _PenMode
         MOVE.W    #mctRGB2,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         _PaintRect
         _PenNormal
         RTS
@@ -642,7 +642,7 @@ TweakPos.exit:
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1526-1561. In 1994 the caller sets TopMenuItem
 ;---------------------------------------------------------------------------------------------------
 DoDrawMsg:
-        BSR.W     MDEFGetSizes
+        BSR.W     GetSizes_MDEF
         MOVEA.L   MMENURECT(A6),A0
         MOVE.W    top(A0),TopMenuItem           ; item 1 is at the top
         CLR.W     AtMenuBottom
@@ -666,7 +666,7 @@ DoDrawMsg:
 ; Name:  Apple, StandardMDEF.a:1567
 ; In:    A3.L  menu handle, locked
 ;        MMENURECT(A6).L  address of the menu rectangle, for the left and right sides
-;        A6.L  frame of the MDEF, with the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with the sizes from GetSizes_MDEF
 ;        TopMenuItem  top of item 1
 ; Out:   AtMenuBottom  end of the last item
 ; Uses:  D0-D2, A0, A1, and what ResErrProc and the grafProcs of the port change. It changes
@@ -685,13 +685,13 @@ DrawMenu:
         _TextMode
         ; One item. D5 and D6 = the left and right sides of the free space. A2 = the text, A4 = the
         ; properties.
-DrawMenu.item:
-        MOVEA.L   MMENURECT(A6),A0
+DrawMenu.DRAW1MLOOP:
+        MOVEA.L   MMENURECT(A6),A0              ; each item
         MOVE.L    (A0)+,D5                      ; top and left
         MOVE.L    (A0),D6                       ; bottom and right
         MOVE.W    D4,D0
         MOVEA.L   (A3),A0
-        BSR.W     MDEFGetItem
+        BSR.W     GetItemRecord_MDEF
         BEQ.S     DoneDraw                      ; after the last item
         MOVEA.L   A0,A2
         MOVEA.L   A1,A4
@@ -708,7 +708,7 @@ DrawMenu.item:
 DrawMenu.add:
         ADD.W     MFHeight(A6),D3
         ADDQ.W    #1,D4
-        BRA.S     DrawMenu.item
+        BRA.S     DrawMenu.DRAW1MLOOP
 DoneDraw:
         SUB.W     MAscent(A6),D3                ; from the baseline to the top
         MOVE.W    D3,AtMenuBottom
@@ -725,7 +725,7 @@ DoneDraw:
 ; In:    MMENURECT(A6).L  address of the menu rectangle
 ;        AtMenuBottom  the bottom of the last item
 ;        A3.L  menu handle
-;        A6.L  frame of the MDEF, with the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with the sizes from GetSizes_MDEF
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1615-1627
@@ -746,7 +746,7 @@ ChkScrollIndic:
 ; Name:  Apple, StandardMDEF.a:1637
 ; In:    A0.L  address of the menu rectangle
 ;        A3.L  menu handle
-;        A6.L  frame of the MDEF, with the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with the sizes from GetSizes_MDEF
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1637-1647
@@ -759,7 +759,7 @@ BlitDownScrollIndic:
         SUB.W     D0,-mdfArrowRect(A6)          ; the last line
         MOVE.W    left(A0),-mdfArrowRect+left(A6)
         MOVE.W    right(A0),-mdfArrowRect+right(A6)
-        LEA       MenuDownArrow(PC),A4
+        LEA       DownArrow_MDEF0(PC),A4
         BRA.S     DoTheBlit
 
 ;---------------------------------------------------------------------------------------------------
@@ -774,7 +774,7 @@ BlitDownScrollIndic:
 ; Name:  Apple, StandardMDEF.a:1649
 ; In:    A0.L  address of the menu rectangle
 ;        A3.L  menu handle
-;        A6.L  frame of the MDEF, with the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with the sizes from GetSizes_MDEF
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1649-1681
@@ -787,12 +787,12 @@ BlitUpScrollIndic:
         ADD.W     D0,-mdfArrowRect+bottom(A6)   ; the first line
         MOVE.W    left(A0),-mdfArrowRect+left(A6)
         MOVE.W    right(A0),-mdfArrowRect+right(A6)
-        LEA       MenuUpArrow(PC),A4
+        LEA       UpArrow_MDEF0(PC),A4
 DoTheBlit:
-        BSR.W     MDEFSaveColors
-        MOVE.W    #-1,D4                        ; no item has this number: MDEFSetColors takes the colors of the menu
+        BSR.W     SaveCurrentColors_MDEF
+        MOVE.W    #-1,D4                        ; no item has this number: SetColors takes the colors of the menu
         MOVE.W    #mctRGB2,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         PEA       -mdfArrowRect(A6)
         _EraseRect
         ; Make a block with a BitMap record for the arrow. The code does not examine if there is
@@ -827,7 +827,7 @@ DoTheBlit:
         _RecoverHandle                          ; the handle from the address
         _DisposHandle
         MOVEM.L   (SP)+,D4/A3-A4
-        BSR.W     MDEFResetColors
+        BSR.W     ResetPreviousColors_MDEF
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -854,7 +854,7 @@ DoTheBlit:
 ;        A2.L  the text of the item
 ;        A3.L  menu handle, locked
 ;        A4.L  the 4 property bytes of the item
-;        A6.L  frame of the MDEF, with -mdfInvert, MMENURECT and the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with -mdfInvert, MMENURECT and the sizes from GetSizes_MDEF
 ; Out:   D3.W  the baseline of the item. With an icon, this is lower by one half of D7
 ;        D7.W  the rows more that an item with an icon has. Without an icon, D7 does not change
 ; Uses:  D0-D3, D5-D7, A0-A2, and what ResErrProc and the grafProcs of the port change. It changes
@@ -862,42 +862,42 @@ DoTheBlit:
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1854-2319
 ;---------------------------------------------------------------------------------------------------
 DrawTheItem:
-        BSR.W     MDEFSaveColors
+        BSR.W     SaveCurrentColors_MDEF
         CMPI.B    #'-',1(A2)
         BEQ.W     DrawDash                      ; a line between items
         CMPI.B    #scriptMenuCmd,itemCmd(A4)
-        BEQ.S     DrawTheItem.mark              ; no icon
+        BEQ.S     DrawTheItem.DrawMark          ; no icon
         MOVE.B    itemIcon(A4),D0
-        BEQ.S     DrawTheItem.mark              ; no icon
+        BEQ.S     DrawTheItem.DrawMark          ; no icon
         MOVEQ     #$24,D0                       ; the height of an item with an icon
         SUB.W     MFHeight(A6),D0
         MOVE.W    D0,D7                         ; D7 = the difference
         LSR.W     #1,D0
         ADD.W     D0,D3                         ; the text is in the middle, if MFHeight is not more than 36
         ; The mark. Its column is there also if the item has no mark.
-DrawTheItem.mark:
+DrawTheItem.DrawMark:
         MOVE.W    MWidMax(A6),D0
         BSR.W     TweakPos
         CMPI.B    #hMenuCmd,itemCmd(A4)
-        BEQ.S     DrawTheItem.icon              ; the mark byte is the number of the submenu
+        BEQ.S     DrawTheItem.CHKDRAWICON       ; the mark byte is the number of the submenu
         TST.B     itemMark(A4)
-        BEQ.S     DrawTheItem.icon              ; no mark
+        BEQ.S     DrawTheItem.CHKDRAWICON       ; no mark
         MOVE.W    D2,-(SP)
         MOVE.W    D3,-(SP)
         _MoveTo
         MOVE.W    #mctRGB1,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         CLR.W     D0
         MOVE.B    itemMark(A4),D0
         MOVE.W    D0,-(SP)
         _DrawChar
         ; Draw the icon, resource 'cicn' or 'ICON' with the ID 256 + the icon byte, in a square of
         ; 32 points.
-DrawTheItem.icon:
+DrawTheItem.CHKDRAWICON:
         CMPI.B    #scriptMenuCmd,itemCmd(A4)
-        BEQ.W     DrawTheItem.command           ; the icon byte is a script number
+        BEQ.W     DrawTheItem.DrawCmdChar       ; the icon byte is a script number
         TST.B     itemIcon(A4)
-        BEQ.W     DrawTheItem.command           ; no icon
+        BEQ.W     DrawTheItem.DrawCmdChar       ; no icon
         MOVEQ     #40,D0
         BSR.W     TweakPos
         LEA       TempRect,A0
@@ -921,7 +921,7 @@ DrawTheItem.icon:
         MOVE.W    D0,-(SP)
         _GetCIcon
         MOVE.L    (SP)+,-mdfIcon(A6)
-        BEQ.S     DrawTheItem.blackIcon         ; no color icon, or no memory for it
+        BEQ.S     DrawTheItem.DoPlotIcon        ; no color icon, or no memory for it
         MOVEA.L   -mdfIcon(A6),A0
         MOVEA.L   (A0),A0
         MOVE.L    iconPMap+pmBounds(A0),D0      ; top and left
@@ -960,8 +960,8 @@ DrawTheItem.plot:
 DrawTheItem.wrongSize:
         MOVE.L    -mdfIcon(A6),-(SP)
         _DisposCIcon
-        BRA.S     DrawTheItem.command
-DrawTheItem.blackIcon:
+        BRA.S     DrawTheItem.DrawCmdChar
+DrawTheItem.DoPlotIcon:
         CLR.L     -(SP)                         ; space for the handle
         MOVE.L    #'ICON',-(SP)
         MOVE.W    #$100,D0
@@ -969,16 +969,16 @@ DrawTheItem.blackIcon:
         MOVE.W    D0,-(SP)
         _GetResource                            ; the handle stays on the stack for _PlotIcon
         MOVE.W    #mctRGB2,-mdfColorPart(A6)    ; the color of the text
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         _PlotIcon
         ; The command key: at the right, or at the left for text from right to left.
-DrawTheItem.command:
+DrawTheItem.DrawCmdChar:
         TST.B     itemCmd(A4)
-        BEQ.S     DrawTheItem.text              ; no command key
+        BEQ.S     DrawTheItem.DRAWITEXT         ; no command key
         CMPI.B    #scriptMenuCmd,itemCmd(A4)
-        BEQ.S     DrawTheItem.text              ; not a key
+        BEQ.S     DrawTheItem.DRAWITEXT         ; not a key
         MOVE.W    #mctRGB3,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         MOVE.W    MWidMax(A6),D0
         ADD.W     D0,D0                         ; space for two characters
         SUB.W     D0,D6
@@ -993,21 +993,21 @@ DrawTheItem.drawkey:
         MOVE.W    D3,-(SP)                      ; vertical position
         _MoveTo
         CMPI.B    #hMenuCmd,itemCmd(A4)
-        BNE.S     DrawTheItem.key
+        BNE.S     DrawTheItem.DoCmdKey
         BSR.W     BlitHierArrow                 ; the arrow of a submenu
-        BRA.S     DrawTheItem.text
-DrawTheItem.key:
+        BRA.S     DrawTheItem.DRAWITEXT
+DrawTheItem.DoCmdKey:
         MOVE.B    TESysJust+1,D1
         EXT.W     D1
-        BNE.S     DrawTheItem.keyFirst          ; not 0: the key comes before the symbol
+        BNE.S     DrawTheItem.JustifiedCmd      ; not 0: the key comes before the symbol
         MOVE.W    #commandMark,-(SP)            ; the Command symbol
         _DrawChar
         CLR.W     D0
         MOVE.B    itemCmd(A4),D0                ; the key
         MOVE.W    D0,-(SP)
         _DrawChar
-        BRA.S     DrawTheItem.text
-DrawTheItem.keyFirst:
+        BRA.S     DrawTheItem.DRAWITEXT
+DrawTheItem.JustifiedCmd:
         CLR.W     D0
         MOVE.B    itemCmd(A4),D0
         MOVE.W    D0,-(SP)
@@ -1015,9 +1015,9 @@ DrawTheItem.keyFirst:
         MOVE.W    #commandMark,-(SP)
         _DrawChar
         ; The text, in the style of the item.
-DrawTheItem.text:
+DrawTheItem.DRAWITEXT:
         MOVE.W    #mctRGB2,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         CLR.W     D0
         MOVE.B    itemStyle(A4),D0
         MOVE.W    D0,-(SP)
@@ -1028,14 +1028,14 @@ DrawTheItem.text:
 DrawTheItem.where:
         MOVE.B    TESysJust+1,D1
         EXT.W     D1
-        BNE.S     DrawTheItem.textbox           ; not left: _TextBox must align the text
+        BNE.S     DrawTheItem.DrawIntl          ; not left: _TextBox must align the text
         MOVE.W    D5,-(SP)
         MOVE.W    D3,-(SP)
         _MoveTo
         MOVE.L    A2,-(SP)
         _DrawString
         BRA.S     DrawTheItem.plain
-DrawTheItem.textbox:
+DrawTheItem.DrawIntl:
         LEA       TempRect,A0
         SUBQ.W    #1,D5                         ; Apple: "textBox indents by one" (StandardMDEF.a:2249)
         MOVE.W    D3,(A0)
@@ -1062,7 +1062,7 @@ DrawTheItem.plain:
         BNE.S     DoneDrawItem                  ; enabled
         BSR.S     BitClearItem
 DoneDrawItem:
-        BSR.W     MDEFResetColors
+        BSR.W     ResetPreviousColors_MDEF
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1080,7 +1080,7 @@ DoneDrawItem:
 ;        D7.W  the rows more of an item with an icon
 ;        A3.L  menu handle
 ;        A4.L  the 4 property bytes of the item
-;        A6.L  frame of the MDEF, with MMENURECT and the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with MMENURECT and the sizes from GetSizes_MDEF
 ; Out:   none. It changes TempRect
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:2328-2355
@@ -1137,17 +1137,17 @@ SetScriptFont:
         MOVE.L    #-$7BFBFFF4,-(SP)             ; GetScript: 4 bytes of arguments, a result of 4 bytes, selector smGetScript
         _ScriptUtil
         MOVE.L    (SP)+,D0
-        BLT.S     SetScriptFont.exit            ; an error
+        BLT.S     SetScriptFont.verbErr         ; an error
         MOVE.W    D0,-(SP)
         _TextFont
-SetScriptFont.exit:
+SetScriptFont.verbErr:
         RTS
 DrawDash:
         ; DrawDash (Apple, StandardMDEF.a:1880) is the part of DrawTheItem for an item that starts
         ; with '-': a gray line in the middle of the first MFHeight rows. An item with an icon has
         ; 36 rows, and the line is there too. It goes back to DrawTheItem.
         MOVE.W    #mctRGB2,-mdfColorPart(A6)
-        BSR.W     MDEFSetColors
+        BSR.W     SetColors
         MOVEA.L   (A5),A0
         PEA       gray(A0)
         _PenPat
@@ -1174,7 +1174,7 @@ DrawDash:
 ;
 ; Name:  Apple, StandardMDEF.a:1784
 ; In:    the pen of the port, at the baseline
-;        A6.L  frame of the MDEF, with the sizes from MDEFGetSizes
+;        A6.L  frame of the MDEF, with the sizes from GetSizes_MDEF
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:1784-1799
@@ -1222,7 +1222,7 @@ BlitHierArrow:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MDEFGetItem                                                                               $03231A
+; GetItemRecord_MDEF                                                                        $03231A
 ;
 ; Finds an item in the data of a menu. After the menu title, each item has its text and then 4
 ; bytes: icon, command key, mark and style. A text with the length 0 ends the list. The Menu Manager
@@ -1232,7 +1232,7 @@ BlitHierArrow:
 ; more than 255, and the next MOVE.B keeps the high byte of D1. Thus the step from the next item is
 ; 256 bytes too long.
 ;
-; Name:  ours, GETITEMRECORD in StandardMDEF.a:2404
+; Name:  Apple, StandardMDEF.a:2404 (GetItemRecord)
 ; In:    A0.L  menu record
 ;        D0.W  item number
 ; Out:   A0.L  text of the item, or 0 = no such item
@@ -1242,29 +1242,29 @@ BlitHierArrow:
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:2404-2461. That version also keeps the
 ;        address of the last item that it found
 ;---------------------------------------------------------------------------------------------------
-MDEFGetItem:
+GetItemRecord_MDEF:
         TST.W     D0
-        BLE.S     MDEFGetItem.none              ; 0 and negative numbers are not items
+        BLE.S     GetItemRecord_MDEF.NOITEM     ; 0 and negative numbers are not items
         MOVEQ     #0,D1
         LEA       menuData(A0),A1
         MOVE.B    (A1)+,D1                      ; the length of the title
         ADDA.W    D1,A1                         ; A1 = the first item
-MDEFGetItem.next:
+GetItemRecord_MDEF.GETILOOP:
         SUBQ.W    #1,D0
-        BEQ.S     MDEFGetItem.found             ; this is the item
+        BEQ.S     GetItemRecord_MDEF.GOTITEM    ; this is the item
         MOVE.B    (A1)+,D1
-        BEQ.S     MDEFGetItem.none              ; the end of the list
+        BEQ.S     GetItemRecord_MDEF.NOITEM     ; the end of the list
         ADDQ.W    #4,D1                         ; the text and 4 bytes
         ADDA.W    D1,A1
-        BRA.S     MDEFGetItem.next
-MDEFGetItem.none:
+        BRA.S     GetItemRecord_MDEF.GETILOOP
+GetItemRecord_MDEF.NOITEM:
         SUBA.L    A0,A0
         MOVEA.L   A0,A1
         MOVE.L    A0,D0                         ; sets the Z flag
         RTS
-MDEFGetItem.found:
+GetItemRecord_MDEF.GOTITEM:
         TST.B     (A1)
-        BEQ.S     MDEFGetItem.none              ; the end of the list
+        BEQ.S     GetItemRecord_MDEF.NOITEM     ; the end of the list
         MOVEA.L   A1,A0                         ; the text
         MOVE.B    (A1)+,D1
         ADDA.W    D1,A1                         ; the properties. ADDA does not change the Z flag: it is clear from the length
@@ -1302,7 +1302,7 @@ DoCalcMsg:
         _SetPort
         CLR.W     -(SP)                         ; the system font
         _TextFont
-        BSR.W     MDEFGetSizes
+        BSR.W     GetSizes_MDEF
         MOVEA.L   WMgrPort,A0
         MOVE.W    portRect+bottom(A0),D5        ; the height of the screen
         TST.W     ROM85
@@ -1317,15 +1317,15 @@ DoCalcMsg.limit:
         MOVEQ     #0,D6
         MOVEQ     #1,D0
         MOVEA.L   (A3),A0
-        BSR.S     MDEFGetItem
-        BEQ.W     DoCalcMsg.store               ; no items: the size is 0
+        BSR.S     GetItemRecord_MDEF
+        BEQ.W     DoCalcMsg.DoCalcDone1         ; no items: the size is 0
         MOVEA.L   A0,A4                         ; A4 = the text of the item
-DoCalcMsg.item:
+DoCalcMsg.CMLOOP:
         MOVEQ     #0,D7                         ; D7 = the width of this item
         MOVEA.L   (A3),A0
         MOVEQ     #0,D0
         MOVE.B    (A4),D0
-        BEQ.W     DoCalcMsg.end                 ; the end of the list
+        BEQ.W     DoCalcMsg.DoCalcDone          ; the end of the list
         LEA       1(A4,D0.W),A1                 ; its properties
         BSR.W     GetItemHeight
         CMPI.B    #scriptMenuCmd,itemCmd(A1)
@@ -1377,16 +1377,16 @@ DoCalcMsg.usualFont:
 DoCalcMsg.add:
         ADD.W     (SP)+,D7
         CMP.W     D7,D6
-        BGE.S     DoCalcMsg.nextsize            ; not the widest item
+        BGE.S     DoCalcMsg.CALCNEXT            ; not the widest item
         MOVE.W    D7,D6
-DoCalcMsg.nextsize:
+DoCalcMsg.CALCNEXT:
         MOVEQ     #0,D0
         MOVE.B    (A4),D0
         LEA       5(A4,D0.W),A4                 ; the length byte, the text and 4 property bytes
-        BRA.W     DoCalcMsg.item
-DoCalcMsg.end:
+        BRA.W     DoCalcMsg.CMLOOP
+DoCalcMsg.DoCalcDone:
         ADDQ.W    #4,D6                         ; space at the right
-DoCalcMsg.store:
+DoCalcMsg.DoCalcDone1:
         MOVEA.L   (A3),A0
         MOVE.W    D6,menuWidth(A0)
         SWAP      D6                            ; the height
@@ -1397,19 +1397,19 @@ DoCalcMsg.store:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MDEFSaveColors                                                                            $032432
+; SaveCurrentColors_MDEF                                                                    $032432
 ;
 ; Keeps the 2 colors of the current port in the frame, and finds how many bits a pixel of its screen
 ; has. The MBDF has 2 routines for this.
 ;
-; Name:  ours, SaveCurrentColors in StandardMDEF.a:3087
+; Name:  Apple, StandardMDEF.a:3087 (SaveCurrentColors)
 ; In:    A6.L  frame of the MDEF
 ; Out:   -mdfSaveFore(A6), -mdfSaveBack(A6)  the colors, 6 bytes each
 ;        -mdfDepth(A6).W  bits for each pixel
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:3087-3112
 ;---------------------------------------------------------------------------------------------------
-MDEFSaveColors:
+SaveCurrentColors_MDEF:
         PEA       -mdfSaveFore(A6)
         PEA       -mdfSaveBack(A6)
         _GetBackColor
@@ -1429,17 +1429,17 @@ MDEFSaveColors:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MDEFResetColors                                                                           $032460
+; ResetPreviousColors_MDEF                                                                  $032460
 ;
-; Puts the 2 colors of the port back to those that MDEFSaveColors kept.
+; Puts the 2 colors of the port back to those that SaveCurrentColors_MDEF kept.
 ;
-; Name:  ours, ResetPreviousColors in StandardMDEF.a:3122
+; Name:  Apple, StandardMDEF.a:3122 (ResetPreviousColors)
 ; In:    -mdfSaveFore(A6), -mdfSaveBack(A6)  the colors
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:3122-3143
 ;---------------------------------------------------------------------------------------------------
-MDEFResetColors:
+ResetPreviousColors_MDEF:
         PEA       -mdfSaveFore(A6)
         PEA       -mdfSaveBack(A6)
         _RGBBackColor
@@ -1447,7 +1447,7 @@ MDEFResetColors:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MDEFSetColors                                                                             $03246E
+; SetColors                                                                                 $03246E
 ;
 ; Sets the colors of the port for a part of an item. The colors come from the color table of the
 ; menus. The routine looks for the entry of the item, then for that of the menu title, and then for
@@ -1462,7 +1462,7 @@ MDEFResetColors:
 ; For an item with the highlight, all parts have the color of the text. This color and the
 ; background change places.
 ;
-; Name:  ours, SetColors in StandardMDEF.a:3154
+; Name:  Apple, StandardMDEF.a:3154
 ; In:    A3.L  menu handle
 ;        D4.W  item number. A number without an entry, such as -1, selects the colors of the menu
 ;        -mdfColorPart(A6).W  mctRGB1, mctRGB2 or mctRGB3
@@ -1473,63 +1473,63 @@ MDEFResetColors:
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:3154-3236
 ; Doc:   Inside Macintosh V-233 and V-234, the entries of the color table
 ;---------------------------------------------------------------------------------------------------
-MDEFSetColors:
+SetColors:
         CMPI.W    #2,-mdfDepth(A6)
-        BLT.S     MDEFSetColors.blackWhite      ; 1 bit for each pixel
+        BLT.S     SetColors.SetDefault          ; 1 bit for each pixel
         TST.W     -mdfInvert(A6)
-        BEQ.S     MDEFSetColors.find
+        BEQ.S     SetColors.find
         MOVE.W    #mctRGB2,-mdfColorPart(A6)    ; the background must be one color for all parts
-MDEFSetColors.find:
+SetColors.find:
         SUBQ.W    #4,SP                         ; space for the result
         MOVEA.L   (A3),A0
         MOVE.W    menuID(A0),-(SP)
         MOVE.W    D4,-(SP)
         _GetMCEntry
         MOVE.L    (SP)+,D1
-        BEQ.S     MDEFSetColors.title           ; no entry for this item
+        BEQ.S     SetColors.TryTitleEntry       ; no entry for this item
         MOVEA.L   D1,A0
         MOVE.W    -mdfColorPart(A6),D0
         PEA       0(A0,D0.W)
         PEA       mctRGB4(A0)
-        BRA.S     MDEFSetColors.set
-MDEFSetColors.title:
+        BRA.S     SetColors.DoTheSet
+SetColors.TryTitleEntry:
         SUBQ.W    #4,SP
         MOVEA.L   (A3),A0
         MOVE.W    menuID(A0),-(SP)
         CLR.W     -(SP)                         ; item 0: the title
         _GetMCEntry
         MOVE.L    (SP)+,D1
-        BEQ.S     MDEFSetColors.bar             ; no entry for this title
+        BEQ.S     SetColors.TryMenuBarEntry     ; no entry for this title
         MOVEA.L   D1,A0
         MOVE.W    #mctRGB3,D0                   ; the default for the items
         PEA       0(A0,D0.W)
         PEA       mctRGB4(A0)
-        BRA.S     MDEFSetColors.set
-MDEFSetColors.bar:
+        BRA.S     SetColors.DoTheSet
+SetColors.TryMenuBarEntry:
         SUBQ.W    #4,SP
         CLR.L     -(SP)                         ; menu 0, item 0: the entry of the menu bar
         _GetMCEntry
         MOVE.L    (SP)+,D1
-        BEQ.S     MDEFSetColors.blackWhite      ; no entry
+        BEQ.S     SetColors.SetDefault          ; no entry
         MOVEA.L   D1,A0
         MOVE.W    #mctRGB3,D0
         PEA       0(A0,D0.W)
         PEA       mctRGB2(A0)
-        BRA.S     MDEFSetColors.set
-MDEFSetColors.blackWhite:
+        BRA.S     SetColors.DoTheSet
+SetColors.SetDefault:
         PEA       RGBBlack
         PEA       RGBWhite
         ; The stack has the addresses of the foreground color and the background color.
-MDEFSetColors.set:
+SetColors.DoTheSet:
         TST.W     -mdfInvert(A6)
-        BEQ.S     MDEFSetColors.usual
+        BEQ.S     SetColors.usual
         _RGBForeColor                           ; the background color
         _RGBBackColor                           ; the foreground color
-        BRA.S     MDEFSetColors.exit
-MDEFSetColors.usual:
+        BRA.S     SetColors.SetColorsDone
+SetColors.usual:
         _RGBBackColor
         _RGBForeColor
-MDEFSetColors.exit:
+SetColors.SetColorsDone:
         RTS
 HierArrow:
         ; The arrow of an item with a submenu, 16 by 16 dots.
@@ -1549,7 +1549,7 @@ HierArrow:
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
-MenuDownArrow:
+DownArrow_MDEF0:
         ; The arrow for more items below.
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
@@ -1567,7 +1567,7 @@ MenuDownArrow:
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................
-MenuUpArrow:
+UpArrow_MDEF0:
         ; The arrow for more items above.
         DC.W      $0000                         ; ................
         DC.W      $0000                         ; ................

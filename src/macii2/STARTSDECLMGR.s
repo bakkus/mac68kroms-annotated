@@ -47,7 +47,7 @@ InitJmpTbl.fill:
         MOVEQ     #$33,D0                       ; 52 entries. The table in the ROM has 53, but the last is 0
         MOVEQ     #0,D1                         ; no effect
         LEA       SDMJUMPTABLE(PC),A1
-InitJmpTbl.next:
+InitJmpTbl.Loop:
         LEA       SDMJUMPTABLE(PC),A2           ; each offset counts from the start of the table
         MOVE.W    (A1)+,D2
         BNE.S     InitJmpTbl.store              ; there is such a call
@@ -55,7 +55,7 @@ InitJmpTbl.next:
 InitJmpTbl.store:
         ADDA.W    D2,A2
         MOVE.L    A2,(A0)+
-        DBF       D0,InitJmpTbl.next
+        DBF       D0,InitJmpTbl.Loop
         MOVEQ     #0,D0
 InitJmpTbl.done:
         MOVEM.L   (SP)+,D1-D3/A0-A3

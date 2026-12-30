@@ -56,7 +56,7 @@ BTMAINT1:
         MOVE.W    D1,D4
         ADD.W     D3,D4                         ; D4 = common index of the new record
         MOVEQ     #-1,D7                        ; nothing fits yet
-RotateLt.tryNext:
+RotateLt.RLFitLoop:
         CMP.W     D3,D4                         ; is this the position of the new record?
         BNE.S     RotateLt.oldRecord
         ADD.W     D5,D2                         ; yes: the new record goes to the left node
@@ -78,27 +78,27 @@ RotateLt.addOffset:
         BLE.S     RotateLt.leftFits             ; the left node can hold it
         SWAP      D7                            ; the left node is too full: use the position before, if it was good
         TST.W     D7
-        BGE.S     RotateLt.rotate               ; it was good: do the move
+        BGE.S     RotateLt.RLRotate             ; it was good: do the move
         MOVEQ     #-1,D0                        ; no position is good
-        BRA.W     RotateLt.exit
+        BRA.W     RotateLt.RLExit1
 RotateLt.leftFits:
         MOVE.W    D6,D0
         LSL.W     #1,D0                         ; 2 * D6 = all the data
         SUB.W     D2,D0                         ; D0 = data that stays in the right node
         CMP.W     D1,D0
-        BGT.S     RotateLt.checkSplit           ; the right node is too full
+        BGT.S     RotateLt.RLCkSplit            ; the right node is too full
         MOVE.W    D3,D7                         ; the 2 nodes fit: keep this position
-RotateLt.checkSplit:
+RotateLt.RLCkSplit:
         CMP.W     D6,D2                         ; is the left node 50 % or more?
         BLT.S     RotateLt.nextRecord           ; no: move one more record
         BEQ.S     RotateLt.usePosition          ; 50 %: this position is the best
         SWAP      D7                            ; more than 50 %: the position before comes first
 RotateLt.usePosition:
         TST.W     D7
-        BGE.S     RotateLt.rotate               ; good: do the move
+        BGE.S     RotateLt.RLRotate             ; good: do the move
         SWAP      D7                            ; not good: look at the other position
         TST.W     D7
-        BGE.S     RotateLt.rotate               ; good: do the move
+        BGE.S     RotateLt.RLRotate             ; good: do the move
 RotateLt.nextRecord:
         SWAP      D7                            ; this position becomes the position before
         MOVE.W    #-1,D7                        ; the next record: nothing fits yet
@@ -106,12 +106,12 @@ RotateLt.nextRecord:
         MOVE.W    ndNRecs(A2),D1
         ADD.W     ndNRecs(A3),D1                ; D1 = the last common index
         CMP.W     D1,D3
-        BLE.S     RotateLt.tryNext
+        BLE.S     RotateLt.RLFitLoop
         MOVEQ     #-1,D0                        ; no more records: the new record does not fit
-        BRA.S     RotateLt.exit
+        BRA.S     RotateLt.RLExit1
         ; Step 3: do the move. The low word of D7 is the common index of the last record that goes
         ;         to the left node.
-RotateLt.rotate:
+RotateLt.RLRotate:
         MOVE.W    ndNRecs(A2),D3
 RotateLt.moveNext:
         CMP.W     D3,D4                         ; is this the position of the new record?
@@ -121,7 +121,7 @@ RotateLt.moveNext:
         MOVE.W    D5,D0
         MOVE.W    ndNRecs(A1),D1                ; add it at the end of the left node
         JSR       InsertRec(PC)
-        BNE.S     RotateLt.badRotate            ; a fault: step 2 found that it fits
+        BNE.S     RotateLt.RLDeepShit           ; a fault: step 2 found that it fits
         MOVEA.L   A1,A5                         ; keep the node and the index for the caller
         MOVE.W    D1,D5
         BRA.S     RotateLt.moved
@@ -129,17 +129,17 @@ RotateLt.moveOld:
         MOVEA.L   A2,A0
         MOVEA.L   A3,A1
         BSR.W     RotRecLt                      ; the first record of the right node goes to the end of the left node
-        BNE.S     RotateLt.badRotate
+        BNE.S     RotateLt.RLDeepShit
 RotateLt.moved:
         CMP.W     D7,D3                         ; was it the last one?
-        BEQ.S     RotateLt.checkRight
+        BEQ.S     RotateLt.RLCheckRt
         ADDQ.W    #1,D3
         BRA.S     RotateLt.moveNext
         ; Step 4: the new record goes to the right node if its position is after the last record
         ;         that moved.
-RotateLt.checkRight:
+RotateLt.RLCheckRt:
         CMP.W     D7,D4
-        BLE.S     RotateLt.okLeft               ; the new record is in the left node
+        BLE.S     RotateLt.RLExit               ; the new record is in the left node
         MOVEA.L   A3,A1
         MOVEA.L   A5,A0
         MOVE.W    D5,D0
@@ -147,19 +147,19 @@ RotateLt.checkRight:
         SUB.W     D7,D1
         SUBQ.W    #1,D1                         ; D1 = index in the right node, without the records that went left
         JSR       InsertRec(PC)                 ; InsertRec gives back A1 and D1 for the caller
-        BNE.S     RotateLt.badRotate
+        BNE.S     RotateLt.RLDeepShit
         CLR.W     D0
-        BRA.S     RotateLt.exit
+        BRA.S     RotateLt.RLExit1
         ; The nodes are incomplete, thus the system must stop. After _SysError there is no RTS: the
         ; code continues with the result "no error".
-RotateLt.badRotate:
+RotateLt.RLDeepShit:
         MOVEQ     #dsBadRotate,D0
         _SysError
-RotateLt.okLeft:
+RotateLt.RLExit:
         CLR.W     D0
         MOVEA.L   A5,A1                         ; the node and the index from step 3
         MOVE.W    D5,D1
-RotateLt.exit:
+RotateLt.RLExit1:
         MOVEM.L   (SP)+,D2-D7/A2-A5
         TST.W     D0
         RTS
@@ -202,10 +202,10 @@ SplitLt:
         MOVE.L    (A0),D4                       ; D4 = number of the full node, from the path table
         MOVE.W    btcRefNum(A4),D0
         JSR       AllocNode(PC)
-        BNE.S     SplitLt.exit
+        BNE.S     SplitLt.SLExit1
         MOVE.L    D1,D3                         ; D3 = number of the new node
         MOVE.L    A2,D0                         ; is there a left node?
-        BEQ.S     SplitLt.initNew
+        BEQ.S     SplitLt.SLInit
         ; The left node points forward to the new node. Its buffer is dirty and goes back to the
         ; cache. A bug: if InitNode gives an error after this, the left node points to a node that
         ;        InitNode did not clear.
@@ -213,11 +213,11 @@ SplitLt:
         MOVEQ     #kRBdirty,D1
         MOVEA.L   A2,A0
         JSR       RelNode(PC)
-        BNE.S     SplitLt.exit
-SplitLt.initNew:
+        BNE.S     SplitLt.SLExit1
+SplitLt.SLInit:
         MOVE.L    D3,D1
         JSR       InitNode(PC)                  ; get a buffer with an empty node
-        BNE.S     SplitLt.exit
+        BNE.S     SplitLt.SLExit1
         ; The new node gets the type of the full node. It comes between the left node and the full
         ; node in the chain of links.
         MOVEA.L   A0,A2                         ; A2 = the new node, the left node from here on
@@ -230,21 +230,21 @@ SplitLt.initNew:
         SUB.W     btcLevel(A4),D0
         MOVE.B    D0,ndNHeight(A2)
         CMPI.B    #ndLeafNode,ndType(A2)
-        BNE.S     SplitLt.addRecord             ; not a leaf
+        BNE.S     SplitLt.SLRotate              ; not a leaf
         TST.L     ndBlink(A2)
-        BNE.S     SplitLt.addRecord             ; there is a leaf before it
+        BNE.S     SplitLt.SLRotate              ; there is a leaf before it
         MOVE.L    D3,btcFNode(A4)               ; the new node is the first leaf of the tree
-SplitLt.addRecord:
+SplitLt.SLRotate:
         MOVEA.L   D7,A0
         MOVE.W    D6,D0
         MOVE.W    D5,D1
         JSR       RotateLt(PC)
-        BEQ.S     SplitLt.ok
-        BRA.S     SplitLt.exit                  ; D0 = -1, but the new node stays in the chain, without an index record
-SplitLt.ok:
+        BEQ.S     SplitLt.SLExit
+        BRA.S     SplitLt.SLExit1               ; D0 = -1, but the new node stays in the chain, without an index record
+SplitLt.SLExit:
         CLR.W     D0
         MOVE.L    D3,D2                         ; number of the new node
-SplitLt.exit:
+SplitLt.SLExit1:
         MOVEM.L   (A6)+,D3-D7/A3
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -298,16 +298,16 @@ VTREESEARCH:
         MOVEQ     #0,D1
         MOVEQ     #0,D2
         CLR.W     btcLevel(A4)
-        BRA.S     VTREESEARCH.exit
+        BRA.S     VTREESEARCH.TSExit
 VTREESEARCH.start:
         MOVEQ     #1,D6                         ; the root is level 1
         MOVE.L    btcRoot(A4),D3                ; D3 = the number of the node
         ; One level: get the node and find the key in it.
-VTREESEARCH.level:
+VTREESEARCH.TSLoop:
         MOVEQ     #0,D1                         ; no flags
         MOVE.L    D3,D2
         JSR       GetNode(PC)
-        BNE.S     VTREESEARCH.exit
+        BNE.S     VTREESEARCH.TSExit
         MOVEA.L   A0,A1                         ; A1 = the node
         MOVEA.L   D7,A0
         JSR       SearchNode(PC)
@@ -329,7 +329,7 @@ VTREESEARCH.level:
 VTREESEARCH.setIndex:
         MOVE.W    D2,tprRIndx(A3)
         CMP.W     btcDepth(A4),D6               ; is this level the leaf?
-        BEQ.S     VTREESEARCH.leaf
+        BEQ.S     VTREESEARCH.TSDone
         ; Not a leaf. The data of an index record is the number of the node on the next level.
         MOVE.W    D2,D1
         MOVE.L    A1,-(SP)
@@ -340,15 +340,15 @@ VTREESEARCH.setIndex:
         MOVEA.L   A1,A0
         JSR       RelNode(PC)                   ; no check for an error
         ADDQ.W    #1,D6
-        BRA.S     VTREESEARCH.level
+        BRA.S     VTREESEARCH.TSLoop
         ; The leaf: here the caller gets the position for a new record, not the index in the path
         ;           table.
-VTREESEARCH.leaf:
+VTREESEARCH.TSDone:
         MOVE.W    D6,btcLevel(A4)
         MOVE.W    D4,D1
         MOVE.W    D5,D0
         MOVE.L    D3,D2
-VTREESEARCH.exit:
+VTREESEARCH.TSExit:
         MOVEM.L   (A6)+,D3-D7/A2-A3
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -377,14 +377,14 @@ RotRecLt:
         MOVE.W    ndNRecs(A1),D1                ; index = after the last record
         JSR       InsertRec(PC)
         MOVEA.L   A3,A1                         ; a MOVEA keeps the flags of InsertRec
-        BEQ.S     RotRecLt.delete
+        BEQ.S     RotRecLt.RRLDelete
         MOVEQ     #-1,D0
-        BRA.S     RotRecLt.exit
-RotRecLt.delete:
+        BRA.S     RotRecLt.RRLExit
+RotRecLt.RRLDelete:
         CLR.W     D1                            ; index 0
         JSR       DeleteRec(PC)
         CLR.W     D0
-RotRecLt.exit:
+RotRecLt.RRLExit:
         TST.W     D0
         MOVEM.L   (SP)+,A2-A3                   ; a MOVEM does not change the flags
         RTS

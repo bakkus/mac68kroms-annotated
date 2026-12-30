@@ -54,7 +54,7 @@
 ; CONTROL CALLS. SerCtlTable has the routines for the calls 8 to 27. Call 15 gives an error. The
 ; configuration word of SerReset has the speed, the data bits, the stop bits and the parity.
 ; ToInitSCC makes the values for the chip from it, and InitSCC1 writes them, in the order of
-; SerInitData.
+; initData.
 ;
 ; THE SPEED. The clock of the chip gives the speed: the chip divides it by 32 times (constant + 2).
 ; The constant in the configuration word is for a clock of 3.6707 MHz (macClock). This driver uses
@@ -96,10 +96,10 @@ _SERD_0_:
         DC.W      3                             ; version 3. SerInstall puts the same number into the DCEs
 SerInstall:
         ; The loop takes these addresses from the stack in the opposite order: .AIn first.
-        PEA       _SERD_0_.BOut(PC)
-        PEA       _SERD_0_.BIn(PC)
-        PEA       _SERD_0_.AOut(PC)
-        PEA       _SERD_0_.AIn(PC)
+        PEA       _SERD_0_.AsyncBOut(PC)
+        PEA       _SERD_0_.AsyncBIn(PC)
+        PEA       _SERD_0_.AsyncAOut(PC)
+        PEA       _SERD_0_.AsyncAIn(PC)
         MOVEQ     #-uAIn-1,D3                   ; the reference number of .AIn
 _SERD_0_.next:
         MOVE.W    D3,D0
@@ -114,27 +114,27 @@ _SERD_0_.next:
         CMPI.W    #-9,D3
         BGE.S     _SERD_0_.next
         RTS
-_SERD_0_.AIn:
+_SERD_0_.AsyncAIn:
         DC.W      1<<14+1<<11+1<<10+1<<8        ; locked, does status, control and read calls
         DC.W      0,0,0                         ; no periodic call, no events, no menu
-        DC.W      AInOpen-_SERD_0_.AIn,AInPrime-_SERD_0_.AIn,AControl-_SERD_0_.AIn,AStatus-_SERD_0_.AIn,SerInClose-_SERD_0_.AIn
+        DC.W      AInOpen-_SERD_0_.AsyncAIn,AInPrime-_SERD_0_.AsyncAIn,AControl-_SERD_0_.AsyncAIn,AStatus-_SERD_0_.AsyncAIn,AInClose-_SERD_0_.AsyncAIn
         DC.B      4,'.AIn'
         DC.B      ' '
-_SERD_0_.AOut:
+_SERD_0_.AsyncAOut:
         DC.W      1<<14+1<<11+1<<10+1<<9        ; locked, does status, control and write calls
         DC.W      0,0,0                         ; no periodic call, no events, no menu
-        DC.W      AOutOpen-_SERD_0_.AOut,AOutPrime-_SERD_0_.AOut,AControl-_SERD_0_.AOut,AStatus-_SERD_0_.AOut,AOutClose-_SERD_0_.AOut
+        DC.W      AOutOpen-_SERD_0_.AsyncAOut,AOutPrime-_SERD_0_.AsyncAOut,AControl-_SERD_0_.AsyncAOut,AStatus-_SERD_0_.AsyncAOut,AOutClose-_SERD_0_.AsyncAOut
         DC.B      5,'.AOut'
-_SERD_0_.BIn:
-        DC.W      1<<14+1<<11+1<<10+1<<8
+_SERD_0_.AsyncBIn:
+        DC.W      1<<14+1<<11+1<<10+1<<8        ; locked, does status, control and read calls
         DC.W      0,0,0                         ; no periodic call, no events, no menu
-        DC.W      BInOpen-_SERD_0_.BIn,BInPrime-_SERD_0_.BIn,BControl-_SERD_0_.BIn,BStatus-_SERD_0_.BIn,SerInClose-_SERD_0_.BIn
+        DC.W      BInOpen-_SERD_0_.AsyncBIn,BInPrime-_SERD_0_.AsyncBIn,BControl-_SERD_0_.AsyncBIn,BStatus-_SERD_0_.AsyncBIn,AInClose-_SERD_0_.AsyncBIn
         DC.B      4,'.BIn'
         DC.B      ' '
-_SERD_0_.BOut:
-        DC.W      1<<14+1<<11+1<<10+1<<9
+_SERD_0_.AsyncBOut:
+        DC.W      1<<14+1<<11+1<<10+1<<9        ; locked, does status, control and write calls
         DC.W      0,0,0                         ; no periodic call, no events, no menu
-        DC.W      BOutOpen-_SERD_0_.BOut,BOutPrime-_SERD_0_.BOut,BControl-_SERD_0_.BOut,BStatus-_SERD_0_.BOut,BOutClose-_SERD_0_.BOut
+        DC.W      BOutOpen-_SERD_0_.AsyncBOut,BOutPrime-_SERD_0_.AsyncBOut,BControl-_SERD_0_.AsyncBOut,BStatus-_SERD_0_.AsyncBOut,BOutClose-_SERD_0_.AsyncBOut
         DC.B      5,'.BOut'
 
 ;---------------------------------------------------------------------------------------------------
@@ -185,7 +185,7 @@ SerInOpened:
 ChkAConfig:
         MOVEQ     #4,D1                         ; port A is in the high 4 bits of SPConfig
         MOVEQ     #8,D2                         ; and in the high byte of the word PortAUse
-        BRA.S     SerChkConfig
+        BRA.S     ChkConfig
 
 ;---------------------------------------------------------------------------------------------------
 ; ChkBConfig                                                                                $02AC10
@@ -203,7 +203,8 @@ ChkAConfig:
 ChkBConfig:
         MOVEQ     #0,D1
         MOVEQ     #0,D2
-SerChkConfig:
+ChkConfig:
+        ; The name is in a comment of Apple (PatchSEROM.a:3511).
         ; A call through the trap table. The system file puts a routine there. It looks at the return
         ; address to see which part of the driver calls, and can replace that part
         ; (PatchIIROM.a:3824-3878).
@@ -342,7 +343,7 @@ BOutOpen.noPoll:
         MOVE.B    D2,svWReqPin(A2)
         ORI.B     #$80,svLastWR5(A2)            ; set the DTR line
         BRA.S     ToInitSCC
-SerMaskTable:
+MaskTbl:
         ; The mask for an input byte, by bits 10 and 11 of the configuration word.
         DC.B      $1F                           ; 0: 5 data bits
         DC.B      $7F                           ; 1: 7
@@ -361,11 +362,11 @@ BOutOpen.valid:
         MOVE.W    #$C00,D0
         AND.W     D4,D0
         ROL.W     #6,D0                         ; the data bits become 0 to 3
-        MOVE.B    SerMaskTable(PC,D0.W),svCharMask(A2)
+        MOVE.B    MaskTbl(PC,D0.W),svCharMask(A2)
         ; Make 8 register values. The code rotates the configuration word, and applies a mask and
         ; constant bits.
         LEA       svStopBits(A2),A3             ; the 8 values go here
-        LEA       BOutOpen.rules(PC),A4         ; a table with 3 bytes for each value
+        LEA       BOutOpen.InitDefs(PC),A4      ; a table with 3 bytes for each value
         MOVEQ     #7,D0
 BOutOpen.value:
         MOVE.B    (A4)+,D1                      ; how far to rotate
@@ -415,10 +416,10 @@ BOutOpen.6:
         MOVE.B    D0,svBaudLo(A2)
         LSR.W     #8,D0
         MOVE.B    D0,svBaudHi(A2)
-        BSR.S     SerInitSCC
+        BSR.S     InitSCC_SERD
         MOVEQ     #0,D0                         ; no error
         RTS
-BOutOpen.rules:
+BOutOpen.InitDefs:
         DC.B      4,$0F,$40                     ; register 4: stop bits and parity, clock = 16 times the speed
         DC.B      0,$00,$00                     ; register 1: the code above replaces it
         DC.B      12,$C0,$00                    ; register 3: data bits of the receiver, receiver off
@@ -427,7 +428,7 @@ BOutOpen.rules:
         DC.B      8,$03,$00                     ; register 13: speed, high 2 bits
         DC.B      12,$C0,$01                    ; register 3: receiver on
         DC.B      11,$60,$0A                    ; register 5: RTS on, transmitter on
-SerInitData:
+initData:
         ; The set-up of a channel, in this order: value, register. A register number of $FF means:
         ; the byte before it is the register, and the value is the next of the 9 bytes from
         ; svStopBits.
@@ -468,19 +469,19 @@ SerSCCAddrs:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SerInitSCC                                                                                $02AE04
+; InitSCC_SERD                                                                              $02AE04
 ;
 ; Sets up a channel of the SCC with the values in the variables. It goes on into InitSCC1 with the
 ; table for an open port.
 ;
-; Name:  ours, InitSCC in PatchIIROM.a:3768
+; Name:  Apple, PatchSEROM.a:3179 (InitSCC), with the address of this routine in the SE
 ; In:    A2.L  the variables of the port
 ; Out:   svCTSFlag(A2)  the state of the CTS line
 ; Uses:  D0-D2, A3
 ; Apple: Patches/PatchPlusROM.a:5605-5607
 ;---------------------------------------------------------------------------------------------------
-SerInitSCC:
-        LEA       SerInitData(PC),A3
+InitSCC_SERD:
+        LEA       initData(PC),A3
         MOVEQ     #$24,D1                       ; the length of the table in bytes
 
 ;---------------------------------------------------------------------------------------------------
@@ -490,17 +491,17 @@ SerInitSCC:
 ;
 ; Name:  Apple, PatchIIROM.a:3780
 ; In:    A2.L  the variables of the port
-;        A3.L  the table: SerInitData or SerResetData
+;        A3.L  the table: initData or ResetData
 ;        D1.W  its length in bytes
 ; Out:   svCTSFlag(A2)  the state of the CTS line
 ;        SCCASts or SCCBSts  the new status, for the interrupt handler
 ; Uses:  D0-D2, A3
 ;---------------------------------------------------------------------------------------------------
 InitSCC1:
-        PEA       InitSCC1.go(PC)
+        PEA       InitSCC1.fromInitSCC(PC)
         MOVE.L    vAsyncPatch,-(SP)             ; the routine of the system file can replace A3 and D1 here
         RTS
-InitSCC1.go:
+InitSCC1.fromInitSCC:
         MOVE.W    SR,-(SP)
         MOVEM.L   A0-A2,-(SP)
         BSR.S     SerSCCAddrs
@@ -532,8 +533,8 @@ InitSCC1.status:
         SMI       svCTSFlag(A2)
         MOVE.W    (SP)+,SR
         RTS
-SerResetData:
-        ; The shutdown of a channel, in the same form as SerInitData.
+ResetData:
+        ; The shutdown of a channel, in the same form as initData.
         DC.B      $02,9                         ; no interrupts from the chip
         DC.B      4,$FF                         ; svStopBits
         DC.B      1,$FF                         ; svWR1AVal: no interrupts from this channel
@@ -581,21 +582,21 @@ BOutClose:
         LEA       ABusVars,A6
         MOVEQ     #0,D3                         ; the use of port B is in the low byte
 ABClose:
-        PEA       BOutClose.go(PC)
+        PEA       BOutClose.fromClose(PC)
         MOVE.L    vAsyncPatch,-(SP)
         RTS
-BOutClose.go:
+BOutClose.fromClose:
         MOVEA.L   (A6),A2                       ; A2 = the variables
         TST.B     svCtlOptions(A2)              ; must DTR stay as it is?
-        BMI.S     BOutClose.keepDTR             ; yes, but SerResetData writes svWR5AVal. Its DTR bit is that of the last set-up, because calls 17 and 18 change only svLastWR5
+        BMI.S     BOutClose.keepDTR             ; yes, but ResetData writes svWR5AVal. Its DTR bit is that of the last set-up, because calls 17 and 18 change only svLastWR5
         BCLR      #7,svXmitBits(A2)
         BCLR      #7,svWR5AVal(A2)              ; clear DTR: a modem disconnects
-        ; SerResetData uses svWR5AVal and not svXmitBits. Thus the 2 changes of svXmitBits here have
+        ; ResetData uses svWR5AVal and not svXmitBits. Thus the 2 changes of svXmitBits here have
         ; no effect.
 BOutClose.keepDTR:
         BCLR      #3,svXmitBits(A2)             ; transmitter off
         BSR.S     SyncOutput                    ; wait for the last byte
-        LEA       SerResetData(PC),A3
+        LEA       ResetData(PC),A3
 SerShutDown:
         MOVEQ     #$10,D1                       ; the length of the table
         BSR.W     InitSCC1
@@ -616,18 +617,18 @@ SerShutDown:
         MOVE.W    D0,PortAUse
 
 ;---------------------------------------------------------------------------------------------------
-; SerInClose                                                                                $02AEE4
+; AInClose                                                                                  $02AEE4
 ;
 ; The close routine of .AIn and .BIn. It has no work, because the close routine of the output driver
 ; does all of it. But if a program opened only the input driver, no routine makes the port free
 ; again.
 ;
-; Name:  ours, AInClose and BInClose in PatchPlusROM.a:5248
+; Name:  Apple, PatchPlusROM.a:5248, where BInClose is a second name for it
 ; In:    none
 ; Out:   D0.L  0
 ; Uses:  D0
 ;---------------------------------------------------------------------------------------------------
-SerInClose:
+AInClose:
         MOVEQ     #0,D0
         RTS
 
@@ -692,48 +693,49 @@ AStatus:
 BStatus:
         MOVEA.L   ABusVars,A2
 ABStatus:
-        PEA       BStatus.go(PC)
+        PEA       BStatus.fromStatus(PC)
         MOVE.L    vAsyncPatch,-(SP)
         RTS
-BStatus.go:
-        MOVE.W    ioTrap(A0),-(SP)              ; SerCtlExit examines the trap word
+BStatus.fromStatus:
+        MOVE.W    ioTrap(A0),-(SP)              ; CtlExit examines the trap word
         MOVE.L    A1,-(SP)                      ; IODone gets the DCE from here
         MOVE.W    SR,-(SP)
         ORI.W     #$700,SR                      ; an interrupt must not change the variables between 2 steps
         LEA       csCode(A0),A0
         MOVEQ     #statusErr,D0
         MOVE.L    A2,D1
-        BLE.W     SerCtlExit                    ; 0 or negative: the output driver is not open
+        BLE.W     CtlExit                       ; 0 or negative: the output driver is not open
         MOVE.W    (A0)+,D1
+BStatus.backToStatus:
         SUBQ.W    #2,D1                         ; call 2?
         BNE.S     BStatus.notGetBuf
         BSR.W     GetBufRegs                    ; D1 = the insert index, D2 = the remove index, D3 = the size
         BSR.W     GetBufCnt                     ; D0 = the number of bytes
         CLR.W     (A0)+                         ; the high word of the long
         MOVE.W    D0,(A0)
-        BRA.S     SerCtlGood
+        BRA.S     CtlGood
 BStatus.notGetBuf:
         SUBQ.W    #6,D1                         ; call 8?
-        BNE.S     SerCtlExit
+        BNE.S     CtlExit
         MOVE.W    svAsyncErr(A2),(A0)+          ; cumErrs and xOffSent
         CLR.B     svAsyncErr(A2)                ; start again with no errors
         MOVE.L    svReadCmd(A2),(A0)+           ; rdPend, wrPend, ctsHold and xOffHold
-        BRA.S     SerCtlGood
+        BRA.S     CtlGood
 
 ;---------------------------------------------------------------------------------------------------
 ; AControl                                                                                  $02AF60
 ;
-; The control routine of .AIn and .AOut. It gets the variables of port A and goes to ABControl.
+; The control routine of .AIn and .AOut. It gets the variables of port A and goes to Control_SERD.
 ;
 ; Name:  Apple, PatchPlusROM.a:5766
 ; In:    A0.L  parameter block
 ;        A1.L  DCE
-; Out:   as ABControl
+; Out:   as Control_SERD
 ; Uses:  D0-D4, A0-A4, and what the driver and the completion routine change
 ;---------------------------------------------------------------------------------------------------
 AControl:
         MOVEA.L   SerialVars,A2
-        BRA.S     ABControl
+        BRA.S     Control_SERD
 
 ;---------------------------------------------------------------------------------------------------
 ; BControl                                                                                  $02AF66
@@ -751,11 +753,11 @@ AControl:
 ;---------------------------------------------------------------------------------------------------
 BControl:
         MOVEA.L   ABusVars,A2
-ABControl:
-        PEA       BControl.go(PC)
+Control_SERD:
+        PEA       BControl.fromControl(PC)
         MOVE.L    vAsyncPatch,-(SP)
         RTS
-BControl.go:
+BControl.fromControl:
         MOVE.W    ioTrap(A0),-(SP)
         MOVE.L    A1,-(SP)
         MOVE.W    SR,-(SP)
@@ -777,19 +779,19 @@ BControl.killed:
         RTS                                     ; back to the Device Manager, which ends the requests
 BControl.notKill:
         MOVE.L    A2,D2
-        BLE.S     SerCtlErr                     ; not open: error
+        BLE.S     CtrlErr                       ; not open: error
         LEA       SerCtlTable(PC),A1
         SUBQ.W    #7,D1
-        BMI.S     SerCtlErr                     ; calls 0 and 2 to 7 are not correct
+        BMI.S     CtrlErr                       ; calls 0 and 2 to 7 are not correct
         CMPI.W    #$13,D1                       ; the last call is 27
-        BHI.S     SerCtlErr
+        BHI.S     CtrlErr
         ADD.W     D1,D1
         MOVE.W    0(A1,D1.W),D1                 ; the offset of the routine
         MOVE.B    svLastWR5(A2),D0              ; no routine of the table reads this value
         JSR       0(A1,D1.W)                    ; A0 = csParam
-SerCtlGood:
+CtlGood:
         MOVEQ     #0,D0
-SerCtlExit:
+CtlExit:
         MOVE.W    (SP)+,SR
         MOVEA.L   (SP)+,A1                      ; A1 = the DCE, for IODone
         BTST      #noQueueBit,(SP)+             ; an immediate call?
@@ -812,12 +814,12 @@ SerIODone:
 ;---------------------------------------------------------------------------------------------------
 SerCtlReject:
         ADDQ.W    #4,SP
-SerCtlErr:
+CtrlErr:
         MOVEQ     #controlErr,D0
-        BRA.S     SerCtlExit
+        BRA.S     CtlExit
 SerCtlTable:
         DC.W      CtlConfig-SerCtlTable         ; 8: SerReset, new configuration
-        DC.W      CtlSetBuf-SerCtlTable         ; 9: SerSetBuf, a different input buffer
+        DC.W      CtlBuffer-SerCtlTable         ; 9: SerSetBuf, a different input buffer
         DC.W      CtlHShake-SerCtlTable         ; 10: SerHShake, flow control
         DC.W      CtlClrBrk-SerCtlTable         ; 11: SerClrBrk, end a break
         DC.W      CtlSetBrk-SerCtlTable         ; 12: SerSetBrk, start a break
@@ -857,28 +859,28 @@ CtlConfig:
         BRA.W     ToInitSCC
 
 ;---------------------------------------------------------------------------------------------------
-; CtlSetBuf                                                                                 $02B00A
+; CtlBuffer                                                                                 $02B00A
 ;
 ; Control call 9, SerSetBuf: uses a buffer of the program for the input. If the length is 0, the
 ; driver uses its own buffer again. Bytes that are in the old buffer are lost.
 ;
-; Name:  ours
+; Name:  Apple, PatchIIROM.a:4145
 ; In:    A0.L  csParam: address of the buffer (long), length (word)
 ;        A2.L  the variables of the port
 ; Out:   none
 ; Uses:  D1, A0, A3, A4
 ; Doc:   Inside Macintosh, The Serial Drivers: SerSetBuf
 ;---------------------------------------------------------------------------------------------------
-CtlSetBuf:
+CtlBuffer:
         CLR.L     svBufIndex(A2)                ; also svBufOutdex: empty
         MOVEA.L   (A0)+,A4
         MOVE.W    (A0),D1                       ; the length
-        BNE.S     SerUseBuf                     ; 0: continue into the next routine
+        BNE.S     FinishCall9                   ; 0: continue into the next routine
 
 ;---------------------------------------------------------------------------------------------------
 ; InstllLBuf                                                                                $02B014
 ;
-; Uses the input buffer of 64 bytes that is in the variables of the port. The code from SerUseBuf
+; Uses the input buffer of 64 bytes that is in the variables of the port. The code from FinishCall9
 ; sets the 2 limits for the flow control: each is a quarter of the size.
 ;
 ; Name:  Apple, ROM_InstllLBuf in PatchPlusROM.a:5055
@@ -889,8 +891,7 @@ CtlSetBuf:
 InstllLBuf:
         LEA       svLocalBuf(A2),A4
         MOVEQ     #svLclBufSize,D1
-SerUseBuf:
-        ; Apple's patches call this FinishCall9 (PatchIIROM.a:3766).
+FinishCall9:
         LEA       svInBufPtr(A2),A3
         MOVE.L    A4,(A3)+
         MOVE.W    D1,(A3)+                      ; svBufSize
@@ -1093,7 +1094,7 @@ CtlSetSpd.newSpeed:
         ; svLastWR5. Thus a new speed can undo call 18: DTR comes on again, but svLastWR5 says that
         ; it is off. The patch of Apple for the Plus puts the DTR bit of svLastWR5 into the 2 values
         ; first (PatchPlusROM.a:5862-5879).
-        BSR.W     SerInitSCC                    ; set up the channel
+        BSR.W     InitSCC_SERD                  ; set up the channel
 CtlSetSpd.exit:
         RTS
 
@@ -1434,7 +1435,7 @@ BInPrime.nextByte:
         MOVEQ     #0,D2
 BInPrime.index:
         MOVE.W    D2,svBufOutdex(A2)
-        BSR.S     SerStash                      ; give the byte to the program
+        BSR.S     toStash                       ; give the byte to the program
         MOVE.W    (SP)+,SR                      ; interrupts on for a moment after each byte
         TST.W     D0                            ; negative: that was the last byte
         BPL.S     BInPrime.nextByte
@@ -1471,17 +1472,17 @@ SerInRoom.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SerStash                                                                                  $02B25C
+; toStash                                                                                   $02B25C
 ;
 ; Gives one input byte to the read request of the program.
 ;
-; Name:  ours. Apple: ROM_toStash, PatchIIciROM.a:4586, the same code in the IIci
+; Name:  Apple, PatchSEROM.a:3710, in a comment. PatchIIciROM.a:4586 has ROM_toStash
 ; In:    A1.L  DCE of the input driver
 ;        D0.B  the byte
 ; Out:   D0.W  negative: the request is complete. The flags have the same result
 ; Uses:  D0
 ;---------------------------------------------------------------------------------------------------
-SerStash:
+toStash:
         MOVE.L    JStash,-(SP)                  ; a jump through the vector
 SerStashRTS:
         RTS
@@ -1607,11 +1608,11 @@ SerPutNow:
 PollDtaIn:
         MOVEA.L   PollStack,A4                  ; A4 = above the oldest byte
         MOVE.L    (SP)+,PollRtnAddr             ; the return address is below the bytes: keep it
-PollDtaIn.moreInput:
+PollDtaIn.StorData:
         TST.B     (A5)
         BMI.S     PollDtaIn.takeByte            ; no new byte
         MOVE.B    (A6),-(SP)                    ; push it. A byte uses a word of the stack
-        BRA.S     PollDtaIn.moreInput
+        BRA.S     PollDtaIn.StorData
 PollDtaIn.takeByte:
         CMPA.L    SP,A4
         BEQ.S     PollDtaIn.done
@@ -1621,7 +1622,7 @@ PollDtaIn.takeByte:
         LEA       $50F04002,A0                  ; the control register of channel A. This machine has one address for a read and a write
         LEA       $50F04002,A1
         BSR.S     PollStash
-        BRA.S     PollDtaIn.moreInput           ; look for new bytes after each one
+        BRA.S     PollDtaIn.StorData            ; look for new bytes after each one
 PollDtaIn.done:
         MOVEA.L   PollStack,SP
         MOVE.L    PollRtnAddr,-(SP)
@@ -1633,7 +1634,7 @@ PollDtaIn.done:
 ; The interrupt handler for the receiver of port B. It goes to RXIntHnd with the addresses for port
 ; B.
 ;
-; Name:  ours, NewRBIntHnd in PatchIIROM.a:4388
+; Name:  Apple, PatchPlusROM.a:5967: NewRBIntHnd takes its place
 ; In:    A0, A1  the read and write addresses of the SCC channel
 ; Out:   none
 ; Uses:  D0-D3, A0-A3, and what the driver and the completion routine change
@@ -1648,7 +1649,7 @@ RBIntHnd:
 ; The interrupt handler for the receiver of port A. From RXIntHnd the code is for port A and port B:
 ; it reads the byte from the chip and continues into PollStash.
 ;
-; Name:  ours, NewRAIntHnd in PatchIIROM.a:4398
+; Name:  Apple, PatchSEROM.a:3005. PatchPortableROM.a:2168 has ROM_RAIntHnd with its address
 ; In:    A0, A1  the read and write addresses of the SCC channel
 ; Out:   none
 ; Uses:  D0-D3, A0-A3, and what the driver and the completion routine change
@@ -1691,13 +1692,13 @@ PollStash.checkFlow:
         BRA.S     InputRTS
 StashIt:
         TST.B     svReadCmd(A2)                 ; does a read request wait?
-        BEQ.S     PollStash.toBuffer
+        BEQ.S     PollStash.PutInOurBuf
         MOVEA.L   A3,A1
-        BSR.W     SerStash
+        BSR.W     toStash
         BPL.S     InputRTS                      ; it needs more bytes
         CLR.B     svReadCmd(A2)                 ; complete
         BRA.W     GoodFinish
-PollStash.toBuffer:
+PollStash.PutInOurBuf:
         BSR.W     GetBufRegs
         MOVE.B    D0,0(A3,D1.W)
         ADDQ.W    #1,D1
@@ -1746,7 +1747,7 @@ InputRTS:
 ; The interrupt handler for a special condition of port B. It goes to SCIntHnd with the address for
 ; port B.
 ;
-; Name:  ours, NewSCBIntHnd in PatchIIROM.a:4496
+; Name:  Apple, PatchPlusROM.a:6084: NewSCBIntHnd takes its place
 ; In:    A0, A1  the read and write addresses of the SCC channel
 ; Out:   none
 ; Uses:  D0-D3, A0-A3, and what the driver and the completion routine change
@@ -1763,7 +1764,7 @@ SCBIntHnd:
 ; (after an open, it has all bits), the handler discards the byte and stops the read request. If
 ; not, it keeps the byte, or puts the replacement character in its place after a parity error.
 ;
-; Name:  ours, NewSCAIntHnd in PatchIIROM.a:4504
+; Name:  Apple, PatchPortableROM.a:2167 (ROM_SCAIntHnd), with its address there
 ; In:    A0, A1  the read and write addresses of the SCC channel
 ; Out:   none
 ; Uses:  D0-D3, A0-A3, and what the driver and the completion routine change
@@ -1785,7 +1786,7 @@ SCIntHnd:
         AND.B     D1,D2                         ; the errors that the program selected
         MOVE.B    #$30,(A1)                     ; command 6 of register 0: reset the error
         AND.B     D3,D2
-        BNE.S     SCAIntHnd.abort               ; stop the read request
+        BNE.S     SCAIntHnd.abortReq            ; stop the read request
         MOVE.B    svPEChar(A2),D3
         BEQ.S     SCAIntHnd.keep                ; no replacement character
         CMP.B     D0,D3
@@ -1797,7 +1798,7 @@ SCAIntHnd.parity:
         MOVE.B    D3,D0                         ; yes: the replacement character
 SCAIntHnd.keep:
         BRA.W     StashIt
-SCAIntHnd.abort:
+SCAIntHnd.abortReq:
         TST.B     svReadCmd(A2)
         BEQ.S     InputRTS                      ; no read request: only discard the byte
         MOVEQ     #rcvrErr,D0
@@ -1812,7 +1813,7 @@ RdReqDone:
 ; The handler for a change of the CTS line, or of the break status, at port B. ExtBInt calls it. It
 ; goes to ExtIntHnd with the address for port B.
 ;
-; Name:  ours, NewExtBIntHnd in PatchIIROM.a:4567
+; Name:  Apple, PatchIIciROM.a:4330
 ; In:    as ExtAIntHnd
 ; Out:   none
 ; Uses:  D0-D2, A0-A3, and what the driver and the completion routine change
@@ -1831,7 +1832,7 @@ ExtBIntHnd:
 ; The status call does not show a break. The driver of System 7 puts it into bit 3 of svAsyncErr
 ; (Technical Note DV 555, PatchIIROM.a:4627).
 ;
-; Name:  ours, NewExtAIntHnd in PatchIIROM.a:4575
+; Name:  Apple, PatchIIciROM.a:4330
 ; In:    A0, A1  the read and write addresses of the SCC channel
 ;        D0.B  the status: bit 7 = break, bit 5 = CTS, bit 3 = DCD
 ;        D1.B  the bits that changed
@@ -1860,7 +1861,7 @@ ExtIntHnd:
         ; svCTSFlag stays incorrect until CTS changes again. The patch of Apple has the same code.
 ExtAIntHnd.noEvent:
         TST.B     D1                            ; bit 7: a break starts or ends
-        BMI.S     ExtAIntHnd.break
+        BMI.S     ExtAIntHnd.extBreak
         LSL.B     #2,D0                         ; bit 5 (CTS) goes to bit 7
         SMI       svCTSFlag(A2)
         ; After 80 changes in the same tick, the handler turns off the interrupts for CTS and DCD.
@@ -1880,7 +1881,7 @@ ExtAIntHnd.sameClock:
 ExtAIntHnd.count:
         ADDQ.W    #1,svHSCount(A2)
         BRA.W     ContOut1                      ; the output can continue if CTS lets it
-ExtAIntHnd.break:
+ExtAIntHnd.extBreak:
         TST.B     D0                            ; does the break start?
         BMI.S     ExtAIntHnd.breakOn
         MOVE.B    sccData(A0),D0                ; it ends: read the zero byte that the break made, and discard it

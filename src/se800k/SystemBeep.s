@@ -33,7 +33,7 @@ SystemBeep:
         TST.B     SoundActive                   ; does the Sound Driver play a sound?
         BNE.S     SystemBeep.flash              ; yes: no beep
         TST.B     SdVolume
-        BNE.S     SystemBeep.beep               ; volume above 0: beep
+        BNE.S     SystemBeep.makeSound          ; volume above 0: beep
 SystemBeep.flash:
         TST.B     WWExist                       ; 0 = the Window Manager is ready
         BNE.S     SystemBeep.done               ; not ready, thus no menu bar: do nothing
@@ -46,7 +46,7 @@ SystemBeep.flash:
         _Delay
         _FlashMenuBar                           ; back to normal, with the second 0
         BRA.S     SystemBeep.done
-SystemBeep.beep:
+SystemBeep.makeSound:
         MOVE.W    14*4+4(SP),D0                 ; the length, above 14 registers and the return address
         BSR.W     BootBeep
 SystemBeep.done:

@@ -26,8 +26,8 @@ EmptyRect:
         CMP.W     (A0)+,D1                      ; right
         BGE.S     EmptyRect.empty
         CLR.B     (SP)
-        BRA.S     EmptyRect.exit
+        BRA.S     EmptyRect.DONE
 EmptyRect.empty:
         MOVE.B    #1,(SP)
-EmptyRect.exit:
+EmptyRect.DONE:
         JMP       (A1)

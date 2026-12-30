@@ -92,7 +92,7 @@ ROMDiskHeader:
         DC.L      512*742+ROMDiskData-ROMDiskScratch ; HdrDataEndOff
         DC.L      0,0,0                         ; the icons and the text for Get Info: none
         DC.L      $00000411                     ; HdrDriveInfo
-        DCB.B     328,0
+        DCB.B     328,0                         ; the rest of the 512 bytes of the header
 ROMDiskTable:
         DC.L      $02000000+rom.b0-ROMDiskData  ; 0: boot blocks
         DC.L      $02000000+rom.b1-ROMDiskData  ; 1: boot blocks

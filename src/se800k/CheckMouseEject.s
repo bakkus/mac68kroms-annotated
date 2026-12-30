@@ -17,7 +17,7 @@
 ;---------------------------------------------------------------------------------------------------
 CheckMouseEject:
         TST.B     MBState
-        BMI.S     CheckMouseEject.exit          ; the button is up: Z is clear
+        BMI.S     CheckMouseEject.DontEject     ; the button is up: Z is clear
         BSR.W     EjectMe
-CheckMouseEject.exit:
+CheckMouseEject.DontEject:
         RTS

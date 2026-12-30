@@ -4,7 +4,7 @@
 ;
 ; This resource draws 3 types of control, finds a click in them, and calculates their region. The
 ; Control Manager calls it. The control record, the records with the colors and the messages are in
-; CMGR.s. ButtonDef puts the arguments into registers for the routine of the message.
+; CMGR.s. CDEF0 puts the arguments into registers for the routine of the message.
 ; D3 has the parameter and D7 the variant. D6 has the type of the control: 0 = button, 1 = check
 ; box, 2 = radio button. A3 has the control and A0 the record.
 ;
@@ -18,16 +18,17 @@
 ;
 ; The hit test gives 0 for a control with 255, and 254 for a click in a control with 254.
 ;
-; THE COLORS. ButtonDef gets the color table of the control, or the default table, with _GetAuxCtl.
-; PBPartColor finds a color by its part number. A check box and a radio button do not use the body
-; color. Their background is the content color of the window, from the color table of the window:
+; THE COLORS. CDEF0 gets the color table of the control, or the default table, with _GetAuxCtl.
+; SetUpColor_CDEF0 finds a color by its part number. A check box and a radio button do not use the
+; body color. Their background is the content color of the window, from the color table of the
+; window:
 ;
 ;                   background     title          frame and mark
 ;     button        cBodyColor     cTextColor     cFrameColor
 ;     button, down  cTextColor     cBodyColor     cFrameColor
 ;     the others    wContentColor  cTextColor     cFrameColor
 ;
-; At the end, ButtonDef puts back the 2 colors and the text mode of the port. The code for a ROM
+; At the end, CDEF0 puts back the 2 colors and the text mode of the port. The code for a ROM
 ; without Color QuickDraw is also here (cdIsColor = 0). It inverts a button that is down. This
 ; machine does not use it.
 ;
@@ -46,20 +47,20 @@
 ; _CDEF_0_                                                                                  $02FE94
 ;
 ; The start of resource 'CDEF' 0, the definition of buttons, check boxes and radio buttons. The
-; Control Manager calls it with a message (see ButtonDef).
+; Control Manager calls it with a message (see CDEF0).
 ;
 ; In:    $E(SP).W  variant, $A(SP).L  control, 8(SP).W  message, 4(SP).L  parameter
 ; Out:   $10(SP).L  result
 ; Uses:  D0-D2, A0, and what the grafProcs of the port change, but not D3-D7 and A1-A4
 ;---------------------------------------------------------------------------------------------------
 _CDEF_0_:
-        BRA.S     ButtonDef
+        BRA.S     CDEF0
         DC.W      0                             ; flags
         DC.B      'CDEF'                        ; the type of this resource
         DC.W      0                             ; its ID
         DC.B      $00,$0A                       ; version 10: one routine for color and for black and white (note C700 in ButtonCDEF.a:54)
-ButtonDef:
-        ; ButtonDef does one message of the Control Manager for a button, a check box or a radio
+CDEF0:
+        ; CDEF0 does one message of the Control Manager for a button, a check box or a radio
         ; button. Only three messages have an effect: draw, hit test, and calculate the region. For
         ; a message above 2 it only returns, and the result does not change. It stays 0, because the
         ; Control Manager puts a 0 there before the call.
@@ -71,13 +72,13 @@ ButtonDef:
         LINK.W    A6,#cdSaveBack
         MOVEM.L   D3-D7/A1-A4,-(SP)
         CMPI.W    #calcCtlMsg+1,cdMessage(A6)
-        BGE.W     _CDEF_0_.exit                 ; not a known message
+        BGE.W     _CDEF_0_.DoneP1               ; not a known message
         PEA       SavePen(A6)
         _GetPenState
         _PenNormal                              ; 1 by 1, black, copy mode
         CMPI.W    #$3FFF,ROM85                  ; $3FFF = the first ROM with Color QuickDraw
         SLS       cdIsColor(A6)
-        BHI.S     _CDEF_0_.args                 ; no color
+        BHI.S     _CDEF_0_.BWSys                ; no color
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A0
         MOVE.W    txMode(A0),-(SP)              ; the text mode of the caller. It stays on the stack, for _TextMode at the end
@@ -127,7 +128,7 @@ _CDEF_0_.content:
         MOVE.L    ctTable+2(A0,D0.W),cdContentRGB(A6) ; red and green
         MOVE.W    ctTable+6(A0,D0.W),cdContentRGB+4(A6) ; blue
         ; Get the arguments. They are in the registers for all the handlers.
-_CDEF_0_.args:
+_CDEF_0_.BWSys:
         LEA       cdParam(A6),A0
         MOVE.L    (A0)+,D3                      ; D3 = the parameter
         MOVE.W    (A0)+,D0                      ; the message
@@ -138,11 +139,11 @@ _CDEF_0_.args:
         CLR.L     (A0)                          ; the result
         MOVEA.L   (A3),A0                       ; A0 = the control record
         ADD.W     D0,D0
-        LEA       _CDEF_0_.handlers(PC),A1
+        LEA       _CDEF_0_.GoPushBut(PC),A1
         ADDA.W    0(A1,D0.W),A1
         JSR       (A1)                          ; with A0, A3, D3, D6, D7
         TST.B     cdIsColor(A6)
-        BEQ.S     _CDEF_0_.pen
+        BEQ.S     _CDEF_0_.noColor1
         MOVEA.L   cdColorTblH(A6),A0
         _HUnlock                                ; this clears a lock from before too
         PEA       cdSaveFore(A6)
@@ -150,24 +151,24 @@ _CDEF_0_.args:
         PEA       cdSaveBack(A6)
         _RGBBackColor
         _TextMode                               ; the text mode from the start of the routine
-_CDEF_0_.pen:
-        PEA       SavePen(A6)
+_CDEF_0_.noColor1:
+        PEA       SavePen(A6)                   ; the pen from the start of the routine
         _SetPenState
-_CDEF_0_.exit:
+_CDEF_0_.DoneP1:
         MOVEM.L   (SP)+,D3-D7/A1-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDA.W    #$C,SP                        ; remove the 12 bytes of arguments
         JMP       (A0)
-_CDEF_0_.handlers:
-        DC.W    DrawPBut-_CDEF_0_.handlers      ; drawCtlMsg
-        DC.W      HitPBut-_CDEF_0_.handlers     ; hitCtlMsg
-        DC.W      CalcPBut-_CDEF_0_.handlers    ; calcCtlMsg
+_CDEF_0_.GoPushBut:
+        DC.W    DrawPBut-_CDEF_0_.GoPushBut     ; drawCtlMsg
+        DC.W      HitPBut-_CDEF_0_.GoPushBut    ; hitCtlMsg
+        DC.W      CalcPBut-_CDEF_0_.GoPushBut   ; calcCtlMsg
 ButStub:
         RTS                                     ; a hidden control: nothing to draw
 
 ;---------------------------------------------------------------------------------------------------
-; PBPartColor                                                                               $02FF9A
+; SetUpColor_CDEF0                                                                          $02FF9A
 ;
 ; Finds the color of a part of the control in its color table, and puts the address of the color on
 ; the stack. The caller then calls _RGBForeColor or _RGBBackColor, and the address is the argument.
@@ -176,25 +177,25 @@ ButStub:
 ; The result goes below the return address, thus the routine removes that address first and jumps to
 ; it.
 ;
-; Name:  ours, SetUpColor in ButtonCDEF.a:302
+; Name:  Apple, ButtonCDEF.a:302 (SetUpColor)
 ; In:    D0.W  the part code: cFrameColor, cBodyColor or cTextColor
 ;        cdColorTbl(A6)  the color table
 ; Out:   (SP).L  the address of the color, for the caller
 ; Uses:  D0, A0
 ; Apple: Toolbox/ControlMgr/ButtonCDEF.a:302-319
 ;---------------------------------------------------------------------------------------------------
-PBPartColor:
+SetUpColor_CDEF0:
         MOVE.L    D1,-(SP)
         MOVEA.L   cdColorTbl(A6),A0
         MOVE.W    ctSize(A0),D1                 ; the index of the last entry
         MULU.W    #8,D1                         ; 8 bytes in an entry
-PBPartColor.next:
+SetUpColor_CDEF0.LegalIndex:
         CMP.W     ctTable(A0,D1.W),D0
-        BEQ.S     PBPartColor.found
+        BEQ.S     SetUpColor_CDEF0.FoundIt
         SUBQ.W    #8,D1
-        BGE.S     PBPartColor.next
+        BGE.S     SetUpColor_CDEF0.LegalIndex
         MOVEQ     #0,D1                         ; not in the table: the first entry
-PBPartColor.found:
+SetUpColor_CDEF0.FoundIt:
         LEA       ctTable+2(A0,D1.W),A0
         MOVE.L    A0,D0
         MOVE.L    (SP)+,D1
@@ -220,7 +221,7 @@ PBPartColor.found:
 ;              radio button
 ;        D6.W  type: 0 = button, 1 = check box, 2 = radio button
 ;        D7.W  variant
-;        A6.L  frame of ButtonDef, with the color fields
+;        A6.L  frame of CDEF0, with the color fields
 ;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D5, D7, A0-A2, A4, and what the grafProcs of the port change
@@ -232,7 +233,7 @@ DrawPBut:
         BEQ.S     ButStub                       ; hidden
         BSR.W     RoundCalc
         TST.B     cdIsColor(A6)
-        BEQ.S     DrawPBut.rect
+        BEQ.S     DrawPBut.NoColor2
         ; The background: the content color of the window for a check box or a radio button. For a
         ; button, its body color, or its text color if the user holds it down.
         TST.B     D6
@@ -250,41 +251,41 @@ DrawPBut.button:
 DrawPBut.body:
         MOVEQ     #cBodyColor,D0
 DrawPBut.part:
-        BSR.S     PBPartColor
+        BSR.S     SetUpColor_CDEF0
 DrawPBut.setBack:
         _RGBBackColor
         MOVEA.L   (A3),A0
-DrawPBut.rect:
-        LEA       contrlRect(A0),A4
+DrawPBut.NoColor2:
+        LEA       contrlRect(A0),A4             ; the rectangle of the control
         TST.B     D6
-        BEQ.S     DrawPBut.erase                ; a button: always erase
+        BEQ.S     DrawPBut.EraseCBound          ; a button: always erase
         TST.B     D3
-        BNE.S     DrawPBut.font                 ; a check box with a part code: do not erase
-DrawPBut.erase:
+        BNE.S     DrawPBut.SkipCErase           ; a check box with a part code: do not erase
+DrawPBut.EraseCBound:
         MOVE.L    A4,-(SP)
         MOVE.L    D4,-(SP)
         _EraseRoundRect
         ; Put the system font into the port. The code writes the fields of the port directly, and
         ; not through _TextFont.
-DrawPBut.font:
+DrawPBut.SkipCErase:
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A0                       ; A0 = the current port
         MOVE.L    txFont(A0),-(SP)              ; keep the font and the style
         MOVE.W    txSize(A0),-(SP)
         SUBQ.W    #useWFont,D7
-        BGE.S     DrawPBut.clip                 ; the variant asks for the font of the window
+        BGE.S     DrawPBut.gotFont              ; the variant asks for the font of the window
         CLR.L     txFont(A0)                    ; font 0 = the system font, plain
         MOVE.W    #$C,D0                        ; 12 points
         TST.W     ROM85
-        BMI.S     DrawPBut.setsize              ; a ROM of 64K does not have SysFontSize
+        BMI.S     DrawPBut.gotSize              ; a ROM of 64K does not have SysFontSize
         MOVE.W    SysFontSize,D0
-        BNE.S     DrawPBut.setsize
+        BNE.S     DrawPBut.gotSize
         MOVE.B    FMDefaultSize,D0              ; SysFontSize is 0: use the standard size
-DrawPBut.setsize:
+DrawPBut.gotSize:
         MOVE.W    D0,txSize(A0)
         ; Clip to the rectangle of the control and to the initial clip region. A2 = a copy of the
         ; initial region.
-DrawPBut.clip:
+DrawPBut.gotFont:
         MOVE.L    clipRgn(A0),-(SP)             ; the first region for _SectRgn below
         CLR.L     -(SP)                         ; space for the result
         _NewRgn
@@ -332,7 +333,7 @@ DrawPBut.count:
         SUB.W     leading(A3),D5
         SUB.W     descent(A3),D5                ; D5 = the baseline
         ; Draw one line. D3 = its length, and the line starts at index D7 + 2.
-DrawPBut.line:
+DrawPBut.DoNextLine:
         BSR.W     Pt2Next
         CLR.W     -(SP)                         ; space for the width
         MOVE.L    A2,-(SP)                      ; the text
@@ -343,7 +344,7 @@ DrawPBut.line:
         _TextWidth
         MOVE.W    (SP)+,D0
         TST.B     D6
-        BEQ.S     DrawPBut.center               ; a button
+        BEQ.S     DrawPBut.ElCentro             ; a button
         ; A check box or a radio button. If the text goes from right to left (TESysJust), the box is
         ; at the right, and the title ends 18 points from the right side.
         TST.W     TESysJust
@@ -353,23 +354,23 @@ DrawPBut.line:
         SUB.W     D0,D1
         SUBI.W    #18,D1                        ; the space for the box
         ADD.W     left(A4),D1
-        BRA.S     DrawPBut.draw
+        BRA.S     DrawPBut.DrawBTitle
 DrawPBut.leftBox:
         MOVE.W    left(A4),D1
         ADDI.W    #$12,D1                       ; the box is at the left of the title
-        BRA.S     DrawPBut.draw
-DrawPBut.center:
+        BRA.S     DrawPBut.DrawBTitle
+DrawPBut.ElCentro:
         MOVE.W    right(A4),D1
         SUB.W     left(A4),D1
         SUB.W     D0,D1
         ASR.W     #1,D1
         ADD.W     left(A4),D1
-DrawPBut.draw:
+DrawPBut.DrawBTitle:
         MOVE.W    D1,-(SP)
         MOVE.W    D5,-(SP)
         _MoveTo
         TST.B     cdIsColor(A6)
-        BEQ.S     DrawPBut.drawText
+        BEQ.S     DrawPBut.NoColor4
         TST.B     D6
         BNE.S     DrawPBut.textColor            ; a check box or a radio button: always the text color
         MOVEA.L   cdControl(A6),A0              ; A3 has the FontInfo record here
@@ -383,9 +384,9 @@ DrawPBut.draw:
 DrawPBut.textColor:
         MOVE.W    #cTextColor,D0
 DrawPBut.setFore:
-        BSR.W     PBPartColor
+        BSR.W     SetUpColor_CDEF0
         _RGBForeColor
-DrawPBut.drawText:
+DrawPBut.NoColor4:
         MOVE.L    A2,-(SP)                      ; the text
         MOVE.W    D7,D0
         ADDQ.B    #2,D0
@@ -395,7 +396,7 @@ DrawPBut.drawText:
         BSR.W     GetHeight                     ; D0 = the height of one line
         SUB.W     D0,D5                         ; the line above
         TST.B     D7
-        BPL.W     DrawPBut.line                 ; there is one more line
+        BPL.W     DrawPBut.DoNextLine           ; there is one more line
         ADDQ.W    #8,SP                         ; remove the FontInfo record
         ; Put the font back and draw the rest.
 DrawPBut.notitle:
@@ -405,24 +406,24 @@ DrawPBut.notitle:
         MOVE.W    (SP)+,txSize(A0)
         MOVE.L    (SP)+,txFont(A0)
         TST.B     cdIsColor(A6)
-        BEQ.S     DrawPBut.frame
+        BEQ.S     DrawPBut.NoColor5
         MOVEQ     #cFrameColor,D0
-        BSR.W     PBPartColor
+        BSR.W     SetUpColor_CDEF0
         _RGBForeColor
-DrawPBut.frame:
-        TST.B     D6
+DrawPBut.NoColor5:
+        TST.B     D6                            ; is it a button?
         BNE.W     PlotCheckColor                ; a check box or radio button
         MOVE.L    A4,-(SP)
         MOVE.L    D4,-(SP)
         _FrameRoundRect
         TST.B     cdIsColor(A6)
-        BEQ.S     DrawPBut.blackWhite
+        BEQ.S     DrawPBut.NoColor6
         ; In color, the body has its color. Only a button that is not active has one more step.
         MOVEA.L   (A3),A0
         CMPI.B    #$FE,contrlHilite(A0)
         BCC.S     SpecialHilite
         BRA.S     DoneDrwBut
-DrawPBut.blackWhite:
+DrawPBut.NoColor6:
         MOVEA.L   (A3),A0
         MOVE.B    contrlHilite(A0),D0
         BEQ.S     DoneDrwBut                    ; no highlight
@@ -484,38 +485,38 @@ GetHeight:
         ADD.W     leading(A3),D0
         RTS
 SpecialHilite:
-        BSR.S     DisableTextColor              ; a button that is not active
+        BSR.S     DisableText                   ; a button that is not active
         BRA.S     DoneDrwBut
 
 ;---------------------------------------------------------------------------------------------------
-; DisableTextColor                                                                          $0301B6
+; DisableText                                                                               $0301B6
 ;
 ; Makes the control gray. For a button in color, it first sets the text color and the body color.
-; Then DisableText clears half of the points. A check box and a radio button have their colors from
+; Then it clears half of the points. A check box and a radio button have their colors from
 ; DrawPBut.
 ;
-; Name:  ours. DisableText in ButtonCDEF.a:698
+; Name:  Apple, ButtonCDEF.a:698
 ; In:    A4.L  rectangle of the control, in the control record. It has its initial value again at
 ;              the end
 ;        D6.B  type: 0 = button
 ;        (A5).L  address of the QuickDraw globals
-;        A6.L  frame of ButtonDef, with the color fields
+;        A6.L  frame of CDEF0, with the color fields
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
 ;---------------------------------------------------------------------------------------------------
-DisableTextColor:
+DisableText:
         TST.B     cdIsColor(A6)
-        BEQ.S     DisableText
+        BEQ.S     DisableText.noColor
         TST.B     D6
-        BNE.S     DisableText
+        BNE.S     DisableText.noColor
         MOVEQ     #cTextColor,D0
-        BSR.W     PBPartColor
+        BSR.W     SetUpColor_CDEF0
         _RGBForeColor
         MOVEQ     #cBodyColor,D0
-        BSR.W     PBPartColor
+        BSR.W     SetUpColor_CDEF0
         _RGBBackColor
-DisableText:
-        ; DisableText clears half of the points of the rectangle, but not at its sides.
+DisableText.noColor:
+        ; Clear half of the points of the rectangle, but not at its sides.
         MOVE.L    A4,-(SP)
         MOVE.L    #$10003,-(SP)                 ; 3 points at the left and right, 1 at the top and bottom
         _InsetRect
@@ -545,7 +546,7 @@ DisableText:
 ;---------------------------------------------------------------------------------------------------
 RoundCalc:
         TST.B     D6
-        BNE.S     RoundCalc.square              ; a check box or radio button
+        BNE.S     RoundCalc.CheckRound          ; a check box or radio button
         MOVE.W    contrlRect+bottom(A0),D4
         SUB.W     contrlRect+top(A0),D4
         LSR.W     #1,D4
@@ -553,7 +554,7 @@ RoundCalc:
         SWAP      D4
         MOVE.W    D0,D4
         RTS
-RoundCalc.square:
+RoundCalc.CheckRound:
         MOVEQ     #0,D4
         RTS
 
@@ -583,14 +584,14 @@ HitPBut:
         TST.B     (SP)+
         BEQ.S     HitPBut.exit                  ; not in the control
         ADDQ.B    #1,D4
-        BEQ.S     HitPBut.state254              ; 254
+        BEQ.S     HitPBut.Return254             ; 254
         MOVE.W    #inButton,cdResult+2(A6)
         TST.B     D6
         BEQ.S     HitPBut.exit                  ; a button
         ADDQ.W    #1,cdResult+2(A6)             ; inCheckBox
 HitPBut.exit:
         RTS
-HitPBut.state254:
+HitPBut.Return254:
         MOVE.W    #$FE,cdResult+2(A6)
         RTS
 
@@ -606,7 +607,7 @@ HitPBut.state254:
 ;        D3.L  region that gets the result
 ;        D6.B  type
 ;        (A5).L  address of the QuickDraw globals
-;        A6.L  frame of ButtonDef, with the color fields, for PlotCheckColor
+;        A6.L  frame of CDEF0, with the color fields, for PlotCheckColor
 ; Out:   DragPattern  gray
 ; Uses:  D0-D2, D4, A0, A1, and what the grafProcs of the port change
 ; Apple: Toolbox/ControlMgr/ButtonCDEF.a:789-826
@@ -614,7 +615,7 @@ HitPBut.state254:
 ;---------------------------------------------------------------------------------------------------
 CalcPBut:
         TST.B     D6
-        BNE.S     CalcPBut.rect                 ; a check box or radio button
+        BNE.S     CalcPBut.CalcSquare           ; a check box or radio button
         BSR.S     RoundCalc
         ; Draw the frame into a region, not on the screen.
         _HidePen
@@ -630,17 +631,17 @@ CalcPBut:
         _ShowPen
         MOVEA.L   A3,A0
         _HUnlock                                ; this clears a lock from before too
-CalcPBut.pattern:
+CalcPBut.DragGray:
         MOVEA.L   (A5),A0
         LEA       gray(A0),A0
         MOVE.L    (A0)+,DragPattern
         MOVE.L    (A0),DragPattern+4
         RTS
-CalcPBut.rect:
+CalcPBut.CalcSquare:
         MOVE.L    D3,-(SP)
         PEA       contrlRect(A0)
         _RectRgn
-        BRA.S     CalcPBut.pattern
+        BRA.S     CalcPBut.DragGray
 PlotCheckColor:
         TST.B     cdIsColor(A6)
         BEQ.S     PlotCheck
@@ -663,34 +664,34 @@ PlotCheck:
         SUBI.W    #$C,D1
         MOVE.W    D1,top(SP)
         TST.W     TESysJust                     ; does the text go from right to left?
-        BEQ.S     CalcPBut.leftBox
+        BEQ.S     CalcPBut.LeftBoxTitle
         MOVE.W    right(A4),D1                  ; the box is 2 points from the right side
         SUBQ.W    #2,D1
         MOVE.W    D1,right(SP)
         SUBI.W    #$C,D1
         MOVE.W    D1,left(SP)
-        BRA.S     CalcPBut.box
-CalcPBut.leftBox:
-        MOVE.W    left(A4),D1
+        BRA.S     CalcPBut.EraseCheck
+CalcPBut.LeftBoxTitle:
+        MOVE.W    left(A4),D1                   ; the box is on the left side
         ADDQ.W    #2,D1
         MOVE.W    D1,left(SP)
         ADDI.W    #$C,D1
         MOVE.W    D1,right(SP)
-CalcPBut.box:
-        MOVE.L    SP,-(SP)
+CalcPBut.EraseCheck:
+        MOVE.L    SP,-(SP)                      ; erase the box
         _EraseRect
         MOVEA.L   (A3),A0
         MOVE.W    contrlValue(A0),D5
         MOVE.B    contrlHilite(A0),D0
-        BEQ.S     CalcPBut.frame                ; no highlight
+        BEQ.S     CalcPBut.FrameCheck           ; no highlight
         CMPI.B    #$FE,D0
-        BCS.S     CalcPBut.pressed              ; the user holds it down
-        BSR.W     DisableTextColor              ; not active. The frame comes after this, thus it does not become gray
-        BRA.S     CalcPBut.frame
-CalcPBut.pressed:
+        BCS.S     CalcPBut.SkipDis              ; the user holds it down
+        BSR.W     DisableText                   ; not active. The frame comes after this, thus it does not become gray
+        BRA.S     CalcPBut.FrameCheck
+CalcPBut.SkipDis:
         MOVE.L    #$20002,-(SP)                 ; a thick frame
         _PenSize
-CalcPBut.frame:
+CalcPBut.FrameCheck:
         MOVE.L    SP,-(SP)
         CMPI.B    #2,D6
         BEQ.S     CalcPBut.circle               ; a radio button
@@ -701,9 +702,9 @@ CalcPBut.circle:
 CalcPBut.value:
         _PenNormal
         LSR.W     #1,D5                         ; bit 0 of the value
-        BCC.S     CalcPBut.exit                 ; off
+        BCC.S     CalcPBut.DonePCheck           ; off
         CMPI.W    #2,D6
-        BEQ.S     CalcPBut.disk                 ; a radio button
+        BEQ.S     CalcPBut.DrawRButton          ; a radio button
         ; The cross: two lines, in the frame. A point on the stack is the same as the two arguments
         ;            of _MoveTo.
         MOVE.L    SP,-(SP)
@@ -721,13 +722,13 @@ CalcPBut.value:
         SUBQ.W    #1,(SP)
         MOVE.W    6(SP),-(SP)                   ; bottom
         _LineTo
-        BRA.S     CalcPBut.exit
-CalcPBut.disk:
+        BRA.S     CalcPBut.DonePCheck
+CalcPBut.DrawRButton:
         MOVE.L    SP,-(SP)
         MOVE.L    #$30003,-(SP)                 ; 3 points smaller on each side
         _InsetRect
         MOVE.L    SP,-(SP)
         _PaintOval
-CalcPBut.exit:
+CalcPBut.DonePCheck:
         ADDQ.W    #8,SP                         ; remove the rectangle
         BRA.W     DoneDrwBut

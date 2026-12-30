@@ -19,7 +19,7 @@
 ; routines of the group:
 ;
 ;     GetRect_StdRect     gives the rectangle around the shape
-;     DrawPart_StdRect    draws on one screen:
+;     StdDraw_StdRect    draws on one screen:
 ;         frame           PutRect adds the 4 corners to an open region. FRMRECT draws the outline:
 ;                         4 rectangles, or 1 if the pen fills the full width or height
 ;         other verbs     PushVerb gives the mode and the pattern, and DrawRect draws the area
@@ -88,7 +88,7 @@ StdRect:
         MOVEM.L   D7/A3-A4,-(SP)
         MOVE.B    strVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = the QuickDraw globals, A3 = the port, GT = write the picture
-        BLE.S     StdRect.draw                  ; no picture
+        BLE.S     StdRect.NOTPIC                ; no picture
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; writes the pen or pattern data that changed
         MOVEQ     #picOpRect,D0
@@ -96,8 +96,8 @@ StdRect:
         MOVE.B    D0,-(SP)
         MOVE.L    strRect(A6),-(SP)
         JSR       PutPicRect(PC)
-StdRect.draw:
-        PEA       DrawPart_StdRect(PC)          ; the routine that draws
+StdRect.NOTPIC:
+        PEA       StdDraw_StdRect(PC)           ; the routine that draws
         PEA       GetRect_StdRect(PC)           ; the routine that gives the rectangle
         JSR       ([$1AA0.W,ZA0,ZA0.W])         ; trap $AB28: STDDEVLOOP
         MOVEM.L   (SP)+,D7/A3-A4
@@ -110,14 +110,14 @@ StdRect.draw:
 ; Gives STDDEVLOOP the rectangle around the shape, for a rectangle the shape itself. STDDEVLOOP
 ; calls it with A6 at the frame of StdRect.
 ;
-; At DrawPart_StdRect is the second routine for STDDEVLOOP, with the same A6. It draws the rectangle
+; At StdDraw_StdRect is the second routine for STDDEVLOOP, with the same A6. It draws the rectangle
 ; on one device.
 ;
 ; In:    4(SP).L  address for the result
 ;        A6.L  frame of StdRect
 ; Out:   the rectangle
 ; Uses:  D0, A0, A1
-; Name:  ours (GetRect of Apple)
+; Name:  Apple, Rects.a:102 (GetRect)
 ; Apple: QuickDraw/Rects.a:102-134
 ;---------------------------------------------------------------------------------------------------
 GetRect_StdRect:
@@ -128,24 +128,24 @@ GetRect_StdRect:
         MOVE.L    (A0),(A1)                     ; bottom and right
         MOVEA.L   D0,A0
         JMP       (A0)
-DrawPart_StdRect:
+StdDraw_StdRect:
         ; In: D7.B the verb, A3 the port, A4 the globals, A6 the frame of StdRect. StdRect saved D7,
         ;     A3 and A4.
         MOVE.L    strRect(A6),-(SP)             ; the argument for FRMRECT or DrawRect
         TST.B     D7                            ; zero: frame
-        BNE.S     GetRect_StdRect.area
+        BNE.S     GetRect_StdRect.NOTFR
         TST.L     rgnSave(A3)
-        BEQ.S     GetRect_StdRect.frame         ; no open region
+        BEQ.S     GetRect_StdRect.NOTRGN        ; no open region
         MOVE.L    strRect(A6),-(SP)
         MOVE.L    rgnBuf(A4),-(SP)
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       PutRect(PC)                   ; add the 4 corners to the region
-GetRect_StdRect.frame:
-        JSR       FRMRECT(PC)
-        BRA.S     GetRect_StdRect.exit
-GetRect_StdRect.area:
+GetRect_StdRect.NOTRGN:
+        JSR       FRMRECT(PC)                   ; frame the rectangle
+        BRA.S     GetRect_StdRect.DONESD
+GetRect_StdRect.NOTFR:
         JSR       ([$1A60.W,ZA0,ZA0.W])         ; trap $AB18: PushVerb
         JSR       DrawRect(PC)
-GetRect_StdRect.exit:
+GetRect_StdRect.DONESD:
         RTS

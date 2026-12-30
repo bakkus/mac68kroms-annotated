@@ -956,7 +956,7 @@ ASPStatusDone:
 ; was larger than its buffer, ATP kept only a part of it, and the result is an error.
 ;
 ; The index of the last packet comes from numOfResps. ATP can count a response more than one time
-; there (see ATPReplyListener). The size is then incorrect.
+; there (see ATPRead). The size is then incorrect.
 ;
 ; Name:  ours
 ; In:    D0.W  result of ATP

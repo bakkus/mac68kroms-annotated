@@ -19,8 +19,8 @@ LoadDrivers:
         MOVEQ     #-2,D0                        ; all IDs but 0
         MOVE.W    KeyMap+6,D1
         CMPI.W    #CmdShiftOptDel,D1
-        BEQ.S     LoadDrivers.load
+        BEQ.S     LoadDrivers.GOLoadD
         MOVEQ     #-1,D0                        ; all IDs
-LoadDrivers.load:
+LoadDrivers.GOLoadD:
         JSR       SCSIBoots(PC)
         RTS

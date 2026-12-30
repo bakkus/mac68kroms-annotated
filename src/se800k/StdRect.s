@@ -51,7 +51,7 @@ StdRect:
         MOVEM.L   D7/A3-A4,-(SP)
         MOVE.B    strVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = the QuickDraw globals, A3 = the port, GT = write the picture
-        BLE.S     StdRect.draw                  ; no picture, or pnVis is less than -1: only draw
+        BLE.S     StdRect.NOTPIC                ; no picture, or pnVis is less than -1: only draw
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; writes the pen or pattern data that changed
         MOVEQ     #picOpRect,D0
@@ -59,24 +59,24 @@ StdRect:
         MOVE.B    D0,-(SP)
         MOVE.L    strRect(A6),-(SP)
         JSR       PutPicRect(PC)
-StdRect.draw:
+StdRect.NOTPIC:
         MOVE.L    strRect(A6),-(SP)             ; the argument for FrRect or DrawRect
         TST.B     D7                            ; zero: frame
-        BNE.S     StdRect.area
+        BNE.S     StdRect.NOTFR
         TST.L     rgnSave(A3)
-        BEQ.S     StdRect.frame                 ; no open region
+        BEQ.S     StdRect.NOTRGN                ; no open region
         MOVE.L    strRect(A6),-(SP)
         MOVE.L    rgnBuf(A4),-(SP)
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       PutRect(PC)                   ; add the 4 corners to the region
-StdRect.frame:
+StdRect.NOTRGN:
         JSR       FrRect(PC)
-        BRA.S     StdRect.exit
-StdRect.area:
+        BRA.S     StdRect.GOHOME
+StdRect.NOTFR:
         JSR       PushVerb(PC)                  ; pushes the mode and pattern for the verb
         JSR       DrawRect(PC)
-StdRect.exit:
+StdRect.GOHOME:
         MOVEM.L   (SP)+,D7/A3-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

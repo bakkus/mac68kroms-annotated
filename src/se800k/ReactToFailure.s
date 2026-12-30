@@ -20,12 +20,12 @@ ReactToFailure:
         CMPI.W    #offLinErr,D0
         BEQ.S     ReactToFailure.exit           ; no disk, or a disk that is not ready: try it again in the next search
         CMPI.W    #noDriveErr,D0
-        BEQ.S     ReactToFailure.notAgain
+        BEQ.S     ReactToFailure.This1NoMo
         BSR.W     EjectMe
-        BEQ.S     ReactToFailure.showIt         ; no error from the eject. A different disk in this drive can be good
-ReactToFailure.notAgain:
-        BSR.W     NeverAgain
-ReactToFailure.showIt:
+        BEQ.S     ReactToFailure.ShowMe         ; no error from the eject. A different disk in this drive can be good
+ReactToFailure.This1NoMo:
+        BSR.W     NeverAgain                    ; not this drive again
+ReactToFailure.ShowMe:
         BSR.W     ShowDeviceFail
 ReactToFailure.exit:
         RTS

@@ -36,7 +36,7 @@ PutPicVerb:
         BLT.S     PutPicVerb.FRAME1             ; frame
         BEQ.W     PutPicVerb.PAINT1
         CMPI.B    #invert,D7
-        BEQ.W     PutPicVerb.exit               ; invert: no field
+        BEQ.W     PutPicVerb.DONE               ; invert: no field
         BLT.S     PutPicVerb.ERASE1             ; erase
         ; fill: the fill pattern, opcode $0A.
         MOVE.L    fillPat(A3),D5
@@ -44,7 +44,7 @@ PutPicVerb:
         CMP.L     picFillPat(A4),D5
         BNE.S     PutPicVerb.newFillPat
         CMP.L     picFillPat+4(A4),D6
-        BEQ.W     PutPicVerb.exit               ; no change
+        BEQ.W     PutPicVerb.DONE               ; no change
 PutPicVerb.newFillPat:
         MOVE.L    D5,picFillPat(A4)
         MOVE.L    D6,picFillPat+4(A4)
@@ -52,7 +52,7 @@ PutPicVerb.newFillPat:
         JSR       DPutPicByte(PC)
         PEA       fillPat(A3)
         JSR       PutPicPat(PC)
-        BRA.W     PutPicVerb.exit
+        BRA.W     PutPicVerb.DONE
         ; erase: the background pattern, opcode $02.
 PutPicVerb.ERASE1:
         MOVE.L    bkPat(A3),D5
@@ -60,7 +60,7 @@ PutPicVerb.ERASE1:
         CMP.L     picBkPat(A4),D5
         BNE.S     PutPicVerb.NEWBK
         CMP.L     picBkPat+4(A4),D6
-        BEQ.W     PutPicVerb.exit               ; no change
+        BEQ.W     PutPicVerb.DONE               ; no change
 PutPicVerb.NEWBK:
         MOVE.L    D5,picBkPat(A4)
         MOVE.L    D6,picBkPat+4(A4)
@@ -68,7 +68,7 @@ PutPicVerb.NEWBK:
         JSR       DPutPicByte(PC)
         PEA       bkPat(A3)
         JSR       PutPicPat(PC)
-        BRA.S     PutPicVerb.exit
+        BRA.S     PutPicVerb.DONE
         ; frame: the pen size, opcode $07. Then the same fields as for paint.
 PutPicVerb.FRAME1:
         MOVE.L    pnSize(A3),D6
@@ -85,7 +85,7 @@ PutPicVerb.FRAME1:
 PutPicVerb.PAINT1:
         MOVE.W    pnMode(A3),D6
         CMP.W     picPnMode(A4),D6
-        BEQ.S     PutPicVerb.penPat             ; no change
+        BEQ.S     PutPicVerb.MODEOK             ; no change
         MOVEQ     #8,D0
         JSR       DPutPicByte(PC)
         MOVE.W    D6,-(SP)
@@ -93,13 +93,13 @@ PutPicVerb.PAINT1:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D6,picPnMode(A4)
-PutPicVerb.penPat:
+PutPicVerb.MODEOK:
         MOVE.L    pnPat(A3),D5
         MOVE.L    pnPat+4(A3),D6
         CMP.L     picPnPat(A4),D5
         BNE.S     PutPicVerb.newPnPat
         CMP.L     picPnPat+4(A4),D6
-        BEQ.S     PutPicVerb.exit               ; no change
+        BEQ.S     PutPicVerb.DONE               ; no change
 PutPicVerb.newPnPat:
         MOVE.L    D5,picPnPat(A4)
         MOVE.L    D6,picPnPat+4(A4)
@@ -107,7 +107,7 @@ PutPicVerb.newPnPat:
         JSR       DPutPicByte(PC)
         PEA       pnPat(A3)
         JSR       PutPicPat(PC)
-PutPicVerb.exit:
+PutPicVerb.DONE:
         MOVEM.L   (SP)+,D5-D7/A3-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

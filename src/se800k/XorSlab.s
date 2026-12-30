@@ -36,22 +36,22 @@ XorSlab:
         ADDA.W    D3,A0
         ASR.W     #4,D4
         SUB.W     D3,D4                         ; D4 = the words from the first to the last, 1 too many if D6 = 0
-        BGT.S     XorSlab.manyWords             ; more than one word
+        BGT.S     XorSlab.NOTIN1                ; more than one word
         ; The first and the last pixel are in one word: use the pixels that are in the two masks.
         AND.W     D5,D6
         EOR.W     D6,(A0)
         RTS                                     ; also writes a word with no change, if the mask is 0
-XorSlab.manyWords:
-        EOR.W     D5,(A0)+
+XorSlab.NOTIN1:
+        EOR.W     D5,(A0)+                      ; a full word
         BRA.S     XorSlab.test
-XorSlab.twoWords:
+XorSlab.INVLONG:
         NOT.L     (A0)+                         ; 2 full words
         ; D4 - 1 full words come before the last word. The loop inverts 2 words at a time.
 XorSlab.test:
         SUBQ.W    #2,D4
-        BGT.S     XorSlab.twoWords
-        BLT.S     XorSlab.lastWord              ; no full word remains
+        BGT.S     XorSlab.INVLONG
+        BLT.S     XorSlab.ENDWORD               ; no full word remains
         NOT.W     (A0)+                         ; 1 full word
-XorSlab.lastWord:
+XorSlab.ENDWORD:
         EOR.W     D6,(A0)
         RTS

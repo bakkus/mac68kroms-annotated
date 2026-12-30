@@ -28,58 +28,58 @@ SCALCSPOINTER:
         MOVE.W    A1,D1
         ANDI.B    #3,D1                         ; D1 = the byte lane of the address
         BTST      D1,spByteLanes(A0)
-        BNE.S     SCALCSPOINTER.goodLane
+        BNE.S     SCALCSPOINTER.C20
         MOVE.L    #smBadsPtrErr,D0
-        BRA.S     SCALCSPOINTER.done
-SCALCSPOINTER.goodLane:
-        MOVEQ     #0,D2
+        BRA.S     SCALCSPOINTER.End
+SCALCSPOINTER.C20:
+        MOVEQ     #0,D2                         ; the start is in a lane that the card uses
         MOVEQ     #3,D3
-SCALCSPOINTER.count:
-        BTST      D3,spByteLanes(A0)
-        BEQ.S     SCALCSPOINTER.countNext
+SCALCSPOINTER.For:
+        BTST      D3,spByteLanes(A0)            ; count these lanes, from 3 to 0
+        BEQ.S     SCALCSPOINTER.EndFor
         ADDQ.W    #1,D2                         ; D2 = how many lanes the card uses
-SCALCSPOINTER.countNext:
-        DBF       D3,SCALCSPOINTER.count
+SCALCSPOINTER.EndFor:
+        DBF       D3,SCALCSPOINTER.For
         TST.B     D2
-        BNE.S     SCALCSPOINTER.gotCount        ; always: the test at $004D04 found one lane
+        BNE.S     SCALCSPOINTER.C30             ; always: the test at $004D04 found one lane
         MOVE.L    #smByteLanesErr,D0
-        BRA.S     SCALCSPOINTER.done
-SCALCSPOINTER.gotCount:
-        MOVE.L    spOffsetData(A0),D4
+        BRA.S     SCALCSPOINTER.End
+SCALCSPOINTER.C30:
+        MOVE.L    spOffsetData(A0),D4           ; the offset, 24 bits with a sign
         BTST      #$17,D4
-        BEQ.S     SCALCSPOINTER.signOK
+        BEQ.S     SCALCSPOINTER.C35
         ORI.L     #$FF000000,D4                 ; extend the sign from bit 23
-SCALCSPOINTER.signOK:
-        MOVE.L    D4,D5
+SCALCSPOINTER.C35:
+        MOVE.L    D4,D5                         ; the sign is correct
         DIVSL.L   D2,D6:D5                      ; D5 = longs, D6 = the bytes that remain, with the sign of the offset
         LSL.L     #2,D5                         ; D5 = the distance in addresses
         TST.B     D6
-        BEQ.S     SCALCSPOINTER.add
-        BPL.S     SCALCSPOINTER.forward         ; forward
+        BEQ.S     SCALCSPOINTER.C50
+        BPL.S     SCALCSPOINTER.PlRemainder     ; forward
         ; Go back from lane to lane. Only a lane that the card uses counts.
         NEG.W     D6
         SUBQ.W    #1,D6
-SCALCSPOINTER.back:
-        SUBQ.B    #1,D1
+SCALCSPOINTER.Repeat_MI:
+        SUBQ.B    #1,D1                         ; 1 byte back
         ANDI.B    #3,D1
         SUBQ.L    #1,D5
         BTST      D1,spByteLanes(A0)
-        BEQ.S     SCALCSPOINTER.back
-        DBF       D6,SCALCSPOINTER.back
-        BRA.S     SCALCSPOINTER.add
+        BEQ.S     SCALCSPOINTER.Repeat_MI
+        DBF       D6,SCALCSPOINTER.Repeat_MI
+        BRA.S     SCALCSPOINTER.C50
         ; Go forward in the same way.
-SCALCSPOINTER.forward:
+SCALCSPOINTER.PlRemainder:
         SUBQ.W    #1,D6
-SCALCSPOINTER.ahead:
-        ADDQ.B    #1,D1
+SCALCSPOINTER.Repeat_PL:
+        ADDQ.B    #1,D1                         ; 1 byte forward
         ANDI.B    #3,D1
         ADDQ.L    #1,D5
         BTST      D1,spByteLanes(A0)
-        BEQ.S     SCALCSPOINTER.ahead
-        DBF       D6,SCALCSPOINTER.ahead
-SCALCSPOINTER.add:
-        ADD.L     D5,spSPointer(A0)
+        BEQ.S     SCALCSPOINTER.Repeat_PL
+        DBF       D6,SCALCSPOINTER.Repeat_PL
+SCALCSPOINTER.C50:
+        ADD.L     D5,spSPointer(A0)             ; D5 = the distance in bytes
         MOVEQ     #0,D0
-SCALCSPOINTER.done:
+SCALCSPOINTER.End:
         MOVEM.L   (SP)+,D3-D6
         RTS

@@ -39,9 +39,9 @@
         DC.L      mpCURS4                       ; the relative handle: position of its master pointer in the ROM zone (DoRomEntry)
 _CURS_4_:
 ; The cursors. Each has an image of 16 rows, a mask of 16 rows, and the hot spot: the pixel that
-; counts as the position of the mouse.
-; CoreShowCursor calculates: screen = (screen AND NOT mask) XOR image. # is a 1 in the rows below.
-; The pointer with the shape of an arrow is not here. It is in the QuickDraw globals.
+; counts as the position of the mouse. ShowCursor_CRSRCORE calculates: screen = (screen AND NOT
+; mask) XOR image. # is a 1 in the rows below. The pointer with the shape of an arrow is not here.
+; It is in the QuickDraw globals.
 ; CURS 4: watchCursor. The watch: the user must wait.
         DC.W      $3F00                         ; ..######........
         DC.W      $3F00                         ; ..######........

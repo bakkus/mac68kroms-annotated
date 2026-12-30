@@ -20,13 +20,13 @@ ADDVIDDEVICE:
         MOVEM.L   D1-D2/A0-A3,-(SP)
         MOVE.W    ioRefNum(A1),D1               ; the driver
         MOVE.L    DeviceList,D0
-ADDVIDDEVICE.next:
+ADDVIDDEVICE.NextDev:
         MOVEA.L   D0,A2                         ; A2 = the handle of a device, A3 = its address
         MOVEA.L   (A2),A3
         CMP.W     gdRefNum(A3),D1
-        BEQ.S     ADDVIDDEVICE.done             ; the list has this driver
+        BEQ.S     ADDVIDDEVICE.End              ; the list has this driver
         MOVE.L    gdNextGD(A3),D0
-        BNE.S     ADDVIDDEVICE.next
+        BNE.S     ADDVIDDEVICE.NextDev
         CLR.L     -(SP)                         ; space for the result of _NewGDevice
         MOVE.W    ioRefNum(A1),-(SP)            ; argument: the driver
         BSR.W     GETDEFVIDMODE
@@ -39,7 +39,7 @@ ADDVIDDEVICE.next:
         ORI.W     #$2000,gdFlags(A0)            ; screenDevice: it is a screen. The flag screenActive does not change here
         MOVEA.L   (SP)+,A0
         JSR       INITDEFGAMMA(PC)
-ADDVIDDEVICE.done:
+ADDVIDDEVICE.End:
         MOVEM.L   (SP)+,D1-D2/A0-A3
         MOVEQ     #0,D0
         RTS

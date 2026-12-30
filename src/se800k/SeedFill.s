@@ -72,10 +72,10 @@ MakeMask:
         MOVEM.L   D3-D7/A2-A4,-(SP)
         MOVE.L    SP,-mkSaveStk(A6)
         MOVE.W    mkWords(A6),D5                ; D5 = words - 1, for all parts below
-        BLE.W     CalcMask.exit                 ; no width
+        BLE.W     CalcMask.GOHOME               ; no width
         SUBQ.W    #1,D5
         SUBQ.W    #1,mkHeight(A6)
-        BLT.W     CalcMask.exit                 ; no height
+        BLT.W     CalcMask.GOHOME               ; no height
         ; Set the destination to 1 in all dots: no paint.
         MOVE.W    mkWords(A6),D0
         ADD.W     D0,D0
@@ -167,7 +167,7 @@ CalcMask.LNEXT:
         SUBQ.W    #2,A1
         SWAP      D1
         DBF       D3,CalcMask.LNEXT
-        BRA.S     CalcMask.rowDone              ; start of the row
+        BRA.S     CalcMask.LDONE                ; start of the row
 CalcMask.LDSTOK:
         MOVE.W    -(A0),D2
         AND.W     -(A1),D1                      ; paint from the row before
@@ -189,8 +189,8 @@ CalcMask.LSTART:
 CalcMask.LSAME:
         SWAP      D1
         DBF       D3,CalcMask.LNEXT
-CalcMask.rowDone:
-        ADDA.W    mkSrcRow(A6),A0
+CalcMask.LDONE:
+        ADDA.W    mkSrcRow(A6),A0               ; the row is complete
         ADDA.W    mkDstRow(A6),A2
         MOVEA.L   A2,A1
         SUBA.W    mkDstRow(A6),A1               ; the row that is now complete
@@ -205,7 +205,7 @@ CalcMask.rowDone:
         BNE.W     CalcMask.NXTPASS              ; a change: one more cycle
         ; CalcMask is complete. For SeedFill, invert the result: 1 = paint.
         TST.W     D6
-        BPL.S     CalcMask.exit                 ; edge = 0: CalcMask
+        BPL.S     CalcMask.GOHOME               ; edge = 0: CalcMask
         MOVE.W    -mkDstBump(A6),D1
         MOVEA.L   mkDstPtr(A6),A2
         MOVE.W    mkHeight(A6),D3
@@ -216,7 +216,7 @@ CalcMask.INVERT2:
         DBF       D2,CalcMask.INVERT2
         ADDA.W    D1,A2
         DBF       D3,CalcMask.INVERT1
-CalcMask.exit:
+CalcMask.GOHOME:
         MOVEA.L   -mkSaveStk(A6),SP             ; removes the edge row too
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6

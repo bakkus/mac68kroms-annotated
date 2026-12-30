@@ -20,7 +20,7 @@ LoadDrivers:
         MOVEQ     #-1,D0                        ; all SCSI IDs
         MOVE.W    KeyMap+6,D1
         CMPI.W    #CmdShiftOptDel,D1
-        BNE.S     LoadDrivers.load              ; the keys are not down
+        BNE.S     LoadDrivers.GOLoadD           ; the keys are not down
         ; An error: with the keys down, only the internal disk must stay out. But the MOVEQ clears
         ;           the full mask, and the BCLR has no effect. Thus no SCSI disk gets a driver. The
         ;           source of 1994 has no such MOVEQ (StartSearch.a:598-603).
@@ -28,6 +28,6 @@ LoadDrivers:
         ANDI.B    #7,D1                         ; the SCSI ID of the internal disk
         MOVEQ     #0,D0
         BCLR      D1,D0
-LoadDrivers.load:
+LoadDrivers.GOLoadD:
         JSR       SCSIBoots(PC)
         RTS

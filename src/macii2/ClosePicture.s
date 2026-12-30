@@ -23,23 +23,23 @@ ClosePicture:
         MOVEA.L   (A5),A3
         MOVEA.L   (A3),A3                       ; thePort
         MOVE.L    picSave(A3),D7
-        BEQ.S     ClosePicture.exit             ; no open picture
+        BEQ.S     ClosePicture.GOHOME           ; no open picture
         MOVE.W    #opEndPic,-(SP)
         JSR       PUTPICOP(PC)
         MOVEA.L   D7,A0
         MOVEA.L   (A0),A0                       ; the picSave record
         MOVE.L    picClipRgn(A0),D6
         MOVE.L    picIndex(A0),D0
-        BEQ.S     ClosePicture.dispose          ; the memory was full: the picture has 10 bytes already
+        BEQ.S     ClosePicture.OVERFLO          ; the memory was full: the picture has 10 bytes already
         MOVEA.L   (A0),A0                       ; thePic
         _SetHandleSize                          ; D0 = the true size
-ClosePicture.dispose:
-        MOVEA.L   D6,A0
+ClosePicture.OVERFLO:
+        MOVEA.L   D6,A0                         ; release the clip region of the start
         _DisposHandle
         MOVEA.L   D7,A0                         ; the picSave record
         MOVEA.L   (A0),A0
         CMPI.W    #pictVersion,picVersion(A0)
-        BEQ.S     ClosePicture.oldPicture       ; version 1 has no color patterns
+        BEQ.S     ClosePicture.NOPP             ; version 1 has no color patterns
         LEA       picFillPP(A0),A0
         MOVE.L    (A0)+,-(SP)                   ; picFillPP
         MOVE.L    (A0)+,-(SP)                   ; picPnPP
@@ -47,11 +47,11 @@ ClosePicture.dispose:
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat, with picBkPP
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat, with picPnPP
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat, with picFillPP
-ClosePicture.oldPicture:
+ClosePicture.NOPP:
         MOVEA.L   D7,A0                         ; the picSave record
         _DisposHandle
         CLR.L     picSave(A3)
         JSR       ([$105C.W,ZA0,ZA0.W])         ; _ShowPen
-ClosePicture.exit:
+ClosePicture.GOHOME:
         MOVEM.L   (SP)+,D6-D7/A3
         RTS

@@ -139,10 +139,10 @@ StepsForIDs.count:
 StepsForIDs.countNext:
         DBF       D5,StepsForIDs.count
         BTST      #fConsecBytes,spFlags(A0)
-        BEQ.S     StepsForIDs.ids
+        BEQ.S     StepsForIDs.Ids
         BSR.W     StepsForBytes
         BRA.S     StepsForIDs.result
-StepsForIDs.ids:
+StepsForIDs.Ids:
         BSR.W     StepsForIDs
 StepsForIDs.result:
         MOVEQ     #noErr,D0

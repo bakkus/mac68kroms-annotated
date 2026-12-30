@@ -19,7 +19,7 @@ BitAnd:
         MOVEA.L   (SP)+,A0
         MOVE.L    (SP)+,D0
         AND.L     (SP)+,D0
-        BRA.S     BitOpDone
+        BRA.S     DONE_BitAnd
 
 ;---------------------------------------------------------------------------------------------------
 ; BitXor
@@ -37,7 +37,7 @@ BitXor:
         MOVE.L    (SP)+,D0
         MOVE.L    (SP)+,D1                      ; EOR cannot read memory, thus the value goes into a register
         EOR.L     D1,D0
-        BRA.S     BitOpDone
+        BRA.S     DONE_BitAnd
 
 ;---------------------------------------------------------------------------------------------------
 ; BitOr
@@ -55,7 +55,7 @@ BitOr:
         MOVEA.L   (SP)+,A0
         MOVE.L    (SP)+,D0
         OR.L      (SP)+,D0
-        BRA.S     BitOpDone
+        BRA.S     DONE_BitAnd
 
 ;---------------------------------------------------------------------------------------------------
 ; BitShift
@@ -76,10 +76,10 @@ BitShift:
         NEG.W     D1
         MOVE.L    (SP)+,D0
         LSR.L     D1,D0
-        BRA.S     BitOpDone
+        BRA.S     DONE_BitAnd
 BitShift.SHLEFT:
         MOVE.L    (SP)+,D0
         LSL.L     D1,D0
-BitOpDone:
+DONE_BitAnd:
         MOVE.L    D0,(SP)                       ; the end of BitAnd, BitXor, BitOr and BitShift
         JMP       (A0)

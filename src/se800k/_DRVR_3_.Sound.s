@@ -631,7 +631,8 @@ FreeFormStart:
 ; also. At the end of the sound, the samples after it get 0 and not the last level. That loop also
 ; writes one sample too many.
 ;
-; Name:  ours
+; Name:  ours, ROMBMap in Patches/PatchPlusROM.a:1362: the task of the Plus, with the same loop and a
+;        different start
 ; In:    SoundDCE  the DCE
 ; Out:   ioActCount of the request: the number of bytes until now
 ;        SoundLevel  the last sample

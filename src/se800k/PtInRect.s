@@ -24,16 +24,16 @@ PtInRect:
         MOVE.W    pirPoint+v(A6),D1
         CLR.B     pirResult(A6)                 ; not in the rectangle
         CMP.W     (A0)+,D1                      ; top
-        BLT.S     PtInRect.exit                 ; above it
+        BLT.S     PtInRect.FALSE                ; above it
         CMP.W     (A0)+,D0                      ; left
-        BLT.S     PtInRect.exit                 ; to the left of it
+        BLT.S     PtInRect.FALSE                ; to the left of it
         CMP.W     (A0)+,D1                      ; bottom
-        BGE.S     PtInRect.exit                 ; on the bottom side or below it
+        BGE.S     PtInRect.FALSE                ; on the bottom side or below it
         CMP.W     (A0)+,D0                      ; right
-        BGE.S     PtInRect.exit                 ; on the right side or to the right of it
+        BGE.S     PtInRect.FALSE                ; on the right side or to the right of it
         ADDQ.B    #1,pirResult(A6)
-PtInRect.exit:
-        UNLK      A6
+PtInRect.FALSE:
+        UNLK      A6                            ; the end, also if TRUE
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP
         JMP       (A0)

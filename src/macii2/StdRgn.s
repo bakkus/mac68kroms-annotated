@@ -32,7 +32,7 @@ StdRgn:
         MOVEM.L   D6-D7/A2-A4,-(SP)
         MOVE.B    stgVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.S     StdRgn.draw                   ; no open picture, or pnVis is less than -1
+        BLE.S     StdRgn.NOTPIC                 ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; the pen and the patterns, if they changed
         MOVE.W    #$80,D0                       ; picture opcodes $80 to $84, one for each verb
@@ -40,8 +40,8 @@ StdRgn:
         JSR       DPUTPICOP(PC)
         MOVE.L    stgRgn(A6),-(SP)
         JSR       PutPicRgn(PC)                 ; the data of the region
-StdRgn.draw:
-        PEA       DrawPart_StdRgn(PC)           ; the routine that draws
+StdRgn.NOTPIC:
+        PEA       StdDraw_StdRgn(PC)            ; the routine that draws
         PEA       GetRect_StdRgn(PC)            ; the routine that gives the rectangle
         JSR       ([$1AA0.W,ZA0,ZA0.W])         ; trap $AB28: STDDEVLOOP
         MOVEM.L   (SP)+,D6-D7/A2-A4
@@ -57,7 +57,7 @@ StdRgn.draw:
 ;        A6.L  frame of StdRgn
 ; Out:   the rectangle
 ; Uses:  D0, A0, A1
-; Name:  ours (GetRect of Apple)
+; Name:  Apple, Regions.a:105 (GetRect)
 ; Apple: QuickDraw/Regions.a:99-113
 ;---------------------------------------------------------------------------------------------------
 GetRect_StdRgn:
@@ -72,7 +72,7 @@ GetRect_StdRgn:
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; DrawPart_StdRgn                                                                           $023704
+; StdDraw_StdRgn                                                                            $023704
 ;
 ; Draws the region on the current device, for STDDEVLOOP. With the verb frame it also adds the
 ; region to an open region.
@@ -84,27 +84,27 @@ GetRect_StdRgn:
 ;        A6.L  frame of StdRgn
 ; Out:   none
 ; Uses:  D0-D2, A0, A1
-; Name:  ours (StdDraw of Apple)
+; Name:  Apple, Regions.a:122 (StdDraw)
 ; Apple: QuickDraw/Regions.a:116-139
 ;---------------------------------------------------------------------------------------------------
-DrawPart_StdRgn:
+StdDraw_StdRgn:
         ; The argument for FrRgn or DrawRgn. PushVerb adds the mode and the pattern of the verb to
         ; it.
         MOVE.L    stgRgn(A6),-(SP)              ; the region
         JSR       ([$1A60.W,ZA0,ZA0.W])         ; trap $AB18: PushVerb
         TST.B     D7                            ; zero: frame
-        BNE.S     DrawPart_StdRgn.area          ; an area
+        BNE.S     StdDraw_StdRgn.NOTFR          ; an area
         TST.L     rgnSave(A3)
-        BEQ.S     DrawPart_StdRgn.frame         ; no open region
+        BEQ.S     StdDraw_StdRgn.NOTRGN         ; no open region
         MOVE.L    stgRgn(A6),-(SP)
         MOVE.L    rgnBuf(A4),-(SP)
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       ([$1A6C.W,ZA0,ZA0.W])         ; trap $AB1B: PutRgn
-DrawPart_StdRgn.frame:
-        JSR       FrRgn(PC)
-        BRA.S     DrawPart_StdRgn.exit
-DrawPart_StdRgn.area:
-        JSR       DrawRgn(PC)
-DrawPart_StdRgn.exit:
+StdDraw_StdRgn.NOTRGN:
+        JSR       FrRgn(PC)                     ; frame the region
+        BRA.S     StdDraw_StdRgn.DONE
+StdDraw_StdRgn.NOTFR:
+        JSR       DrawRgn(PC)                   ; all other verbs
+StdDraw_StdRgn.DONE:
         RTS

@@ -20,10 +20,10 @@ NewHandle:
         MOVEA.L   (SP)+,A1
         MOVE.W    (SP)+,D0
         _NewHandle
-        BNE.S     QDMemFull                     ; no memory
+        BNE.S     MemFull_NewHandle             ; no memory
         MOVE.L    A0,(SP)
         JMP       (A1)
-QDMemFull:
+MemFull_NewHandle:
         MOVEQ     #dsMemFullErr,D0
         _SysError
         DC.W      $A9FF                         ; a trap to the debugger, if _SysError returns
@@ -46,5 +46,5 @@ SetHSize:
         MOVE.W    (SP)+,D0
         MOVEA.L   (SP)+,A0
         _SetHandleSize
-        BNE.S     QDMemFull                     ; an error, for example no memory
+        BNE.S     MemFull_NewHandle             ; an error, for example no memory
         JMP       (A1)

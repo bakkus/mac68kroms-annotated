@@ -30,7 +30,7 @@ DrawRgn:
         MOVEA.L   (A5),A0                       ; QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort
         TST.W     pnVis(A0)
-        BMI.S     DrawRgn.exit                  ; the pen is hidden
+        BMI.S     DrawRgn.DONE                  ; the pen is hidden
         MOVEA.L   A0,A1
         JSR       ([$1A5C.W,ZA0,ZA0.W])         ; trap $AB17: PORTTOMAP. A0 = the bitmap or PixMap of the port
         MOVE.L    A0,-(SP)                      ; source: not used for a pattern
@@ -46,6 +46,6 @@ DrawRgn:
         MOVE.L    dgnRgn(A6),-(SP)
         CLR.W     -(SP)                         ; no source with colors
         JSR       ([$1A9C.W,ZA0,ZA0.W])         ; trap $AB27: StretchBits
-DrawRgn.exit:
+DrawRgn.DONE:
         UNLK      A6
         RTD       #$A

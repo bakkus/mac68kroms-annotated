@@ -22,7 +22,7 @@
 ;---------------------------------------------------------------------------------------------------
 FillRect:
         MOVEQ     #0,D0                         ; an old pattern
-        BRA.S     FillShare
+        BRA.S     SHARE_FillRect
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLCRECT                                                                                 $01D380
@@ -42,7 +42,7 @@ FillRect:
 ;---------------------------------------------------------------------------------------------------
 FILLCRECT:
         MOVEQ     #1,D0                         ; a PixPat
-FillShare:
+SHARE_FillRect:
         MOVEA.L   (SP)+,A0                      ; return address
         MOVEA.L   (SP)+,A1                      ; the pattern
         MOVE.L    A0,-(SP)
@@ -131,8 +131,8 @@ CallRect:
         ; JStdRect is the entry of _StdRect in the trap table. Thus a patch of that trap also works
         ; here. MOVEA does not change Z.
         MOVEA.L   JStdRect,A0
-        BEQ.S     InvertRect.go                 ; use the standard routine
+        BEQ.S     InvertRect.USESTD             ; use the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   rectProc(A0),A0
-InvertRect.go:
+InvertRect.USESTD:
         JMP       (A0)

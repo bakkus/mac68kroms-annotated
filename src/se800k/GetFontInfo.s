@@ -31,10 +31,10 @@ GetFontInfo:
         MOVEA.L   thePort(A0),A0
         MOVE.L    grafProcs(A0),D0
         MOVEA.L   JStdTxMeas,A0
-        BEQ.S     GetFontInfo.call              ; no grafProcs: use the standard routine
+        BEQ.S     GetFontInfo.USESTD            ; no grafProcs: use the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   txMeasProc(A0),A0
-GetFontInfo.call:
+GetFontInfo.USESTD:
         JSR       (A0)
         TST.W     (SP)+                         ; remove the width
         MOVEA.L   GrafGlobals(A5),A0
@@ -45,13 +45,13 @@ GetFontInfo.call:
         ADD.W     D0,widMax(A1)
         CLR.W     D0
         MOVE.B    fmOutShadow(A0),D0
-        BEQ.S     GetFontInfo.styleOK           ; no outline and no shadow
+        BEQ.S     GetFontInfo.NOTSHAD           ; no outline and no shadow
         ADDQ.W    #1,(A1)                       ; ascent: the outline is 1 pixel above the character
         ADD.W     D0,descent(A1)
-GetFontInfo.styleOK:
+GetFontInfo.NOTSHAD:
         MOVE.L    -gfiNumer(A6),D0
         CMP.L     -gfiDenom(A6),D0
-        BEQ.S     GetFontInfo.done              ; no scale
+        BEQ.S     GetFontInfo.NOSCALE           ; no scale
         BSR.S     Scale                         ; ascent
         BSR.S     Scale                         ; descent
         ; widMax uses the horizontal scale. The other 3 use the vertical scale, in Scale.
@@ -64,7 +64,7 @@ GetFontInfo.styleOK:
         DIVU.W    h-gfiDenom(A6),D0
         MOVE.W    D0,(A1)+                      ; widMax
         BSR.S     Scale                         ; leading
-GetFontInfo.done:
+GetFontInfo.NOSCALE:
         UNLK      A6
         MOVE.L    (SP)+,(SP)
         RTS

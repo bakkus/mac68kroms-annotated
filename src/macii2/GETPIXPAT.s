@@ -55,10 +55,10 @@ PATSHARE:
         JSR       ([$1480.W,ZA0,ZA0.W])         ; _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.W     GETPIXPAT.exit                ; no resource, or an error of its load
+        BEQ.W     GETPIXPAT.NoGetNew            ; no resource, or an error of its load
         MOVEQ     #2,D0                         ; a small block, because COPYHANDLE sets the size
         _NewHandle
-        BNE.W     GETPIXPAT.exit                ; no memory
+        BNE.W     GETPIXPAT.NoGetNew            ; no memory
         EXG       A0,A3                         ; A0 = the resource, A3 = the new block
         MOVE.L    A0,-(SP)
         MOVE.L    A3,-(SP)
@@ -71,7 +71,7 @@ PATSHARE:
         ADDA.L    patMap(A2),A0                 ; an offset now
         MOVEQ     #pmRec,D0
         JSR       ([$158C.W,ZA0,ZA0.W])         ; _PtrToHand
-        BNE.W     GETPIXPAT.exit                ; no memory
+        BNE.W     GETPIXPAT.NoGetNew            ; no memory
         MOVEA.L   A0,A4                         ; A4 = the pixel map
         ; The color table gets its own block. Its size comes from the number of its entries.
         MOVEA.L   A2,A0
@@ -84,7 +84,7 @@ PATSHARE:
         ADDQ.W    #ctRec,D0                     ; the header
         EXT.L     D0
         JSR       ([$158C.W,ZA0,ZA0.W])         ; _PtrToHand
-        BNE.W     GETPIXPAT.exit                ; no memory
+        BNE.W     GETPIXPAT.NoGetNew            ; no memory
         MOVEA.L   (A4),A1
         MOVE.L    A0,pmTable(A1)
         CLR.L     -(SP)
@@ -99,19 +99,19 @@ PATSHARE:
         SUB.L     patData(A2),D0                ; D0 = the size of the pixels
         ADDA.L    patData(A2),A0
         JSR       ([$158C.W,ZA0,ZA0.W])         ; _PtrToHand
-        BNE.W     GETPIXPAT.exit                ; no memory
+        BNE.W     GETPIXPAT.NoGetNew            ; no memory
         MOVE.L    A0,patData(A2)
         ; The block for the pixels at the depth of the screen is small at the start. PatExpand and
         ; PATCONVERT make it larger.
         MOVEQ     #2,D0
         _NewHandle
-        BNE.W     GETPIXPAT.exit                ; no memory
+        BNE.W     GETPIXPAT.NoGetNew            ; no memory
         MOVE.L    A0,patXData(A2)
         CMPI.W    #crsrRec,D3
         BEQ.S     GETPIXPAT.cursor              ; a cursor has no record about the expanded pixels
         MOVEQ     #ppXInfo,D0
         _NewHandle
-        BNE.W     GETPIXPAT.exit                ; no memory
+        BNE.W     GETPIXPAT.NoGetNew            ; no memory
         MOVE.L    A0,patXMap(A2)
 GETPIXPAT.cursor:
         MOVE.L    A4,patMap(A2)                 ; last, because the steps above need the offset here
@@ -120,17 +120,17 @@ GETPIXPAT.cursor:
         MOVE.L    D3,D0                         ; cut off all that is now in other blocks
         JSR       RSETHSIZE(PC)
         CMPI.W    #crsrRec,D3
-        BNE.S     GETPIXPAT.pattern
+        BNE.S     GETPIXPAT.IsPat
         CLR.L     -(SP)
         JSR       ([$16A0.W,ZA0,ZA0.W])         ; _GetCTSeed: a number for this cursor
         MOVEA.L   (A3),A0
         MOVE.L    (SP)+,crsrID(A0)
         BRA.S     GETPIXPAT.done
-GETPIXPAT.pattern:
+GETPIXPAT.IsPat:
         MOVE.W    #-1,patXValid(A2)             ; -1: the expanded pixels are not valid
 GETPIXPAT.done:
         MOVE.L    A3,gppResult(A6)
-GETPIXPAT.exit:
+GETPIXPAT.NoGetNew:
         MOVEM.L   (SP)+,D3/A2-A4
         UNLK      A6
         RTD       #2

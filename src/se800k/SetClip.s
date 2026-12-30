@@ -20,7 +20,7 @@ SetClip:
         MOVEA.L   GrafGlobals(A5),A1
         MOVEA.L   thePort(A1),A1
         MOVE.L    clipRgn(A1),-(SP)             ; the destination
-        BRA.S     JumpCopyRgn
+        BRA.S     SHARE_SetClip
 
 ;---------------------------------------------------------------------------------------------------
 ; GetClip
@@ -41,6 +41,6 @@ GetClip:
         MOVEA.L   thePort(A1),A1
         MOVE.L    clipRgn(A1),-(SP)             ; the source
         MOVE.L    D0,-(SP)                      ; the destination
-JumpCopyRgn:
+SHARE_SetClip:
         MOVE.L    A0,-(SP)
         JMP       CopyRgn(PC)

@@ -40,7 +40,8 @@
 ;
 ; The Developer Note of the Macintosh Color Classic has Apple's names for 3 of these codes: $4301
 ; CtrlScrnBright, $4302 CtrlSaveBright and $5301 StatScrnBright. The driver there turns the screen
-; off and on with the codes $4309 and $4310.
+; off and on with the codes $4309 and $4310. A patch of Apple has the name StatScrnOnOff for $5302
+; (BrightnessPatches.a:43).
 ;
 ; The 2 tables have the csCodes and the offsets of the routines. The variables of the driver have 2
 ; positions for code. A patch can put a jump there. The driver then calls it before each status or
@@ -167,7 +168,7 @@ xoAdrAndSense:
 ;
 ; A jump to the disk driver.
 ;
-; Out:   see SonySeek
+; Out:   see Seek_Sony
 ; Uses:  D0-D2, D4-D7, A0-A2, A4-A6
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
@@ -241,11 +242,11 @@ ScreenCtlTbl:
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 ScreenOpen:
-        MOVEQ     #scVarSize,D0
+        MOVEQ     #ScreenGlobSize,D0
         _NewPtrSysClear
         MOVE.L    A0,dCtlStorage(A1)
-        MOVE.W    ScreenOpen.rts(PC),scStatPatch(A0) ; an RTS: there is no patch yet
-        MOVE.W    ScreenOpen.rts(PC),scCtlPatch(A0) ; the same for the control calls
+        MOVE.W    ScreenOpen.rts(PC),StatusPatch(A0) ; an RTS: there is no patch yet
+        MOVE.W    ScreenOpen.rts(PC),ControlPatch(A0) ; the same for the control calls
         CLR.W     -(SP)                         ; space for the byte
         MOVEA.L   SP,A0
         MOVE.L    #scPRAMByte,D0
@@ -302,14 +303,14 @@ ScreenPrime.done:
 ; ScreenStatus                                                                              $03E0CC
 ;
 ; The status routine of .Screen. It finds the csCode in ScreenStatTbl and calls the routine for it.
-; Before that it calls scStatPatch in the variables, which is only an RTS. A patch can put a JMP
+; Before that it calls StatusPatch in the variables, which is only an RTS. A patch can put a JMP
 ; there. The patch must keep D0 and A0 to A3.
 ;
 ; In:    A0.L  the parameter block
 ;        A1.L  the DCE
 ; Out:   D0.W  the result for IODone: 0, or statusErr if the csCode is not in the table
-; Uses:  D0, D1, A0, A2, A3, and what the code in scStatPatch changes
-; Name:  ours
+; Uses:  D0, D1, A0, A2, A3, and what the code in StatusPatch changes
+; Name:  Apple, BrightnessPatches.a:123. Only a comment there has the name
 ;---------------------------------------------------------------------------------------------------
 ScreenStatus:
         LEA       ScreenStatTbl(PC),A3          ; the table of status calls
@@ -321,7 +322,7 @@ ScreenStatus.next:
         BNE.S     ScreenStatus.next
         SWAP      D0                            ; the offset
         MOVEA.L   dCtlStorage(A1),A2
-        JSR       scStatPatch(A2)
+        JSR       StatusPatch(A2)
         JSR       0(A3,D0.W)                    ; A3 is at the end of the row
         MOVEQ     #0,D0
 ScreenStatus.done:
@@ -341,7 +342,7 @@ ScreenStatus.done:
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 ScreenGetBright:
-        MOVE.W    scValue(A2),csParam(A0)
+        MOVE.W    setValue(A2),csParam(A0)
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -366,12 +367,12 @@ ScreenGetOnOff:
 ; ScreenControl                                                                             $03E10C
 ;
 ; The control routine of .Screen. It operates as ScreenStatus, with the table ScreenCtlTbl and the
-; position scCtlPatch for a patch. Thus the driver does not support KillIO.
+; position ControlPatch for a patch. Thus the driver does not support KillIO.
 ;
 ; In:    A0.L  the parameter block
 ;        A1.L  the DCE
 ; Out:   D0.W  the result for IODone: 0, or controlErr if the csCode is not in the table
-; Uses:  D0, D1, A0, A2, A3, and what the code in scCtlPatch changes
+; Uses:  D0, D1, A0, A2, A3, and what the code in ControlPatch changes
 ; Name:  ours
 ;---------------------------------------------------------------------------------------------------
 ScreenControl:
@@ -384,7 +385,7 @@ ScreenControl.next:
         BNE.S     ScreenControl.next
         SWAP      D0                            ; the offset
         MOVEA.L   dCtlStorage(A1),A2
-        JSR       scCtlPatch(A2)
+        JSR       ControlPatch(A2)
         JSR       0(A3,D0.W)                    ; A3 is at the end of the row
         MOVEQ     #0,D0
 ScreenControl.done:
@@ -430,7 +431,7 @@ ScreenSetBright:
 ;---------------------------------------------------------------------------------------------------
 ScreenPutBright:
         ANDI.W    #$FF,D0
-        MOVE.W    D0,scValue(A2)
+        MOVE.W    D0,setValue(A2)
         MULU.W    #scSteps,D0
         LSR.W     #8,D0                         ; 0 to 43
         LEA       ScreenPutBright.values(PC),A3 ; the value for the step
@@ -463,7 +464,7 @@ ScreenSaveBright:
         MOVEM.L   A0-A1,-(SP)
         SUBQ.W    #2,SP                         ; space for the byte
         MOVEA.L   SP,A0
-        MOVE.W    scValue(A2),D0
+        MOVE.W    setValue(A2),D0
         MOVE.B    D0,(A0)
         MOVE.L    #scPRAMByte,D0
         _WriteXPRam

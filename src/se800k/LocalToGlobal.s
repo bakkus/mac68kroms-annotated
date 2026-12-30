@@ -17,7 +17,7 @@
 LocalToGlobal:
         MOVEM.L   D0-D2/A0-A1,-(SP)
         MOVEQ     #1,D2                         ; subtract
-        BRA.S     LocalGlobal
+        BRA.S     SHARE_LocalToGlobal
 
 ;---------------------------------------------------------------------------------------------------
 ; GlobalToLocal
@@ -33,7 +33,7 @@ LocalToGlobal:
 GlobalToLocal:
         MOVEM.L   D0-D2/A0-A1,-(SP)
         MOVEQ     #0,D2                         ; add
-LocalGlobal:
+SHARE_LocalToGlobal:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         MOVEA.L   $18(SP),A1                    ; the argument, above 5 registers and the return address
@@ -41,7 +41,7 @@ LocalGlobal:
         MOVE.W    portBits+bounds+left(A0),D1
         BSR.S     ADDSUB
         MOVEM.L   (SP)+,D0-D2/A0-A1
-        BRA.S     QDPop4
+        BRA.S     SHARE3
 
 ;---------------------------------------------------------------------------------------------------
 ; ADDSUB
@@ -59,10 +59,10 @@ LocalGlobal:
 ;---------------------------------------------------------------------------------------------------
 ADDSUB:
         TST.W     D2
-        BEQ.S     ADDSUB.add
+        BEQ.S     ADDSUB.JUSTADD
         NEG.W     D0
         NEG.W     D1
-ADDSUB.add:
+ADDSUB.JUSTADD:
         ADD.W     D0,(A1)+
         ADD.W     D1,(A1)+
         RTS
@@ -81,7 +81,7 @@ ADDSUB.add:
 AddPt:
         MOVEM.L   D0-D2/A1,-(SP)
         MOVEQ     #0,D2                         ; add
-        BRA.S     AddSubPt
+        BRA.S     SHARE2_LocalToGlobal
 
 ;---------------------------------------------------------------------------------------------------
 ; SubPt
@@ -97,16 +97,14 @@ AddPt:
 SubPt:
         MOVEM.L   D0-D2/A1,-(SP)
         MOVEQ     #1,D2                         ; subtract
-AddSubPt:
-        ; In QuickDraw 1984 this is SHARE2 (GrafAsm.a:280).
+SHARE2_LocalToGlobal:
         MOVEA.L   $14(SP),A1                    ; the destination, above 4 registers and the return address
         MOVE.W    20+4+v(SP),D0
         MOVE.W    20+4+h(SP),D1
         BSR.S     ADDSUB
         MOVEM.L   (SP)+,D0-D2/A1
         MOVE.L    (SP)+,(SP)                    ; the return address moves up 4 bytes
-QDPop4:
-        ; In QuickDraw 1984 this is SHARE3 (GrafAsm.a:286).
+SHARE3:
         MOVE.L    (SP)+,(SP)                    ; the end of 6 routines: remove 4 bytes of arguments
         RTS
 
@@ -124,7 +122,7 @@ QDPop4:
 SetPort:
         MOVEA.L   GrafGlobals(A5),A0
         MOVE.L    4(SP),thePort(A0)
-        BRA.S     QDPop4
+        BRA.S     SHARE3
 
 ;---------------------------------------------------------------------------------------------------
 ; GetPort
@@ -141,4 +139,4 @@ GetPort:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   4(SP),A1
         MOVE.L    thePort(A0),(A1)
-        BRA.S     QDPop4
+        BRA.S     SHARE3

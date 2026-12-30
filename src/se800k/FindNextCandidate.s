@@ -18,11 +18,11 @@
 ;---------------------------------------------------------------------------------------------------
 FindNextCandidate:
         BSR.W     NextDQEntry
-        BEQ.S     FindNextCandidate.exit        ; no more drives
+        BEQ.S     FindNextCandidate.DoneLooking ; no more drives
         BSR.W     IsReject
         BEQ.S     FindNextCandidate             ; BootMask rejects this drive
         JSR       (A3)
         BNE.S     FindNextCandidate             ; the test rejects it
-FindNextCandidate.exit:
+FindNextCandidate.DoneLooking:
         MOVE.L    A2,D0                         ; sets Z
         RTS

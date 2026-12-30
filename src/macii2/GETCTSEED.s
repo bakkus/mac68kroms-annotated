@@ -23,11 +23,11 @@ GETCTSEED:
         MOVE.L    D0,-(SP)
         MOVE.L    TableSeed,D0
         ADDQ.L    #1,D0
-        BMI.S     GETCTSEED.store               ; from $80000000 on, the number is large enough
+        BMI.S     GETCTSEED.SeedOK              ; from $80000000 on, the number is large enough
         CMPI.L    #minSeed,D0
-        BGT.S     GETCTSEED.store
+        BGT.S     GETCTSEED.SeedOK
         MOVE.L    #minSeed,D0                   ; the first seed after the start of the machine
-GETCTSEED.store:
+GETCTSEED.SeedOK:
         MOVE.L    D0,TableSeed
         MOVE.L    (SP)+,D0
         MOVE.L    TableSeed,4(SP)

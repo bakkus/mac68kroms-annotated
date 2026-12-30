@@ -83,7 +83,7 @@ InvertRoundRect:
 ;---------------------------------------------------------------------------------------------------
 FillRoundRect:
         MOVEQ     #0,D0                         ; a pattern of 8 bytes
-        BRA.S     FillRRShare
+        BRA.S     SHARE_FrameRoundRect
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLCROUNDRECT                                                                            $02133C
@@ -91,8 +91,8 @@ FillRoundRect:
 ; Fills a round rectangle with a color pattern of the caller. The pattern goes into the port,
 ; because the standard routines have no argument for it. Then the code goes on into CallRRect.
 ;
-; FillRRShare is the part that this routine and FillRoundRect have in common. FillRoundRect gives it
-; the address of 8 bytes in place of a PixPat.
+; SHARE_FrameRoundRect is the part that this routine and FillRoundRect have in common. FillRoundRect
+; gives it the address of 8 bytes in place of a PixPat.
 ;
 ; PROCEDURE FillCRoundRect(r: Rect; ovWd, ovHt: INTEGER; pat: PixPatHandle)
 ;
@@ -108,7 +108,7 @@ FillRoundRect:
 ;---------------------------------------------------------------------------------------------------
 FILLCROUNDRECT:
         MOVEQ     #1,D0                         ; the pattern is a PixPat
-FillRRShare:
+SHARE_FrameRoundRect:
         ; In: D0.W = 1 for a PixPat, 0 for the address of 8 bytes.
         MOVEA.L   (SP)+,A0                      ; return address
         MOVEA.L   (SP)+,A1                      ; the pattern
@@ -131,8 +131,8 @@ CallRRect:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0              ; for the BEQ: a MOVEA does not change the condition codes
         MOVEA.L   JStdRRect,A0                  ; StdRRect in the trap table
-        BEQ.S     FILLCROUNDRECT.jump           ; grafProcs = NIL: the standard routine
+        BEQ.S     FILLCROUNDRECT.USESTD         ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   rRectProc(A0),A0
-FILLCROUNDRECT.jump:
+FILLCROUNDRECT.USESTD:
         JMP       (A0)                          ; it returns to the caller of the trap

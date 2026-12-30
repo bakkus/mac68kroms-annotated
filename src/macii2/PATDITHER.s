@@ -47,17 +47,17 @@ PATDITHER:
         MOVE.W    rgb+blue(A0),D2
         SWAP      D2
         CLR.W     D2
-        LEA       PATDITHER.levels13(PC),A0
+        LEA       PATDITHER.DthrTbl13(PC),A0
         MOVE.L    #$13B13B13,D3                 ; 65536 / 13, Fixed
         MOVEA.L   TheGDevice,A1
         MOVEA.L   (A1),A1
         MOVEA.L   gdPMap(A1),A1
         MOVEA.L   (A1),A1
         CMPI.W    #8,pixelSize(A1)
-        BGE.S     PATDITHER.haveTable
-        LEA       PATDITHER.levels5(PC),A0
+        BGE.S     PATDITHER.FullRes
+        LEA       PATDITHER.DthrTbl5(PC),A0
         MOVE.L    #$33333333,D3                 ; 65536 / 5, Fixed
-PATDITHER.haveTable:
+PATDITHER.FullRes:
         DIVU.L    D3,D0                         ; D0 = the level of red, 0 to 12 or 0 to 4
         DIVU.L    D3,D1
         DIVU.L    D3,D2
@@ -86,7 +86,7 @@ PATDITHER.done:
         MOVEM.L   (SP)+,D3/A2
         UNLK      A6
         RTD       #4
-PATDITHER.levels13:
+PATDITHER.DthrTbl13:
         DC.W      $0000,$0000,$0000,$0000       ; level 0, the values for the pixels 0 to 3
         DC.W      $5555,$0000,$0000,$0000       ; 1
         DC.W      $5555,$0000,$0000,$5555       ; 2
@@ -100,7 +100,7 @@ PATDITHER.levels13:
         DC.W      $FFFF,$AAAA,$AAAA,$FFFF       ; 10
         DC.W      $FFFF,$FFFF,$AAAA,$FFFF       ; 11
         DC.W      $FFFF,$FFFF,$FFFF,$FFFF       ; 12
-PATDITHER.levels5:
+PATDITHER.DthrTbl5:
         DC.W      $0000,$0000,$0000,$0000       ; level 0
         DC.W      $FFFF,$0000,$0000,$0000       ; 1
         DC.W      $FFFF,$0000,$0000,$FFFF       ; 2

@@ -34,14 +34,14 @@ Debugger:
         MOVE.W    (A0)+,D0                      ; command word
         MOVE.W    (A0)+,errCmdSize
         BSR.S     DebugProlog
-        BLE.S     Debugger.none                 ; always goes to the exit, see above
+        BLE.S     Debugger.DebugErr             ; always goes to the exit, see above
         BSET      #$F,D0                        ; no program comes here: tell the debugger that a trap called it
         JSR       (A1)                          ; A0 = the arguments
-        BRA.S     Debugger.exit
-Debugger.none:
+        BRA.S     Debugger.DebugAdios
+Debugger.DebugErr:
         MOVEQ     #seNoDB,D0                    ; no effect: the MOVEM below changes D0 again
-Debugger.exit:
-        UNLK      A6
+Debugger.DebugAdios:
+        UNLK      A6                            ; all registers back
         MOVEM.L   seRegs,D0-SP
         MOVEA.L   (SP)+,A0
         ADDA.W    errCmdSize,SP                 ; remove the arguments

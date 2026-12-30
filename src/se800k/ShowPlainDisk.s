@@ -1,5 +1,5 @@
 ; ShowPlainDisk.s
-; Draws the disk icon: without a mark, with a question mark, or with an X
+; Draws the disk icon: with no mark, with a '?', or with an X
 ; $000F1E-$000F34
 ;
 ; The start of FindStartupDevice.s also tells about this file.

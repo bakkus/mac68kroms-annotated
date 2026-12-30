@@ -32,7 +32,7 @@ HEAPGUTS:
 ;---------------------------------------------------------------------------------------------------
 ; DHBusErrHandler                                                                           $00E59C
 ;
-; The bus error routine for the read in SafeDeref. It makes the processor use -1 as the result of
+; The bus error routine for the read in DerefHandle. It makes the processor use -1 as the result of
 ; the failed read, and continue with the next step. See HEAPGUTS for the method.
 ;
 ; In:    (SP)  the long bus error frame of the 68020 (format $B)
@@ -47,32 +47,31 @@ DHBusErrHandler:
         RTE
 
 ;---------------------------------------------------------------------------------------------------
-; SafeDeref                                                                                 $00E5AA
+; DerefHandle                                                                               $00E5AA
 ;
 ; Reads the master pointer of a handle. If the handle points to an address without memory, the
-; routine gives -1, and there is no system error. The entry DerefHandle does not set the bus error
-; vector to DHBusErrHandler, but it writes A2 there at its end.
+; routine gives -1, and there is no system error. It sets the bus error vector to DHBusErrHandler
+; for the read, and restores the vector at its end.
 ;
 ; In:    A0.L  the handle
 ; Out:   A0.L  the master pointer with its flags, 0 for a NIL handle, or -1 after a bus error
 ;        A1.L  the handle, with the high byte 0
 ;        D0.L  the same as A0. The condition codes agree with it
 ; Uses:  D0, A0-A3
-; Name:  ours. Apple's DerefHandle starts here
+; Name:  Apple, MemoryMgrInternal.a:513
 ; Apple: OS/MemoryMgr/MemoryMgrInternal.a:480-538
 ;---------------------------------------------------------------------------------------------------
-SafeDeref:
+DerefHandle:
         MOVEA.L   $0008,A2                      ; the bus error vector. A2 keeps the old one
         LEA       DHBusErrHandler(PC),A3
         MOVE.L    A3,$0008
-DerefHandle:
         MOVE.L    A0,D0
         AND.L     Lo3Bytes,D0
         MOVEA.L   D0,A0
         MOVEA.L   D0,A1
-        BEQ.S     SafeDeref.restore             ; a NIL handle is not read
+        BEQ.S     DerefHandle.DHExit            ; a NIL handle is not read
         MOVEA.L   (A1),A0                       ; this read can give a bus error
-SafeDeref.restore:
+DerefHandle.DHExit:
         MOVE.L    A2,$0008                      ; the old vector again
         MOVE.L    A0,D0                         ; only for the flags
         RTS
@@ -100,21 +99,21 @@ WhichZone:
         MOVEA.L   D0,A0
         SUBQ.L    #blkData24,A0
         TST.B     (A0)
-        BEQ.S     WhichZone.free                ; a free block has no owner: error
-        BMI.S     WhichZone.relocatable         ; relocatable
+        BEQ.S     WhichZone.WZFail              ; a free block has no owner: error
+        BMI.S     WhichZone.WZRel               ; relocatable
         MOVEA.L   handle(A0),A6                 ; the zone
-        BRA.S     WhichZone.check
-WhichZone.relocatable:
+        BRA.S     WhichZone.WZCheck
+WhichZone.WZRel:
         MOVEA.L   A1,A6
         SUBA.L    handle(A0),A6
-WhichZone.check:
+WhichZone.WZCheck:
         BSR.S     ZoneCheck
-WhichZone.exit:
+WhichZone.WZDone:
         ADDQ.L    #blkData24,A0                 ; this sets no flags
         RTS
-WhichZone.free:
+WhichZone.WZFail:
         MOVEQ     #memWZErr,D0
-        BRA.S     WhichZone.exit
+        BRA.S     WhichZone.WZDone
 
 ;---------------------------------------------------------------------------------------------------
 ; ZoneCheck                                                                                 $00E5F2
@@ -143,9 +142,9 @@ ZoneCheck:
         MOVE.L    A2,$0008                      ; the old vector again
         AND.L     Lo3Bytes,D0
         SUB.L     A6,D0
-        BEQ.S     ZoneCheck.exit                ; it is a zone
+        BEQ.S     ZoneCheck.ZCFini              ; it is a zone
         MOVEQ     #memAZErr,D0
-ZoneCheck.exit:
+ZoneCheck.ZCFini:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -203,12 +202,12 @@ MMHPrologue:
         MOVE.L    A1,-(SP)
         MOVE.L    D0,D2
         MOVEA.L   TheZone,A6
-        BSR.W     SafeDeref                     ; A0 = the block, A1 = the handle
-        BEQ.S     MMHPrologue.noBlock           ; no block, or a NIL handle
+        BSR.W     DerefHandle                   ; A0 = the block, A1 = the handle
+        BEQ.S     MMHPrologue.MMHPDeflt         ; no block, or a NIL handle
         CMP.L     MinusOne,D0                   ; -1 = there was a bus error
         BEQ.S     MMFail                        ; D0 = -1 is the error code
         BSR.S     WhichZone
-MMHPrologue.common:
+MMHPrologue.MMHPCommon:
         BMI.S     MMFail                        ; error
         MOVE.L    D2,D0
         MOVE.L    A0,D7                         ; the trap routines use the Z flag of this
@@ -216,7 +215,7 @@ MMHPrologue.common:
         ; No block. If TheZone is the application heap or the system heap, use the heap that
         ; contains the handle. The application heap is above the system heap, thus one compare is
         ; sufficient. If TheZone is a different zone, use it.
-MMHPrologue.noBlock:
+MMHPrologue.MMHPDeflt:
         MOVE.L    A1,D0
         BEQ.S     MMHPrologue.checkZone         ; the handle is NIL: use TheZone
         CMPA.L    ApplZone,A6
@@ -230,7 +229,7 @@ MMHPrologue.whichHeap:
         MOVEA.L   SysZone,A6
 MMHPrologue.checkZone:
         BSR.S     ZoneCheck
-        BRA.S     MMHPrologue.common
+        BRA.S     MMHPrologue.MMHPCommon
 MMFail:
         ADDQ.L    #4,SP                         ; do not return to the trap routine
         BRA.S     MMExit
@@ -284,20 +283,20 @@ MMRHPrologue:
         MOVE.L    D0,D2
         MOVEA.L   TheZone,A6
         BTST      #tSysOrCurZone,D1
-        BNE.S     MMRHPrologue.system
+        BNE.S     MMRHPrologue.forceSysZone
         CMPA.L    SysZone,A6
-        BEQ.S     MMRHPrologue.whichHeap
+        BEQ.S     MMRHPrologue.forceA6
         CMPA.L    ApplZone,A6
-        BNE.S     MMRHPrologue.check            ; a different zone: use it
-MMRHPrologue.system:
+        BNE.S     MMRHPrologue.postForce        ; a different zone: use it
+MMRHPrologue.forceSysZone:
         MOVEA.L   SysZone,A6
-MMRHPrologue.whichHeap:
+MMRHPrologue.forceA6:
         MOVE.L    A0,D0
         AND.L     Lo3Bytes,D0
         CMP.L     ApplZone,D0
-        BLS.S     MMRHPrologue.check            ; the block is below the application heap
+        BLS.S     MMRHPrologue.postForce        ; the block is below the application heap
         MOVEA.L   ApplZone,A6
-MMRHPrologue.check:
+MMRHPrologue.postForce:
         BSR.W     ZoneCheck
         BMI.S     MMFail                        ; not a zone: error
         MOVE.L    D2,D0
@@ -358,22 +357,22 @@ MakeBkF:
 ;---------------------------------------------------------------------------------------------------
 EH:
         BTST      #lock,(A1)
-        BNE.S     EH.locked
+        BNE.S     EH.EHNoPurge
         BTST      #ROZ,flags(A6)
-        BNE.S     EH.readOnly                   ; a read-only zone
+        BNE.S     EH.EHSkip                     ; a read-only zone
         SUBQ.L    #blkData24,A0
         BSR.S     PurgeBlock
         ADDQ.L    #blkData24,A0
-EH.ok:
+EH.EHOK:
         MOVEQ     #0,D0
-EH.exit:
+EH.EHExit:
         RTS
-EH.locked:
+EH.EHNoPurge:
         MOVEQ     #memPurErr,D0
-        BRA.S     EH.exit
-EH.readOnly:
+        BRA.S     EH.EHExit
+EH.EHSkip:
         CLR.L     (A1)                          ; the block stays, only the handle becomes empty
-        BRA.S     EH.ok
+        BRA.S     EH.EHOK
 
 ;---------------------------------------------------------------------------------------------------
 ; CallPurgeProc                                                                             $00E70E
@@ -389,13 +388,13 @@ EH.readOnly:
 ;---------------------------------------------------------------------------------------------------
 CallPurgeProc:
         TST.L     purgeProc(A6)
-        BEQ.S     CallPurgeProc.done            ; there is none
+        BEQ.S     CallPurgeProc.CPgReturn       ; there is none
         MOVEM.L   D0-D2/A0-A1,-(SP)
         MOVE.L    A1,-(SP)                      ; its argument, which the procedure removes
         MOVEA.L   purgeProc(A6),A1
         JSR       (A1)
         MOVEM.L   (SP)+,D0-D2/A0-A1
-CallPurgeProc.done:
+CallPurgeProc.CPgReturn:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -447,73 +446,73 @@ PurgeHeap:
         MOVEM.L   D2/A1-A4,-(SP)
         ; Step 1: look for space. A0 = start of the purge, A2 = next block, D2 = the sum of its free
         ; and purgeable blocks.
-PurgeHeap.search:
+PurgeHeap.PurgeScan:
         MOVEA.L   bkLim(A6),A3
         LEA       heapData(A6),A0
         BTST      #fNSelPurge,flags(A6)
-        BNE.S     PurgeHeap.purgeAll            ; the zone always wants a full purge
+        BNE.S     PurgeHeap.PHPrgAll            ; the zone always wants a full purge
         MOVEA.L   A0,A2
         MOVEQ     #0,D2
-PurgeHeap.nextBlock:
+PurgeHeap.PrgScanLoop:
         MOVE.L    (A2),D1
         AND.L     Lo3Bytes,D1
         MOVEA.L   A2,A4
         ADDA.L    D1,A2
         TST.B     (A4)
-        BEQ.S     PurgeHeap.count               ; free: count it
-        BPL.S     PurgeHeap.barrier             ; nonrelocatable: the space ends here
+        BEQ.S     PurgeHeap.PrgSFree            ; free: count it
+        BPL.S     PurgeHeap.PrgSNRel            ; nonrelocatable: the space ends here
         MOVEA.L   handle(A4),A1
         ADDA.L    A6,A1
         TST.B     (A1)
-        BMI.S     PurgeHeap.barrier             ; locked: the space ends here
+        BMI.S     PurgeHeap.PrgSNRel            ; locked: the space ends here
         BTST      #purge,(A1)
-        BEQ.S     PurgeHeap.advance             ; not purgeable: do not count it, but it can move
+        BEQ.S     PurgeHeap.PrgSEnd             ; not purgeable: do not count it, but it can move
         CMPA.L    purgePtr(A6),A4
-        BCS.S     PurgeHeap.newStart            ; purgeable, but below purgePtr: start after it
-PurgeHeap.count:
+        BCS.S     PurgeHeap.PrgSAdv             ; purgeable, but below purgePtr: start after it
+PurgeHeap.PrgSFree:
         ADD.L     D1,D2
         CMP.L     D0,D2
-        BCS.S     PurgeHeap.advance             ; not sufficient yet
-        BRA.S     PurgeHeap.purgeNext           ; sufficient: purge from A0 to A2
-PurgeHeap.barrier:
-        MOVEQ     #0,D2
-PurgeHeap.newStart:
-        MOVEA.L   A2,A0
-PurgeHeap.advance:
-        CMPA.L    A3,A2
-        BCS.S     PurgeHeap.nextBlock
+        BCS.S     PurgeHeap.PrgSEnd             ; not sufficient yet
+        BRA.S     PurgeHeap.PHLoop              ; sufficient: purge from A0 to A2
+PurgeHeap.PrgSNRel:
+        MOVEQ     #0,D2                         ; start at 0 again
+PurgeHeap.PrgSAdv:
+        MOVEA.L   A2,A0                         ; the new start of the range
+PurgeHeap.PrgSEnd:
+        CMPA.L    A3,A2                         ; is this the end?
+        BCS.S     PurgeHeap.PrgScanLoop
         ; The end of the zone. If purgePtr was not at the start of the zone, go through the zone
         ; again from the start.
         LEA       heapData(A6),A0
         CMPA.L    purgePtr(A6),A0
-        BEQ.S     PurgeHeap.purgeAll            ; it was at the start: there is no such space
+        BEQ.S     PurgeHeap.PHPrgAll            ; it was at the start: there is no such space
         MOVE.L    A0,purgePtr(A6)
-        BRA.S     PurgeHeap.search
-PurgeHeap.purgeAll:
+        BRA.S     PurgeHeap.PurgeScan
+PurgeHeap.PHPrgAll:
         MOVEA.L   A3,A2                         ; purge up to the end of the zone
         ; Step 2: purge all purgeable blocks from A0 to A2. A single block that is sufficient ends
         ; the loop.
-PurgeHeap.purgeNext:
+PurgeHeap.PHLoop:
         MOVE.L    (A0),D1
         AND.L     Lo3Bytes,D1
         TST.B     (A0)
-        BPL.S     PurgeHeap.skip                ; free or nonrelocatable
+        BPL.S     PurgeHeap.PHSkip              ; free or nonrelocatable
         MOVEA.L   handle(A0),A1
         ADDA.L    A6,A1
         TST.B     (A1)
-        BMI.S     PurgeHeap.skip                ; locked
+        BMI.S     PurgeHeap.PHSkip              ; locked
         BTST      #purge,(A1)
-        BEQ.S     PurgeHeap.skip                ; not purgeable
+        BEQ.S     PurgeHeap.PHSkip              ; not purgeable
         BSR.W     PurgeBlock
         CMP.L     D0,D1
-        BCC.S     PurgeHeap.compact             ; this block is sufficient
-PurgeHeap.skip:
+        BCC.S     PurgeHeap.PHDone              ; this block is sufficient
+PurgeHeap.PHSkip:
         ADDA.L    D1,A0
         MOVE.L    A0,purgePtr(A6)               ; the next call starts here
         CMPA.L    A2,A0
-        BCS.S     PurgeHeap.purgeNext
+        BCS.S     PurgeHeap.PHLoop
         ; Step 3: put the free space together. The results are from CompactHp.
-PurgeHeap.compact:
+PurgeHeap.PHDone:
         BSR.S     CompactHpNear
         MOVEM.L   (SP)+,D2/A1-A4
         RTS
@@ -536,32 +535,32 @@ TotePurgeables:
         MOVE.L    D0,D1                         ; D1 = the sum for this space
         MOVEA.L   D0,A0                         ; A0 = the largest
         LEA       heapData(A6),A1
-TotePurgeables.nextBlock:
+TotePurgeables.PMLoop:
         CMPA.L    bkLim(A6),A1
-        BCC.S     TotePurgeables.endOfSpace     ; the end of the zone
+        BCC.S     TotePurgeables.PMExit         ; the end of the zone
         MOVE.L    (A1),D2
         AND.L     Lo3Bytes,D2
         TST.B     (A1)
-        BEQ.S     TotePurgeables.count          ; free
-        BPL.S     TotePurgeables.barrier        ; nonrelocatable
+        BEQ.S     TotePurgeables.PMGotSome      ; free
+        BPL.S     TotePurgeables.PMSandBar      ; nonrelocatable
         MOVEA.L   handle(A1),A2
         ADDA.L    A6,A2
         TST.B     (A2)
-        BMI.S     TotePurgeables.barrier        ; locked
+        BMI.S     TotePurgeables.PMSandBar      ; locked
         BTST      #purge,(A2)
-        BEQ.S     TotePurgeables.advance        ; not purgeable: it can move, but gives no space
-TotePurgeables.count:
+        BEQ.S     TotePurgeables.PMLEnd         ; not purgeable: it can move, but gives no space
+TotePurgeables.PMGotSome:
         ADD.L     D2,D1
-TotePurgeables.advance:
+TotePurgeables.PMLEnd:
         ADDA.L    D2,A1
-        BRA.S     TotePurgeables.nextBlock
+        BRA.S     TotePurgeables.PMLoop
         ; The end of a space. The next instructions are also the end of the routine, and one RTS has
-        ; 2 functions. At a barrier, the PEA puts the address .advance on the stack, thus the RTS
+        ; 2 functions. At a barrier, the PEA puts the address .PMLEnd on the stack, thus the RTS
         ; continues the loop. At the end of the zone there is no PEA, and the RTS returns to the
         ; caller.
-TotePurgeables.barrier:
-        PEA       TotePurgeables.advance(PC)
-TotePurgeables.endOfSpace:
+TotePurgeables.PMSandBar:
+        PEA       TotePurgeables.PMLEnd(PC)
+TotePurgeables.PMExit:
         ADD.L     D1,D0
         CMPA.L    D1,A0
         BCC.S     TotePurgeables.notLarger      ; not the largest
@@ -584,7 +583,7 @@ TotePurgeables.notLarger:
 ;---------------------------------------------------------------------------------------------------
 CallGZProc:
         MOVE.L    zoneStdGZ(A6),D2
-        BEQ.S     CallGZProc.done               ; there is none
+        BEQ.S     CallGZProc.CGZReturn          ; there is none
         MOVEM.L   D0-D1/D3-A6,-(SP)
         MOVEA.L   zoneStdGZ(A6),A1
         CLR.L     -(SP)                         ; space for the result
@@ -592,7 +591,7 @@ CallGZProc:
         JSR       (A1)
         MOVE.L    (SP)+,D2                      ; the function removed its argument
         MOVEM.L   (SP)+,D0-D1/D3-A6
-CallGZProc.done:
+CallGZProc.CGZReturn:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -634,31 +633,31 @@ BkCompactS:
         MOVEM.L   D0/D2,-(SP)
         BSR.S     CompactHpNear
         CMP.L     D1,D0
-        BLS.S     BkCompactS.done               ; sufficient
+        BLS.S     BkCompactS.BCCDone            ; sufficient
         ; Only the application heap can become larger.
         CMPA.L    ApplZone,A6
-        BNE.S     BkCompactS.purge              ; a different zone
+        BNE.S     BkCompactS.BCCPurge           ; a different zone
         TST.L     D2
-        BEQ.S     BkCompactS.purge              ; the caller does not want it
+        BEQ.S     BkCompactS.BCCPurge           ; the caller does not want it
         BSR.W     GrowApplZone
         BSR.S     CompactHpNear
         CMP.L     D1,D0
-        BLS.S     BkCompactS.done
-BkCompactS.purge:
+        BLS.S     BkCompactS.BCCDone
+BkCompactS.BCCPurge:
         BSR.W     PurgeHeap                     ; this also compacts the heap
         CMP.L     D1,D0
-        BLS.S     BkCompactS.done
+        BLS.S     BkCompactS.BCCDone
         TST.L     D2
-        BEQ.S     BkCompactS.done               ; the caller does not want more
-BkCompactS.askGrowZone:
+        BEQ.S     BkCompactS.BCCDone            ; the caller does not want more
+BkCompactS.BCCCallGZ:
         BSR.S     CallGZProc                    ; D2 = the bytes that it made free
         BSR.S     CompactHpNear
         CMP.L     D1,D0
-        BLS.S     BkCompactS.done
+        BLS.S     BkCompactS.BCCDone
         TST.L     D2
-        BNE.S     BkCompactS.askGrowZone        ; it helped: call it again
+        BNE.S     BkCompactS.BCCCallGZ          ; it helped: call it again
         SUBA.L    A0,A0                         ; no space
-BkCompactS.done:
+BkCompactS.BCCDone:
         MOVE.L    A0,D2                         ; only to set the flags
         MOVEM.L   (SP)+,D0/D2
         RTS
@@ -686,25 +685,25 @@ BFindS:
         MOVE.L    Lo3Bytes,D2
         LEA       allocPtr(A6),A2
         BTST      #fNoRvrAlloc,flags(A6)
-        BEQ.S     BFindS.start
+        BEQ.S     BFindS.BFindSS
         CLR.L     (A2)                          ; in this zone, always start at the first block
-BFindS.start:
+BFindS.BFindSS:
         MOVE.L    (A2),D1
         MOVEA.L   D1,A1
-        BNE.S     BFindS.nextBlock              ; start at allocPtr
+        BNE.S     BFindS.BFSLoop                ; start at allocPtr
         LEA       heapData(A6),A1
-BFindS.nextBlock:
+BFindS.BFSLoop:
         CMPA.L    bkLim(A6),A1
-        BCC.S     BFindS.atEnd                  ; the end of the zone
+        BCC.S     BFindS.BFSFail                ; the end of the zone
         MOVE.L    (A1),D1
         TST.B     (A1)
-        BEQ.S     BFindS.merge
-BFindS.skip:
+        BEQ.S     BFindS.BFSFLoop
+BFindS.BFSNext:
         AND.L     D2,D1                         ; the size without the tag
         ADDA.L    D1,A1
-        BRA.S     BFindS.nextBlock
+        BRA.S     BFindS.BFSLoop
         ; A free block: add all free blocks that follow it. A1 = the first one, D1 = the sum.
-BFindS.merge:
+BFindS.BFSFLoop:
         MOVEA.L   A1,A0
         ADDA.L    D1,A0
         TST.B     (A0)
@@ -713,20 +712,20 @@ BFindS.merge:
         BCC.S     BFindS.merged                 ; the last block looks like a free one, but it stays
         ADD.L     (A0),D1                       ; a free block has the tag 0, thus the long is the size
         MOVE.L    D1,(A1)
-        BRA.S     BFindS.merge
+        BRA.S     BFindS.BFSFLoop
 BFindS.merged:
         CMP.L     D0,D1
-        BCS.S     BFindS.skip                   ; too small
+        BCS.S     BFindS.BFSNext                ; too small
         MOVEA.L   A1,A0
-        BRA.S     BFindS.done
-BFindS.atEnd:
-        TST.L     (A2)
+        BRA.S     BFindS.BFSDone
+BFindS.BFSFail:
+        TST.L     (A2)                          ; the end of the zone
         BEQ.S     BFindS.none                   ; it started at the first block: there is no such block
         CLR.L     (A2)                          ; start again from the first block
-        BRA.S     BFindS.start
+        BRA.S     BFindS.BFindSS
 BFindS.none:
         SUBA.L    A0,A0
-BFindS.done:
+BFindS.BFSDone:
         MOVE.L    A0,(A2)                       ; also allocPtr for the next search
         MOVEM.L   (SP)+,D1-D2/A1-A2
         RTS
@@ -751,37 +750,37 @@ AllocBk:
         MOVE.L    D0,D4
         BSR.W     ActualS                       ; D0 = the size with the header
         BSR.S     BFindS
-        BNE.S     AllocBk.found
+        BNE.S     AllocBk.ABFound
         MOVEQ     #-1,D2                        ; all methods are permitted
         BSR.W     BkCompactS
-        BNE.S     AllocBk.found                 ; there is space
+        BNE.S     AllocBk.ABFound               ; there is space
         SUBA.L    A0,A0                         ; no space
-        BRA.S     AllocBk.exit
+        BRA.S     AllocBk.ABExit
         ; The header: a relocatable block has the tag 2 and the offset of its master pointer. A
         ; nonrelocatable block has the tag 1 and the zone.
-AllocBk.found:
+AllocBk.ABFound:
         MOVE.L    D0,D2
         MOVE.L    (A0),D0                       ; the size of the free block
         MOVE.L    A1,D5
-        BEQ.S     AllocBk.nonrelocatable
+        BEQ.S     AllocBk.ABNRel
         SUB.L     A6,D5
         MOVEQ     #2,D1                         ; relocatable
         MOVEQ     #-1,D3                        ; at the end of the free space, if the zone wants that
-        BRA.S     AllocBk.make
-AllocBk.nonrelocatable:
+        BRA.S     AllocBk.ABMake
+AllocBk.ABNRel:
         MOVE.L    A6,D5
         MOVEQ     #1,D1
         MOVEQ     #0,D3                         ; always at the start of the free space
-AllocBk.make:
+AllocBk.ABMake:
         BSR.S     MakeBk
         MOVE.L    D5,handle(A0)
         MOVE.L    D4,D0
         BSR.S     SetLogSize                    ; the number of bytes at the end that are not for the caller
         ADDQ.L    #blkData24,A0
         MOVE.L    A1,D5
-        BEQ.S     AllocBk.exit                  ; no master pointer
+        BEQ.S     AllocBk.ABExit                ; no master pointer
         MOVE.L    A0,(A1)                       ; the flags of a new handle are all 0
-AllocBk.exit:
+AllocBk.ABExit:
         MOVE.L    A0,D0                         ; only to set the flags
         MOVEM.L   (SP)+,D0-D5
         RTS
@@ -834,22 +833,22 @@ MakeBk:
         SUB.L     D2,D0                         ; D0 = the bytes that stay
         MOVEA.L   A0,A1
         CMPI.L    #minFree24,D0
-        BCS.S     MakeBk.useAll                 ; too small for a free block
+        BCS.S     MakeBk.MBUseAll               ; too small for a free block
         TST.W     D3
         BEQ.S     MakeBk.atStart
         TST.B     flags(A6)                     ; fRelAtEnd is the sign bit
         BPL.S     MakeBk.atStart
         ADDA.L    D0,A1                         ; the new block is after the free part
-        BRA.S     MakeBk.makeFree
+        BRA.S     MakeBk.MBFree
 MakeBk.atStart:
         ADDA.L    D2,A0                         ; the free part is after the new block
-MakeBk.makeFree:
+MakeBk.MBFree:
         BSR.W     MakeBkF
-        BRA.S     MakeBk.makeHeader
-MakeBk.useAll:
+        BRA.S     MakeBk.MBDone
+MakeBk.MBUseAll:
         MOVE.L    D4,D2
-MakeBk.makeHeader:
-        MOVE.L    D2,D0
+MakeBk.MBDone:
+        MOVE.L    D2,D0                         ; make the allocated block
         NEG.L     D0
         BSR.W     AdjustFree                    ; less free space in the zone
         MOVEA.L   A1,A0
@@ -904,40 +903,40 @@ CompactHp:
         MOVE.L    D0,D3
         MOVEQ     #0,D1
         LEA       heapData(A6),A0
-        BRA.S     CompactHp.testFree
+        BRA.S     CompactHp.CHStart
         ; Step 1: find the next free block. All blocks before it are in their correct position.
-CompactHp.seekFree:
+CompactHp.CHSeekFree:
         MOVE.L    (A0),D4
         AND.L     Lo3Bytes,D4
         ADDA.L    D4,A0
         CMPA.L    bkLim(A6),A0
-        BCC.S     CompactHp.newArea             ; the end of the zone
-CompactHp.testFree:
+        BCC.S     CompactHp.CHFndFree           ; the end of the zone
+CompactHp.CHStart:
         TST.B     (A0)
-        BNE.S     CompactHp.seekFree
-CompactHp.newArea:
-        BTST      #fNSelCompct,flags(A6)
+        BNE.S     CompactHp.CHSeekFree
+CompactHp.CHFndFree:
+        BTST      #fNSelCompct,flags(A6)        ; a new area of free space
         SEQ       D5                            ; -1: only count
         MOVEA.L   A0,A2                         ; to come back here and move the blocks
         ; Step 2: go through the area. A0 = the source, A1 = the destination, D2 = the free bytes
         ; until now.
-CompactHp.again:
+CompactHp.CHNR2:
         MOVEA.L   A0,A1
         MOVEQ     #0,D2
-CompactHp.nextBlock:
+CompactHp.CHNextBlock:
         CMPA.L    bkLim(A6),A0
-        BCC.S     CompactHp.atEnd               ; the end of the zone
+        BCC.S     CompactHp.CHRtsFail           ; the end of the zone
         MOVE.L    (A0),D0
         AND.L     Lo3Bytes,D0
         TST.B     (A0)
-        BEQ.S     CompactHp.free                ; free
-        BPL.S     CompactHp.barrier             ; nonrelocatable: the area ends
+        BEQ.S     CompactHp.CHFreeBlock         ; free
+        BPL.S     CompactHp.CHNextFree          ; nonrelocatable: the area ends
         MOVEA.L   handle(A0),A3
         ADDA.L    A6,A3
         TST.B     (A3)
-        BMI.S     CompactHp.barrier             ; locked: the area ends
+        BMI.S     CompactHp.CHNextFree          ; locked: the area ends
         TST.B     D5
-        BNE.S     CompactHp.advance             ; only count
+        BNE.S     CompactHp.CHNextRel           ; only count
         ; Move a relocatable block down to A1 and correct its master pointer. The flags in the high
         ; byte must stay.
         LEA       blkData24(A1),A4
@@ -946,26 +945,26 @@ CompactHp.nextBlock:
         MOVE.B    D4,(A3)
         BSR.S     HBlockMove
         ADDA.L    D0,A1
-        BRA.S     CompactHp.advance
-CompactHp.free:
+        BRA.S     CompactHp.CHNextRel
+CompactHp.CHFreeBlock:
         ADD.L     D0,D2
         MOVEA.L   A1,A3                         ; the result, if this is sufficient
         CMP.L     D3,D2
-        BCS.S     CompactHp.advance             ; not sufficient
+        BCS.S     CompactHp.CHNextRel           ; not sufficient
         TST.B     D5
-        BEQ.S     CompactHp.found               ; the blocks moved: ready
+        BEQ.S     CompactHp.CHRts               ; the blocks moved: ready
         CLR.B     D5                            ; the count shows that a move helps: go back and do it
         MOVEA.L   A2,A0
-        BRA.S     CompactHp.again
-CompactHp.advance:
-        ADDA.L    D0,A0
-        BRA.S     CompactHp.nextBlock
-CompactHp.barrier:
+        BRA.S     CompactHp.CHNR2
+CompactHp.CHNextRel:
+        ADDA.L    D0,A0                         ; go to the next block
+        BRA.S     CompactHp.CHNextBlock
+CompactHp.CHNextFree:
         BSR.S     MakeFree                      ; one free block from all free bytes of the area
-        BRA.S     CompactHp.seekFree
-CompactHp.atEnd:
-        SUBA.L    A3,A3
-CompactHp.found:
+        BRA.S     CompactHp.CHSeekFree
+CompactHp.CHRtsFail:
+        SUBA.L    A3,A3                         ; the end of the zone
+CompactHp.CHRts:
         BSR.S     MakeFree
         MOVEA.L   A3,A0
         MOVE.L    A0,allocPtr(A6)               ; the next allocation looks here first
@@ -1093,24 +1092,24 @@ GrowApplZone:
         BSR.S     MaxLimit                      ; D1 = the limit
         MOVE.L    HeapEnd,D2
         CMP.L     D2,D1
-        BLS.S     GrowApplZone.done             ; the heap is at its limit
+        BLS.S     GrowApplZone.GZClnUp          ; the heap is at its limit
         ADD.L     D0,D2
-        BCS.S     GrowApplZone.done             ; more than 32 bits
+        BCS.S     GrowApplZone.GZClnUp          ; more than 32 bits
         CMP.L     D2,D1
-        BCS.S     GrowApplZone.toLimit          ; the limit is nearer
+        BCS.S     GrowApplZone.GZPartGrow       ; the limit is nearer
         MOVE.L    D2,D1
         MOVEQ     #0,D3
-        BRA.S     GrowApplZone.grow
-GrowApplZone.toLimit:
-        MOVE.L    D1,D0
+        BRA.S     GrowApplZone.GZAdjFree
+GrowApplZone.GZPartGrow:
+        MOVE.L    D1,D0                         ; increase only to the limit
         SUB.L     HeapEnd,D0
         CMPI.L    #minFree24,D0
-        BCS.S     GrowApplZone.done             ; too small for a block
-GrowApplZone.grow:
+        BCS.S     GrowApplZone.GZClnUp          ; too small for a block
+GrowApplZone.GZAdjFree:
         MOVE.L    D1,HeapEnd
         MOVEA.L   D1,A0
         BSR.S     ZoneAdjustEnd
-GrowApplZone.done:
+GrowApplZone.GZClnUp:
         MOVEM.L   (SP)+,D0-D3/A0-A2
         RTS
 
@@ -1209,7 +1208,7 @@ ClearGZStuff:
 ;              smaller by 12 bytes or more, or has so many bytes too much after it became larger
 ; Uses:  D0
 ; Apple: OS/MemoryMgr/MemoryMgrInternal.a:2927-3206. That source of 1994 also has a part for the
-;        68040, and it corrects allocPtr at .gotSpace.
+;        68040, and it corrects allocPtr at .SSEnough.
 ;---------------------------------------------------------------------------------------------------
 SetSize:
         MOVEM.L   D1-D6/A0-A3,-(SP)
@@ -1221,15 +1220,15 @@ SetSize:
         MOVE.L    D0,D3
         BSR.S     GetSize                       ; D0 = the size now
         CMP.L     D0,D1
-        BEQ.W     SetSize.ok                    ; the same size: nothing to do
+        BEQ.W     SetSize.SSDone                ; the same size: nothing to do
         MOVEA.L   A0,A2
         SUBQ.L    #blkData24,A2
         MOVE.L    (A2),D2
         AND.L     Lo3Bytes,D2
         MOVE.L    D2,D4
         CMP.L     D2,D3
-        BEQ.W     SetSize.setLogSize            ; the block stays the same, only the size correction changes
-        BCS.W     SetSize.shrink                ; a smaller block
+        BEQ.W     SetSize.SSLogical             ; the block stays the same, only the size correction changes
+        BCS.W     SetSize.SSShrink              ; a smaller block
         ; The block must become larger. A GrowZone procedure must not touch it: GZRootHnd and
         ; GZRootPtr tell it which block this is.
         MOVE.L    D3,D5
@@ -1240,39 +1239,39 @@ SetSize:
         MOVEA.L   A2,A3
         ADDA.L    D4,A3
         MOVEQ     #0,D6
-SetSize.countAfter:
+SetSize.SSAftFree:
         CMPA.L    bkLim(A6),A3
-        BCC.S     SetSize.counted               ; the end of the zone
+        BCC.S     SetSize.SSAFEnd               ; the end of the zone
         TST.B     (A3)
-        BNE.S     SetSize.counted               ; not free
+        BNE.S     SetSize.SSAFEnd               ; not free
         ADD.L     (A3),D6                       ; a free block has the tag 0, thus the long is the size
         ADDA.L    (A3),A3
-        BRA.S     SetSize.countAfter
-SetSize.counted:
+        BRA.S     SetSize.SSAftFree
+SetSize.SSAFEnd:
         SUB.L     D6,D5                         ; D5 = the number of bytes that are missing
-        BLS.W     SetSize.makeSpace             ; none: MakeSpace gets them easily
+        BLS.W     SetSize.SSAsUsual             ; none: MakeSpace gets them easily
         MOVE.L    A1,D0
-        BEQ.W     SetSize.makeSpace             ; a nonrelocatable block
+        BEQ.W     SetSize.SSAsUsual             ; a nonrelocatable block
         TST.B     (SP)
-        BMI.W     SetSize.makeSpace             ; locked
+        BMI.W     SetSize.SSAsUsual             ; locked
         ; Method 2: look for free space directly before the block. Go from the start of the zone and
         ; put free blocks together. At the end D0 = the free space directly before the
         ; block, and A0 = its start.
         LEA       heapData(A6),A3
-SetSize.nextBefore:
-        CMPA.L    A2,A3
-        BCC.S     SetSize.decide                ; this is the block
+SetSize.CoalLoop:
+        CMPA.L    A2,A3                         ; the next block before this one
+        BCC.S     SetSize.CoalFini              ; this is the block
         MOVE.L    (A3),D0
         TST.B     (A3)
-        BEQ.S     SetSize.freeBefore            ; a free block
+        BEQ.S     SetSize.CoalFree              ; a free block
         AND.L     Lo3Bytes,D0
         ADDA.L    D0,A3
         MOVEQ     #0,D0                         ; there is an allocated block between: start at 0 again
-        BRA.S     SetSize.nextBefore
-SetSize.freeBefore:
-        MOVEA.L   A3,A0
+        BRA.S     SetSize.CoalLoop
+SetSize.CoalFree:
+        MOVEA.L   A3,A0                         ; free space before the block
         MOVEQ     #0,D0
-SetSize.merge:
+SetSize.CoalFLoop:
         CMPA.L    allocPtr(A6),A3
         BNE.S     SetSize.add
         MOVE.L    A0,allocPtr(A6)               ; this block goes away: use the merged one
@@ -1280,16 +1279,16 @@ SetSize.add:
         ADD.L     (A3),D0
         ADDA.L    (A3),A3
         TST.B     (A3)
-        BEQ.S     SetSize.merge                 ; one more free block
+        BEQ.S     SetSize.CoalFLoop             ; one more free block
         MOVE.L    D0,(A0)
-        BRA.S     SetSize.nextBefore
+        BRA.S     SetSize.CoalLoop
         ; Move the block down only if the free space is more than 1/4 of the missing bytes. D5 = the
         ; distance, at least 12 bytes, because it becomes a free block after the moved block.
-SetSize.decide:
+SetSize.CoalFini:
         MOVE.L    D5,D6
         LSR.L     #2,D6
         CMP.L     D6,D0
-        BLS.S     SetSize.noSlide               ; too small
+        BLS.S     SetSize.SSNoSlide             ; too small
         MOVEQ     #minFree24,D6
         CMP.L     D5,D6
         BLS.S     SetSize.distance
@@ -1300,13 +1299,13 @@ SetSize.distance:
         MOVEQ     #minFree24+minFree24,D6
         ADD.L     D5,D6
         CMP.L     D6,D0
-        BCS.S     SetSize.slide                 ; use all of it
+        BCS.S     SetSize.SSFullSlide           ; use all of it
         SUB.L     D5,D0
         MOVE.L    D0,(A0)                       ; the lower part stays free
         ADDA.L    D0,A0
         MOVE.L    D5,D0
         ; Move the block down by D0 bytes to A0. The free space is then after the block.
-SetSize.slide:
+SetSize.SSFullSlide:
         MOVE.L    A0,(A1)                       ; the new address
         ADDQ.L    #blkData24,(A1)
         MOVE.B    (SP),(A1)                     ; with the initial flags
@@ -1325,21 +1324,21 @@ SetSize.copy:
         MOVEA.L   (SP)+,A1
         LEA       blkData24(A2),A0
         MOVE.L    A0,GZRootPtr
-        BRA.S     SetSize.makeSpace             ; continue with method 3
+        BRA.S     SetSize.SSAsUsual             ; continue with method 3
         ; There was no move down. If the next block is an allocated one and larger than the new size
         ; of this block, do not move that one. Method 4 copies less.
-SetSize.noSlide:
+SetSize.SSNoSlide:
         MOVEA.L   A2,A0
         ADDA.L    D4,A0
         MOVE.L    (A0),D0
         AND.L     Lo3Bytes,D0
         CMP.L     D0,D3
-        BCC.S     SetSize.makeSpace             ; the next block is not larger
+        BCC.S     SetSize.SSAsUsual             ; the next block is not larger
         TST.B     (A0)
-        BNE.S     SetSize.relocate              ; go to method 4
+        BNE.S     SetSize.SSDoReloc             ; go to method 4
         ; Method 3: make space after the block. The lock flag keeps the block itself in its position
         ; during this.
-SetSize.makeSpace:
+SetSize.SSAsUsual:
         MOVEA.L   A2,A0
         MOVE.L    D3,D0
         SUB.L     D2,D0                         ; the number of bytes to add
@@ -1348,27 +1347,27 @@ SetSize.makeSpace:
         BSR.W     MakeSpace
         BCLR      #lock,(A1)
         MOVE.L    A2,D4
-        BNE.S     SetSize.gotSpace              ; there is space after the block
+        BNE.S     SetSize.SSEnough              ; there is space after the block
         ; Method 4: a new block. The purge flag is 0 during this, because the data must stay.
-SetSize.relocate:
+SetSize.SSDoReloc:
         MOVE.L    A1,D4
-        BEQ.S     SetSize.full                  ; a nonrelocatable block cannot move
+        BEQ.S     SetSize.SSFail                ; a nonrelocatable block cannot move
         TST.B     (SP)
-        BMI.S     SetSize.full                  ; locked
+        BMI.S     SetSize.SSFail                ; locked
         MOVE.L    D1,D0
         BCLR      #purge,(A1)
         BSR.W     RelocRel                      ; D0 = 0 or memFullErr
         MOVE.B    (SP),(A1)                     ; the initial flags
         BSR.W     ClearGZStuff
-        BRA.S     SetSize.exit
-SetSize.full:
+        BRA.S     SetSize.SSExit
+SetSize.SSFail:
         BSR.W     ClearGZStuff
         MOVEQ     #memFullErr,D0
-        BRA.S     SetSize.exit
+        BRA.S     SetSize.SSExit
         ; There is a sufficient free block at A2, after the block at A0. Put them together, and then
         ; give back the space that is not necessary. The block at A2 is not a block after this step.
         ; But allocPtr cannot point to it, because MakeSpace always clears allocPtr.
-SetSize.gotSpace:
+SetSize.SSEnough:
         BSR.W     ClearGZStuff
         MOVE.L    (A2),D0
         MOVE.L    D0,D4
@@ -1381,12 +1380,12 @@ SetSize.gotSpace:
         BSR.S     AdjustFree
         ; Make the block smaller, from D4 to D3 bytes. The end becomes a free block, if it has at
         ; least 12 bytes.
-SetSize.shrink:
+SetSize.SSShrink:
         SUB.L     D3,D4
         CMPI.L    #minFree24,D4
-        BCS.S     SetSize.setLogSize
+        BCS.S     SetSize.SSLogical
         BTST      #ROZ,flags(A6)
-        BNE.S     SetSize.readOnly              ; a read-only zone
+        BNE.S     SetSize.SSSkip                ; a read-only zone
         MOVEA.L   A2,A0
         ADDA.L    D3,A0
         MOVE.B    (A2),D5                       ; the tag byte must stay
@@ -1395,19 +1394,19 @@ SetSize.shrink:
         MOVE.L    D4,D0
         BSR.W     MakeBkF                       ; the free block at the end
         BSR.S     AdjustFree
-SetSize.setLogSize:
+SetSize.SSLogical:
         MOVEA.L   A2,A0                         ; the new size correction
         MOVE.L    D1,D0
         BSR.W     SetLogSize
-SetSize.ok:
+SetSize.SSDone:
         MOVEQ     #0,D0
-SetSize.exit:
+SetSize.SSExit:
         MOVE.B    (SP)+,(A1)                    ; the initial flags
         MOVEM.L   (SP)+,D1-D6/A0-A3
         RTS
-SetSize.readOnly:
+SetSize.SSSkip:
         MOVEQ     #memROZWarn,D0
-        BRA.S     SetSize.exit
+        BRA.S     SetSize.SSExit
 
 ;---------------------------------------------------------------------------------------------------
 ; AdjustFree                                                                                $00EC50
@@ -1423,9 +1422,9 @@ SetSize.readOnly:
 ;---------------------------------------------------------------------------------------------------
 AdjustFree:
         ADD.L     D0,zcbFree(A6)
-        BMI.S     AdjustFree.corrupt            ; negative count: system error
+        BMI.S     AdjustFree.AdjFail            ; negative count: system error
         RTS
-AdjustFree.corrupt:
+AdjustFree.AdjFail:
         MOVEQ     #negZcbFreeErr,D0
         ; There is no RTS after this trap. If the trap returns, execution continues in NextMaster.
         _SysError
@@ -1448,13 +1447,13 @@ NextMaster:
         MOVEM.L   D0/A0,-(SP)
         MOVEA.L   hFstFree(A6),A1               ; head of the free list
         MOVE.L    A1,D0
-        BNE.S     NextMaster.get                ; the list has one
+        BNE.S     NextMaster.NMSuccess          ; the list has one
         BSR.S     HMakeMoreMasters
-        BEQ.S     NextMaster.exit               ; no space for more: A1 = 0
-NextMaster.get:
+        BEQ.S     NextMaster.NMExit             ; no space for more: A1 = 0
+NextMaster.NMSuccess:
         MOVE.L    (A1),hFstFree(A6)             ; a free master pointer holds the address of the next one
         MOVE.L    A1,D0                         ; Z = 0 for the caller
-NextMaster.exit:
+NextMaster.NMExit:
         MOVEM.L   (SP)+,D0/A0                   ; MOVEM keeps the flags
         RTS
 
@@ -1483,15 +1482,15 @@ HMakeMoreMasters.count:
         BSR.S     MakePtrSpc                    ; its result is not used: the allocation finds the space
         SUBA.L    A1,A1                         ; no handle: a nonrelocatable block
         BSR.W     AllocBk
-        BEQ.S     HMakeMoreMasters.exit         ; no space: A1 is 0
+        BEQ.S     HMakeMoreMasters.HMExit       ; no space: A1 is 0
         MOVEA.L   A0,A1                         ; A0 = the data of the new block
-HMakeMoreMasters.release:
+HMakeMoreMasters.HMLoop:
         BSR.S     ReleaseMP                     ; put it on the free list
         ADDQ.L    #4,A1
         SUBQ.W    #1,D1
-        BNE.S     HMakeMoreMasters.release
+        BNE.S     HMakeMoreMasters.HMLoop
         SUBQ.L    #4,A1                         ; back to the last one, the head of the list
-HMakeMoreMasters.exit:
+HMakeMoreMasters.HMExit:
         MOVE.L    A1,D0                         ; Z shows the result
         MOVEM.L   (SP)+,D0-D1/A0
         RTS
@@ -1538,14 +1537,14 @@ MakePtrSpc:
         CMPA.L    ApplZone,A6
         SEQ       D3                            ; -1 = the application heap, which can become larger
         ; Start a scan at the first block. A2 = the start of the group, D2 = its size.
-MakePtrSpc.scan:
+MakePtrSpc.MPSpc1:
         LEA       heapData(A4),A0
         MOVEA.L   (A6),A3                       ; A3 = the last block (bkLim)
         MOVEA.L   A0,A2
         MOVEQ     #0,D2
         ; Look at one block. A free block or a relocatable block that is not locked makes the group
         ; larger.
-MakePtrSpc.block:
+MakePtrSpc.RegionLoop:
         MOVE.L    (A0),D1
         AND.L     Lo3Bytes,D1                   ; size, without the tag byte
         TST.B     (A0)                          ; the tag: 0 = free, bit 7 = relocatable
@@ -1591,7 +1590,7 @@ MakePtrSpc.restart:
         SUBA.L    A2,A2                         ; no result
 MakePtrSpc.result:
         MOVE.L    A2,D2
-        BNE.S     MakePtrSpc.exit               ; done
+        BNE.S     MakePtrSpc.MPSExit            ; done
         BRA.S     MakePtrSpc.newGroup
         ; The group ended. Start a new group at the next block.
 MakePtrSpc.skip:
@@ -1601,16 +1600,16 @@ MakePtrSpc.newGroup:
         MOVEQ     #0,D2
 MakePtrSpc.next:
         CMPA.L    A3,A0                         ; end of the heap?
-        BCS.S     MakePtrSpc.block
+        BCS.S     MakePtrSpc.RegionLoop
         ; No group was good. The flag in D3 is -1 only for the first scan of the application heap.
         ; The ADDQ makes it 0, and then 1.
         ADDQ.B    #1,D3
-        BNE.S     MakePtrSpc.fail               ; not the application heap, or the 2nd time: no space
+        BNE.S     MakePtrSpc.MPSOuter           ; not the application heap, or the 2nd time: no space
         BSR.W     GrowApplZone                  ; make the heap larger
-        BRA.S     MakePtrSpc.scan
-MakePtrSpc.fail:
-        SUBA.L    A2,A2
-MakePtrSpc.exit:
+        BRA.S     MakePtrSpc.MPSpc1
+MakePtrSpc.MPSOuter:
+        SUBA.L    A2,A2                         ; no space
+MakePtrSpc.MPSExit:
         MOVEM.L   (SP)+,D0-D4/A0-A1/A3-A4
         RTS
 
@@ -1635,46 +1634,46 @@ MakeSpace:
         MOVE.L    D0,D1                         ; D1 = the necessary size
         MOVEA.L   A2,A3                         ; A3 = the current block
         MOVEQ     #0,D3                         ; D3 = the total free size
-MakeSpace.loop:
+MakeSpace.MSpLoop:
         CMP.L     D1,D3
-        BCC.S     MakeSpace.stop                ; sufficient
+        BCC.S     MakeSpace.MSpDone             ; sufficient
         CMPA.L    (A6),A3
-        BCC.S     MakeSpace.stop                ; end of the zone
+        BCC.S     MakeSpace.MSpDone             ; end of the zone
         TST.B     (A3)                          ; the tag: 0 = free, bit 7 = relocatable
-        BEQ.S     MakeSpace.free                ; free: use it
-        BPL.S     MakeSpace.stop                ; nonrelocatable: stop
+        BEQ.S     MakeSpace.MSpFree             ; free: use it
+        BPL.S     MakeSpace.MSpDone             ; nonrelocatable: stop
         MOVEA.L   handle24(A3),A1
         ADDA.L    A6,A1                         ; A1 = the handle
         MOVE.B    (A1),D2                       ; D2 = the flags of the master pointer
-        BMI.S     MakeSpace.stop                ; locked: stop
+        BMI.S     MakeSpace.MSpDone             ; locked: stop
         BSR.S     SafeReloc
-        BEQ.S     MakeSpace.free                ; it moved, or the allocation purged it
+        BEQ.S     MakeSpace.MSpFree             ; it moved, or the allocation purged it
         BTST      #purge,D2
-        BEQ.S     MakeSpace.stop                ; not purgeable: stop
+        BEQ.S     MakeSpace.MSpDone             ; not purgeable: stop
         MOVEA.L   (A1),A0
         SUBQ.L    #blkData24,A0                 ; from the data to the header
         BSR.W     PurgeBlock
         ; The block at A3 is free. Add it to the free space.
-MakeSpace.free:
+MakeSpace.MSpFree:
         MOVEA.L   A3,A0
         MOVE.L    (A0),D0
         CMPA.L    allocPtr(A6),A0               ; does the scan for free blocks start here?
-        BNE.S     MakeSpace.grow
+        BNE.S     MakeSpace.MSpNext
         CLR.L     allocPtr(A6)                  ; this header goes away: no start point
-MakeSpace.grow:
+MakeSpace.MSpNext:
         ADD.L     D0,D3
         ADDA.L    D0,A3
-        BRA.S     MakeSpace.loop
+        BRA.S     MakeSpace.MSpLoop
         ; Write one header for all of the free space, also if it is too small.
-MakeSpace.stop:
+MakeSpace.MSpDone:
         AND.L     Lo3Bytes,D3
         BEQ.S     MakeSpace.test                ; no free space: no header
         MOVE.L    D3,(A2)                       ; tag 0 = a free block
 MakeSpace.test:
         CMP.L     D1,D3
-        BCC.S     MakeSpace.exit                ; sufficient
+        BCC.S     MakeSpace.MSpExit             ; sufficient
         SUBA.L    A2,A2                         ; too small: no result
-MakeSpace.exit:
+MakeSpace.MSpExit:
         CLR.L     allocPtr(A6)                  ; the next scan starts at the first block
         MOVEM.L   (SP)+,D0-D3/A0-A1/A3
         RTS
@@ -1761,11 +1760,11 @@ RelocRel:
         MOVE.B    (A2),D1                       ; D1 = the flags of the master pointer
         SUBA.L    A1,A1                         ; no handle: a nonrelocatable block
         BSR.W     AllocBk
-        BEQ.S     RelocRel.noSpace              ; no space
+        BEQ.S     RelocRel.RRFail               ; no space
         ; The allocation can purge blocks, also this one. Then there is no data to copy, and the
         ; purge made space. The routine frees the new block again.
         TST.L     (A2)
-        BEQ.S     RelocRel.free                 ; purged
+        BEQ.S     RelocRel.RRFree               ; purged
         MOVEA.L   A0,A1                         ; A1 = the new data
         MOVEA.L   (A2),A0                       ; A0 = the initial data
         BSR.W     GetSize                       ; D0 = the initial logical size: copy only this
@@ -1788,17 +1787,17 @@ RelocRel:
         MOVE.L    A1,(A2)                       ; the handle points to the copy
         MOVE.B    D1,(A2)                       ; with its initial flags
         MOVE.L    A6,(A0)+                      ; a nonrelocatable block has its zone here. A0 = the initial data
-RelocRel.free:
+RelocRel.RRFree:
         BSR.S     FreeBk                        ; the initial block, or the new one after a purge
         MOVEQ     #0,D0
-RelocRel.exit:
+RelocRel.RRExit:
         CLR.L     GZMoveHnd                     ; no handle moves
         MOVEM.L   (SP)+,D1-D2/A0-A2
         RTS
-RelocRel.noSpace:
+RelocRel.RRFail:
         MOVE.B    D1,(A2)                       ; put the flags back
         MOVEQ     #-$6C,D0                      ; memFullErr
-        BRA.S     RelocRel.exit
+        BRA.S     RelocRel.RRExit
 
 ;---------------------------------------------------------------------------------------------------
 ; FreeBk                                                                                    $00EE22
@@ -1820,15 +1819,15 @@ FreeBk:
         MOVE.L    D0,D1
         AND.L     Lo3Bytes,D0                   ; D0 = the size
         EOR.L     D0,D1                         ; D1 = the tag byte only
-        BEQ.S     FreeBk.exit                   ; tag 0: it is free
-        BPL.S     FreeBk.free                   ; nonrelocatable: no master pointer
+        BEQ.S     FreeBk.FBDone                 ; tag 0: it is free
+        BPL.S     FreeBk.FBNRel                 ; nonrelocatable: no master pointer
         MOVEA.L   handle24(A0),A1
         ADDA.L    A6,A1                         ; A1 = the handle
         BSR.W     ReleaseMP
-FreeBk.free:
+FreeBk.FBNRel:
         BSR.W     MakeBkF                       ; write the header with tag 0
         BSR.W     AdjustFree                    ; D0 more free bytes
-FreeBk.exit:
+FreeBk.FBDone:
         MOVEM.L   (SP)+,D0-D1/A0-A1
         RTS
 
@@ -1856,14 +1855,14 @@ StdGZ:
         LEA       GZRootHnd,A2
         MOVEM.L   (A2),D3-D5                    ; D3 = GZRootHnd, D4 = GZRootPtr, D5 = GZMoveHnd
         TST.L     D5
-        BEQ.S     StdGZ.critical                ; no handle moves: critical
+        BEQ.S     StdGZ.SGZCritCase             ; no handle moves: critical
         CMP.L     D3,D5                         ; is it the handle that grows?
-        BNE.S     StdGZ.other                   ; no: not critical
+        BNE.S     StdGZ.SGZPatchGPS             ; no: not critical
         ; A critical request. Bit 3 of the zone flags (FNGZResrv in Apple's source) goes directly to
         ; the user.
-StdGZ.critical:
+StdGZ.SGZCritCase:
         BTST      #3,flags(A6)
-        BNE.S     StdGZ.user                    ; go directly to the user
+        BNE.S     StdGZ.SGZtoUserGZ             ; go directly to the user
         MOVE.L    (SP),D0                       ; the size
         ; _ResrvMem can move blocks and thus call this function again. GZRootHnd is 0 then, and
         ; GZMoveHnd is not: the inner call is not critical.
@@ -1877,18 +1876,18 @@ StdGZ.critical:
         MOVE.L    (SP)+,TheZone
         MOVEM.L   D3-D5,-(A2)                   ; put the three variables back
         TST.L     D0
-        BMI.S     StdGZ.user                    ; no space: ask the user
+        BMI.S     StdGZ.SGZtoUserGZ             ; no space: ask the user
         MOVE.L    (SP)+,(SP)                    ; success: the result is the size from the request
         JMP       (A1)
-StdGZ.other:
+StdGZ.SGZPatchGPS:
         BTST      #2,flags(A6)                  ; FGZAlways in Apple's source
-        BNE.S     StdGZ.user                    ; ask the user for each request
-StdGZ.zero:
+        BNE.S     StdGZ.SGZtoUserGZ             ; ask the user for each request
+StdGZ.SGZNonCrit:
         ADDQ.W    #4,SP                         ; remove the argument, the result stays 0
         JMP       (A1)
-StdGZ.user:
+StdGZ.SGZtoUserGZ:
         MOVE.L    gzProc(A6),D2
-        BEQ.S     StdGZ.zero                    ; the user has no procedure
+        BEQ.S     StdGZ.SGZNonCrit              ; the user has no procedure
         MOVE.L    A1,-(SP)                      ; it returns to the Memory Manager
         MOVE.L    D2,-(SP)
         RTS                                     ; go to the procedure

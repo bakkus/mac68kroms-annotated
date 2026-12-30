@@ -48,21 +48,21 @@ CopyMask:
         JSR       ([$1A04.W,ZA0,ZA0.W])         ; trap $AB01: BITSTOMAP
         MOVEA.L   A0,A1
         MOVE.L    A3,D4
-        BEQ.S     CopyMask.copy                 ; no current port
+        BEQ.S     CopyMask.NOTPORT              ; no current port
         BTST      #0,D4
-        BNE.S     CopyMask.copy                 ; an odd address is not a port
+        BNE.S     CopyMask.NOTPORT              ; an odd address is not a port
         MOVEA.L   D4,A0
         JSR       ([$1A5C.W,ZA0,ZA0.W])         ; trap $AB17: PORTTOMAP
         MOVE.L    baseAddr(A0),D4
         CMP.L     baseAddr(A1),D4
-        BNE.S     CopyMask.copy                 ; a different bitmap
+        BNE.S     CopyMask.NOTPORT              ; a different bitmap
         MOVE.L    bounds(A0),D4                 ; the top left of the bounds
         CMP.L     bounds(A1),D4
-        BNE.S     CopyMask.copy                 ; a different bitmap
+        BNE.S     CopyMask.NOTPORT              ; a different bitmap
         MOVE.L    clipRgn(A3),D2
         MOVE.L    visRgn(A3),D3
-CopyMask.copy:
-        JSR       CMDEVLOOP(PC)
+CopyMask.NOTPORT:
+        JSR       CMDEVLOOP(PC)                 ; also for the port itself
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         RTD       #$18

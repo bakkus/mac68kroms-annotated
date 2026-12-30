@@ -21,6 +21,6 @@ SetCursor:
         PEA       (A0)                          ; data
         PEA       mask(A0)
         MOVEA.L   JSetCrsr,A0
-        JSR       (A0)                          ; CoreSetCursor (CoreSetBWCursor in the Mac II). It removes its 14 bytes of arguments
+        JSR       (A0)                          ; SetCursor_CRSRCORE. It removes its 14 bytes of arguments
         MOVE.L    (SP)+,(SP)                    ; the return address replaces the argument
         RTS

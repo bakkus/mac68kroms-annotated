@@ -23,7 +23,7 @@
 ;     bit 0      one second            OneSecInt
 ;     bit 1      vertical blank        VBLInt
 ;     bit 2      shift register, ADB   FDBShiftInt in KBDMNGR.s
-;     bit 5      timer 2               TimeTimer2Int, the Time Manager, in TIMEMGR.s
+;     bit 5      timer 2               Timer2Int, the Time Manager, in TIMEMGR.s
 ;     3, 4, 6    no handler            LVL1RTS
 ;
 ; One interrupt calls one handler, which returns with an RTS. If more than one source waits, the
@@ -110,10 +110,10 @@ LVL2INT:
         MOVEQ     #$E,D0
         AND.B     (A0),D0
         CMPI.B    #8,D0                         ; channel A?
-        BLT.S     LVL2INT.channelB              ; no: B
+        BLT.S     LVL2INT.GoLvl2                ; no: B
         ADDQ.W    #2,A0                         ; the addresses of channel A are 2 higher
         ADDQ.W    #2,A1
-LVL2INT.channelB:
+LVL2INT.GoLvl2:
         ADD.W     D0,D0                         ; 2 times the source becomes 4 times, for a table of longs
         MOVEA.L   0(A2,D0.W),A2
         JSR       (A2)
@@ -253,9 +253,9 @@ VBLInt:
         MOVE.L    StkLowPt,D0
         BEQ.S     VBLInt.stackOK
         CMPA.L    D0,SP
-        BCC.S     VBLInt.heap                   ; not lower than before
+        BCC.S     VBLInt.CheckStack             ; not lower than before
         MOVE.L    SP,StkLowPt
-VBLInt.heap:
+VBLInt.CheckStack:
         MOVEA.L   ApplZone,A1
         CMPA.L    (A1),SP                       ; bkLim, the end of the application heap
         BCC.S     VBLInt.stackOK                ; the stack is above it: good
@@ -269,7 +269,7 @@ VBLInt.stackOK:
         ; Examine each task in the queue.
 VBLInt.tasks:
         MOVE.L    VBLQueue+qHead,D0
-        BEQ.S     VBLInt.done                   ; the queue is empty
+        BEQ.S     VBLInt.VBLDone                ; the queue is empty
 VBLInt.nextTask:
         MOVEA.L   D0,A0
         SUBQ.W    #1,vblCount(A0)               ; count one tick
@@ -287,6 +287,6 @@ VBLInt.nextTask:
 VBLInt.link:
         MOVE.L    (A0),D0                       ; this link is good also after Dequeue
         BNE.S     VBLInt.nextTask
-VBLInt.done:
+VBLInt.VBLDone:
         BCLR      #inVbl,VBLQueue
         RTS

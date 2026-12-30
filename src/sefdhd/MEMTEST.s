@@ -78,7 +78,7 @@
 ;
 ; WHERE TO START. Read StartTest1, then the command list at TMRestart.
 ;
-; FAULTS. TstBusError, TestManager, TMRestart, TMPutNBytes, SizeMem and ExtRAMTest have faults.
+; FAULTS. BusError, TestManager, TMRestart, PutNBytes, SizeMem and ExtRAMTest have faults.
 
 MEMTEST:
         ; In Apple's source this is TMVectors (USTStartUp.a:447).
@@ -89,25 +89,25 @@ MEMTEST:
         ; table.
         DC.L      $00002000                     ; 0: stack pointer
         DC.L      StartTest1                    ; 1: PC
-        DC.L      TstBusError                   ; 2: bus error
-        DC.L      TstAdrError                   ; 3: address error
-        DC.L      TstIllError                   ; 4: illegal instruction
-        DC.L      TstZerError                   ; 5: zero divide
-        DC.L      TstChkError                   ; 6: CHK
-        DC.L      TstTrapV                      ; 7: TRAPV
-        DC.L      TstPrivError                  ; 8: privilege violation
-        DC.L      TstTrace                      ; 9: trace
-        DC.L      TstLineA                      ; 10: line 1010
-        DC.L      TstLineF                      ; 11: line 1111
-        DC.L      TstNotAssigned                ; 12
-        DC.L      TstCpProtocol                 ; 13: coprocessor protocol error
-        DC.L      TstFormat                     ; 14: incorrect frame format
-        DC.L      TstSpurInt                    ; 15: interrupt without a vector
-        DC.L      TstNotAssigned,TstNotAssigned,TstNotAssigned,TstNotAssigned ; 16-19
-        DC.L      TstNotAssigned,TstNotAssigned,TstNotAssigned,TstNotAssigned ; 20-23
-        DC.L      TstSpurInt                    ; 24: spurious interrupt
-        DC.L      TstInt1,TstInt2,TstInt3,TstInt4 ; 25-28: interrupt levels 1-4
-        DC.L      TstInt5,TstInt6,TstInt7       ; 29-31: interrupt levels 5-7
+        DC.L      BusError                      ; 2: bus error
+        DC.L      AdrError                      ; 3: address error
+        DC.L      illError                      ; 4: illegal instruction
+        DC.L      ZerError                      ; 5: zero divide
+        DC.L      ChkError                      ; 6: CHK
+        DC.L      xTrapx                        ; 7: TRAPV
+        DC.L      PrivError                     ; 8: privilege violation
+        DC.L      Trace                         ; 9: trace
+        DC.L      LineA                         ; 10: line 1010
+        DC.L      LineF                         ; 11: line 1111
+        DC.L      NotAss                        ; 12
+        DC.L      cpProtocol                    ; 13: coprocessor protocol error
+        DC.L      FormatX                       ; 14: incorrect frame format
+        DC.L      SpurInterrupt                 ; 15: interrupt without a vector
+        DC.L      NotAss,NotAss,NotAss,NotAss   ; 16-19
+        DC.L      NotAss,NotAss,NotAss,NotAss   ; 20-23
+        DC.L      SpurInterrupt                 ; 24: spurious interrupt
+        DC.L      IntLevel1,IntLevel2,IntLevel3,IntLevel4 ; 25-28: interrupt levels 1-4
+        DC.L      IntLevel5,IntLevel6,IntLevel7 ; 29-31: interrupt levels 5-7
         DC.L      TstTrapN,TstTrapN,TstTrapN,TstTrapN ; 32-35: TRAP #0-3
         DC.L      TstTrapN,TstTrapN,TstTrapN,TstTrapN ; 36-39
         DC.L      TstTrapN,TstTrapN,TstTrapN,TstTrapN ; 40-43
@@ -119,15 +119,15 @@ MEMTEST:
         DC.L      TstFpOperand                  ; 52: FPU, operand error
         DC.L      TstFpOverflow                 ; 53: FPU, overflow
         DC.L      TstFpNaN                      ; 54: FPU, signaling NaN
-        DC.L      TstNotAssigned                ; 55
-        DC.L      TstMmuConfig                  ; 56: PMMU, configuration
-        DC.L      TstMmuIllegal                 ; 57: PMMU, illegal operation
-        DC.L      TstMmuAccess                  ; 58: PMMU, access level
-        DC.L      TstNotAssigned                ; 59
-        DC.L      TstNotAssigned,TstNotAssigned,TstNotAssigned,TstNotAssigned ; 60-63
+        DC.L      NotAss                        ; 55
+        DC.L      PMMUConfig                    ; 56: PMMU, configuration
+        DC.L      PMMUillegal                   ; 57: PMMU, illegal operation
+        DC.L      PMMUAccess                    ; 58: PMMU, access level
+        DC.L      NotAss                        ; 59
+        DC.L      NotAss,NotAss,NotAss,NotAss   ; 60-63
 
 ;---------------------------------------------------------------------------------------------------
-; TstBusError                                                                               $001AE8
+; BusError                                                                                  $001AE8
 ;
 ; Exception in a test: bus error. If the flag `tmBusErrOK` is set, the handler goes back to the test
 ; through A6, with the stack pointer from A5. No code in this ROM sets that flag.
@@ -142,173 +142,173 @@ MEMTEST:
 ;        A6    return address of the test
 ; Out:   D7.W  $FF01, for an error that the test does not expect
 ; Uses:  D7, SP
-; Name:  ours. Apple: BusError, USTStartUp.a:514
+; Name:  Apple, USTStartUp.a:514
 ;---------------------------------------------------------------------------------------------------
-TstBusError:
+BusError:
         BTST      #tmBusErrOK,D7
-        BEQ.S     TstBusError.error
+        BEQ.S     BusError.return
         MOVEA.L   A5,SP                         ; the stack as before the exception
         JMP       (A6)
-TstBusError.error:
-        MOVE.W    #$FF01,D7
+BusError.return:
+        MOVE.W    #$FF01,D7                     ; this exception is an error
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstAdrError                                                                               $001AFA
+; AdrError                                                                                  $001AFA
 ;
 ; Exception in a test: address error.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF02
 ; Uses:  D7
-; Name:  ours. Apple: AdrError, USTStartUp.a:522
+; Name:  Apple, USTStartUp.a:522
 ;---------------------------------------------------------------------------------------------------
-TstAdrError:
+AdrError:
         MOVE.W    #$FF02,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstIllError                                                                               $001B02
+; illError                                                                                  $001B02
 ;
 ; Exception in a test: illegal instruction.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF03
 ; Uses:  D7
-; Name:  ours. Apple: illError, USTStartUp.a:525
+; Name:  Apple, USTStartUp.a:525
 ;---------------------------------------------------------------------------------------------------
-TstIllError:
+illError:
         MOVE.W    #$FF03,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstZerError                                                                               $001B0A
+; ZerError                                                                                  $001B0A
 ;
 ; Exception in a test: zero divide.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF04
 ; Uses:  D7
-; Name:  ours. Apple: ZerError, USTStartUp.a:528
+; Name:  Apple, USTStartUp.a:528
 ;---------------------------------------------------------------------------------------------------
-TstZerError:
+ZerError:
         MOVE.W    #$FF04,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstChkError                                                                               $001B12
+; ChkError                                                                                  $001B12
 ;
 ; Exception in a test: CHK instruction.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF05
 ; Uses:  D7
-; Name:  ours. Apple: ChkError, USTStartUp.a:531
+; Name:  Apple, USTStartUp.a:531
 ;---------------------------------------------------------------------------------------------------
-TstChkError:
+ChkError:
         MOVE.W    #$FF05,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstTrapV                                                                                  $001B1A
+; xTrapx                                                                                    $001B1A
 ;
 ; Exception in a test: TRAPV instruction.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF06
 ; Uses:  D7
-; Name:  ours. Apple: xTrapx, USTStartUp.a:534
+; Name:  Apple, USTStartUp.a:534
 ;---------------------------------------------------------------------------------------------------
-TstTrapV:
+xTrapx:
         MOVE.W    #$FF06,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstPrivError                                                                              $001B22
+; PrivError                                                                                 $001B22
 ;
 ; Exception in a test: privilege violation.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF07
 ; Uses:  D7
-; Name:  ours. Apple: PrivError, USTStartUp.a:537
+; Name:  Apple, USTStartUp.a:537
 ;---------------------------------------------------------------------------------------------------
-TstPrivError:
+PrivError:
         MOVE.W    #$FF07,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstTrace                                                                                  $001B2A
+; Trace                                                                                     $001B2A
 ;
 ; Exception in a test: trace.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF08
 ; Uses:  D7
-; Name:  ours. Apple: Trace, USTStartUp.a:540
+; Name:  Apple, USTStartUp.a:540
 ;---------------------------------------------------------------------------------------------------
-TstTrace:
+Trace:
         MOVE.W    #$FF08,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstLineA                                                                                  $001B32
+; LineA                                                                                     $001B32
 ;
 ; Exception in a test: line 1010 instruction, thus a trap.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF09
 ; Uses:  D7
-; Name:  ours. Apple: LineA, USTStartUp.a:543
+; Name:  Apple, USTStartUp.a:543
 ;---------------------------------------------------------------------------------------------------
-TstLineA:
+LineA:
         MOVE.W    #$FF09,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstLineF                                                                                  $001B3A
+; LineF                                                                                     $001B3A
 ;
 ; Exception in a test: line 1111 instruction.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF0A
 ; Uses:  D7
-; Name:  ours. Apple: LineF, USTStartUp.a:546
+; Name:  Apple, USTStartUp.a:546
 ;---------------------------------------------------------------------------------------------------
-TstLineF:
+LineF:
         MOVE.W    #$FF0A,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstNotAssigned                                                                            $001B42
+; NotAss                                                                                    $001B42
 ;
 ; Exception in a test: vectors without a function: 12, 16-23, 55 and 59-63.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF0B
 ; Uses:  D7
-; Name:  ours. Apple: NotAss, USTStartUp.a:549
+; Name:  Apple, USTStartUp.a:549
 ;---------------------------------------------------------------------------------------------------
-TstNotAssigned:
+NotAss:
         MOVE.W    #$FF0B,D7
         BRA.W     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstCpProtocol                                                                             $001B4A
+; cpProtocol                                                                                $001B4A
 ;
 ; Exception in a test: coprocessor protocol error. The 68000 does not have this exception.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF0C
 ; Uses:  D7
-; Name:  ours. Apple: cpProtocol, USTStartUp.a:552
+; Name:  Apple, USTStartUp.a:552
 ;---------------------------------------------------------------------------------------------------
-TstCpProtocol:
+cpProtocol:
         MOVE.W    #$FF0C,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstFormat                                                                                 $001B50
+; FormatX                                                                                   $001B50
 ;
 ; Exception in a test: incorrect format of an exception frame. The 68000 does not have this
 ; exception.
@@ -316,23 +316,23 @@ TstCpProtocol:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF0D
 ; Uses:  D7
-; Name:  ours. Apple: FormatX, USTStartUp.a:555
+; Name:  Apple, USTStartUp.a:555
 ;---------------------------------------------------------------------------------------------------
-TstFormat:
+FormatX:
         MOVE.W    #$FF0D,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstSpurInt                                                                                $001B56
+; SpurInterrupt                                                                             $001B56
 ;
 ; Exception in a test: interrupt without a source or without a vector.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF0E
 ; Uses:  D7
-; Name:  ours. Apple: SpurInterrupt, USTStartUp.a:558
+; Name:  Apple, USTStartUp.a:558
 ;---------------------------------------------------------------------------------------------------
-TstSpurInt:
+SpurInterrupt:
         MOVE.W    #$FF0E,D7
         BRA.S     TstException
 
@@ -344,56 +344,56 @@ TstSpurInt:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF0F
 ; Uses:  D7
-; Name:  ours. Apple: Trap#N, USTStartUp.a:561
+; Name:  ours. Apple: Trap#N, USTStartUp.a:561. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstTrapN:
         MOVE.W    #$FF0F,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt1                                                                                   $001B62
+; IntLevel1                                                                                 $001B62
 ;
 ; Exception in a test: interrupt level 1.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF10
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel1, USTStartUp.a:564
+; Name:  Apple, USTStartUp.a:564
 ;---------------------------------------------------------------------------------------------------
-TstInt1:
+IntLevel1:
         MOVE.W    #$FF10,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt2                                                                                   $001B68
+; IntLevel2                                                                                 $001B68
 ;
 ; Exception in a test: interrupt level 2.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF11
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel2, USTStartUp.a:567
+; Name:  Apple, USTStartUp.a:567
 ;---------------------------------------------------------------------------------------------------
-TstInt2:
+IntLevel2:
         MOVE.W    #$FF11,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt3                                                                                   $001B6E
+; IntLevel3                                                                                 $001B6E
 ;
 ; Exception in a test: interrupt level 3.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF12
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel3, USTStartUp.a:570
+; Name:  Apple, USTStartUp.a:570
 ;---------------------------------------------------------------------------------------------------
-TstInt3:
+IntLevel3:
         MOVE.W    #$FF12,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt4                                                                                   $001B74
+; IntLevel4                                                                                 $001B74
 ;
 ; Exception in a test: interrupt level 4, from the programmer's button. SR = $2700 stops this
 ; interrupt while the vectors of MEMTEST are in the RAM.
@@ -401,42 +401,42 @@ TstInt3:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF13
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel4, USTStartUp.a:573
+; Name:  Apple, USTStartUp.a:573
 ;---------------------------------------------------------------------------------------------------
-TstInt4:
+IntLevel4:
         MOVE.W    #$FF13,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt5                                                                                   $001B7A
+; IntLevel5                                                                                 $001B7A
 ;
 ; Exception in a test: interrupt level 5.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF14
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel5, USTStartUp.a:577
+; Name:  Apple, USTStartUp.a:577
 ;---------------------------------------------------------------------------------------------------
-TstInt5:
+IntLevel5:
         MOVE.W    #$FF14,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt6                                                                                   $001B80
+; IntLevel6                                                                                 $001B80
 ;
 ; Exception in a test: interrupt level 6.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF15
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel6, USTStartUp.a:583
+; Name:  Apple, USTStartUp.a:583
 ;---------------------------------------------------------------------------------------------------
-TstInt6:
+IntLevel6:
         MOVE.W    #$FF15,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstInt7                                                                                   $001B86
+; IntLevel7                                                                                 $001B86
 ;
 ; Exception in a test: interrupt level 7. The programmer's button makes level 4, and gives level 7
 ; only together with the VIA and the SCC. Of all these exceptions, only level 7 stops the tests,
@@ -445,9 +445,9 @@ TstInt6:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF16
 ; Uses:  D7
-; Name:  ours. Apple: IntLevel7, USTStartUp.a:592
+; Name:  Apple, USTStartUp.a:592
 ;---------------------------------------------------------------------------------------------------
-TstInt7:
+IntLevel7:
         MOVE.W    #$FF16,D7
         BSET      #tmNMI,D7
         BRA.S     TstException
@@ -460,7 +460,7 @@ TstInt7:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF17
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#1, USTStartUp.a:653
+; Name:  ours. Apple: FPCP#1, USTStartUp.a:653. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpBranch:
         MOVE.W    #$FF17,D7
@@ -474,7 +474,7 @@ TstFpBranch:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF18
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#2, USTStartUp.a:657
+; Name:  ours. Apple: FPCP#2, USTStartUp.a:657. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpInexact:
         MOVE.W    #$FF18,D7
@@ -488,7 +488,7 @@ TstFpInexact:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF19
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#3, USTStartUp.a:661
+; Name:  ours. Apple: FPCP#3, USTStartUp.a:661. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpZeroDiv:
         MOVE.W    #$FF19,D7
@@ -502,7 +502,7 @@ TstFpZeroDiv:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF1A
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#4, USTStartUp.a:665
+; Name:  ours. Apple: FPCP#4, USTStartUp.a:665. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpUnderflow:
         MOVE.W    #$FF1A,D7
@@ -516,7 +516,7 @@ TstFpUnderflow:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF1B
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#5, USTStartUp.a:669
+; Name:  ours. Apple: FPCP#5, USTStartUp.a:669. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpOperand:
         MOVE.W    #$FF1B,D7
@@ -530,7 +530,7 @@ TstFpOperand:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF1C
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#6, USTStartUp.a:673
+; Name:  ours. Apple: FPCP#6, USTStartUp.a:673. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpOverflow:
         MOVE.W    #$FF1C,D7
@@ -544,42 +544,42 @@ TstFpOverflow:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF1D
 ; Uses:  D7
-; Name:  ours. Apple: FPCP#7, USTStartUp.a:677
+; Name:  ours. Apple: FPCP#7, USTStartUp.a:677. A label cannot have a #
 ;---------------------------------------------------------------------------------------------------
 TstFpNaN:
         MOVE.W    #$FF1D,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstMmuConfig                                                                              $001BBA
+; PMMUConfig                                                                                $001BBA
 ;
 ; Exception in a test: configuration error in the PMMU.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF1E
 ; Uses:  D7
-; Name:  ours. Apple: PMMUConfig, USTStartUp.a:681
+; Name:  Apple, USTStartUp.a:681
 ;---------------------------------------------------------------------------------------------------
-TstMmuConfig:
+PMMUConfig:
         MOVE.W    #$FF1E,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstMmuIllegal                                                                             $001BC0
+; PMMUillegal                                                                               $001BC0
 ;
 ; Exception in a test: illegal operation in the PMMU.
 ;
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF1F
 ; Uses:  D7
-; Name:  ours. Apple: PMMUillegal, USTStartUp.a:685
+; Name:  Apple, USTStartUp.a:685
 ;---------------------------------------------------------------------------------------------------
-TstMmuIllegal:
+PMMUillegal:
         MOVE.W    #$FF1F,D7
         BRA.S     TstException
 
 ;---------------------------------------------------------------------------------------------------
-; TstMmuAccess                                                                              $001BC6
+; PMMUAccess                                                                                $001BC6
 ;
 ; Exception in a test: access level error in the PMMU. All the handlers for exceptions end here, at
 ; `TstException`.
@@ -594,18 +594,18 @@ TstMmuIllegal:
 ; In:    D7    flags of the Test Manager
 ; Out:   D7.W  $FF20, and the flag tmExcp
 ; Uses:  D7, SP, SR
-; Name:  ours. Apple: PMMUAccess, USTStartUp.a:689
+; Name:  Apple, USTStartUp.a:689
 ;---------------------------------------------------------------------------------------------------
-TstMmuAccess:
+PMMUAccess:
         MOVE.W    #$FF20,D7
 TstException:
         ; In Apple's source this is ExceptionHandler (USTStartUp.a:694).
         BSET      #tmExcp,D7
         BTST      #tmNMI,D7
-        BEQ.S     TstMmuAccess.continue         ; not interrupt level 7
+        BEQ.S     PMMUAccess.continue           ; not interrupt level 7
         MOVEA.W   #$2000,SP                     ; the same stack as in StartTest1
         JMP       Error1Handler(PC)
-TstMmuAccess.continue:
+PMMUAccess.continue:
         RTE                                     ; back to the test
 
 ;---------------------------------------------------------------------------------------------------
@@ -639,7 +639,7 @@ StartTest1:
         MOVEM.L   DiagROM,D0/A0                 ; A0 = its address
         JMP       (A0)
         ; Test 6: the VIA. The only test is the flag tmExcp. But after power-on, no handler can set
-        ; it here, because the vectors of MEMTEST are not in RAM yet (see TstBusError).
+        ; it here, because the vectors of MEMTEST are not in RAM yet (see BusError).
 StartTest1.noTestRom:
         BCLR      #tmBusErrOK,D7
         MOVEQ     #0,D1
@@ -742,10 +742,10 @@ StartTest1.jumper:
         BNE.S     StartTest1.10                 ; does not occur: the code at the start of this step clears D7.W
         MOVE.L    #$87654321,D6                 ; minor code for "good"
 StartTest1.10:
-        MOVE.W    #tmSecond,D4                  ; TMCheckTimer counts 12 down to -1: 13 periods of 84 ms
+        MOVE.W    #tmSecond,D4                  ; CheckTimer counts 12 down to -1: 13 periods of 84 ms
         SWAP      D4
         LEA       StartTest1.11(PC),A6
-        JMP       TMStartTimer(PC)
+        JMP       StartTimer_MEMTEST(PC)
 StartTest1.11:
         JMP       TMRestart(PC)
 
@@ -809,7 +809,7 @@ RamTest.exit:
 ;---------------------------------------------------------------------------------------------------
 ; Error1Handler                                                                             $001DA2
 ;
-; The start-up tests and RamTest go here after an error, and TstInt7 for interrupt level 7.
+; The start-up tests and RamTest go here after an error, and IntLevel7 for interrupt level 7.
 ; With the test jumper, the Test Manager starts directly. Without it, the Sad Mac comes first.
 ;
 ; In:    D7    flags and major code
@@ -856,30 +856,30 @@ TestManager:
         MOVE.W    SR,-(SP)
         MOVE.W    #$2700,SR                     ; interrupts off
         TST.W     D0
-        BEQ.S     TestManager.request           ; 0: do a request
+        BEQ.S     TestManager.cmd0              ; 0: do a request
         SUBQ.W    #1,D0
-        BEQ.W     TMLeave                       ; 1: no function
+        BEQ.W     TestMgrExit                   ; 1: no function
         SUBQ.W    #1,D0
         BEQ.W     TMIntsOff                     ; 2: interrupts off
         SUBQ.W    #1,D0
-        BEQ.W     TMSerial                      ; 3: serial Test Manager
+        BEQ.W     TMEntry0                      ; 3: serial Test Manager
         SUBQ.W    #1,D0
-        BEQ.S     TestManager.registers         ; 4: values in registers
+        BEQ.S     TestManager.cmd4              ; 4: values in registers
         SUBQ.W    #1,D0
-        BEQ.W     TestManager.maskRequest       ; 5: mask of tests
+        BEQ.W     TestManager.cmd5              ; 5: mask of tests
         SUBQ.W    #1,D0
         BEQ.W     TMMaskCycle                   ; 6: mask, values in registers
-        BRA.W     TMLeave
-TestManager.request:
+        BRA.W     TestMgrExit
+TestManager.cmd0:
         MOVEQ     #0,D6                         ; no error
         MOVE.L    (A0),D7                       ; flags, test number, cycles
         MOVEA.L   tmReqHigh(A0),A1
         MOVEA.L   tmReqLow(A0),A0
-TestManager.registers:
+TestManager.cmd4:
         MOVE.W    D7,D1
         LSR.W     #8,D1                         ; test number
-        CMP.W     NumCritTests(PC),D1
-        BGE.W     TMLeave                       ; no such test
+        CMP.W     MAXTEST(PC),D1
+        BGE.W     TestMgrExit                   ; no such test
         ASL.W     #1,D1
         LEA       TJump(PC),A5
         MOVE.W    0(A5,D1.W),D1
@@ -887,37 +887,36 @@ TestManager.registers:
         ; Do the test until all cycles are complete. The low byte of D7 is the counter. The RAM
         ; size test changes A5, thus it can have only 1 cycle. It gives the size in D6, and for the
         ; code here this is an error.
-TestManager.cycle:
-        LEA       TestManager.testDone(PC),A6
+TestManager.loop:
+        LEA       TestManager.testDone(PC),A6   ; each cycle of the test
 TMCallTest:
         JMP       (A5)
 TestManager.testDone:
         TST.L     D6
-        BEQ.S     TestManager.nextCycle
+        BEQ.S     TestManager.noErr
         BTST      #tmLoop,D7
-        BEQ.S     TestManager.checkStop
-TestManager.forever:
-        LEA       TestManager.forever(PC),A6    ; do the defective test again and again
+        BEQ.S     TestManager.stp
+TestManager.TestLoop:
+        LEA       TestManager.TestLoop(PC),A6   ; do the defective test again and again
         JMP       (A5)
-TestManager.checkStop:
+TestManager.stp:
         BTST      #tmStop,D7
-        BNE.S     TMTestsDone
-TestManager.nextCycle:
-        SUBQ.B    #1,D7
-        BNE.S     TestManager.cycle
-TMTestsDone:
-        ; In Apple's source this is StopTest (USTTestMgr.a:540).
+        BNE.S     StopTest
+TestManager.noErr:
+        SUBQ.B    #1,D7                         ; the next cycle
+        BNE.S     TestManager.loop
+StopTest:
         BTST      #tmPram,D7
         BEQ.S     TestManager.noStore
         LEA       TestManager.noStore(PC),A6
-        JMP       TMStoreResults(PC)            ; write D6 and D7 to the parameter RAM
+        JMP       StoreResults(PC)              ; write D6 and D7 to the parameter RAM
 TestManager.noStore:
         BTST      #tmBoot,D7
-        BEQ.W     TMLeave
+        BEQ.W     TestMgrExit
         RESET                                   ; reset the chips
         MOVEA.L   $0004,A0                      ; vector 1: StartTest1, from the table MEMTEST, but not after test 0, 1 or 3, or a RAM test of address 4
         JMP       (A0)
-TestManager.maskRequest:
+TestManager.cmd5:
         MOVEQ     #0,D6
         MOVE.L    (A0),D7
         MOVEA.L   tmReqHigh(A0),A1
@@ -990,20 +989,20 @@ TestManager.done6:
         BNE.W     TMMaskError
 TestManager.test7:
         BTST      #$F,D7
-        BEQ.S     TMMaskNext
+        BEQ.S     cntPass_TestManager
         MOVEQ     #7,D1
         LEA       TestManager.done7(PC),A6
         BRA.S     TMMaskTest
 TestManager.done7:
         TST.L     D6
         BNE.S     TMMaskError
-        BRA.S     TMMaskNext
+        BRA.S     cntPass_TestManager
 
 ;---------------------------------------------------------------------------------------------------
 ; TMMaskTest                                                                                $001EF6
 ;
 ; Starts one test for `TestManager`, commands 5 and 6. The code after it is the end of these
-; commands: `TMMaskError` after an error, `TMMaskNext` after a cycle.
+; commands: `TMMaskError` after an error, `cntPass_TestManager` after a cycle.
 ;
 ; In:    D1.W  test number, 0-7
 ;        A6    return address of the test
@@ -1025,8 +1024,8 @@ TMMaskTest.forever:
         JMP       (A5)
 TMMaskTest.checkStop:
         BTST      #tmStop,D7
-        BNE.W     TMTestsDone
-TMMaskNext:
+        BNE.W     StopTest
+cntPass_TestManager:
         ; After an error without tmStop and tmLoop, the next cycle starts, and D6 keeps the bad bits.
         ; Tests 1, 2, 4, 5 and 6 only set bits in D6. If one of them is the first test of the mask,
         ; it thus gives an error again, also if its result is good. The tests after it do not start.
@@ -1038,30 +1037,29 @@ TMMaskNext:
         BNE.W     TMMaskCycle
         BCLR      #15,D7                        ; bit of test 7
         BNE.W     TMMaskCycle
-        BRA.W     TMTestsDone
+        BRA.W     StopTest
 
 ;---------------------------------------------------------------------------------------------------
-; TMLeave                                                                                   $001F2C
+; TestMgrExit                                                                               $001F2C
 ;
 ; End of `TestManager`: puts SR and all registers back. `TMIntsOff` keeps the interrupts off.
-; `TMSerial` goes to the serial Test Manager and does not return.
+; `TMEntry0` goes to the serial Test Manager and does not return.
 ;
 ; In:    the saved SR and registers on the stack
 ; Out:   none
 ; Uses:  all. They come from the stack, where `TestManager` saved them
-; Name:  ours. Apple: TestMgrExit, USTTestMgr.a:453
+; Name:  Apple, USTTestMgr.a:453
 ;---------------------------------------------------------------------------------------------------
-TMLeave:
+TestMgrExit:
         MOVE.W    (SP)+,SR
-TMLeave.registers:
+TestMgrExit.registers:
         MOVEM.L   (SP)+,D0-A6
         RTS
 TMIntsOff:
         ; In Apple's source this is cmd2 (USTTestMgr.a:488).
         MOVE.W    (SP)+,D0                      ; ignore the saved SR: it stays $2700
-        BRA.S     TMLeave.registers
-TMSerial:
-        ; In Apple's source this is TMEntry0 (USTTestMgr.a:1124).
+        BRA.S     TestMgrExit.registers
+TMEntry0:
         MOVEQ     #0,D6                         ; no error, no flags
         MOVEQ     #0,D7
 
@@ -1100,101 +1098,103 @@ TMRestart:
 TMENTRY1:
         MOVE.W    #$2700,SR
         MOVEQ     #0,D5
-        LEA       TMRestart.main(PC),A6
-        JMP       TMInitSCC(PC)                 ; initialize the SCC
+        LEA       TMRestart.getCmd(PC),A6
+        JMP       InitSCC_MEMTEST(PC)           ; initialize the SCC
         ; The loop of the Test Manager: read a letter, do its command, and send the message if
         ; necessary.
-TMRestart.main:
+TMRestart.getCmd:
         LEA       TMRestart.input(PC),A6
-        JMP       TMGetChar(PC)
+        JMP       GetChar_MEMTEST(PC)
 TMRestart.input:
         TST.W     D5
-        BMI.W     TMRestart.message             ; no input
+        BMI.W     TMRestart.Continue            ; no input
+TMRestart.gotChar:
         ANDI.B    #$7F,D5                       ; 7 bits
         CMPI.B    #'*',D5
-        BNE.S     TMRestart.notStar
+        BNE.S     TMRestart.checkCmd
         BSET      #tmStar,D7                    ; the next letter is a command
-        BRA.W     TMRestart.message
-TMRestart.notStar:
+        BRA.W     TMRestart.Continue
+TMRestart.checkCmd:
         BTST      #tmStar,D7
-        BEQ.W     TMRestart.invalid             ; not a command: send it back
+        BEQ.W     TMRestart.Invalid             ; not a command: send it back
+TMRestart.gotStar:
         BCLR      #tmStar,D7
         ; S: stop the message.
         CMPI.B    #'S',D5
         BNE.S     TMRestart.tryL
         BCLR      #tmMsgQ,D7
         BCLR      #tmTimer,D7
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
         ; L: load address. If echo is on, the commands L, B, 0, 1 and T send their arguments back.
 TMRestart.tryL:
         CMPI.B    #'L',D5
         BNE.S     TMRestart.tryB
         MOVEQ     #4,D2
-        LEA       TMRestart.gotL(PC),A6
-        JMP       TMGetNBytes(PC)
-TMRestart.gotL:
+        LEA       TMRestart.LoadAddr(PC),A6
+        JMP       GetNBytes(PC)
+TMRestart.LoadAddr:
         MOVEA.L   D1,A4                         ; A4 = load address
         BTST      #tmEcho,D7
-        BEQ.W     TMRestart.reply
+        BEQ.W     TMRestart.EchoCmd
         BCLR      #tmCrLf,D7
         MOVE.L    D1,D0
         MOVEQ     #4,D2
-        LEA       TMRestart.reply(PC),A6
-        JMP       TMPutNBytes(PC)
+        LEA       TMRestart.EchoCmd(PC),A6
+        JMP       PutNBytes(PC)
         ; B: byte count for the next D or M, which count it down.
 TMRestart.tryB:
         CMPI.B    #'B',D5
         BNE.S     TMRestart.tryD
         MOVEQ     #2,D2
-        LEA       TMRestart.gotB(PC),A6
-        JMP       TMGetNBytes(PC)
-TMRestart.gotB:
+        LEA       TMRestart.ByteCnt(PC),A6
+        JMP       GetNBytes(PC)
+TMRestart.ByteCnt:
         MOVE.W    D1,D4
         BTST      #tmEcho,D7
-        BEQ.W     TMRestart.reply
+        BEQ.W     TMRestart.EchoCmd
         BCLR      #tmCrLf,D7
         MOVE.L    D1,D0
         MOVEQ     #2,D2
-        LEA       TMRestart.reply(PC),A6
-        JMP       TMPutNBytes(PC)
+        LEA       TMRestart.EchoCmd(PC),A6
+        JMP       PutNBytes(PC)
         ; D: read data to the load address. D3 = sum of the bytes.
 TMRestart.tryD:
         CMPI.B    #'D',D5
         BNE.S     TMRestart.tryC
         MOVEQ     #0,D3
         SUBQ.W    #1,D4
-        BGE.S     TMRestart.data
+        BGE.S     TMRestart.fetch
         CLR.W     D4                            ; a count of 0, or of $8000 and above, reads 1 byte
-TMRestart.data:
+TMRestart.fetch:
         MOVE.W    #1,D2
         LEA       TMRestart.gotByte(PC),A6
-        JMP       TMGetNBytes(PC)
+        JMP       GetNBytes(PC)
 TMRestart.gotByte:
         MOVE.B    D1,(A4)+
         MOVEQ     #0,D0
         MOVE.B    D1,D0
         ADD.L     D0,D3
-        DBF       D4,TMRestart.data
-        BRA.W     TMRestart.reply
+        DBF       D4,TMRestart.fetch
+        BRA.W     TMRestart.EchoCmd
         ; C: compare the checksum. The reply is G for good, or N for not good, not C. There is a
-        ; fault here: TMPutNBytes, which sends the reply to D, writes 1 into D3. Thus the code
+        ; fault here: PutNBytes, which sends the reply to D, writes 1 into D3. Thus the code
         ; compares the argument with 1, and a good checksum gives N, if it is not 1.
 TMRestart.tryC:
         CMPI.B    #'C',D5
         BNE.S     TMRestart.tryG
         MOVEQ     #4,D2
         LEA       TMRestart.gotC(PC),A6
-        JMP       TMGetNBytes(PC)
+        JMP       GetNBytes(PC)
 TMRestart.gotC:
         SWAP      D5
         MOVE.B    #'G',D5
         SWAP      D5
         CMP.L     D1,D3                         ; the same
-        BEQ.W     TMRestart.reply
+        BEQ.W     TMRestart.EchoCmd
         SWAP      D5
         MOVE.B    #'N',D5
         SWAP      D5
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
         ; G: call a program. First send the reply. The program returns through A6, and the code then
         ; sends the reply again.
 TMRestart.tryG:
@@ -1202,110 +1202,116 @@ TMRestart.tryG:
         BNE.S     TMRestart.try0
         MOVEQ     #4,D2
         LEA       TMRestart.gotG(PC),A6
-        JMP       TMGetNBytes(PC)
+        JMP       GetNBytes(PC)
 TMRestart.gotG:
         MOVEA.L   D1,A3                         ; A3 = the program
         MOVE.B    #'*',D0
         LEA       TMRestart.sendG(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
 TMRestart.sendG:
         MOVE.B    #'G',D0
         LEA       TMRestart.sendEnd(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
 TMRestart.sendEnd:
         BSET      #tmCrLf,D7
         MOVEQ     #0,D2                         ; only CR and LF
         LEA       TMRestart.callIt(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.callIt:
         BCLR      #tmCrLf,D7
-        LEA       TMRestart.reply(PC),A6
+        LEA       TMRestart.EchoCmd(PC),A6
         JMP       (A3)                          ; D0-D7 and A0-A4 have the values of the Test Manager
         ; 0 and 1: set A0 and A1.
 TMRestart.try0:
         CMPI.B    #'0',D5
         BNE.S     TMRestart.try1
         MOVEQ     #4,D2
-        LEA       TMRestart.got0(PC),A6
-        JMP       TMGetNBytes(PC)
-TMRestart.got0:
+        LEA       TMRestart.LoadA0(PC),A6
+        JMP       GetNBytes(PC)
+TMRestart.LoadA0:
         MOVEA.L   D1,A0
         BTST      #tmEcho,D7
-        BEQ.W     TMRestart.reply
+        BEQ.W     TMRestart.EchoCmd
         BCLR      #tmCrLf,D7
         MOVE.L    D1,D0
         MOVEQ     #4,D2
-        LEA       TMRestart.reply(PC),A6
-        JMP       TMPutNBytes(PC)
+        LEA       TMRestart.EchoCmd(PC),A6
+        JMP       PutNBytes(PC)
 TMRestart.try1:
         CMPI.B    #'1',D5
         BNE.S     TMRestart.try2
         MOVEQ     #4,D2
-        LEA       TMRestart.got1(PC),A6
-        JMP       TMGetNBytes(PC)
-TMRestart.got1:
+        LEA       TMRestart.LoadA1(PC),A6
+        JMP       GetNBytes(PC)
+TMRestart.LoadA1:
         MOVEA.L   D1,A1
         BTST      #tmEcho,D7
-        BEQ.W     TMRestart.reply
+        BEQ.W     TMRestart.EchoCmd
         BCLR      #tmCrLf,D7
         MOVE.L    D1,D0
         MOVEQ     #4,D2
-        LEA       TMRestart.reply(PC),A6
-        JMP       TMPutNBytes(PC)
+        LEA       TMRestart.EchoCmd(PC),A6
+        JMP       PutNBytes(PC)
         ; 2 and 3 have no function here. In Apple's source of 1994 they are for the cache and the
         ; MMU.
 TMRestart.try2:
         CMPI.B    #'2',D5
         BNE.S     TMRestart.try3
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
 TMRestart.try3:
         CMPI.B    #'3',D5
         BNE.S     TMRestart.try4
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
 TMRestart.try4:
         CMPI.B    #'4',D5
         BNE.S     TMRestart.try5
+TMRestart.ClearResult:
         CLR.W     D7                            ; no major code
         MOVEQ     #0,D6                         ; no minor code
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
 TMRestart.try5:
         CMPI.B    #'5',D5
         BNE.S     TMRestart.tryA
+TMRestart.StartBootMsg:
         BSET      #tmTimer,D7
         BSET      #tmMsgQ,D7
         MOVE.W    #tmSecond,D4
         SWAP      D4                            ; the timer count is in the high word. This replaces the byte count of command B
-        LEA       TMRestart.reply(PC),A6
-        JMP       TMStartTimer(PC)              ; start the timer
+        LEA       TMRestart.EchoCmd(PC),A6
+        JMP       StartTimer_MEMTEST(PC)        ; start the timer
 TMRestart.tryA:
         CMPI.B    #'A',D5
         BNE.S     TMRestart.tryH
+TMRestart.ASCIIMode:
         BSET      #tmAscii,D7
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
 TMRestart.tryH:
         CMPI.B    #'H',D5
         BNE.S     TMRestart.tryR
+TMRestart.HEXMode:
         BCLR      #tmAscii,D7
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
         ; R: send the minor code, then the major code.
 TMRestart.tryR:
         CMPI.B    #'R',D5
         BNE.S     TMRestart.tryM
+TMRestart.SendResults:
         BCLR      #tmCrLf,D7
         MOVE.L    D6,D0
         MOVEQ     #4,D2
         LEA       TMRestart.sendMajor(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.sendMajor:
         BCLR      #tmCrLf,D7
         MOVE.W    D7,D0
         MOVEQ     #2,D2
-        LEA       TMRestart.reply(PC),A6
-        JMP       TMPutNBytes(PC)
+        LEA       TMRestart.EchoCmd(PC),A6
+        JMP       PutNBytes(PC)
         ; M: send the memory, each long word with CR and LF.
 TMRestart.tryM:
         CMPI.B    #'M',D5
         BNE.S     TMRestart.tryE
+TMRestart.MemDump:
         ASR.W     #2,D4                         ; bytes to long words
         SUBQ.W    #1,D4
         BGE.S     TMRestart.dump
@@ -1316,15 +1322,16 @@ TMRestart.dumpLong:
         MOVE.L    (A4)+,D0
         LEA       TMRestart.dumpNext(PC),A6
         MOVEQ     #4,D2
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.dumpNext:
         DBF       D4,TMRestart.dumpLong
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
 TMRestart.tryE:
         CMPI.B    #'E',D5
         BNE.S     TMRestart.tryI
+TMRestart.EchoOn:
         BSET      #tmEcho,D7
-        BRA.W     TMRestart.reply
+        BRA.W     TMRestart.EchoCmd
 TMRestart.tryI:
         CMPI.B    #'I',D5
         BNE.S     TMRestart.tryT
@@ -1335,16 +1342,16 @@ TMRestart.tryI:
         ; command 0. Thus a RAM test starts at the address ttttcccc.
 TMRestart.tryT:
         CMPI.B    #'T',D5
-        BNE.W     TMRestart.invalid
+        BNE.W     TMRestart.Invalid
         MOVEQ     #4,D2
         LEA       TMRestart.gotTest(PC),A6
-        JMP       TMGetNBytes(PC)
+        JMP       GetNBytes(PC)
 TMRestart.gotTest:
         MOVEA.L   D1,A0
         MOVE.L    A0,USP
         MOVEQ     #2,D2
         LEA       TMRestart.gotFlags(PC),A6
-        JMP       TMGetNBytes(PC)
+        JMP       GetNBytes(PC)
 TMRestart.gotFlags:
         MOVE.W    D1,D4
         MOVE.W    #$1C,D2                       ; low 4 bits to the flags tmStop, tmLoop, tmPram, tmBoot. The flags of the *T before this one also stay 1
@@ -1356,20 +1363,20 @@ TMRestart.gotFlags:
         MOVE.L    A0,D0
         MOVEQ     #4,D2
         LEA       TMRestart.echoFlags(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.echoFlags:
         MOVE.W    D4,D0
         MOVEQ     #2,D2
         LEA       TMRestart.cycle(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.cycle:
         MOVEQ     #0,D6                         ; no error
         MOVE.L    USP,A0
         MOVE.L    A0,D1
         SWAP      D1                            ; test number
         MOVE.B    #'?',D5                       ; reply if there is no such test. A number of $8000 or more is negative here, and the test does not find it
-        CMP.W     NumCritTests(PC),D1
-        BGE.S     TMRestart.invalid
+        CMP.W     MAXTEST(PC),D1
+        BGE.S     TMRestart.Invalid
         ASL.W     #1,D1
         LEA       TJump(PC),A5
         MOVE.W    0(A5,D1.W),D1
@@ -1380,13 +1387,13 @@ TMRestart.testDone:
         TST.L     D6
         BEQ.S     TMRestart.countCycle
         BTST      #tmLoop,D7
-        BEQ.S     TMRestart.checkStop
-TMRestart.forever:
-        LEA       TMRestart.forever(PC),A6      ; do the defective test again and again
+        BEQ.S     TMRestart.NoLoop
+TMRestart.ErrLoop:
+        LEA       TMRestart.ErrLoop(PC),A6      ; do the defective test again and again
         JMP       (A5)
-TMRestart.checkStop:
+TMRestart.NoLoop:
         BTST      #tmStop,D7
-        BNE.S     TMRestart.testEnd
+        BNE.S     TMRestart.Echo
 TMRestart.countCycle:
         MOVE.L    USP,A0                        ; the low word is the number of cycles (0 = 65536)
         MOVE.L    A0,D1
@@ -1394,62 +1401,62 @@ TMRestart.countCycle:
         MOVEA.L   D1,A0
         MOVE.L    A0,USP
         TST.W     D1
-        BEQ.S     TMRestart.testEnd             ; the last cycle is complete
+        BEQ.S     TMRestart.Echo                ; the last cycle is complete
         LEA       TMRestart.afterCycle(PC),A6
-        JMP       TMGetChar(PC)
+        JMP       GetChar_MEMTEST(PC)
 TMRestart.afterCycle:
         TST.W     D5                            ; input from the port stops the test
         BMI.S     TMRestart.cycle
-TMRestart.testEnd:
+TMRestart.Echo:
         MOVE.L    #$540054,D5                   ; T in the 2 words, for the reply
-        BRA.S     TMRestart.reply
+        BRA.S     TMRestart.EchoCmd
         ; Not a command: send the letter back.
-TMRestart.invalid:
+TMRestart.Invalid:
         CLR.W     D0
         MOVE.B    D5,D0
         LEA       TMRestart.replyDone(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
         ; Send the reply: `*`, the command from the high word of D5, CR, LF.
-TMRestart.reply:
+TMRestart.EchoCmd:
         MOVE.B    #'*',D0
         LEA       TMRestart.sendCmd(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
 TMRestart.sendCmd:
         SWAP      D5
         MOVE.B    D5,D0
         SWAP      D5
         LEA       TMRestart.sendCrLf(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
 TMRestart.sendCrLf:
         BSET      #tmCrLf,D7
         MOVEQ     #0,D2
         LEA       TMRestart.replyDone(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.replyDone:
         BCLR      #tmCrLf,D7
         ; Is there a message to send? With the timer, send it again each second. Without the timer,
         ; send it one time.
-TMRestart.message:
+TMRestart.Continue:
         BTST      #tmMsgQ,D7
-        BEQ.S     TMRestart.mainEnd
+        BEQ.S     TMRestart.NoUnQ
         BTST      #tmTimer,D7
-        BEQ.S     TMRestart.send
+        BEQ.S     TMRestart.NoTimer
         MOVE.W    #tmSecond,D0
         LEA       TMRestart.timerDone(PC),A6
-        JMP       TMCheckTimer(PC)
+        JMP       CheckTimer(PC)
 TMRestart.timerDone:
         TST.W     D0
-        BPL.S     TMRestart.mainEnd             ; the second is not complete
+        BPL.S     TMRestart.NoUnQ               ; the second is not complete
         ; Send the message. The first byte of each text is its length - 1. The code changes A1 and
         ; D4.W. The commands 1 and B must then set them again.
-TMRestart.send:
-        LEA       TMRestart.headText(PC),A1
+TMRestart.NoTimer:
+        LEA       TMRestart.a1Msg(PC),A1
         CLR.W     D4
         MOVE.B    (A1)+,D4
 TMRestart.headLoop:
         MOVE.B    (A1)+,D0
         LEA       TMRestart.headNext(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
 TMRestart.headNext:
         DBF       D4,TMRestart.headLoop
         BCLR      #tmCrLf,D7
@@ -1457,12 +1464,12 @@ TMRestart.headNext:
         MOVE.L    D6,D0                         ; minor code
         MOVEQ     #4,D2
         LEA       TMRestart.major(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.major:
         MOVE.W    D7,D0
         MOVEQ     #2,D2
         LEA       TMRestart.tail(PC),A6
-        JMP       TMPutNBytes(PC)
+        JMP       PutNBytes(PC)
 TMRestart.tail:
         BCLR      #tmAscii,D7                   ; thus a message cancels the command A
         LEA       TMRestart.tailText(PC),A1
@@ -1471,21 +1478,21 @@ TMRestart.tail:
 TMRestart.tailLoop:
         MOVE.B    (A1)+,D0
         LEA       TMRestart.tailNext(PC),A6
-        JMP       TMOutChar(PC)
+        JMP       OutChar(PC)
 TMRestart.tailNext:
         DBF       D4,TMRestart.tailLoop
         BTST      #tmTimer,D7
-        BNE.S     TMRestart.mainEnd
+        BNE.S     TMRestart.NoUnQ
         BCLR      #tmMsgQ,D7                    ; only one time
-TMRestart.mainEnd:
-        BRA.W     TMRestart.main
-TMRestart.headText:
+TMRestart.NoUnQ:
+        BRA.W     TMRestart.getCmd
+TMRestart.a1Msg:
         DC.B      $06,'*APPLE*'
 TMRestart.tailText:
         DC.B      $04,'*2*',$0D,$0A             ; 2 = Macintosh SE
 
 ;---------------------------------------------------------------------------------------------------
-; TMGetChar                                                                                 $0022EC
+; GetChar_MEMTEST                                                                           $0022EC
 ;
 ; Reads a byte from the modem port, if there is one.
 ;
@@ -1495,49 +1502,49 @@ TMRestart.tailText:
 ;        byte is the input
 ;        D5    after a `*`, the input is also in the high word, as the command
 ; Uses:  D0, D5, A2
-; Name:  ours. Apple: GetChar, USTTestMgr.a:2428
+; Name:  Apple, USTTestMgr.a:2428 (GetChar)
 ;---------------------------------------------------------------------------------------------------
-TMGetChar:
+GetChar_MEMTEST:
         MOVE.W    #-$8000,D5                    ; no input
         BTST      #tmSccOK,D7
-        BEQ.S     TMGetChar.noInput
+        BEQ.S     GetChar_MEMTEST.noInput
         LEA       SCCRBase,A2
         BTST      #0,aCtl(A2)                   ; register 0, bit 0: there is input
-        BEQ.S     TMGetChar.noInput
+        BEQ.S     GetChar_MEMTEST.noInput
         MOVE.B    #1,D0                         ; select register 1
         LEA       SCCWBase,A2
         MOVE.B    D0,aCtl(A2)
         LEA       SCCRBase,A2
         MOVE.B    aCtl(A2),D0
         ANDI.B    #$70,D0                       ; parity, overrun and framing errors
-        BEQ.S     TMGetChar.read
+        BEQ.S     GetChar_MEMTEST.CharWaiting
         LEA       SCCWBase,A2
         MOVE.B    #$30,aCtl(A2)                 ; command: reset the errors
-TMGetChar.read:
+GetChar_MEMTEST.CharWaiting:
         BCLR      #$F,D5                        ; get the byte
         LSL.L     #8,D0
         OR.W      D0,D5
         LEA       SCCRBase,A2
         MOVE.B    aData(A2),D5
         BTST      #tmStar,D7
-        BEQ.S     TMGetChar.exit
+        BEQ.S     GetChar_MEMTEST.exit
         MOVE.B    D5,D0
         SWAP      D5                            ; keep the command in the high word
         MOVE.B    D0,D5
         SWAP      D5
-TMGetChar.exit:
+GetChar_MEMTEST.exit:
         JMP       (A6)
         ; This is a part of code that is not in this ROM: bit 18 selects only 2 NOPs.
-TMGetChar.noInput:
+GetChar_MEMTEST.noInput:
         BTST      #tmNoSleep,D7
-        BEQ.S     TMGetChar.exit2
+        BEQ.S     GetChar_MEMTEST.exit2
         NOP
         NOP
-TMGetChar.exit2:
+GetChar_MEMTEST.exit2:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; TMCvtAscii                                                                                $00235C
+; CvtAscii                                                                                  $00235C
 ;
 ; Changes an ASCII digit to its value. An incorrect digit gives 0, but the codes between `9` and `A`
 ; are also accepted.
@@ -1546,25 +1553,25 @@ TMGetChar.exit2:
 ;        A6    return address
 ; Out:   D0.W  0-15
 ; Uses:  D0
-; Name:  ours. Apple: CvtAscii, USTTestMgr.a:2466
+; Name:  Apple, USTTestMgr.a:2466
 ;---------------------------------------------------------------------------------------------------
-TMCvtAscii:
+CvtAscii:
         ANDI.W    #$7F,D0
         SUBI.B    #'0',D0
-        BMI.S     TMCvtAscii.error              ; below `0`
+        BMI.S     CvtAscii.error                ; below `0`
         CMPI.B    #$16,D0
-        BGT.S     TMCvtAscii.error              ; above `F`
+        BGT.S     CvtAscii.error                ; above `F`
         CMPI.B    #9,D0
-        BLE.S     TMCvtAscii.exit
+        BLE.S     CvtAscii.numeric
         SUBQ.B    #7,D0                         ; `A`-`F`
-TMCvtAscii.exit:
+CvtAscii.numeric:
         JMP       (A6)
-TMCvtAscii.error:
+CvtAscii.error:
         CLR.W     D0
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; TMGetNBytes                                                                               $00237A
+; GetNBytes                                                                                 $00237A
 ;
 ; Reads a number from the modem port. The routine waits until all bytes are there.
 ;
@@ -1573,40 +1580,40 @@ TMCvtAscii.error:
 ;        A6    return address
 ; Out:   D1.L  the number
 ; Uses:  D0-D2, D5, A2, A5, A6
-; Name:  ours. Apple: GetNBytes, USTTestMgr.a:2494
+; Name:  Apple, USTTestMgr.a:2494
 ;---------------------------------------------------------------------------------------------------
-TMGetNBytes:
-        MOVEA.L   A6,A5                         ; TMGetChar returns through A6
+GetNBytes:
+        MOVEA.L   A6,A5                         ; GetChar_MEMTEST returns through A6
         MOVEQ     #0,D1
         BTST      #tmAscii,D7
-        BEQ.S     TMGetNBytes.count
+        BEQ.S     GetNBytes.adjust
         ASL.W     #1,D2                         ; 2 digits for each byte
-TMGetNBytes.count:
+GetNBytes.adjust:
         SUBQ.W    #1,D2
-TMGetNBytes.wait:
-        LEA       TMGetNBytes.input(PC),A6
-        JMP       TMGetChar(PC)
-TMGetNBytes.input:
+GetNBytes.wait:
+        LEA       GetNBytes.input(PC),A6
+        JMP       GetChar_MEMTEST(PC)
+GetNBytes.input:
         TST.W     D5
-        BMI.S     TMGetNBytes.wait              ; no input: wait
+        BMI.S     GetNBytes.wait                ; no input: wait
         MOVE.B    D5,D0
         BTST      #tmAscii,D7
-        BEQ.S     TMGetNBytes.byte
-        LEA       TMGetNBytes.digit(PC),A6
-        JMP       TMCvtAscii(PC)
-TMGetNBytes.digit:
+        BEQ.S     GetNBytes.byte
+        LEA       GetNBytes.digit(PC),A6
+        JMP       CvtAscii(PC)
+GetNBytes.digit:
         LSL.L     #4,D1
         OR.B      D0,D1
-        BRA.S     TMGetNBytes.next
-TMGetNBytes.byte:
+        BRA.S     GetNBytes.next
+GetNBytes.byte:
         LSL.L     #8,D1
         MOVE.B    D0,D1
-TMGetNBytes.next:
-        DBF       D2,TMGetNBytes.wait
+GetNBytes.next:
+        DBF       D2,GetNBytes.wait
         JMP       (A5)
 
 ;---------------------------------------------------------------------------------------------------
-; TMPutNBytes                                                                               $0023B4
+; PutNBytes                                                                                 $0023B4
 ;
 ; Sends a number to the modem port, high byte first, then CR and LF if the flag `tmCrLf` is set.
 ;
@@ -1616,13 +1623,13 @@ TMGetNBytes.next:
 ;        A6    return address
 ; Out:   none
 ; Uses:  D0-D3, A2, A5, A6
-; Name:  ours. Apple: PutNBytes, USTTestMgr.a:2562
+; Name:  Apple, USTTestMgr.a:2562
 ;---------------------------------------------------------------------------------------------------
-TMPutNBytes:
+PutNBytes:
         MOVEA.L   A6,A5
         MOVE.L    D0,D3
         TST.W     D2
-        BEQ.S     TMPutNBytes.end               ; only CR and LF
+        BEQ.S     PutNBytes.crlf                ; only CR and LF
         ; Rotate the first byte of the number to the top of D3. The correct count is (4 - D2) * 8,
         ; but the NEG makes it (D2 - 4) * 8. ROL uses only the low 6 bits, and a rotation of 32
         ; bits has no effect. Thus 4 and 2 bytes are correct (-16 is 48, the same as 16). For 1 or 3
@@ -1636,45 +1643,45 @@ TMPutNBytes:
         ROL.L     D0,D3
         MOVEQ     #0,D0
         BTST      #tmAscii,D7
-        BEQ.S     TMPutNBytes.count
+        BEQ.S     PutNBytes.hex
         ASL.W     #1,D2                         ; 2 digits for each byte
-TMPutNBytes.count:
+PutNBytes.hex:
         SUBQ.W    #1,D2
-TMPutNBytes.loop:
+PutNBytes.loop:
         BTST      #tmAscii,D7
-        BNE.S     TMPutNBytes.digit
+        BNE.S     PutNBytes.ascii
         ROL.L     #8,D3                         ; next byte
         MOVE.B    D3,D0
-        BRA.S     TMPutNBytes.send
-TMPutNBytes.digit:
+        BRA.S     PutNBytes.send
+PutNBytes.ascii:
         ROL.L     #4,D3                         ; next 4 bits
         MOVE.B    D3,D0
         ANDI.B    #$F,D0
         CMPI.B    #$A,D0
-        BLT.S     TMPutNBytes.toAscii
+        BLT.S     PutNBytes.toAscii
         ADDQ.B    #7,D0                         ; `A`-`F`
-TMPutNBytes.toAscii:
+PutNBytes.toAscii:
         ADDI.B    #'0',D0
-TMPutNBytes.send:
-        LEA       TMPutNBytes.next(PC),A6
-        JMP       TMOutChar(PC)
-TMPutNBytes.next:
-        DBF       D2,TMPutNBytes.loop
-TMPutNBytes.end:
+PutNBytes.send:
+        LEA       PutNBytes.next(PC),A6
+        JMP       OutChar(PC)
+PutNBytes.next:
+        DBF       D2,PutNBytes.loop
+PutNBytes.crlf:
         BTST      #tmCrLf,D7
-        BEQ.S     TMPutNBytes.exit
+        BEQ.S     PutNBytes.exit
         MOVE.B    #$D,D0                        ; CR
-        LEA       TMPutNBytes.lf(PC),A6
-        JMP       TMOutChar(PC)
-TMPutNBytes.lf:
+        LEA       PutNBytes.lf(PC),A6
+        JMP       OutChar(PC)
+PutNBytes.lf:
         MOVE.B    #$A,D0                        ; LF
-        LEA       TMPutNBytes.exit(PC),A6
-        JMP       TMOutChar(PC)
-TMPutNBytes.exit:
+        LEA       PutNBytes.exit(PC),A6
+        JMP       OutChar(PC)
+PutNBytes.exit:
         JMP       (A5)
 
 ;---------------------------------------------------------------------------------------------------
-; TMOutChar                                                                                 $002422
+; OutChar                                                                                   $002422
 ;
 ; Sends a byte to the modem port and waits until the SCC completes it.
 ;
@@ -1682,23 +1689,23 @@ TMPutNBytes.exit:
 ;        A6    return address
 ; Out:   none
 ; Uses:  D0, A2
-; Name:  ours. Apple: OutChar, USTTestMgr.a:2249
+; Name:  Apple, USTTestMgr.a:2249
 ;---------------------------------------------------------------------------------------------------
-TMOutChar:
+OutChar:
         LEA       SCCWBase,A2
         MOVE.B    #$30,aCtl(A2)                 ; reset the errors
         MOVE.B    D0,aData(A2)
-TMOutChar.wait:
+OutChar.wait:
         LEA       SCCWBase,A2
         MOVE.W    #1,D0
         MOVE.B    D0,aCtl(A2)                   ; select register 1
         LEA       SCCRBase,A2
         BTST      #0,aCtl(A2)                   ; bit 0: all sent
-        BEQ.S     TMOutChar.wait
+        BEQ.S     OutChar.wait
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; TMInitSCC                                                                                 $002450
+; InitSCC_MEMTEST                                                                           $002450
 ;
 ; Initializes channel A of the SCC, the modem port: 8 bits, no parity, 2 stop bits, 9600 baud, no
 ; interrupts.
@@ -1706,20 +1713,20 @@ TMOutChar.wait:
 ; In:    A6    return address
 ; Out:   D7    flag `tmSccOK`
 ; Uses:  D0, D7, A0, A1
-; Name:  ours. Apple: InitSCC, USTTestMgr.a:2172
+; Name:  Apple, USTTestMgr.a:2172 (InitSCC)
 ; Doc:   SCC User's Manual (Zilog, 1992), pages 5-2 to 5-20, for each value of the table
 ;---------------------------------------------------------------------------------------------------
-TMInitSCC:
+InitSCC_MEMTEST:
         LEA       SCCWBase,A0
         TST.B     (A0)
-        LEA       TMInitSCC.table(PC),A1
-TMInitSCC.register:
+        LEA       InitSCC_MEMTEST.PortSetUp(PC),A1
+InitSCC_MEMTEST.register:
         MOVE.B    (A1)+,D0                      ; register number, $FF = end
-        BMI.S     TMInitSCC.done
+        BMI.S     InitSCC_MEMTEST.done
         MOVE.B    D0,aCtl(A0)
         MOVE.B    (A1)+,aCtl(A0)                ; its value
-        BRA.S     TMInitSCC.register
-TMInitSCC.done:
+        BRA.S     InitSCC_MEMTEST.register
+InitSCC_MEMTEST.done:
         BSET      #tmSccOK,D7
         LEA       SCCRBase,A0
         MOVE.B    aData(A0),D0                  ; remove an old byte
@@ -1729,7 +1736,7 @@ TMInitSCC.done:
         BSET      #vSync,D0                     ; as in StartTest1
         MOVE.B    D0,vBufA(A1)
         JMP       (A6)
-TMInitSCC.table:
+InitSCC_MEMTEST.PortSetUp:
         DC.B      9,$C0                         ; reset the SCC
         DC.B      15,0                          ; no interrupts from the external lines
         DC.B      4,$4C                         ; clock / 16, 2 stop bits, no parity
@@ -1743,7 +1750,7 @@ TMInitSCC.table:
         DC.B      $0A,$00,$03,$C1,$05,$EA,$01,$00,$FF,$FF
 
 ;---------------------------------------------------------------------------------------------------
-; TMStartTimer                                                                              $0024AC
+; StartTimer_MEMTEST                                                                        $0024AC
 ;
 ; Starts timer 2 of the VIA with its largest count, without interrupts. One period is 65535 pulses
 ; of the VIA clock, almost 84 ms.
@@ -1751,9 +1758,9 @@ TMInitSCC.table:
 ; In:    A6    return address
 ; Out:   none
 ; Uses:  A2
-; Name:  ours. Apple: StartTimer, USTTestMgr.a:2365
+; Name:  Apple, USTTestMgr.a:2365 (StartTimer)
 ;---------------------------------------------------------------------------------------------------
-TMStartTimer:
+StartTimer_MEMTEST:
         LEA       VBase,A2
         CLR.B     vACR(A2)                      ; count the VIA clock
         MOVE.B    #$20,vIER(A2)                 ; timer 2 interrupt off
@@ -1762,7 +1769,7 @@ TMStartTimer:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; TMCheckTimer                                                                              $0024CA
+; CheckTimer                                                                                $0024CA
 ;
 ; Tests if a number of timer periods is complete. At the end of each period the routine starts the
 ; timer again.
@@ -1772,28 +1779,28 @@ TMStartTimer:
 ;        A6    return address
 ; Out:   D0.W  bit 15 = 1: the time is complete
 ; Uses:  D0, D4, A2
-; Name:  ours. Apple: CheckTimer, USTTestMgr.a:2396
+; Name:  Apple, USTTestMgr.a:2396
 ;---------------------------------------------------------------------------------------------------
-TMCheckTimer:
+CheckTimer:
         BCLR      #$F,D0                        ; not complete
         LEA       VBase,A2
         BTST      #5,vIFR(A2)                   ; bit 5: timer 2 is at 0
-        BEQ.S     TMCheckTimer.exit
+        BEQ.S     CheckTimer.exit
         MOVE.B    #$20,vIER(A2)
         MOVE.B    #$FF,vT2C(A2)
         MOVE.B    #$FF,vT2CH(A2)                ; start it again
         SWAP      D4                            ; count one period
         SUBQ.W    #1,D4
-        BPL.S     TMCheckTimer.store            ; more periods
+        BPL.S     CheckTimer.store              ; more periods
         MOVE.W    D0,D4                         ; start the count again
         BSET      #15,D0                        ; complete
-TMCheckTimer.store:
+CheckTimer.store:
         SWAP      D4
-TMCheckTimer.exit:
+CheckTimer.exit:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; TMStoreResults                                                                            $0024FE
+; StoreResults                                                                              $0024FE
 ;
 ; Writes D7 and D6, and a checksum, to the parameter RAM of the clock chip. This part removes the
 ; write protection. The code after it writes the bytes.
@@ -1803,9 +1810,9 @@ TMCheckTimer.exit:
 ;        A6    return address
 ; Out:   none
 ; Uses:  D0-D5, A0, A4-A6
-; Name:  ours. Apple: StoreResults, USTTestMgr.a:873
+; Name:  Apple, USTTestMgr.a:873
 ;---------------------------------------------------------------------------------------------------
-TMStoreResults:
+StoreResults:
         MOVEA.L   A6,A4                         ; return address of this routine
         LEA       StoreResultBytes(PC),A6
         JMP       ClkWpOff(PC)
@@ -1836,8 +1843,8 @@ StoreResultBytes:
         MOVEQ     #0,D4                         ; D4 = the sum of the bytes
         MOVEQ     #0,D3                         ; D3 = the number of the byte, from 0
         ; Send the 4 bytes of D7, the high byte first.
-StoreResultBytes.sendD7:
-        ROL.L     #8,D7
+StoreResultBytes.loop1:
+        ROL.L     #8,D7                         ; the 4 bytes of D7
         MOVE.B    D7,D2                         ; the byte to write
         MOVE.B    D3,D1                         ; its address
         LEA       StoreResultBytes.sentD7(PC),A6
@@ -1845,10 +1852,10 @@ StoreResultBytes.sendD7:
 StoreResultBytes.sentD7:
         ADDQ.W    #1,D3
         CMPI.W    #4,D3                         ; 4 bytes done?
-        BLT.S     StoreResultBytes.sendD7
+        BLT.S     StoreResultBytes.loop1
         ; Send the 4 bytes of D6.
-StoreResultBytes.sendD6:
-        ROL.L     #8,D6
+StoreResultBytes.loop2:
+        ROL.L     #8,D6                         ; the 4 bytes of D6
         MOVE.B    D6,D2
         MOVE.B    D3,D1
         LEA       StoreResultBytes.sentD6(PC),A6
@@ -1856,13 +1863,13 @@ StoreResultBytes.sendD6:
 StoreResultBytes.sentD6:
         ADDQ.W    #1,D3
         CMPI.W    #8,D3
-        BLT.S     StoreResultBytes.sendD6
+        BLT.S     StoreResultBytes.loop2
         ; Send the mark and the sum. WrXByte continues to add to D4, but the copy in D5 does not
         ; change.
         MOVE.L    #'DH'<<16,D5                  ; the mark of the SE. The Mac II and the source of 1994 have 'TH'
         MOVE.W    D4,D5                         ; the sum of the first 8 bytes
-StoreResultBytes.sendD5:
-        ROL.L     #8,D5
+StoreResultBytes.loop3:
+        ROL.L     #8,D5                         ; the mark and the sum
         MOVE.B    D5,D2
         MOVE.B    D3,D1
         LEA       StoreResultBytes.sentD5(PC),A6
@@ -1870,7 +1877,7 @@ StoreResultBytes.sendD5:
 StoreResultBytes.sentD5:
         ADDQ.W    #1,D3
         CMPI.W    #$C,D3
-        BLT.S     StoreResultBytes.sendD5
+        BLT.S     StoreResultBytes.loop3
         JMP       (A4)                          ; back to the caller of StoreResults
 
 ;---------------------------------------------------------------------------------------------------
@@ -1883,7 +1890,7 @@ StoreResultBytes.sentD5:
 ;        A6    the return address. The code uses no stack
 ; Out:   none
 ; Uses:  D0, D1, A0
-; Name:  ours, SendToClk in ClockPRAMPrimitives.a:583
+; Name:  ours. A copy of SendToClk of Apple (ClockPRAMPrimitives.a:583), which is also in this ROM
 ; Apple: OS/IoPrimitives/ClockPRAMPrimitives.a:583-595, SendToClk, does the same with the same
 ;        method
 ;---------------------------------------------------------------------------------------------------
@@ -1892,7 +1899,7 @@ ClkSendByte:
         MOVEQ     #7,D0                         ; 8 bits
         ; D0 has 2 uses. The low word is the counter, and SWAP hides it while the other word holds
         ; the port byte.
-ClkSendByte.nextBit:
+ClkSendByte.ShiftLoop:
         SWAP      D0
         MOVE.B    (A0),D0                       ; the value of the port
         ; Put the top bit of D1 in bit 0, the data line. The first rotation moves the old data bit
@@ -1905,7 +1912,7 @@ ClkSendByte.nextBit:
         BSET      #vRTCClk,D0                   ; clock high: the chip reads the bit
         MOVE.B    D0,(A0)
         SWAP      D0                            ; the counter again
-        DBF       D0,ClkSendByte.nextBit
+        DBF       D0,ClkSendByte.ShiftLoop
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
@@ -2161,11 +2168,11 @@ StartUpROMTest:
         LEA       MYFIRSTPROC.L,A0
         MOVE.L    (A0)+,D4                      ; the correct sum
         MOVE.L    #$1FFFE,D3                    ; 131070 words: 256 KB less the first long
-StartUpROMTest.nextWord:
+StartUpROMTest.ROMLoop:
         MOVE.W    (A0)+,D0
         ADD.L     D0,D1
         SUBQ.L    #1,D3
-        BNE.S     StartUpROMTest.nextWord
+        BNE.S     StartUpROMTest.ROMLoop
         ; Apple's source keeps these 2 NOPs for use with an emulator.
         NOP
         NOP
@@ -2218,7 +2225,7 @@ Mod3Test.count:
         MOVEQ     #$C,D4                        ; bytes in a block
         ; Step 2. Fill the RAM. Call the 3 patterns P0, P1 and P2. The exclusive OR of 2 of them is
         ; always the third.
-        MOVEM.L   Mod3Test.patterns(PC),D0-D2
+        MOVEM.L   Mod3Test.Mod3Pat(PC),D0-D2
 Mod3Test.fill:
         MOVEM.L   D0-D2,(A2)
         ADDA.L    D4,A2
@@ -2228,17 +2235,17 @@ Mod3Test.fill:
         ; must be at the end after step 4.
         MOVEQ     #4,D4                         ; no long stays: the end is P1, P2, P0
         CMPA.L    A2,A1
-        BEQ.S     Mod3Test.filled
+        BEQ.S     Mod3Test.FillDone
         MOVE.L    D0,(A2)+                      ; the first long
         MOVEQ     #8,D4                         ; one long: the end is P2, P0, P1
         CMPA.L    A2,A1
-        BEQ.S     Mod3Test.filled
+        BEQ.S     Mod3Test.FillDone
         MOVE.L    D1,(A2)+                      ; the second long
         MOVEQ     #0,D4                         ; 2 longs: the end is P0, P1, P2
         ; Step 3. Change each long to the next pattern. P0, P1, P2 becomes P2, P0, P1. Each long
         ; gets the exclusive OR with the new value of the long below it. A bad bit thus goes into
         ; all longs above it.
-Mod3Test.filled:
+Mod3Test.FillDone:
         MOVEA.L   A0,A2
         MOVE.L    A1,D3
         SUB.L     A0,D3
@@ -2266,7 +2273,7 @@ Mod3Test.shift2:
         ; Step 5. Compare the last 3 longs. An error from step 3 shows only in each second long
         ; after step 4. Thus one long is not sufficient.
         MOVEM.L   -$C(A1),D0-D2                 ; the last 3 longs
-        LEA       Mod3Test.patterns(PC),A4
+        LEA       Mod3Test.Mod3Pat(PC),A4
         MOVEM.L   0(A4,D4.W),D3-D5              ; the correct values
         EOR.L     D3,D0                         ; keep only the bad bits
         EOR.L     D4,D1
@@ -2279,7 +2286,7 @@ Mod3Test.shift2:
         OR.W      D0,D6
         ANDI.L    #$FFFF,D6
         JMP       (A6)
-Mod3Test.patterns:
+Mod3Test.Mod3Pat:
         DC.L      $6DB6DB6D,$B6DB6DB6,$DB6DB6DB ; P0, P1, P2: the bits 011 again and again
         DC.L      $6DB6DB6D                     ; P0 again, because the 3 longs can start at P1 or P2
         DC.L      $B6DB6DB6                     ; P1 again
@@ -2322,7 +2329,7 @@ RevMod3Test.count:
         SUBQ.W    #1,D5
         MOVEQ     #$C,D4                        ; no use here: -(A3) does the step
         ; Step 2. Fill the RAM from the top down with the 3 patterns P0, P1 and P2.
-        MOVEM.L   RevMod3Test.patterns(PC),D0-D2
+        MOVEM.L   RevMod3Test.RevMod3Pat(PC),D0-D2
 RevMod3Test.fill:
         MOVEM.L   D0-D2,-(A3)
         DBF       D5,RevMod3Test.fill
@@ -2331,16 +2338,16 @@ RevMod3Test.fill:
         ; must be at the start after step 4.
         MOVEQ     #8,D4                         ; no long stays: the start is P2, P0, P1
         CMPA.L    A3,A0
-        BEQ.S     RevMod3Test.filled
+        BEQ.S     RevMod3Test.FillDone
         MOVE.L    D2,-(A3)
         MOVEQ     #4,D4                         ; one long: the start is P1, P2, P0
         CMPA.L    A3,A0
-        BEQ.S     RevMod3Test.filled
+        BEQ.S     RevMod3Test.FillDone
         MOVE.L    D1,-(A3)
         MOVEQ     #0,D4                         ; 2 longs: the start is P0, P1, P2
         ; Step 3. Each long gets the exclusive OR with the new value of the long above it. A bad bit
         ; goes into all longs below it.
-RevMod3Test.filled:
+RevMod3Test.FillDone:
         MOVEA.L   A1,A3
         SUBQ.L    #4,A3                         ; the last long
         MOVE.L    A3,D3
@@ -2366,7 +2373,7 @@ RevMod3Test.shift2:
         BNE.S     RevMod3Test.shift2
         ; Step 5. Compare the first 3 longs.
         MOVEM.L   (A0),D0-D2
-        LEA       RevMod3Test.patterns(PC),A4
+        LEA       RevMod3Test.RevMod3Pat(PC),A4
         MOVEM.L   0(A4,D4.W),D3-D5              ; the correct values
         EOR.L     D3,D0                         ; keep only the bad bits
         EOR.L     D4,D1
@@ -2379,7 +2386,7 @@ RevMod3Test.shift2:
         OR.W      D0,D6
         ANDI.L    #$FFFF,D6
         JMP       (A6)
-RevMod3Test.patterns:
+RevMod3Test.RevMod3Pat:
         DC.L      $6DB6DB6D,$B6DB6DB6,$DB6DB6DB ; P0, P1, P2
         DC.L      $6DB6DB6D                     ; P0 again
         DC.L      $B6DB6DB6                     ; P1 again
@@ -2631,7 +2638,7 @@ AddrLineTest.done:
 NoTest:
         MOVEQ     #0,D6
         JMP       (A6)
-NumCritTests:
+MAXTEST:
         ; In Apple's source this is MaxTest (USTTestMgr.a:1028).
         DC.W      8                             ; the number of tests in TJump
 TJump:

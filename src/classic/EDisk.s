@@ -39,11 +39,11 @@
 ; CALLS.
 ;
 ;     control   1 KillIO, 5 verify, 6 format, 7 eject, 21 and 22 icons, 23 type of the drive,
-;               $504D save the start-up application. The table is EDiskCtlTbl
+;               $504D save the start-up application. The table is ControlDecode
 ;     status    6 list of formats, 8 state of the drive, $4544 size of a RAM disk. The table is
-;               EDiskStatTbl
+;               StatusDecode
 ;
-; FindDQE finds the drive for each call, but not for an unknown csCode. EDiskFinish ends each call.
+; FindDQE finds the drive for each call, but not for an unknown csCode. EDiskDone ends each call.
 ;
 ; FAULTS. EDiskPrime, EDiskStatus, EDiskVerify and CreateEDrive have faults. EDiskFormat gives no
 ; error, although it cannot change the disk. EDiskOpen stores a random value as the size of a RAM
@@ -60,41 +60,41 @@ EDiskDRVR:
         DC.W      EDiskClose-EDiskDRVR          ; close
 EDiskName:
         DC.B      6,'.EDisk',0
-EDiskStatTbl:
+StatusDecode:
         ; The status calls. Each row has the offset of the routine from the end of the row, and the
         ; csCode. A negative long ends the table, and its low word is the error code.
-        DC.W      EDiskFmtList-EDiskStatTbl-4,fmtLstCode ; 6: list of formats
-        DC.W      EDiskDrvStatus-EDiskStatTbl-8,drvStsCode ; 8: state of the drive
-        DC.W      EDiskRAMSize-EDiskStatTbl-12,'ED' ; $4544: size of a RAM disk
+        DC.W      EDiskFmtList-StatusDecode-4,fmtLstCode ; 6: list of formats
+        DC.W      EDiskDrvStatus-StatusDecode-8,drvStsCode ; 8: state of the drive
+        DC.W      EDiskRAMSize-StatusDecode-12,'ED' ; $4544: size of a RAM disk
         DC.W      -1,statusErr
-EDiskCtlTbl:
+ControlDecode:
         ; The control calls, in the same form.
-        DC.W      EDiskKillIO-EDiskCtlTbl-4,killCode ; 1: KillIO
-        DC.W      EDiskVerify-EDiskCtlTbl-8,verifyCC ; 5: verify
-        DC.W      EDiskFormat-EDiskCtlTbl-12,formatCC ; 6: format
-        DC.W      EDiskEject-EDiskCtlTbl-16,ejectCode ; 7: eject
-        DC.W      EDiskDriveIcon-EDiskCtlTbl-20,iconCC ; 21: icon of the drive
-        DC.W      EDiskMediaIcon-EDiskCtlTbl-24,iconLogCC ; 22: icon of the disk
-        DC.W      EDiskDriveInfo-EDiskCtlTbl-28,infoCC ; 23: type of the drive
-        DC.W      EDiskSaveStart-EDiskCtlTbl-32,'PM' ; $504D: save the start-up application
+        DC.W      EDiskKillIO-ControlDecode-4,killCode ; 1: KillIO
+        DC.W      EDiskVerify-ControlDecode-8,verifyCC ; 5: verify
+        DC.W      EDiskFormat-ControlDecode-12,formatCC ; 6: format
+        DC.W      EDiskEject-ControlDecode-16,ejectCode ; 7: eject
+        DC.W      EDiskDriveIcon-ControlDecode-20,iconCC ; 21: icon of the drive
+        DC.W      EDiskMediaIcon-ControlDecode-24,iconLogCC ; 22: icon of the disk
+        DC.W      EDiskDriveInfo-ControlDecode-28,infoCC ; 23: type of the drive
+        DC.W      EDiskSaveStart-ControlDecode-32,'PM' ; $504D: save the start-up application
         DC.W      -1,controlErr
-EDiskInit1:
+PrimaryROMdisk:
         ; The first values for the record of a drive. The offsets start at the end of their word.
         ; This table is for the first ROM disk, and the next table for all others.
         DC.L      0                             ; edSLIMReg: none
         DC.W      0                             ; edHandler: not used. The field gets the address of the next word
-        DC.W      EDiskIcon-EDiskInit1-8        ; edMediaIcon
-        DC.W      EDiskIcon-EDiskInit1-10       ; edDriveIcon
-        DC.W      EDiskWhereText-EDiskInit1-12  ; edWhere
+        DC.W      ROMDiskMediaIcon-PrimaryROMdisk-8 ; edMediaIcon
+        DC.W      ROMDiskMediaIcon-PrimaryROMdisk-10 ; edDriveIcon
+        DC.W      ROMDiskName-PrimaryROMdisk-12 ; edWhere
         DC.L      $0400+edROMType               ; edDriveInfo: a primary, internal ROM disk that is not ejectable
         DC.B      2                             ; edFlags. In Apple's source this makes checksums for a RAM disk
         DC.B      8                             ; edInPlaceInit: a disk that is not ejectable
-EDiskInit2:
+SecondaryROMdisk:
         DC.L      0                             ; edSLIMReg: none
         DC.W      0                             ; edHandler, as above
-        DC.W      EDiskIcon-EDiskInit2-8
-        DC.W      EDiskIcon-EDiskInit2-10
-        DC.W      EDiskWhereText-EDiskInit2-12
+        DC.W      ROMDiskMediaIcon-SecondaryROMdisk-8
+        DC.W      ROMDiskMediaIcon-SecondaryROMdisk-10
+        DC.W      ROMDiskName-SecondaryROMdisk-12
         DC.L      $0C00+edROMType               ; the only difference: $800 is a secondary drive
         DC.B      2,8                           ; edFlags and edInPlaceInit, as above
 
@@ -124,42 +124,42 @@ EDiskOpen:
         MOVE.L    dCtlRefNum(A1),D7             ; D7 = reference number in the high word, drive number in the low word
         MOVE.W    #5,D7
         MOVE.L    DrvQHdr+qHead,D0
-        BEQ.S     EDiskOpen.numberOK            ; no drives
-EDiskOpen.nextDrive:
+        BEQ.S     EDiskOpen.FoundDriveNumber    ; no drives
+EDiskOpen.NextDriveQueue:
         MOVEA.L   D0,A0
         CMP.W     dQDrive(A0),D7
-        BCC.S     EDiskOpen.link
+        BCC.S     EDiskOpen.NextDriveNumber
         MOVE.W    dQDrive(A0),D7
-EDiskOpen.link:
+EDiskOpen.NextDriveNumber:
         MOVE.L    qLink(A0),D0
-        BNE.S     EDiskOpen.nextDrive
-EDiskOpen.numberOK:
+        BNE.S     EDiskOpen.NextDriveQueue
+EDiskOpen.FoundDriveNumber:
         ADDQ.W    #1,D7
         ; Search the ROM space for ROM disks.
-        LEA       EDiskInit1(PC),A6             ; for the first ROM disk
+        LEA       PrimaryROMdisk(PC),A6         ; for the first ROM disk
         MOVEA.L   ROMBase,A2
-EDiskOpen.search:
+EDiskOpen.RomDiskLoop:
         BSR.W     CheckForRomDisk               ; is there a ROM disk?
-        BNE.S     EDiskOpen.nextStart           ; no
+        BNE.S     EDiskOpen.NextRomDisk         ; no
         MOVEQ     #0,D1                         ; no table of blocks, until the poll task reads the header
         MOVE.L    A2,D2                         ; start of the data: the header, until then
         MOVE.L    A2,D3                         ; end of the data. The Z flag is 0 now, for CreateEDrive
         BSR.S     CreateEDrive
-        LEA       EDiskInit2(PC),A6             ; all other ROM disks are secondary
-EDiskOpen.nextStart:
+        LEA       SecondaryROMdisk(PC),A6       ; all other ROM disks are secondary
+EDiskOpen.NextRomDisk:
         ADDA.L    #RomDiskAlign,A2
         CMPA.L    #edSearchEnd,A2
-        BCS.S     EDiskOpen.search
+        BCS.S     EDiskOpen.RomDiskLoop
         ; Is there a drive with the reference number of this driver? If not, the driver has no work.
         MOVEQ     #openErr,D0
         SWAP      D7                            ; the reference number
         LEA       DrvQHdr+qHead-qLink,A0        ; this address operates as an element: its link is the head
-EDiskOpen.findOurs:
-        MOVE.L    qLink(A0),D1
-        BEQ.S     EDiskOpen.done                ; the end of the queue
+EDiskOpen.CheckNeXTDrive:
+        MOVE.L    qLink(A0),D1                  ; the next drive
+        BEQ.S     EDiskOpen.OpenDone            ; the end of the queue
         MOVEA.L   D1,A0
         CMP.W     dQRefNum(A0),D7
-        BNE.S     EDiskOpen.findOurs
+        BNE.S     EDiskOpen.CheckNeXTDrive
         ; Make the variables.
         MOVE.L    #edVarSize,D0                 ; no test of the result: without memory, the variables are at address 0
         _NewPtrSysClear
@@ -173,16 +173,16 @@ EDiskOpen.findOurs:
         ; the second poll. Then the task gets the addresses from the header.
         LEA       EDiskPollTask(PC),A4
         MOVEQ     #7,D4
-EDiskOpen.poll:
+EDiskOpen.InitPolling:
         LEA       edVTask(A2),A0
         JSR       (A4)
-        DBF       D4,EDiskOpen.poll
+        DBF       D4,EDiskOpen.InitPolling
         LEA       edVTask(A2),A0
         ADDQ.W    #vType,qType(A0)              ; NewPtr cleared the word
         MOVE.L    A4,vblAddr(A0)
         _VInstall
         MOVEQ     #0,D0                         ; no error
-EDiskOpen.done:
+EDiskOpen.OpenDone:
         MOVEA.L   (SP)+,A0
         MOVE.W    D0,ioResult(A0)
 EDiskOpen.rts:
@@ -197,7 +197,7 @@ EDiskOpen.rts:
 ;
 ; In:    Z     1 = make no drive
 ;        A2.L  the header of the disk
-;        A6.L  EDiskInit1 or EDiskInit2
+;        A6.L  PrimaryROMdisk or SecondaryROMdisk
 ;        D1.L, D2.L, D3.L  edBlockTbl, edDataStart, edDataEnd
 ;        D7    reference number in the high word, drive number in the low word
 ; Out:   D7.W  the next drive number, also if there is no drive
@@ -208,10 +208,10 @@ EDiskOpen.rts:
 ;        and disables writes)
 ;---------------------------------------------------------------------------------------------------
 CreateEDrive:
-        BEQ.S     CreateEDrive.next
+        BEQ.S     CreateEDrive.Done
         MOVEQ     #edDriveSize,D0
         _NewPtrSysClear
-        BNE.S     CreateEDrive.next             ; no memory: no drive
+        BNE.S     CreateEDrive.Done             ; no memory: no drive
         MOVEA.L   A6,A3
         MOVE.L    (A3)+,(A0)+                   ; edSLIMReg
         MOVEA.W   (A3)+,A4
@@ -237,9 +237,9 @@ CreateEDrive.address:
         MOVE.L    D7,D0
         SWAP      D0                            ; drive number in the high word, reference number in the low word
         _AddDrive
-CreateEDrive.next:
-        ADDQ.W    #1,D7
-        ADDA.W    #EDiskInit2-EDiskInit1,A6
+CreateEDrive.Done:
+        ADDQ.W    #1,D7                         ; the next drive number
+        ADDA.W    #SecondaryROMdisk-PrimaryROMdisk,A6
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -264,16 +264,16 @@ CheckForRomDisk:
         MOVE.W    SR,-(SP)
         ORI.W     #$400,SR                      ; interrupts off: the mask is now 4 or more
         MOVE.L    BusErrVct,-(SP)
-        LEA       CheckForRomDisk.compared(PC),A0
+        LEA       CheckForRomDisk.NotFound(PC),A0
         MOVE.L    A0,BusErrVct
         MOVEA.L   SP,A4
-        LEA       EDiskHdrTemplate(PC),A3
+        LEA       HeaderTemplate(PC),A3
         LEA       HdrBlockSize(A2),A0
         MOVEQ     #3,D0                         ; the first 16 bytes
-CheckForRomDisk.compare:
+CheckForRomDisk.SigCmpLoop:
         CMPM.L    (A0)+,(A3)+
-        DBNE      D0,CheckForRomDisk.compare
-CheckForRomDisk.compared:
+        DBNE      D0,CheckForRomDisk.SigCmpLoop
+CheckForRomDisk.NotFound:
         MOVEA.L   A4,SP                         ; a bus error comes here too
         MOVE.L    (SP)+,BusErrVct
         MOVE.W    (SP)+,SR
@@ -283,21 +283,21 @@ CheckForRomDisk.compared:
         MOVE.L    D7,D1
         SWAP      D1                            ; the reference number
         LEA       DrvQHdr+qHead-qLink,A0
-CheckForRomDisk.nextDrive:
+CheckForRomDisk.CheckNeXTDrive:
         MOVE.L    qLink(A0),D0
         BEQ.S     CheckForRomDisk.done          ; the end of the queue: a new disk, D0 = 0
         MOVEA.L   D0,A0
         CMP.W     dQRefNum(A0),D1
-        BNE.S     CheckForRomDisk.nextDrive
+        BNE.S     CheckForRomDisk.CheckNeXTDrive
         CMPI.B    #edROMType,edDriveInfo+3(A0)
-        BNE.S     CheckForRomDisk.nextDrive
+        BNE.S     CheckForRomDisk.CheckNeXTDrive
         MOVEQ     #edhSize/4-1,D0
         MOVEA.L   A2,A3
         MOVEA.L   edHeader(A0),A4
-CheckForRomDisk.sameHeader:
+CheckForRomDisk.HdrCmpLoop:
         CMPM.L    (A3)+,(A4)+
-        DBNE      D0,CheckForRomDisk.sameHeader
-        BNE.S     CheckForRomDisk.nextDrive     ; different: the next drive
+        DBNE      D0,CheckForRomDisk.HdrCmpLoop
+        BNE.S     CheckForRomDisk.CheckNeXTDrive ; different: the next drive
 CheckForRomDisk.done:
         TST.L     D0                            ; equal headers: D0 is not 0
         RTS
@@ -351,42 +351,42 @@ EDiskClose:
 ;        AppleShare Prep are not there
 ;---------------------------------------------------------------------------------------------------
 EDiskPrime:
-        MOVE.W    ioTrap(A0),-(SP)              ; EDiskFinish examines the bit for an immediate call
+        MOVE.W    ioTrap(A0),-(SP)              ; EDiskDone examines the bit for an immediate call
         MOVEQ     #0,D4                         ; the number of bytes that are complete
         MOVEM.L   A0-A1,-(SP)
         BSR.W     FindDQE
-        BNE.W     EDiskPrime.exit               ; no such drive, or no disk
+        BNE.W     EDiskPrime.PrimeAbort         ; no such drive, or no disk
         ; Make sure that the request is in the disk, and that it is for full blocks.
         MOVEQ     #paramErr,D0
         MOVE.L    ioByteCount(A0),D1
-        BEQ.W     EDiskPrime.exit               ; 0 bytes
+        BEQ.W     EDiskPrime.PrimeAbort         ; 0 bytes
         MOVE.L    dCtlPosition(A1),D2
         MOVEM.L   edBlockTbl(A3),A4-A6          ; the table, the start and the end
         MOVE.L    A5,D7
         ADD.L     D2,D7
         SUBA.L    D7,A6                         ; the number of bytes from the position to the end
         CMPA.L    D1,A6
-        BLT.W     EDiskPrime.exit               ; the request is too long
+        BLT.W     EDiskPrime.PrimeAbort         ; the request is too long
         MOVE.L    D1,D7
         OR.L      D2,D7
         ANDI.W    #512-1,D7
-        BNE.S     EDiskPrime.exit
+        BNE.S     EDiskPrime.PrimeAbort
         MOVE.L    D2,D7                         ; D7 = the position, to find AppleShare Prep
         CMPI.B    #aWrCmd,ioTrap+1(A0)
         MOVEA.L   ioBuffer(A0),A1               ; the condition codes do not change
-        BNE.S     EDiskPrime.read               ; a read
+        BNE.S     EDiskPrime.paramsOK           ; a read
         MOVEQ     #wPrErr,D0
         CMPI.L    #edPrepPos,D7
-        BNE.S     EDiskPrime.exit
+        BNE.S     EDiskPrime.PrimeAbort
         BSR.W     SavePrepBlock
-        BRA.S     EDiskPrime.noError            ; D4 stays 0
+        BRA.S     EDiskPrime.PrimeDone          ; D4 stays 0
         ; Read. D2 / 512 is the number of the block, and each entry has 4 bytes.
-EDiskPrime.read:
-        LSR.L     #7,D2
+EDiskPrime.paramsOK:
+        LSR.L     #7,D2                         ; a read
         ADDA.L    D2,A4
         JSR       edPrimePatch(A2)
         MOVE.L    #$200,D3
-EDiskPrime.nextBlock:
+EDiskPrime.BlockLoop:
         MOVE.L    (A4)+,D0                      ; the form in the high byte, and the offset
         ROL.L     #8,D0                         ; the form is now in the low byte, and the offset in the 3 high bytes
         MOVE.B    D0,D2
@@ -404,14 +404,14 @@ EDiskPrime.nextBlock:
 EDiskPrime.blockDone:
         ADD.L     D3,D4
         SUB.L     D3,D1                         ; the bytes that are left
-        BHI.S     EDiskPrime.nextBlock
-EDiskPrime.noError:
-        MOVEQ     #0,D0
-EDiskPrime.exit:
+        BHI.S     EDiskPrime.BlockLoop
+EDiskPrime.PrimeDone:
+        MOVEQ     #0,D0                         ; no error
+EDiskPrime.PrimeAbort:
         MOVEM.L   (SP)+,A0-A1
         MOVE.L    D4,ioActCount(A0)
         ADD.L     D4,dCtlPosition(A1)
-        BRA.W     EDiskFinish
+        BRA.W     EDiskDone
 EDiskPrime.forms:
         DC.W      EDiskInverted-EDiskPrime.forms ; form 0: each bit inverted
         DC.W      EDiskPacked-EDiskPrime.forms  ; form 1: PackBits
@@ -639,17 +639,17 @@ LoadPrepBlock.done:
 ; Apple: Drivers/EDisk/EDiskDriver.a:840-842
 ;---------------------------------------------------------------------------------------------------
 EDiskControl:
-        LEA       EDiskCtlTbl(PC),A2
-        BRA.S     EDiskCtlStat
+        LEA       ControlDecode(PC),A2
+        BRA.S     HandleControlStatus
 
 ;---------------------------------------------------------------------------------------------------
 ; EDiskStatus                                                                               $03E590
 ;
 ; The status routine of .EDisk. It finds the csCode in a table and calls the routine for it, after
-; FindDQE. The routine then returns to EDiskFinish.
+; FindDQE. The routine then returns to EDiskDone.
 ;
 ; There is a fault. For a csCode that is not in the table, the routine does not call FindDQE, but it
-; goes to EDiskFinish. FindDQE adds 1 to edActive and EDiskFinish subtracts 1. Thus edActive becomes
+; goes to EDiskDone. FindDQE adds 1 to edActive and EDiskDone subtracts 1. Thus edActive becomes
 ; -1, and EDiskPollTask only waits at each tick. If a program then ejects the ROM disk, the disk
 ; can come back only during a different call of the driver, when edActive is 0. After a second
 ; unknown csCode edActive is -2. It is then -1 during a call, and the disk does not come back.
@@ -672,29 +672,29 @@ EDiskControl:
 ; Apple: Drivers/EDisk/EDiskDriver.a:845-864. The end is different, see the fault
 ;---------------------------------------------------------------------------------------------------
 EDiskStatus:
-        LEA       EDiskStatTbl(PC),A2
-EDiskCtlStat:
-        MOVE.W    ioTrap(A0),-(SP)              ; EDiskFinish examines the bit for an immediate call
-        PEA       EDiskFinish(PC)               ; the return address for the routine of the call
+        LEA       StatusDecode(PC),A2
+HandleControlStatus:
+        MOVE.W    ioTrap(A0),-(SP)              ; EDiskDone examines the bit for an immediate call
+        PEA       EDiskDone(PC)                 ; the return address for the routine of the call
         MOVE.W    csCode(A0),D1
-EDiskStatus.next:
+EDiskStatus.search:
         MOVE.L    (A2)+,D0                      ; the offset and the csCode of a row
-        BMI.S     EDiskStatus.unknown           ; the end of the table: D0 is the error code
+        BMI.S     EDiskStatus.exit              ; the end of the table: D0 is the error code
         CMP.W     D0,D1
-        BNE.S     EDiskStatus.next
+        BNE.S     EDiskStatus.search
         SWAP      D0                            ; the offset
         PEA       0(A2,D0.W)                    ; the return address for FindDQE: the routine of the call
         BRA.W     FindDQE
-EDiskStatus.unknown:
-        MOVEA.L   dCtlStorage(A1),A2            ; for EDiskFinish
-        RTS                                     ; to EDiskFinish. A fault: edActive did not change
+EDiskStatus.exit:
+        MOVEA.L   dCtlStorage(A1),A2            ; for EDiskDone
+        RTS                                     ; to EDiskDone. A fault: edActive did not change
 
 ;---------------------------------------------------------------------------------------------------
 ; EDiskKillIO                                                                               $03E5B8
 ;
 ; Control call 1, KillIO. The driver does not support it, because each request is complete at its
 ; return. KillIO is an immediate call. Thus the routine sets the bit for this in the trap word on
-; the stack, and EDiskFinish returns without IODone.
+; the stack, and EDiskDone returns without IODone.
 ;
 ; In:    4(SP).W  the trap word of the call, below the return address
 ; Out:   D0.L  controlErr
@@ -723,15 +723,15 @@ EDiskKillIO:
 ;---------------------------------------------------------------------------------------------------
 EDiskEject:
         MOVE.L    D1,D0                         ; a drive without a disk is no error
-        BNE.S     EDiskEject.done               ; no such drive
+        BNE.S     EDiskEject.EjectErr           ; no such drive
         BCLR      #edMounted,edFlags(A3)
         MOVE.B    edInPlace(A3),D0
-        BLE.S     EDiskEject.noError            ; no disk
+        BLE.S     EDiskEject.EjectDone          ; no disk
         SUBQ.B    #8,D0                         ; 0 for a disk that is not ejectable. The result has no use here
         NOP
-EDiskEject.noError:
+EDiskEject.EjectDone:
         MOVEQ     #0,D0
-EDiskEject.done:
+EDiskEject.EjectErr:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -758,7 +758,7 @@ EDiskFormat:
         MOVEQ     #paramErr,D0
         MOVE.W    (A4),D1
         SUBQ.W    #1,D1
-        BLS.S     EDiskFormat.format            ; 0 or 1: format
+        BLS.S     EDiskFormat.CheckWrProt       ; 0 or 1: format
         ADDQ.W    #2,D1
         BNE.S     EDiskFormat.done              ; not -1: error
         CMPI.B    #edRAMType,edDriveInfo+3(A3)
@@ -767,8 +767,8 @@ EDiskFormat:
         MOVEA.L   A3,A0
         _Dequeue
         MOVEQ     #0,D6                         ; no error in the test
-        BRA.S     EDiskFormat.clear
-EDiskFormat.format:
+        BRA.S     EDiskFormat.SkipTest
+EDiskFormat.CheckWrProt:
         MOVEQ     #wPrErr,D0
         TST.B     edWrProtect(A3)
         BMI.S     EDiskFormat.done
@@ -787,30 +787,30 @@ EDiskFormat.nextPiece:
         MOVEQ     #4,D0                         ; TestManager command 4: the values are in registers
         MOVE.L    #$501,D7                      ; test 5, the fast RAM test from the top down, 1 time
         CMPA.L    A1,A4
-        BLT.S     EDiskFormat.clear             ; the piece ends after the end of the disk: stop. The code does not test the rest
+        BLT.S     EDiskFormat.SkipTest          ; the piece ends after the end of the disk: stop. The code does not test the rest
         DC.W      $A06B                         ; _TestManager
         MOVEA.L   A1,A0                         ; the next piece starts here
         BRA.S     EDiskFormat.nextPiece
         ; Clear the blocks and the table.
-EDiskFormat.clear:
+EDiskFormat.SkipTest:
         MOVEM.L   edBlockTbl(A3),A0-A1/A4
         MOVE.L    A0,D2
-        BNE.S     EDiskFormat.clearAll
+        BNE.S     EDiskFormat.ClearDisk
         MOVEA.L   A1,A0                         ; no table: the longs below go into blocks that are clear
-EDiskFormat.clearAll:
+EDiskFormat.ClearDisk:
         MOVEQ     #0,D0
         TST.L     D6                            ; did the test find an error?
-        BEQ.S     EDiskFormat.blockDone
+        BEQ.S     EDiskFormat.FormatStart
         MOVEQ     #fmt1Err,D0                   ; this cannot occur
         BRA.S     EDiskFormat.done
 EDiskFormat.nextBlock:
         MOVEQ     #512/4-1,D1
-EDiskFormat.long:
-        MOVE.L    D0,(A1)+
-        DBF       D1,EDiskFormat.long
+EDiskFormat.BlockLoop:
+        MOVE.L    D0,(A1)+                      ; the next long
+        DBF       D1,EDiskFormat.BlockLoop
         MOVE.L    D0,(A0)+                      ; the entry of the block in the table
-EDiskFormat.blockDone:
-        CMPA.L    A1,A4
+EDiskFormat.FormatStart:
+        CMPA.L    A1,A4                         ; are there more blocks?
         BHI.S     EDiskFormat.nextBlock
 EDiskFormat.done:
         MOVE.L    D0,-(SP)                      ; only sets the condition codes
@@ -841,11 +841,11 @@ EDiskVerify.nextBlock:
         CMPA.L    A1,A4
         BLS.S     EDiskVerify.done              ; the end of the disk
         MOVEQ     #512/4-1,D1
-EDiskVerify.long:
-        MOVE.L    (A1)+,D3
+EDiskVerify.BlockLoop:
+        MOVE.L    (A1)+,D3                      ; the next long
         ADD.L     D0,D0                         ; the sum rotates to the left: ADDX adds the bit that comes out
         ADDX.L    D3,D0
-        DBF       D1,EDiskVerify.long
+        DBF       D1,EDiskVerify.BlockLoop
         SUB.L     (A0)+,D0                      ; the checksum
         BEQ.S     EDiskVerify.nextBlock
         MOVEQ     #verErr,D0
@@ -955,7 +955,7 @@ EDiskDriveInfo.done:
 ;---------------------------------------------------------------------------------------------------
 EDiskDriveIcon:
         MOVEA.L   edDriveIcon(A3),A0
-        BRA.S     EDiskCopyIcon
+        BRA.S     IconCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; EDiskMediaIcon                                                                            $03E6C8
@@ -973,7 +973,7 @@ EDiskDriveIcon:
 ;---------------------------------------------------------------------------------------------------
 EDiskMediaIcon:
         MOVEA.L   edMediaIcon(A3),A0
-EDiskCopyIcon:
+IconCommon:
         MOVE.L    D1,D0                         ; a drive without a disk is no error
         BNE.S     EDiskMediaIcon.done
         MOVEQ     #controlErr,D0
@@ -991,9 +991,9 @@ EDiskCopyIcon:
         MOVEQ     #1,D0                         ; the length byte too
         ADD.B     (A0),D0
         CMPI.W    #edWhereMax,D0
-        BLS.S     EDiskMediaIcon.copy
+        BLS.S     EDiskMediaIcon.CopyString
         MOVEQ     #edWhereMax,D0                ; cut a text that is too long
-EDiskMediaIcon.copy:
+EDiskMediaIcon.CopyString:
         _BlockMove
 EDiskMediaIcon.done:
         RTS
@@ -1027,7 +1027,7 @@ EDiskSaveStart:
 ; FindDQE                                                                                   $03E71E
 ;
 ; Finds the drive queue element of a request. It also adds 1 to edActive, thus EDiskPollTask waits
-; until EDiskFinish subtracts it.
+; until EDiskDone subtracts it.
 ;
 ; In:    A0.L  the parameter block
 ;        A1.L  the DCE
@@ -1046,41 +1046,41 @@ FindDQE:
         JSR       edFindPatch(A2)
         LEA       DrvQHdr+qHead-qLink,A3
         MOVE.W    ioDrvNum(A0),D2
-        BPL.S     FindDQE.next
+        BPL.S     FindDQE.search
         NEG.W     D2                            ; a negative number means the same drive
-FindDQE.next:
-        MOVE.L    qLink(A3),D3
+FindDQE.search:
+        MOVE.L    qLink(A3),D3                  ; the next element of the queue
         BEQ.S     FindDQE.notFound              ; the end of the queue
         MOVEA.L   D3,A3
         CMP.W     dQDrive(A3),D2
-        BNE.S     FindDQE.next
+        BNE.S     FindDQE.search
         MOVE.W    dCtlRefNum(A1),D2
         CMP.W     dQRefNum(A3),D2
-        BNE.S     FindDQE.next                  ; the drive of a different driver
+        BNE.S     FindDQE.search                ; the drive of a different driver
         MOVEQ     #0,D1                         ; there is such a drive
         TST.B     edInPlace(A3)
-        BLE.S     FindDQE.noDisk                ; no disk
+        BLE.S     FindDQE.offLine               ; no disk
         MOVEQ     #0,D0
 FindDQE.done:
         LEA       csParam(A0),A4                ; LEA does not change the condition codes
         RTS
-FindDQE.noDisk:
+FindDQE.offLine:
         MOVEQ     #offLinErr,D0
         BRA.S     FindDQE.done
 FindDQE.notFound:
         MOVEQ     #nsDrvErr,D1
         MOVEQ     #nsDrvErr,D0
         BRA.S     FindDQE.done
-EDiskFinish:
-        ; EDiskFinish (EDiskDone of Apple, EDiskDriver.a:1173-1183): the end of each prime, control
+EDiskDone:
+        ; EDiskDone (EDiskDriver.a:1173-1183): the end of each prime, control
         ; and status call. D0.W is the result, A2 the variables, and the trap word is on the stack.
         ; The code goes to IODone, or returns if the call is immediate.
         SUBQ.B    #1,edActive(A2)               ; the poll task can operate again
         MOVEA.L   edDCE(A2),A1
         BTST      #1,(SP)+                      ; the bit noQueueBit of the trap word. The high byte is first
-        BNE.S     FindDQE.immediate             ; immediate: no IODone
+        BNE.S     FindDQE.immed                 ; immediate: no IODone
         MOVE.L    JIODone,-(SP)
-FindDQE.immediate:
+FindDQE.immed:
         EXT.L     D0
         BEQ.S     FindDQE.atExit                ; no error
         MOVE.W    D0,DskErr
@@ -1115,21 +1115,21 @@ EDiskPollTask:
         MOVEA.L   edDCE(A2),A1
         MOVE.W    dCtlRefNum(A1),D3
         TST.B     edActive(A2)
-        BEQ.S     EDiskPollTask.nextDrive
+        BEQ.S     EDiskPollTask.next
         ADDQ.W    #1,edVTask+vblCount(A2)       ; the count is 0 now: come back at the next tick
         RTS
-EDiskPollTask.element:
-        MOVEA.L   D2,A3
+EDiskPollTask.search:
+        MOVEA.L   D2,A3                         ; the next element of the queue
         CMP.W     dQRefNum(A3),D3
-        BEQ.S     EDiskPollTask.ourDrive
-EDiskPollTask.nextDrive:
+        BEQ.S     EDiskPollTask.CheckDrive
+EDiskPollTask.next:
         MOVE.L    qLink(A3),D2
-        BNE.S     EDiskPollTask.element
+        BNE.S     EDiskPollTask.search
         MOVE.W    #edPollRate,edVTask+vblCount(A2)
         RTS
         ; Put the result of this poll into edInserted. -1 + 1 sets the X flag, and ADDX moves it
         ; into bit 0. In Apple's full driver a call of the hardware routine gives the -1 or 0.
-EDiskPollTask.ourDrive:
+EDiskPollTask.CheckDrive:
         MOVEQ     #-1,D0                        ; always inserted
         ADDQ.W    #1,D0
         MOVE.B    edInserted(A3),D1
@@ -1137,86 +1137,86 @@ EDiskPollTask.ourDrive:
         MOVE.B    D1,edInserted(A3)
         MOVEQ     #7,D0                         ; the last 3 polls
         AND.B     D0,D1
-        BNE.S     EDiskPollTask.notOut          ; not 3 times 0
+        BNE.S     EDiskPollTask.CheckOnLine     ; not 3 times 0
         ; No disk. This cannot occur here.
         TST.B     edInPlace(A3)
-        BPL.S     EDiskPollTask.nextDrive       ; there is no eject in progress
+        BPL.S     EDiskPollTask.next            ; there is no eject in progress
         CLR.B     edInPlace(A3)
-        BRA.S     EDiskPollTask.nextDrive
-EDiskPollTask.notOut:
+        BRA.S     EDiskPollTask.next
+EDiskPollTask.CheckOnLine:
         CMP.B     D0,D1
-        BNE.S     EDiskPollTask.nextDrive       ; not stable
+        BNE.S     EDiskPollTask.next            ; not stable
         TST.B     edInPlace(A3)
-        BMI.S     EDiskPollTask.nextDrive       ; an eject is in progress
-        BEQ.S     EDiskPollTask.newDisk         ; a new disk: read its header
+        BMI.S     EDiskPollTask.next            ; an eject is in progress
+        BEQ.S     EDiskPollTask.OnLine          ; a new disk: read its header
         ; The disk is there. If there was no event for it, make one now. The message has the drive
         ; number in the low word.
 EDiskPollTask.mount:
         BTST      #edMounted,edFlags(A3)
-        BNE.S     EDiskPollTask.nextDrive       ; there was an event
+        BNE.S     EDiskPollTask.next            ; there was an event
         MOVEQ     #diskInsertEvt,D0
         MOVEA.L   D0,A0
         MOVE.W    dQDrive(A3),D0
         _PostEvent
-        BNE.S     EDiskPollTask.nextDrive       ; no event: try again at the next poll
+        BNE.S     EDiskPollTask.next            ; no event: try again at the next poll
         BSET      #edMounted,edFlags(A3)
-        BRA.S     EDiskPollTask.nextDrive
+        BRA.S     EDiskPollTask.next
         ; A new disk. Get its data from the header.
-EDiskPollTask.newDisk:
-        MOVE.B    edInPlaceInit(A3),edInPlace(A3)
+EDiskPollTask.OnLine:
+        MOVE.B    edInPlaceInit(A3),edInPlace(A3) ; a new disk
         MOVE.L    edHeader(A3),D0
         MOVEA.L   D0,A0
         MOVE.L    HdrFormatTime(A0),edFmtTime(A3)
         MOVE.L    HdrFormatTicks(A0),edFmtTicks(A3)
         CLR.B     edWrProtect(A3)               ; no write protection, for AppleShare Prep. Apple's later driver writes $FF for a ROM disk
-        BRA.S     EDiskPollTask.readHeader
+        BRA.S     EDiskPollTask.SetupROMDisk
         ; A disk without a good header becomes an empty disk.
-EDiskPollTask.setBase:
+EDiskPollTask.UpdateBasePtrs:
         MOVEM.L   D0-D1,edBlockTbl(A3)          ; also edDataStart
-EDiskPollTask.setSize:
+EDiskPollTask.SetupDriveSize:
         SUB.L     D1,D2                         ; end - start
-        BCC.S     EDiskPollTask.sizeOK
+        BCC.S     EDiskPollTask.DriveSizeOK
         MOVE.L    D1,edDataEnd(A3)              ; the end is before the start: size 0
         MOVEQ     #0,D2
-EDiskPollTask.sizeOK:
+EDiskPollTask.DriveSizeOK:
         ROL.L     #7,D2                         ; divides by 512 and changes the 2 words: 16 - 9 = 7
         MOVE.L    D2,dQDrvSz(A3)                ; the low word of the number of blocks, then the high word
         BRA.S     EDiskPollTask.mount
-EDiskPollTask.readHeader:
+EDiskPollTask.SetupROMDisk:
         MOVE.L    A0,D0                         ; the header
-        LEA       EDiskHdrTemplate(PC),A1
+        LEA       HeaderTemplate(PC),A1
         LEA       HdrBlockSize(A0),A0
         MOVEQ     #3,D2
-EDiskPollTask.compare:
+EDiskPollTask.cmpLoop:
         CMPM.L    (A0)+,(A1)+                   ; the first 16 bytes
-        DBNE      D2,EDiskPollTask.compare
-        BEQ.S     EDiskPollTask.goodHeader
+        DBNE      D2,EDiskPollTask.cmpLoop
+        BEQ.S     EDiskPollTask.SigOK
         MOVE.L    D0,D1                         ; not equal: start = end = the header
         MOVE.L    D1,D2
-        BRA.S     EDiskPollTask.setBase
-EDiskPollTask.goodHeader:
+        BRA.S     EDiskPollTask.UpdateBasePtrs
+EDiskPollTask.SigOK:
         MOVE.L    (A0)+,D0                      ; the size of the disk
         ADDQ.W    #8,A0                         ; now at edhBlockTbl
         LEA       edBlockTbl(A3),A1
         MOVEQ     #5,D2                         ; the 6 offsets, for edBlockTbl to edWhere
         MOVE.L    HdrDriveInfo-edhBlockTbl(A0),D1
-        BEQ.S     EDiskPollTask.nextOffset      ; 0: the value of EDiskInit1 stays
+        BEQ.S     EDiskPollTask.offsetLoop      ; 0: the value of PrimaryROMdisk stays
         MOVE.L    D1,edDriveInfo(A3)
         ; Change each offset to an address. An offset that is 0, or past the end of the disk, does
         ; not change the record. The header of this ROM disk has offsets only for the table, the
         ; start and the end.
-EDiskPollTask.nextOffset:
+EDiskPollTask.offsetLoop:
         ADDQ.L    #4,A1
         MOVE.L    (A0)+,D1
-        BEQ.S     EDiskPollTask.noOffset        ; none
+        BEQ.S     EDiskPollTask.nextOffset      ; none
         CMP.L     D0,D1
-        BHI.S     EDiskPollTask.noOffset        ; past the end
+        BHI.S     EDiskPollTask.nextOffset      ; past the end
         ADD.L     edHeader(A3),D1
         MOVE.L    D1,-4(A1)
-EDiskPollTask.noOffset:
-        DBF       D2,EDiskPollTask.nextOffset
+EDiskPollTask.nextOffset:
+        DBF       D2,EDiskPollTask.offsetLoop
         MOVEM.L   edDataStart(A3),D1-D2         ; the start and the end
-        BRA.S     EDiskPollTask.setSize
+        BRA.S     EDiskPollTask.SetupDriveSize
 
 ;---------------------------------------------------------------------------------------------------
 ; CreateEDiskHeader                                                                         $03E87A
@@ -1236,15 +1236,15 @@ CreateEDiskHeader:
         BEQ.S     CreateEDiskHeader.done        ; a disk without a header
         MOVEA.L   D0,A0
         MOVEQ     #edhSize/4-1,D3
-CreateEDiskHeader.clear:
+CreateEDiskHeader.clrLoop:
         CLR.L     (A0)+
-        DBF       D3,CreateEDiskHeader.clear
-        LEA       EDiskHdrTemplate(PC),A1
+        DBF       D3,CreateEDiskHeader.clrLoop
+        LEA       HeaderTemplate(PC),A1
         LEA       HdrBlockSize-edhSize(A0),A0
         MOVEQ     #3,D3                         ; the first 16 bytes
-CreateEDiskHeader.copy:
+CreateEDiskHeader.cpyLoop:
         MOVE.L    (A1)+,(A0)+
-        DBF       D3,CreateEDiskHeader.copy
+        DBF       D3,CreateEDiskHeader.cpyLoop
         MOVE.L    edDataEnd(A3),D2
         SUB.L     D0,D2                         ; the size of the disk, with the header
         MOVE.L    D2,(A0)+                      ; HdrDeviceSize
@@ -1254,26 +1254,26 @@ CreateEDiskHeader.copy:
         MOVE.L    Ticks,(A1)
         MOVE.L    (A1)+,(A0)+                   ; HdrFormatTicks
         MOVEQ     #5,D3                         ; the 6 addresses from edBlockTbl to edWhere
-CreateEDiskHeader.nextAddress:
+CreateEDiskHeader.offsetLoop:
         ADDQ.L    #4,A0                         ; if the address is not on the disk, the offset stays 0
         MOVE.L    (A1)+,D1
         SUB.L     D0,D1                         ; the offset from the header
         CMP.L     D1,D2
-        BCS.S     CreateEDiskHeader.notOnDisk   ; not on the disk
+        BCS.S     CreateEDiskHeader.nextOffset  ; not on the disk
         MOVE.L    D1,-4(A0)
-CreateEDiskHeader.notOnDisk:
-        DBF       D3,CreateEDiskHeader.nextAddress
+CreateEDiskHeader.nextOffset:
+        DBF       D3,CreateEDiskHeader.offsetLoop
 CreateEDiskHeader.done:
         RTS
-EDiskHdrTemplate:
+HeaderTemplate:
         ; The first 16 bytes of the header of a disk, from HdrBlockSize.
         DC.W      edhSize                       ; the size of the header
         DC.W      1                             ; its version
         DC.B      'EDisk Gary D'                ; Gary Davidian wrote the driver
-EDiskWhereText:
+ROMDiskName:
         ; The text for Get Info in the Finder. Apple's source has 'Internal ROM Disk' here.
         DC.B      29,'hiding inside this machine...'
-EDiskIcon:
+ROMDiskMediaIcon:
         ; The icon of the disk and of the drive.
         DC.L      $7FFFFFF0                     ; .###########################....
         DC.L      $81000108                     ; #......#...............#....#...

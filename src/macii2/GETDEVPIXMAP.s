@@ -49,7 +49,7 @@ GETDEVPIXMAP:
         MOVE.B    dCtlExtDev(A1),spExtDev(A0)
         MOVEQ     #sRsrcInfo,D0                 ; spSPointer = the sResource list of the card
         _SlotManager                            ; its result goes to D0, and A1 stays
-        BNE.W     GETDEVPIXMAP.exit             ; no such card
+        BNE.W     GETDEVPIXMAP.BadSlot          ; no such card
         MOVE.L    dCtlDevBase(A1),D3            ; D3 = the address of the card
         ; Version 1 of this ROM has different code here. It reads the entry MinorBaseOS ($0A) of
         ; the card and calculates the 24-bit address from it. Version 2 uses the address in the DCE.
@@ -62,22 +62,22 @@ GETDEVPIXMAP.mode:
         MOVE.B    D0,spId(A0)                   ; the entry in the list has the number of the mode
         MOVEQ     #sFindStruct,D0               ; spSPointer = the list of this mode
         _SlotManager
-        BNE.W     GETDEVPIXMAP.exit             ; the card does not have this mode
+        BNE.W     GETDEVPIXMAP.BadSlot          ; the card does not have this mode
         MOVEA.L   spSPointer(A0),A4             ; A4 = the list of the mode
         CLR.W     D4                            ; without an entry the type is 0, clutType
         MOVE.B    #mDevType,spId(A0)
         MOVEQ     #sReadWord,D0
         _SlotManager
-        BNE.S     GETDEVPIXMAP.type
+        BNE.S     GETDEVPIXMAP.CLUT
         MOVE.W    spResult+2(A0),D4
-GETDEVPIXMAP.type:
-        MOVEA.L   gpmDevType(A6),A1
+GETDEVPIXMAP.CLUT:
+        MOVEA.L   gpmDevType(A6),A1             ; if the read fails, the type is 0
         MOVE.W    D4,(A1)
         ; The entry mVidParams has almost the form of a pixel map. Copy it.
         MOVE.B    #mVidParams,spId(A0)
         MOVEQ     #sGetBlock,D0                 ; copies the entry to a new block
         _SlotManager
-        BNE.W     GETDEVPIXMAP.exit
+        BNE.W     GETDEVPIXMAP.BadSlot
         MOVEA.L   spResult(A0),A1               ; A1 = the block
         ADD.L     vpBaseOffset(A1),D3           ; from the start of the card to the pixels
         MOVE.L    D3,(A2)+                      ; pmBaseAddr
@@ -103,29 +103,29 @@ GETDEVPIXMAP.type:
         MOVE.L    A4,spSPointer(A0)             ; the list of the mode again
         ; Fill in the color table.
         CMPI.W    #fixedType,D4
-        BEQ.S     GETDEVPIXMAP.fixed            ; the card has the table
+        BEQ.S     GETDEVPIXMAP.GetFromSlot      ; the card has the table
         CMPI.W    #clutType,D4
-        BNE.S     GETDEVPIXMAP.tableDone        ; a direct device: the table stays as it is
-GETDEVPIXMAP.standard:
+        BNE.S     GETDEVPIXMAP.TableOK          ; a direct device: the table stays as it is
+GETDEVPIXMAP.GetClut:
         CLR.L     -(SP)                         ; space for the result
         MOVE.W    D5,-(SP)                      ; the resource ID = bits for each pixel
         JSR       ([$1660.W,ZA0,ZA0.W])         ; _GetCTable, a new copy of the 'clut'
         MOVE.L    (SP)+,D0
-        BEQ.S     GETDEVPIXMAP.tableDone        ; no such resource, or no memory
+        BEQ.S     GETDEVPIXMAP.TableOK          ; no such resource, or no memory
         MOVE.L    D0,-(SP)                      ; argument for _DisposCTable
         MOVE.L    D0,-(SP)                      ; from the new table
         MOVE.L    (A2),-(SP)                    ; to the table of the pixel map
         JSR       ([$1A14.W,ZA0,ZA0.W])         ; trap $AB05: COPYHANDLE
         JSR       ([$1690.W,ZA0,ZA0.W])         ; _DisposCTable
-        BRA.S     GETDEVPIXMAP.tableDone
-GETDEVPIXMAP.fixed:
+        BRA.S     GETDEVPIXMAP.TableOK
+GETDEVPIXMAP.GetFromSlot:
         MOVE.B    #mTable,spId(A0)
         MOVEQ     #sFindStruct,D0               ; spSPointer = the table, not the list
         _SlotManager
-        BNE.S     GETDEVPIXMAP.standard
+        BNE.S     GETDEVPIXMAP.GetClut
         MOVEQ     #sGetBlock,D0                 ; fault: it looks for the entry mTable in the table itself
         _SlotManager
-        BNE.S     GETDEVPIXMAP.standard         ; the usual way for a fixed device
+        BNE.S     GETDEVPIXMAP.GetClut          ; the usual way for a fixed device
         MOVEQ     #8,D0                         ; only the header of a color table
         MOVEA.L   (A2),A0
         JSR       RSETHSIZE(PC)
@@ -149,12 +149,12 @@ GETDEVPIXMAP.fixed:
         MOVEQ     #sDisposePtr,D0
         _SlotManager
         MOVE.L    A4,spSPointer(A0)
-GETDEVPIXMAP.tableDone:
+GETDEVPIXMAP.TableOK:
         ADDQ.W    #4,A2                         ; after pmTable
         CLR.L     (A2)+                         ; pmReserved
         NOP                                     ; no effect. The assembler makes a NOP of a short branch to the next instruction
-GETDEVPIXMAP.exit:
-        MOVEA.L   gpmPixMap(A6),A0
+GETDEVPIXMAP.BadSlot:
+        MOVEA.L   gpmPixMap(A6),A0              ; also the usual end
         MOVE.W    gpmMapState(A6),D0
         _HSetState
         MOVEM.L   (SP)+,D3-D5/A2-A4
@@ -163,4 +163,4 @@ GETDEVPIXMAP.exit:
         ; No branch or address of the ROM leads here. Apple's source has these 2 instructions too,
         ; with the name GoBadSlot: an exit for code with a pointer on the stack.
         ADDQ.W    #4,SP                         ; remove the pointer
-        BRA.S     GETDEVPIXMAP.exit
+        BRA.S     GETDEVPIXMAP.BadSlot

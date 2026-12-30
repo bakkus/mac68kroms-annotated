@@ -24,12 +24,12 @@
 ; end or after it. EIGHTS stops only after it.
 ;---------------------------------------------------------------------------------------------------
 SetupStretch:
-        LEA       StretchDone(PC),A0            ; for a width that is not positive
+        LEA       DONE_SetupStretch(PC),A0      ; for a width that is not positive
         TST.W     D0
         BLE.W     SetupStretch.found
         TST.W     D1
         BLE.W     SetupStretch.found
-        LEA       StretchCopy(PC),A0
+        LEA       ONE(PC),A0
         CMP.W     D1,D0                         ; the same width: only the heights are different
         BEQ.W     SetupStretch.found
         BLT.S     SetupStretch.SHRNKING         ; the image becomes less wide
@@ -74,7 +74,7 @@ SetupStretch.STRCHING:
         LEA       EIGHTS(PC),A0
         RTS
 SetupStretch.NOMATCH:
-        LEA       StretchAny(PC),A0             ; no special ratio
+        LEA       STRCH(PC),A0                  ; no special ratio
 SetupStretch.found:
         RTS
         ; Less wide. D0 = destination width / source width.
@@ -97,7 +97,7 @@ SetupStretch.SHRNKING:
         BRA.S     SetupStretch.found
 
 ;---------------------------------------------------------------------------------------------------
-; StretchCopy
+; ONE
 ;
 ; Copies a row and does not change its width. StretchBits uses it if only the height changes.
 ;
@@ -106,15 +106,15 @@ SetupStretch.SHRNKING:
 ;        A2.L  end of the destination row
 ; Out:   none
 ; Uses:  A0, A1
-; Name:  ours (ONE of Apple)
+; Name:  Apple, Stretch.a:816 of 1984
 ; Apple: QuickDraw 1984: Stretch.a:816-820 (there the local label ONE)
 ;
 ;---------------------------------------------------------------------------------------------------
-StretchCopy:
+ONE:
         MOVE.L    (A0)+,(A1)+
         MOVE.L    (A0)+,(A1)+
         CMPA.L    A2,A1
-        BCS.S     StretchCopy
+        BCS.S     ONE
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -234,18 +234,18 @@ ONE_5:
         MOVE.B    (A0)+,D0
         MOVE.W    D0,D1
         LSR.B     #4,D1                         ; the left 4 dots
-        MOVE.B    ONE_5.table(PC,D1.W),D2
+        MOVE.B    ONE_5.TABLE15(PC,D1.W),D2
         LSL.L     #6,D2                         ; 6 dots, at the top of the byte. Move them up, out of the way of the next 6
         ANDI.W    #$F,D0                        ; the right 4 dots
-        MOVE.B    ONE_5.table(PC,D0.W),D2
+        MOVE.B    ONE_5.TABLE15(PC,D0.W),D2
         LSL.L     #6,D2
         MOVE.B    (A0)+,D0                      ; the second byte
         MOVE.W    D0,D1
         LSR.B     #4,D1
-        MOVE.B    ONE_5.table(PC,D1.W),D2
+        MOVE.B    ONE_5.TABLE15(PC,D1.W),D2
         LSL.L     #6,D2
         ANDI.W    #$F,D0
-        MOVE.B    ONE_5.table(PC,D0.W),D2
+        MOVE.B    ONE_5.TABLE15(PC,D0.W),D2
         LSR.L     #2,D2                         ; 24 dots, in the 3 low bytes of D2
         SWAP      D2
         MOVE.B    D2,(A1)+                      ; bits 16-23
@@ -257,7 +257,7 @@ ONE_5:
         CMPA.L    A2,A1
         BCS.S     ONE_5
         RTS
-ONE_5.table:
+ONE_5.TABLE15:
         DC.B    $00,$0C,$10,$1C                 ; 4 dots abcd become abbcdd, in the 6 high bits. Here ab = 00
         DC.B    $60,$6C,$70,$7C                 ; ab = 01
         DC.B    $80,$8C,$90,$9C                 ; ab = 10
@@ -285,13 +285,13 @@ Double:
         MOVE.B    (A0)+,D0
         MOVE.W    D0,D1
         LSR.B     #4,D1                         ; the left 4 dots. The high byte of D1 stays
-        MOVE.B    Double.table(PC,D1.W),(A1)+
+        MOVE.B    Double.TABLE2(PC,D1.W),(A1)+
         ANDI.W    #$F,D0                        ; the right 4 dots
-        MOVE.B    Double.table(PC,D0.W),(A1)+
+        MOVE.B    Double.TABLE2(PC,D0.W),(A1)+
         CMPA.L    A2,A1
         BCS.S     Double
         RTS
-Double.table:
+Double.TABLE2:
         DC.B    $00,$03,$0C,$0F                 ; each dot 2 times: left dots 00
         DC.B    $30,$33,$3C,$3F                 ; 01
         DC.B    $C0,$C3,$CC,$CF                 ; 10
@@ -318,24 +318,24 @@ TRIPLE:
         MOVE.W    D0,D1
         MOVE.W    D0,D2
         LSR.B     #5,D2                         ; dots 0-2
-        MOVE.B    TRIPLE.leftTable(PC,D2.W),(A1)+
+        MOVE.B    TRIPLE.TABLE3A(PC,D2.W),(A1)+
         LSR.B     #2,D1
         ANDI.W    #$F,D1                        ; dots 2-5
-        MOVE.B    TRIPLE.midTable(PC,D1.W),(A1)+
+        MOVE.B    TRIPLE.TABLE3B(PC,D1.W),(A1)+
         ANDI.W    #7,D0                         ; dots 5-7
-        MOVE.B    TRIPLE.rightTable(PC,D0.W),(A1)+
+        MOVE.B    TRIPLE.TABLE3C(PC,D0.W),(A1)+
         CMPA.L    A2,A1
         BCS.S     TRIPLE
         RTS
-TRIPLE.leftTable:
+TRIPLE.TABLE3A:
         DC.B    $00,$03,$1C,$1F                 ; dots abc become aaabbbcc. Here a = 0
         DC.B    $E0,$E3,$FC,$FF                 ; a = 1
-TRIPLE.midTable:
+TRIPLE.TABLE3B:
         DC.B    $00,$01,$0E,$0F                 ; dots cdef become cdddeeef. Here cd = 00
         DC.B    $70,$71,$7E,$7F                 ; cd = 01
         DC.B    $80,$81,$8E,$8F                 ; cd = 10
         DC.B    $F0,$F1,$FE,$FF                 ; cd = 11
-TRIPLE.rightTable:
+TRIPLE.TABLE3C:
         DC.B    $00,$07,$38,$3F                 ; dots fgh become ffggghhh. Here f = 0
         DC.B    $C0,$C7,$F8,$FF                 ; f = 1
 
@@ -356,14 +356,14 @@ QUAD:
         MOVE.W    D0,D1
         ANDI.W    #$F0,D1
         LSR.W     #3,D1                         ; the left 4 dots * 2
-        MOVE.W    QUAD.table(PC,D1.W),(A1)+
+        MOVE.W    QUAD.TABLE4(PC,D1.W),(A1)+
         ANDI.W    #$F,D0
         ADD.W     D0,D0                         ; the right 4 dots * 2
-        MOVE.W    QUAD.table(PC,D0.W),(A1)+
+        MOVE.W    QUAD.TABLE4(PC,D0.W),(A1)+
         CMPA.L    A2,A1
         BCS.S     QUAD
         RTS
-QUAD.table:
+QUAD.TABLE4:
         DC.W    $0000,$000F,$00F0,$00FF         ; each dot 4 times: left dots 00
         DC.W    $0F00,$0F0F,$0FF0,$0FFF         ; 01
         DC.W    $F000,$F00F,$F0F0,$F0FF         ; 10
@@ -387,27 +387,27 @@ SIX:
         MOVE.W    D0,D1
         ANDI.W    #$E0,D1
         LSR.B     #4,D1                         ; dots 0-2, * 2
-        MOVE.W    SIX.leftTable(PC,D1.W),(A1)+
+        MOVE.W    SIX.TABLE6A(PC,D1.W),(A1)+
         MOVE.W    D0,D1
         ANDI.W    #$3C,D1
         LSR.B     #1,D1                         ; dots 2-5, * 2
-        MOVE.W    SIX.midTable(PC,D1.W),(A1)+
+        MOVE.W    SIX.TABLE6B(PC,D1.W),(A1)+
         MOVE.W    D0,D1
         ANDI.W    #7,D1
         ADD.W     D1,D1                         ; dots 5-7, * 2
-        MOVE.W    SIX.rightTable(PC,D1.W),(A1)+
+        MOVE.W    SIX.TABLE6C(PC,D1.W),(A1)+
         CMPA.L    A2,A1
         BCS.S     SIX
         RTS
-SIX.leftTable:
+SIX.TABLE6A:
         DC.W    $0000,$000F,$03F0,$03FF         ; dots abc: a 6 times, b 6 times, c 4 times. Here a = 0
         DC.W    $FC00,$FC0F,$FFF0,$FFFF         ; a = 1
-SIX.midTable:
+SIX.TABLE6B:
         DC.W    $0000,$0003,$00FC,$00FF         ; dots cdef: c 2 times, d 6 times, e 6 times, f 2 times. Here cd = 00
         DC.W    $3F00,$3F03,$3FFC,$3FFF         ; cd = 01
         DC.W    $C000,$C003,$C0FC,$C0FF         ; cd = 10
         DC.W    $FF00,$FF03,$FFFC,$FFFF         ; cd = 11
-SIX.rightTable:
+SIX.TABLE6C:
         DC.W    $0000,$003F,$0FC0,$0FFF         ; dots fgh: f 4 times, g 6 times, h 6 times. Here f = 0
         DC.W    $F000,$F03F,$FFC0,$FFFF         ; f = 1
 
@@ -428,14 +428,14 @@ Eight:
         MOVE.W    D0,D1
         ANDI.W    #$F0,D1
         LSR.W     #2,D1                         ; the left 4 dots * 4
-        MOVE.L    Eight.table(PC,D1.W),(A1)+
+        MOVE.L    Eight.TABLE8(PC,D1.W),(A1)+
         ANDI.W    #$F,D0
         LSL.W     #2,D0                         ; the right 4 dots * 4
-        MOVE.L    Eight.table(PC,D0.W),(A1)+
+        MOVE.L    Eight.TABLE8(PC,D0.W),(A1)+
         CMPA.L    A2,A1
         BCS.S     Eight
         RTS
-Eight.table:
+Eight.TABLE8:
         DC.L    $00000000,$000000FF,$0000FF00,$0000FFFF ; each dot 8 times: left dots 00
         DC.L    $00FF0000,$00FF00FF,$00FFFF00,$00FFFFFF ; 01
         DC.L    $FF000000,$FF0000FF,$FF00FF00,$FF00FFFF ; 10
@@ -447,7 +447,7 @@ Eight.table:
 ; Makes a row wider, by 16. Each dot becomes a word.
 ;
 ; D0 has the source dots, and after them a 1 as an end mark. If a shift gives a carry and D0 becomes
-; 0, the bit was the mark, and D0 is empty. The loops EIGHTS, SHRINK and StretchAny use the same
+; 0, the bit was the mark, and D0 is empty. The loops EIGHTS, SHRINK and STRCH use the same
 ; method. With it, a bit counter is not necessary.
 ;
 ; In:    A0.L  source row
@@ -513,7 +513,7 @@ EIGHTS.EIGHTS3:
         ; too many, into the longs that StretchBits adds to the buffer.
         DBHI      D2,EIGHTS.EIGHTS3             ; until the dot or the row is complete
         BLS.S     EIGHTS.EIGHTS1                ; DBHI does not change the condition codes: the row is not complete
-        BRA.S     StretchDone
+        BRA.S     DONE_SetupStretch
 
 ;---------------------------------------------------------------------------------------------------
 ; SHRINK
@@ -548,11 +548,11 @@ SHRINK:
 SHRINK.NXTSRC1:
         ADD.W     D0,D0                         ; the next dot of the source
         BCC.S     SHRINK.WHITE1                 ; white
-        BNE.S     SHRINK.black                  ; black
+        BNE.S     SHRINK.BLACK1                 ; black
         MOVE.W    (A0)+,D0
         ADDX.W    D0,D0                         ; the first dot of the new word
         BCC.S     SHRINK.WHITE1
-SHRINK.black:
+SHRINK.BLACK1:
         OR.W      D2,D1
 SHRINK.WHITE1:
         ADD.W     D4,D3
@@ -566,7 +566,7 @@ SHRINK.WHITE1:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; StretchAny
+; STRCH
 ;
 ; Makes a row wider, for all ratios that have no special loop. The loop writes one destination dot
 ; at a time and adds the ratio to D3. A carry tells it to read the next source dot. There is one
@@ -578,58 +578,58 @@ SHRINK.WHITE1:
 ;        D4.W  source width / destination width, * 65536
 ; Out:   none
 ; Uses:  D0-D3, A0, A1
-; Name:  ours (STRETCH of Apple, later STRCH)
+; Name:  Apple, QuickDraw/Stretch.a:7481. QuickDraw 1984 has STRETCH (Stretch.a:1125)
 ; Apple: QuickDraw 1984: Stretch.a:1125-1159 (there the local label STRETCH)
 ;---------------------------------------------------------------------------------------------------
-StretchAny:
+STRCH:
         CLR.W     D1                            ; D1 = the destination word
         MOVE.W    #$8000,D0                     ; only the mark: D0 is empty, see SIXTEEN
         MOVE.W    D0,D2                         ; D2 = the current destination dot, from the left
         MOVE.W    D4,D3
         LSR.W     #1,D3                         ; start at half a dot
-StretchAny.NXTSRC2:
+STRCH.NXTSRC2:
         ADD.W     D0,D0                         ; the next dot of the source
-        BCC.S     StretchAny.WHITE2             ; white
-        BNE.S     StretchAny.black              ; black
+        BCC.S     STRCH.WHITE2                  ; white
+        BNE.S     STRCH.BLACK2                  ; black
         MOVE.W    (A0)+,D0
         ADDX.W    D0,D0                         ; the first dot of the new word
-        BCC.S     StretchAny.WHITE2
-        BRA.S     StretchAny.black
-StretchAny.BLACKOK:
+        BCC.S     STRCH.WHITE2
+        BRA.S     STRCH.BLACK2
+STRCH.BLACKOK:
         ADD.W     D4,D3                         ; one more destination dot for this source dot?
-        BCS.S     StretchAny.NXTSRC2            ; this source dot is complete
-StretchAny.black:
-        OR.W      D2,D1
+        BCS.S     STRCH.NXTSRC2                 ; this source dot is complete
+STRCH.BLACK2:
+        OR.W      D2,D1                         ; a black pixel
         ROR.W     #1,D2
-        BCC.S     StretchAny.BLACKOK            ; the word is not full
+        BCC.S     STRCH.BLACKOK                 ; the word is not full
         MOVE.W    D1,(A1)+
         CLR.W     D1
         CMPA.L    A2,A1
-        BCS.S     StretchAny.BLACKOK
+        BCS.S     STRCH.BLACKOK
         RTS
-StretchAny.WHITEOK:
+STRCH.WHITEOK:
         ADD.W     D4,D3                         ; one more destination dot for this source dot?
-        BCS.S     StretchAny.NXTSRC2            ; this source dot is complete
-StretchAny.WHITE2:
+        BCS.S     STRCH.NXTSRC2                 ; this source dot is complete
+STRCH.WHITE2:
         ROR.W     #1,D2
-        BCC.S     StretchAny.WHITEOK            ; the word is not full
+        BCC.S     STRCH.WHITEOK                 ; the word is not full
         MOVE.W    D1,(A1)+
         CLR.W     D1
         CMPA.L    A2,A1
-        BCS.S     StretchAny.WHITEOK            ; if not, continue into the RTS of StretchDone
+        BCS.S     STRCH.WHITEOK                 ; if not, continue into the RTS of DONE_SetupStretch
 
 ;---------------------------------------------------------------------------------------------------
-; StretchDone
+; DONE_SetupStretch
 ;
 ; An RTS. SetupStretch gives this address as the loop if a width is 0 or negative. The stretched row
-; then stays white. It is also the exit of EIGHTS and StretchAny.
+; then stays white. It is also the exit of EIGHTS and STRCH.
 ;
 ; In:    none
 ; Out:   none
 ; Uses:  none
-; Name:  ours (DONE of Apple)
+; Name:  Apple, Stretch.a:1159 of 1984 (DONE)
 ; Apple: QuickDraw 1984: Stretch.a:1159 (there the local label DONE)
 ;
 ;---------------------------------------------------------------------------------------------------
-StretchDone:
+DONE_SetupStretch:
         RTS

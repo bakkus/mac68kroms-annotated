@@ -47,7 +47,7 @@ DrawPoly:
         MOVEA.L   (A5),A0                       ; QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort
         TST.W     pnVis(A0)
-        BMI.S     DrawPoly.exit                 ; the pen is hidden
+        BMI.S     DrawPoly.DONE                 ; the pen is hidden
         ; Record the polygon as a region. OpenRgn subtracts 1 from pnVis. Thus no line shows on the
         ; screen, if pnVis was 0. If it was more, the pen also draws the lines.
         JSR       OpenRgn(PC)
@@ -69,7 +69,7 @@ DrawPoly:
         JSR       DrawRgn(PC)
         MOVEA.L   A4,A0
         _DisposHandle
-DrawPoly.exit:
+DrawPoly.DONE:
         MOVEM.L   (SP)+,A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

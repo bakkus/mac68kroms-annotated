@@ -40,7 +40,7 @@ GETPMDATA:
         MOVE.W    pmRowBytes(A2),D5
         ANDI.W    #$1FFF,D5                     ; D5 = rowBytes, without the flag bits
         CMP.W     D6,D5
-        BLT.S     GETPMDATA.small
+        BLT.S     GETPMDATA.NOPACK
         ; Make SP a multiple of 4, for a fast buffer. SP is always even, thus only bit 1 is of
         ; interest.
         MOVE.L    SP,D1
@@ -52,9 +52,9 @@ GETPMDATA.even:
         SUBA.W    D5,SP
         MOVE.L    SP,-pmdBuffer(A6)
         MOVE.L    A3,-pmdDstPtr(A6)             ; UnpackBits moves it from row to row
-        BRA.S     GETPMDATA.next
-GETPMDATA.row:
-        CMPI.W    #$FA,D5
+        BRA.S     GETPMDATA.START1
+GETPMDATA.MORE1:
+        CMPI.W    #$FA,D5                       ; is the count a word?
         BGT.S     GETPMDATA.word
         JSR       GetUByte(PC)                  ; the count of the packed row, a byte
         BRA.S     GETPMDATA.read
@@ -69,10 +69,10 @@ GETPMDATA.read:
         PEA       -pmdDstPtr(A6)
         MOVE.W    D5,-(SP)                      ; the bytes of the full row
         JSR       ([$1140.W,ZA0,ZA0.W])         ; _UnpackBits
-GETPMDATA.next:
-        DBF       D7,GETPMDATA.row
+GETPMDATA.START1:
+        DBF       D7,GETPMDATA.MORE1            ; the next row
         BRA.S     GETPMDATA.done
-GETPMDATA.small:
+GETPMDATA.NOPACK:
         MULU.W    D7,D5                         ; all rows in one read. The count is only the low word of the size
         MOVE.L    A3,-(SP)
         MOVE.W    D5,-(SP)

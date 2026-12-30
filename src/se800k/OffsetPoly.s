@@ -28,8 +28,8 @@ OffsetPoly:
         SUBQ.W    #polyBBox,D2                  ; without the size word
         LSR.W     #2,D2                         ; number of points, with the 2 points of the bounds
         SUBQ.W    #1,D2                         ; for DBF
-OffsetPoly.nextPoint:
+OffsetPoly.NEXTPT:
         ADD.W     D0,(A1)+                      ; v
         ADD.W     D1,(A1)+                      ; h
-        DBF       D2,OffsetPoly.nextPoint
+        DBF       D2,OffsetPoly.NEXTPT
         JMP       (A0)

@@ -26,9 +26,9 @@ ScrollRect:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
         MOVEA.L   (A4),A3                       ; A3 = thePort
         TST.W     pnVis(A3)
-        BLT.W     ScrollRect.noScroll           ; the pen is hidden: no drawing
+        BLT.W     ScrollRect.ABORT              ; the pen is hidden: no drawing
         TST.L     srDhDv(A6)                    ; dh and dv together
-        BEQ.W     ScrollRect.noScroll           ; no distance
+        BEQ.W     ScrollRect.ABORT              ; no distance
         CLR.L     -(SP)
         JSR       NewRgn(PC)
         MOVE.L    (SP)+,D7                      ; D7 = srcRgn: the area that can change
@@ -100,12 +100,12 @@ ScrollRect:
         _DisposHandle                           ; release the 2 regions
         MOVEA.L   D6,A0
         _DisposHandle
-        BRA.S     ScrollRect.exit
+        BRA.S     ScrollRect.DONE
         ; Nothing moves, thus there is nothing to draw again.
-ScrollRect.noScroll:
+ScrollRect.ABORT:
         MOVE.L    srUpdateRgn(A6),-(SP)
         JSR       SetEmptyRgn(PC)
-ScrollRect.exit:
+ScrollRect.DONE:
         MOVEM.L   (SP)+,D6-D7/A3-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

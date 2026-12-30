@@ -20,8 +20,8 @@ FillWithOnes:
         SUB.L     A0,D0
         LSR.L     #2,D0                         ; the number of longs
         MOVEQ     #-1,D1
-FillWithOnes.fill:
+FillWithOnes.FillLoop:
         MOVE.L    D1,(A0)+
         SUBQ.L    #1,D0
-        BNE.S     FillWithOnes.fill
+        BNE.S     FillWithOnes.FillLoop
         RTS

@@ -25,15 +25,15 @@ CheckPic:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
         MOVEA.L   (A4),A3                       ; A3 = thePort
         TST.L     picSave(A3)
-        BEQ.W     CheckPic.exit                 ; no open picture: EQ
+        BEQ.W     CheckPic.DONE                 ; no open picture: EQ
         CMPI.W    #-1,pnVis(A3)
-        BLT.W     CheckPic.exit                 ; less than -1: LT
+        BLT.W     CheckPic.DONE                 ; less than -1: LT
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4                       ; A4 = the last state in the picture
         ; The foreground color, opcode $0E.
         MOVE.L    fgColor(A3),D7
         CMP.L     picFgColor(A4),D7
-        BEQ.S     CheckPic.bkColor
+        BEQ.S     CheckPic.FGCOLOK
         MOVEQ     #$E,D0
         JSR       DPutPicByte(PC)
         MOVE.L    D7,-(SP)
@@ -42,10 +42,10 @@ CheckPic:
         MOVEA.L   (A4),A4
         MOVE.L    D7,picFgColor(A4)
         ; The background color, opcode $0F.
-CheckPic.bkColor:
+CheckPic.FGCOLOK:
         MOVE.L    bkColor(A3),D7
         CMP.L     picBkColor(A4),D7
-        BEQ.S     CheckPic.origin
+        BEQ.S     CheckPic.BKCOLOK
         MOVEQ     #$F,D0
         JSR       DPutPicByte(PC)
         MOVE.L    D7,-(SP)
@@ -55,10 +55,10 @@ CheckPic.bkColor:
         MOVE.L    D7,picBkColor(A4)
         ; The origin, opcode $0C. The picture gets the change: horizontal in the high word, vertical
         ; in the low word.
-CheckPic.origin:
+CheckPic.BKCOLOK:
         MOVE.L    portRect(A3),D0
         CMP.L     picOrigin(A4),D0
-        BEQ.S     CheckPic.clip
+        BEQ.S     CheckPic.ORIGNOK
         MOVE.W    portRect+left(A3),D7
         SUB.W     picOrigin+h(A4),D7
         ADD.W     D7,picOrigin+h(A4)            ; the horizontal change
@@ -73,7 +73,7 @@ CheckPic.origin:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         ; The clip region, opcode $01.
-CheckPic.clip:
+CheckPic.ORIGNOK:
         CLR.B     -(SP)                         ; room for the result
         MOVE.L    clipRgn(A3),-(SP)
         MOVE.L    picClipRgn(A4),-(SP)
@@ -91,6 +91,6 @@ CheckPic.clip:
 CheckPic.CLIPOK:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals again
         MOVEQ     #1,D0                         ; flags = GT
-CheckPic.exit:
+CheckPic.DONE:
         MOVEM.L   (SP)+,D7                      ; a MOVEM of one register, because MOVEM keeps the flags
         RTS

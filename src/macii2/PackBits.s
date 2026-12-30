@@ -36,10 +36,10 @@ PackBits:
         MOVEA.L   (A1),A1                       ; A1 = destination
         MOVE.W    $10(SP),D3                    ; srcBytes
         SUBQ.W    #1,D3                         ; D3 = bytes that remain, minus 1
-        BLT.S     PackBits.exit                 ; no bytes
-PackBits.nextPart:
+        BLT.S     PackBits.DONE                 ; no bytes
+PackBits.GoStart:
         MOVE.B    (A0)+,D0                      ; D0 = the current byte
-        BRA.S     PackBits.newCount
+        BRA.S     PackBits.START
         ; A run of equal bytes ended, but not the source. Write its count and start a new group.
 PackBits.FILLOP:
         MOVE.B    -1(A0),D0                     ; the byte after the run
@@ -47,13 +47,13 @@ PackBits.FILLOP:
         ADD.W     D2,D3                         ; these bytes are done
         ADDQ.W    #1,D2                         ; 1 - the number of equal bytes
         MOVE.B    D2,(A2)
-PackBits.newCount:
+PackBits.START:
         MOVEQ     #$7F,D1                       ; D1 = bytes to the end of the part, minus 1
         CMP.W     D4,D3
-        BGE.S     PackBits.START                ; a full part
+        BGE.S     PackBits.haveCount            ; a full part
         MOVE.W    D3,D1
         ; Start of a group. D2 = low word of its source address + 1, A2 = the place of its count.
-PackBits.START:
+PackBits.haveCount:
         MOVE.W    A0,D2
         MOVEA.L   A1,A2
         CLR.B     (A1)+                         ; keep space for the count
@@ -68,7 +68,7 @@ PackBits.NXTCOPY:
         CMP.B     (A0),D0
         BNE.S     PackBits.DOCOPY
         CMP.B     1(A0),D0
-        BEQ.S     PackBits.runFound             ; 3 equal bytes: end this group
+        BEQ.S     PackBits.COPYOP               ; 3 equal bytes: end this group
 PackBits.DOCOPY:
         MOVE.B    D0,(A1)+
         DBF       D1,PackBits.NXTCOPY
@@ -78,10 +78,10 @@ PackBits.ENDCOPY:
         NEG.W     D2                            ; number of bytes - 1
         MOVE.B    D2,(A2)
         SUB.W     D4,D3                         ; the next part
-        BPL.S     PackBits.nextPart             ; there is one
-        BRA.S     PackBits.exit
+        BPL.S     PackBits.GoStart              ; there is one
+        BRA.S     PackBits.DONE
         ; A run starts here. The current byte is its first byte.
-PackBits.runFound:
+PackBits.COPYOP:
         TST.W     D1
         BEQ.S     PackBits.DOCOPY               ; the last byte of the part: the other 2 are not part of it
         SUB.W     A0,D2
@@ -103,18 +103,18 @@ PackBits.DOFILL:
 PackBits.NXTFILL:
         CMP.B     (A0)+,D0
         DBNE      D1,PackBits.NXTFILL           ; until a byte is different, or the part ends
-        BEQ.S     PackBits.partEnd              ; end of the part
+        BEQ.S     PackBits.ENDFILL              ; end of the part
         SUBQ.W    #1,D1                         ; DBNE does not count the byte that is different
         BGE.S     PackBits.FILLOP               ; more bytes in the part
-PackBits.partEnd:
+PackBits.ENDFILL:
         SUBQ.W    #1,A0                         ; back to the first byte after the run
         SUB.W     A0,D2                         ; 1 - the number of equal bytes
         MOVE.B    D2,(A2)
         SUB.W     D4,D3                         ; the next part
-        BPL.S     PackBits.nextPart             ; there is one
+        BPL.S     PackBits.GoStart              ; there is one
         ; Give the new pointers. For a negative srcBytes, the source pointer also moves, by srcBytes
         ; as a number without a sign.
-PackBits.exit:
+PackBits.DONE:
         MOVEQ     #0,D0
         MOVE.W    $10(SP),D0
         MOVEA.L   $16(SP),A0
@@ -122,7 +122,7 @@ PackBits.exit:
         MOVEA.L   $12(SP),A2                    ; dstPtr
         MOVE.L    A1,(A2)
         MOVEM.L   (SP)+,D3-D4/A2
-PackUnpackExit:
+SHARE_PackBits:
         MOVEA.L   (SP)+,A0
         ADDA.W    #$A,SP                        ; remove the arguments
         JMP       (A0)
@@ -179,4 +179,4 @@ UnpackBits.exit:
         MOVE.L    D0,(A0)
         MOVEA.L   6(SP),A0                      ; dstPtr
         MOVE.L    A1,(A0)
-        BRA.S     PackUnpackExit
+        BRA.S     SHARE_PackBits

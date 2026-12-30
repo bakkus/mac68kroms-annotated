@@ -29,9 +29,9 @@
 ;---------------------------------------------------------------------------------------------------
 BumpOval:
         CMP.W     (A3)+,D0                      ; OVALTOP
-        BLT.S     BumpOval.done                 ; above the oval
+        BLT.S     BumpOval.GOHOME               ; above the oval
         CMP.W     (A3)+,D0                      ; OVALBOT
-        BGE.S     BumpOval.done                 ; below the oval
+        BGE.S     BumpOval.GOHOME               ; below the oval
         MOVE.W    (A3),D0                       ; OVALY
         ADDQ.W    #2,(A3)+                      ; one row is 2 units of 1/2 pixel
         ; D1 = RSQYSQ, D2:D3 = SQUARE, D4:D5 = ODDNUM, D6:D7 = ODDBUMP, A0 = left edge, A1 = right
@@ -40,7 +40,7 @@ BumpOval:
         BRA.S     BumpOval.WHILE1
         ; Move the edges out until the square is not less than RSQYSQ. In the top part of the oval,
         ; RSQYSQ increases.
-BumpOval.out:
+BumpOval.MORE1:
         ADDA.L    A2,A1
         SUBA.L    A2,A0
         ADD.L     D5,D3                         ; the next square, all 64 bits
@@ -49,12 +49,12 @@ BumpOval.out:
         ADDX.L    D6,D4
 BumpOval.WHILE1:
         CMP.L     D1,D2                         ; compare only the integers
-        BLT.S     BumpOval.out
+        BLT.S     BumpOval.MORE1
         BRA.S     BumpOval.while2
         ; Move the edges in until the square is not more than RSQYSQ. In the bottom part of the
         ; oval, RSQYSQ decreases. In the top part, this takes back the last step if it was too
         ; large.
-BumpOval.in:
+BumpOval.MORE2:
         SUBA.L    A2,A1
         ADDA.L    A2,A0
         SUB.L     D7,D5                         ; the odd number before this one
@@ -63,7 +63,7 @@ BumpOval.in:
         SUBX.L    D4,D2
 BumpOval.while2:
         CMP.L     D1,D2
-        BGT.S     BumpOval.in
+        BGT.S     BumpOval.MORE2
         ; For the next row, y increases by 2. Thus y * y increases by 4 * (y + 1), and RSQYSQ
         ; decreases by that number.
         ADDQ.W    #1,D0
@@ -71,5 +71,5 @@ BumpOval.while2:
         ASL.L     #2,D0
         SUB.L     D0,D1                         ; RSQYSQ for the next row
         MOVEM.L   D1-A2,(A3)
-BumpOval.done:
+BumpOval.GOHOME:
         RTS

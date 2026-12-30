@@ -56,10 +56,10 @@ POSTEVENT:
         MOVE.W    SysEvtMask,D2
         MOVE.W    A0,D1
         BTST      D1,D2                         ; one bit of the mask for each event number
-        BNE.S     Events.post                   ; the mask permits the event
+        BNE.S     Events.GetFreeOne             ; the mask permits the event
         MOVEQ     #evtNotEnb,D0
         RTS
-Events.post:
+Events.GetFreeOne:
         MOVE.W    SR,-(SP)
         MOVE.L    D0,-(SP)
         MOVE.W    A0,-(SP)
@@ -70,10 +70,10 @@ Events.post:
         SUBA.W    D0,A0                         ; the loop starts with an addition
         MOVE.W    EvtBufCnt,D2                  ; the number of buffers minus 1
         ORI.W     #$700,SR                      ; no interrupts: an interrupt handler can also post an event
-Events.findFree:
+Events.GetEbufLoop:
         ADDA.W    D0,A0
         CMP.W     (A0),D1
-        DBEQ      D2,Events.findFree
+        DBEQ      D2,Events.GetEbufLoop
         LEA       EventQueue,A1                 ; LEA does not change the condition codes
         BEQ.S     Events.GotEvtElement          ; the buffer is free
         ; No free buffer. Remove the first event. If the queue has more than one, its last element
@@ -132,43 +132,43 @@ OSEventAvail:
         MOVE.W    SR,-(SP)
         ORI.W     #$700,SR                      ; no interrupts: PostEvent in an interrupt can remove the first element
         MOVE.L    qHead(A1),D1
-        BEQ.S     OSEventAvail.autoKey          ; the queue is empty
-OSEventAvail.element:
+        BEQ.S     OSEventAvail.TstAutoEvent     ; the queue is empty
+OSEventAvail.EventALoop:
         MOVEA.L   D1,A1
         MOVE.W    evtQWhat(A1),D1
         BTST      D1,D0                         ; does the caller want this event?
-        BNE.S     OSEventAvail.found            ; yes
+        BNE.S     OSEventAvail.GotEventAvail    ; yes
         MOVE.L    (A1),D1
-        BNE.S     OSEventAvail.element
-OSEventAvail.autoKey:
+        BNE.S     OSEventAvail.EventALoop
+OSEventAvail.TstAutoEvent:
         AND.W     SysEvtMask,D0                 ; an event that SysEvtMask does not permit is not possible
         BTST      #autoKeyEvt,D0                ; does the caller want an autoKey event?
-        BEQ.S     OSEventAvail.noEvent          ; no, or SysEvtMask does not permit it
-        MOVE.W    HiKeyLast,D0                  ; the message of the last key, in 2 variables. KbdPostIt writes it, and a subsequent key code clears it
+        BEQ.S     OSEventAvail.NoEventAvail     ; no, or SysEvtMask does not permit it
+        MOVE.W    HiKeyLast,D0                  ; the message of the last key, in 2 variables. PostIt writes it, and a subsequent key code clears it
         SWAP      D0
         MOVE.W    KeyLast,D0
         TST.L     D0
-        BEQ.S     OSEventAvail.noEvent          ; no key is down, or a later key code cleared it
+        BEQ.S     OSEventAvail.NoEventAvail     ; no key is down, or a later key code cleared it
         MOVE.L    Ticks,D1
         MOVE.L    D1,D2
         SUB.L     KeyTime,D1                    ; the time since the key went down
         ; A fault: the 2 compares below use signed words. If a key stays down for 32768 ticks (9.1
         ; minutes) or more, the autoKey events stop.
         CMP.W     KeyThresh,D1
-        BLT.S     OSEventAvail.noEvent          ; too short for the first autoKey event, or 32,768 to 65,535 ticks (9.1 to 18.2 minutes): a negative word
+        BLT.S     OSEventAvail.NoEventAvail     ; too short for the first autoKey event, or 32,768 to 65,535 ticks (9.1 to 18.2 minutes): a negative word
         SUB.L     KeyRepTime,D2                 ; the time since the last autoKey event
         CMP.W     KeyRepThresh,D2
-        BLT.S     OSEventAvail.noEvent          ; too short for the next one, or a negative word: 32,768 to 65,535 ticks
+        BLT.S     OSEventAvail.NoEventAvail     ; too short for the next one, or a negative word: 32,768 to 65,535 ticks
         MOVE.L    Ticks,KeyRepTime
         MOVE.L    A0,-(SP)
         MOVEA.W   #autoKeyEvt,A0
         BSR.W     Events                        ; PostEvent
         MOVEA.L   A0,A1                         ; A1 = the new queue element
         MOVEA.L   (SP)+,A0
-OSEventAvail.found:
         ; A fault: the interrupts are on again before the copy, and before GetOSEvent removes the
         ; event. If all buffers are in use, PostEvent can put a new event into the first element.
         ; The caller can then get parts of the new event, and GetOSEvent removes it from the queue.
+OSEventAvail.GotEventAvail:
         MOVE.W    (SP)+,SR
         MOVEQ     #evtBlkSize/4,D0
         MOVEM.L   A0-A1,-(SP)
@@ -179,7 +179,7 @@ OSEventAvail.copy:
         BNE.S     OSEventAvail.copy
         MOVEM.L   (SP)+,A0-A1
         RTS                                     ; D0 = 0 from the loop
-OSEventAvail.noEvent:
+OSEventAvail.NoEventAvail:
         BSR.W     FillRecord
         MOVE.W    (SP)+,SR
         CLR.W     (A0)                          ; the event number of a null event is 0
@@ -201,12 +201,12 @@ OSEventAvail.noEvent:
 ;---------------------------------------------------------------------------------------------------
 GetOSEvent:
         BSR.W     OSEventAvail
-        BNE.S     GetOSEvent.done               ; a null event is not in the queue
+        BNE.S     GetOSEvent.EventDone          ; a null event is not in the queue
         MOVEA.L   A1,A0
         LEA       EventQueue,A1
         BSR.S     DeleteEvt
         MOVEQ     #0,D0
-GetOSEvent.done:
+GetOSEvent.EventDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -248,22 +248,22 @@ FlushEvents:
         LEA       EventQueue,A1
         ORI.W     #$700,SR                      ; no interrupts: the queue must not change
         MOVE.L    qHead(A1),D3
-        BEQ.S     FlushEvents.empty
-FlushEvents.element:
+        BEQ.S     FlushEvents.AllFlushed
+FlushEvents.FEventLoop:
         MOVEA.L   D3,A0
         MOVE.L    (A0),D3                       ; get the next element first, because this one can go away
         MOVE.W    evtQWhat(A0),D2
         BTST      D2,D1
-        BNE.S     FlushEvents.exit              ; stop. D2 = the number of this event
+        BNE.S     FlushEvents.FlushStop         ; stop. D2 = the number of this event
         BTST      D2,D4
-        BEQ.S     FlushEvents.next              ; the caller does not want to remove it
+        BEQ.S     FlushEvents.NoFlush           ; the caller does not want to remove it
         BSR.S     DeleteEvt
-FlushEvents.next:
+FlushEvents.NoFlush:
         TST.L     D3
-        BNE.S     FlushEvents.element
-FlushEvents.empty:
+        BNE.S     FlushEvents.FEventLoop
+FlushEvents.AllFlushed:
         MOVEQ     #0,D2                         ; no event stopped the routine
-FlushEvents.exit:
+FlushEvents.FlushStop:
         MOVEM.L   (SP)+,D3-D4
         MOVE.W    D2,D0
         EXT.L     D0

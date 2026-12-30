@@ -64,10 +64,10 @@ InitGraf.CLRLP:
         ; Copy the arrow and the 5 patterns from the ROM.
         ADDA.W    #$E,A4
         MOVEQ     #$1A,D0                       ; 27 long words
-        LEA       InitGraf.globals(PC),A0
-InitGraf.copy:
+        LEA       InitGraf.CURDATA(PC),A0
+InitGraf.CRSRLP:
         MOVE.L    (A0)+,(A4)+
-        DBF       D0,InitGraf.copy
+        DBF       D0,InitGraf.CRSRLP
         ; The first call after OPENSLOTS sets the depth and the colors of each screen, if the
         ; resource 'scrn' agrees with the cards.
         JSR       CHECKDEVICES(PC)
@@ -77,7 +77,7 @@ InitGraf.copy:
         ; Make QDColors, the 8 colors of the old QuickDraw. InitCrsrVars puts 0 there at the start.
         MOVE.L    QDColors,D0
         MOVEA.L   D0,A0                         ; MOVEA keeps the condition codes of the MOVE before it
-        BGT.S     InitGraf.haveColors           ; an address: the table is there
+        BGT.S     InitGraf.GotColors            ; an address: the table is there
         SUBQ.W    #4,SP                         ; space for the result
         MOVE.W    #defQDColors,-(SP)            ; the resource 'clut' 127
         JSR       ([$1660.W,ZA0,ZA0.W])         ; _GetCTable
@@ -88,22 +88,22 @@ InitGraf.copy:
         MOVEA.L   (A1),A1                       ; A1 = the color table
         ADDQ.W    #ctTable,A1                   ; skip its header
         MOVEQ     #$F,D0                        ; 16 long words
-InitGraf.color:
+InitGraf.NxtLong:
         MOVE.L    (A1)+,(A0)+
-        DBF       D0,InitGraf.color
+        DBF       D0,InitGraf.NxtLong
         JSR       ([$1690.W,ZA0,ZA0.W])         ; _DisposCTable, with the result of _GetCTable as its argument
         ; Make PortList, the list of all open ports. It starts with a word, the number of ports. The
         ; start of the machine puts -1 there.
-InitGraf.haveColors:
+InitGraf.GotColors:
         MOVEQ     #-1,D0
         MOVEA.L   PortList,A0
         CMP.L     A0,D0
-        BNE.S     InitGraf.haveList             ; there is a list
+        BNE.S     InitGraf.PListOK              ; there is a list
         MOVEQ     #2,D0                         ; only the count, which is 0
         JSR       RNEWHANDLE(PC)
         MOVE.L    A0,PortList
         ; Copy the start of the pixel map of the main screen to screenBits, as a bitmap.
-InitGraf.haveList:
+InitGraf.PListOK:
         JSR       GETDEVPIX(PC)
         MOVEA.L   A0,A4                         ; A4 = the pixel map
         MOVEA.L   GrafGlobals(A5),A1
@@ -132,7 +132,7 @@ InitGraf.haveList:
         UNLK      A6
         RTD       #4
         ; arrow: data
-InitGraf.globals:
+InitGraf.CURDATA:
         DC.W      $0000                         ; ................
         DC.W      $4000                         ; .X..............
         DC.W      $6000                         ; .XX.............

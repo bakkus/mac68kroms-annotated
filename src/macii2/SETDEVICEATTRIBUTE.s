@@ -27,11 +27,11 @@ SETDEVICEATTRIBUTE:
         MOVEA.L   (A0),A0
         MOVE.W    gdFlags(A0),D2
         TST.B     D0
-        BNE.S     SETDEVICEATTRIBUTE.set
+        BNE.S     SETDEVICEATTRIBUTE.SetIt
         BCLR      D1,D2
-        BRA.S     SETDEVICEATTRIBUTE.store
-SETDEVICEATTRIBUTE.set:
+        BRA.S     SETDEVICEATTRIBUTE.SDAShare
+SETDEVICEATTRIBUTE.SetIt:
         BSET      D1,D2
-SETDEVICEATTRIBUTE.store:
+SETDEVICEATTRIBUTE.SDAShare:
         MOVE.W    D2,gdFlags(A0)
         JMP       (A1)

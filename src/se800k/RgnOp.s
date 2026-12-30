@@ -50,18 +50,18 @@ RgnOp:
         ; Select the routine for the operation.
         LEA       SectScan(PC),A0
         MOVE.W    ropOp(A6),D0
-        BEQ.S     RgnOp.haveProc                ; 0: intersection
+        BEQ.S     RgnOp.CASEOK                  ; 0: intersection
         LEA       DiffScan(PC),A0
         SUBQ.W    #2,D0
-        BEQ.S     RgnOp.haveProc                ; 2: A minus B
+        BEQ.S     RgnOp.CASEOK                  ; 2: A minus B
         LEA       UnionScan(PC),A0
         SUBQ.W    #2,D0
-        BEQ.S     RgnOp.haveProc                ; 4: union
+        BEQ.S     RgnOp.CASEOK                  ; 4: union
         LEA       XorScan(PC),A0
         SUBQ.W    #2,D0
-        BEQ.S     RgnOp.haveProc                ; 6: exclusive OR
+        BEQ.S     RgnOp.CASEOK                  ; 6: exclusive OR
         LEA       InsetScan(PC),A0              ; 8: inset
-RgnOp.haveProc:
+RgnOp.CASEOK:
         MOVE.L    A0,-ropScanProc(A6)
         ; Make 5 row buffers on the stack. They get all the space between the heap and the stack,
         ; but 1024 bytes stay free. No code here makes sure that a row fits into its buffer.
@@ -122,16 +122,16 @@ RgnOp.ALLOC:
         MOVE.W    (A3)+,-ropNextA(A6)           ; first v of A
         MOVE.W    (A4)+,-ropNextB(A6)           ; first v of B
         CMPI.W    #8,ropOp(A6)
-        BNE.S     RgnOpNextV                    ; not the inset
+        BNE.S     NXTVERT_RgnOp                 ; not the inset
         MOVE.W    D0,-ropNextB(A6)              ; the inset does not use B: B is at its end
-RgnOpNextV:
+NXTVERT_RgnOp:
         ; The main loop. Go to the next v where A or B changes.
         MOVE.W    -ropNextA(A6),D0
         CMP.W     -ropNextB(A6),D0
-        BEQ.S     RgnOpBoth                     ; A and B change at this v
-        BGT.S     RgnOpStepB                    ; only B changes
+        BEQ.S     BOTH_RgnOp                    ; A and B change at this v
+        BGT.S     UPDATEB                       ; only B changes
         BSR.S     UPDATEA                       ; only A changes
-        BRA.S     RgnOpCalc
+        BRA.S     CALC_RgnOp
 
 ;---------------------------------------------------------------------------------------------------
 ; UPDATEA                                                                                   $016C38
@@ -161,13 +161,12 @@ UPDATEA:
         MOVE.W    (A3)+,-ropNextA(A6)
         EXG       D4,D7                         ; the new row is in D4
         RTS
-RgnOpBoth:
+BOTH_RgnOp:
         ; RgnOp continues here. A and B change at the same v, or A and B are at their end.
         CMPI.W    #$7FFF,D0
-        BEQ.W     RgnOpDone                     ; the two regions are at their end: ready
+        BEQ.W     DONE_RgnOp                    ; the two regions are at their end: ready
         BSR.S     UPDATEA
-RgnOpStepB:
-        ; In QuickDraw 1984 this is UPDATEB (RgnOp.a:174).
+UPDATEB:
         ; Get the next row of B, as UPDATEA does it for A.
         MOVE.W    -ropNextB(A6),-ropVert(A6)
         MOVEA.L   A4,A0
@@ -177,7 +176,7 @@ RgnOpStepB:
         MOVEA.L   A0,A4                         ; after the end mark
         MOVE.W    (A4)+,-ropNextB(A6)
         EXG       D7,D5                         ; the new row is in D5
-RgnOpCalc:
+CALC_RgnOp:
         ; Calculate the row of the result from the rows of A and B. RTS jumps to the routine of the
         ; operation, and this routine returns to the PEA address.
         MOVEA.L   D4,A0                         ; row of A
@@ -201,16 +200,16 @@ UPDATEA.changes:
         MOVEA.L   -ropBufLimit(A6),A2
         MOVE.L    -ropVert(A6),D0
         BRA.S     UPDATEA.OUTTEST
-UPDATEA.nextPair:
+UPDATEA.OUTLOOP:
         MOVE.W    (A0)+,D0                      ; left h
         MOVE.L    D0,(A1)+
         MOVE.W    (A0)+,D0                      ; right h
         MOVE.L    D0,(A1)+
 UPDATEA.OUTTEST:
         CMPA.L    A2,A1                         ; is there space in the buffer?
-        BCS.S     UPDATEA.spaceOk               ; there is space for 2 more points
+        BCS.S     UPDATEA.SIZEOK                ; there is space for 2 more points
         TST.B     ropCanGrow(A6)
-        BEQ.W     RgnOpFull                     ; not permitted: stop with the points that are there
+        BEQ.W     ABORT_RgnOp                   ; not permitted: stop with the points that are there
         ; The buffer is full. Make it 256 bytes larger. SetHSize can move memory, thus change the 4
         ; addresses into offsets first, and back after the call.
         MOVE.L    A0,D1                         ; keep the address in the row buffer, which is on the stack
@@ -236,11 +235,11 @@ UPDATEA.OUTTEST:
         ADDA.L    (A0),A2
         MOVE.L    A2,-ropBufLimit(A6)
         MOVEA.L   D1,A0
-UPDATEA.spaceOk:
+UPDATEA.SIZEOK:
         CMPI.W    #$7FFF,(A0)                   ; end mark of the row
-        BNE.S     UPDATEA.nextPair
+        BNE.S     UPDATEA.OUTLOOP
         MOVE.L    A1,-ropBufPtr(A6)
-        BRA.W     RgnOpNextV
+        BRA.W     NXTVERT_RgnOp
 
 ;---------------------------------------------------------------------------------------------------
 ; Expand                                                                                    $016D0E
@@ -264,7 +263,7 @@ Expand:
         MOVEA.L   (A0),A1
         MOVEA.L   (A1),A1                       ; data of the region
         CMPI.W    #rgnData,(A1)                 ; rgnSize
-        BNE.S     Expand.hasData                ; not a rectangle: it has data
+        BNE.S     Expand.NOTRECT                ; not a rectangle: it has data
         MOVE.L    A2,(A0)                       ; the new handle
         ; The copy has no size and no bounds. Its pointer is 6 bytes below the handle, so that
         ; rgnData (10) gives the first word after the handle.
@@ -280,13 +279,13 @@ Expand:
         MOVE.W    D0,(A2)+                      ; end mark of the row
         MOVE.W    D0,(A2)+                      ; end mark of the region
         MOVEA.L   A0,A1
-Expand.hasData:
+Expand.NOTRECT:
         LEA       rgnData(A1),A0
         RTS
-RgnOpFull:
+ABORT_RgnOp:
         ; The end of RgnOp. It comes here if the buffer is full and cannot become larger.
         MOVE.L    A1,-ropBufPtr(A6)
-RgnOpDone:
+DONE_RgnOp:
         ; RgnOp comes here at the end of the two regions.
         MOVE.L    -ropBufPtr(A6),D0
         MOVEA.L   ropBuffer(A6),A0

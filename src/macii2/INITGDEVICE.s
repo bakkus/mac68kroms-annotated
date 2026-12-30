@@ -47,10 +47,10 @@ INITGDEVICE:
         MOVE.W    igdRefNum(A6),gdRefNum(A2)
         MOVE.L    igdMode(A6),D0
         CMP.L     gdMode(A2),D0
-        BEQ.W     INITGDEVICE.bounds            ; the device has this mode
+        BEQ.W     INITGDEVICE.ModeOK            ; the device has this mode
         MOVE.L    D0,gdMode(A2)
         NOT.L     D0                            ; -1 becomes 0
-        BEQ.W     INITGDEVICE.bounds            ; no driver
+        BEQ.W     INITGDEVICE.ModeOK            ; no driver
         CLR.W     gdCCDepth(A2)                 ; the cursor data is not good for the new depth
         ; Fill in the pixel map from the declaration ROM.
         MOVE.W    igdRefNum(A6),-(SP)
@@ -75,6 +75,7 @@ INITGDEVICE:
         _Control  +$200
         ; Tell the card to show colors, or only their brightness. The driver has the opposite value
         ; of the flag: 1 = gray.
+INITGDEVICE.GrayOrColor:
         MOVE.W    gdFlags(A2),D0
         NOT.W     D0
         ANDI.W    #1,D0                         ; only gdDevType
@@ -82,7 +83,7 @@ INITGDEVICE:
         MOVE.W    #cscSetGray,csCode(A0)
         _Control  +$200
         CMPI.W    #clutType,gdType(A2)
-        BNE.S     INITGDEVICE.noTable           ; the card has no color table that the driver can change
+        BNE.S     INITGDEVICE.NoTbl             ; the card has no color table that the driver can change
         ; Give the color table of the pixel map to the card.
         MOVEA.L   pmTable(A3),A0
         _HLock
@@ -98,9 +99,9 @@ INITGDEVICE:
         _Control  +$200
         MOVEA.L   pmTable(A3),A0
         _HUnlock
-INITGDEVICE.noTable:
+INITGDEVICE.NoTbl:
         CMPI.W    #directType,gdType(A2)
-        BEQ.S     INITGDEVICE.bounds            ; a pixel is a color, not a number of an entry: no inverse table
+        BEQ.S     INITGDEVICE.ModeOK            ; a pixel is a color, not a number of an entry: no inverse table
         MOVE.L    pmTable(A3),-(SP)
         MOVE.L    gdITable(A2),-(SP)
         MOVEQ     #4,D0                         ; the table looks at the 4 high bits of red, green and blue
@@ -110,14 +111,14 @@ INITGDEVICE.noTable:
         ; The device and its pixel map must have the same rectangle, in global coordinates. If the
         ; user selected a place for the screen, the rectangle of the device is right. If not, that
         ; of the card is right.
-INITGDEVICE.bounds:
+INITGDEVICE.ModeOK:
         LEA       bounds(A3),A0                 ; from the pixel map
         LEA       gdRect(A2),A1                 ; to the device
         MOVE.W    gdFlags(A2),D0
         BTST      #ramInit,D0
-        BEQ.S     INITGDEVICE.copyRect
+        BEQ.S     INITGDEVICE.BndsOK
         EXG       A0,A1                         ; the other direction
-INITGDEVICE.copyRect:
+INITGDEVICE.BndsOK:
         MOVE.L    (A0)+,(A1)+                   ; top and left
         MOVE.L    (A0)+,(A1)+                   ; bottom and right
         MOVE.L    igdOldDevice(A6),TheGDevice

@@ -15,7 +15,7 @@
 ; Apple: OS/StartMgr/StartInit.a:2406-2451
 ;---------------------------------------------------------------------------------------------------
 SetUpSysAppZone:
-        LEA       SetUpSysAppZone.zoneParams(PC),A0
+        LEA       SetUpSysAppZone.SysHeap(PC),A0
         _InitZone                               ; also sets TheZone
         MOVE.L    TheZone,SysZone
         MOVE.L    SysZone,RAMBase
@@ -36,7 +36,7 @@ SetUpSysAppZone.haveStack:
         RTS
         ; The parameters for InitZone: the start of the heap, its end before it expands, the number
         ; of master pointers in a block, and the routine to call when the heap is full (none).
-SetUpSysAppZone.zoneParams:
+SetUpSysAppZone.SysHeap:
         DC.L      HeapStart                     ; Values.inc has the start for each ROM
         DC.L      HeapStart+SysZoneSize         ; the end
         DC.W      64                            ; master pointers in a block

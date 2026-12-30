@@ -36,26 +36,26 @@ SystemError.number:
         BSET      #dbgRunning,MacJmp            ; an error in the handler must not change the saved state
         MOVE.W    D0,DSErrCode
         BSR.W     DebugProlog
-        BPL.S     SystemError.noDebugger        ; no debugger that can handle errors
-        BNE.S     SystemError.call              ; always goes: N = 1, thus the result is not zero
+        BPL.S     SystemError.Call2DS           ; no debugger that can handle errors
+        BNE.S     SystemError.CallDB            ; always goes: N = 1, thus the result is not zero
         ; The programmer's button gives error 19, and an interrupt without a handler gives error 13.
         ; Then call the debugger in MacJmp, if there is one, with error 0. Then it can start.
-SystemError.noDebugger:
+SystemError.Call2DS:
         CMPI.W    #dsIrqErr,D0
         BEQ.S     SystemError.interrupt         ; an interrupt
         CMPI.W    #$13,D0                       ; the programmer's button
-        BNE.S     SystemError.alert
+        BNE.S     SystemError.CallDS
 SystemError.interrupt:
         MOVEQ     #0,D0
-        BRA.S     SystemError.call
-SystemError.alert:
-        LEA       DSErrorHandler(PC),A1
-SystemError.call:
+        BRA.S     SystemError.CallDB
+SystemError.CallDS:
+        LEA       DSErrorHandler(PC),A1         ; the usual error handler
+SystemError.CallDB:
         MOVE.L    A1,D1
-        BEQ.S     SystemError.alert             ; address 0: no debugger
+        BEQ.S     SystemError.CallDS            ; address 0: no debugger
         JSR       (A1)
         TST.W     D0
-        BNE.S     SystemError.alert             ; the handler did not repair the error: show the alert
+        BNE.S     SystemError.CallDS            ; the handler did not repair the error: show the alert
         BCLR      #dbgRunning,MacJmp
         ; The restored SP points to the format word. Thus SR, PC and this word are a full frame for
         ; the RTE. But if bit 7 of MacJmp is 1 at a _SysError, SP is that of the MOVEM of

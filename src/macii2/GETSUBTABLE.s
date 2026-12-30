@@ -34,7 +34,7 @@ GETSUBTABLE:
         LINK.W    A6,#-gstSaveTab
         MOVEM.L   D3/A2,-(SP)
         TST.L     gstTarget(A6)
-        BEQ.S     GETSUBTABLE.search            ; NIL: the device is good as it is
+        BEQ.S     GETSUBTABLE.UseOldTable       ; NIL: the device is good as it is
         _NewEmptyHandle
         MOVE.L    A0,-gstInv(A6)
         MOVE.L    gstTarget(A6),-(SP)
@@ -42,7 +42,7 @@ GETSUBTABLE:
         MOVE.W    gstRes(A6),-(SP)
         JSR       ([$16E4.W,ZA0,ZA0.W])         ; _MakeITable
         TST.W     QDErr
-        BNE.S     GETSUBTABLE.dispose           ; an error
+        BNE.S     GETSUBTABLE.BailOut           ; an error
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A1
         MOVE.L    gdITable(A1),-gstSaveInv(A6)
         MOVE.L    -gstInv(A6),gdITable(A1)
@@ -53,7 +53,7 @@ GETSUBTABLE:
         MOVE.L    ctSeed(A1),D0
         MOVEA.L   ([-gstInv.W,A6,ZA0.W]),A1
         MOVE.L    D0,ITabSeed(A1)               ; so that ITABMATCH does not make it again
-GETSUBTABLE.search:
+GETSUBTABLE.UseOldTable:
         MOVEA.L   gstColors(A6),A0
         _HLock
         MOVEA.L   (A0),A2
@@ -73,7 +73,7 @@ GETSUBTABLE.nextColor:
         MOVE.L    -gstSaveInv(A6),gdITable(A1)
         MOVEA.L   ([gdPMap.W,A1,ZA0.W]),A1
         MOVE.L    -gstSaveTab(A6),pmTable(A1)
-GETSUBTABLE.dispose:
+GETSUBTABLE.BailOut:
         MOVEA.L   -gstInv(A6),A0
         _DisposHandle
 GETSUBTABLE.exit:

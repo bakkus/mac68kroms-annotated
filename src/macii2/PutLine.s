@@ -38,7 +38,7 @@ PutLine:
         MOVE.W    plPt1+h(SP),D2
         MOVE.W    plPt2+h(SP),D4
         CMP.W     D2,D4
-        BEQ.W     PutLine.exit                  ; vertical: no points
+        BEQ.W     PutLine.GOHOME                ; vertical: no points
         ; Each step of the staircase has 2 points, 8 bytes. The number of steps is not more than the
         ; smaller distance + 1.
         MOVE.W    D2,D0
@@ -52,9 +52,9 @@ PutLine.DHPOS:
         NEG.W     D1
 PutLine.DVPOS:
         CMP.W     D1,D0                         ; D1 = the height
-        BLE.S     PutLine.smaller
+        BLE.S     PutLine.DHLESS
         MOVE.W    D1,D0
-PutLine.smaller:
+PutLine.DHLESS:
         ADDQ.W    #1,D0
         LSL.W     #3,D0                         ; D0 = number of bytes for the line
         MOVEA.L   plBuf(SP),A3
@@ -62,14 +62,14 @@ PutLine.smaller:
         ADD.W     (A4),D0                       ; D0 = the new number of bytes in use
         MOVEA.L   plBufMax(SP),A0
         CMP.W     (A0),D0                       ; is the block large enough?
-        BLE.S     PutLine.sizeGood
+        BLE.S     PutLine.NOGROW
         ADDI.W    #$200,D0                      ; no: add 512 bytes more than necessary
         MOVE.W    D0,(A0)
         MOVE.L    A3,-(SP)
         MOVE.W    D0,-(SP)
         JSR       SetHSize(PC)
         MOVE.W    plPt1+h(SP),D2                ; load D2 again after the call
-PutLine.sizeGood:
+PutLine.NOGROW:
         MOVEA.L   (A3),A3
         ADDA.W    (A4),A3                       ; A3 = the first free byte
         MOVE.W    plPt1+v(SP),D1
@@ -81,7 +81,7 @@ PutLine.sizeGood:
         MOVE.W    D2,(A3)+
         MOVE.W    D3,(A3)+
         MOVE.W    D4,(A3)+
-        BRA.S     PutLine.saveIndex
+        BRA.S     PutLine.DONE
 PutLine.slanted:
         BGT.S     PutLine.NOSWAP                ; pt1 is at the top
         EXG       D1,D3
@@ -110,16 +110,16 @@ PutLine.NOSWAP:
         ; pen of height 0. No source tells why an outline has this edge.
         MOVE.L    #$10000,D0                    ; 1.0
         TST.L     D7
-        BMI.S     PutLine.toLeft                ; the line goes to the left
+        BMI.S     PutLine.NEGSLOPE              ; the line goes to the left
         CMP.L     D0,D7
-        BGE.S     PutLine.adjusted
+        BGE.S     PutLine.SLOPEOK
         ADD.L     D7,D1
-        BRA.S     PutLine.adjusted
-PutLine.toLeft:
+        BRA.S     PutLine.SLOPEOK
+PutLine.NEGSLOPE:
         CMPI.L    #-$10000,D7                   ; -1.0
-        BGE.S     PutLine.adjusted
+        BGE.S     PutLine.SLOPEOK
         ADD.L     D0,D1
-PutLine.adjusted:
+PutLine.SLOPEOK:
         MOVE.W    D2,D5                         ; D5 = the coordinate at the last point
         ; For each row: if the integer part changed, add the 2 ends of a horizontal step.
 PutLine.LOOP:
@@ -140,16 +140,16 @@ PutLine.NOCHNG:
         ; The last step goes to the accurate end of the line. Thus lines that touch at an end make a
         ; closed outline.
         CMP.W     D4,D5
-        BEQ.S     PutLine.saveIndex
+        BEQ.S     PutLine.DONE
         MOVE.W    D6,(A3)+
         MOVE.W    D5,(A3)+
         MOVE.W    D6,(A3)+
         MOVE.W    D4,(A3)+
-PutLine.saveIndex:
-        MOVEA.L   plBuf(SP),A0
+PutLine.DONE:
+        MOVEA.L   plBuf(SP),A0                  ; calculate the new size
         SUBA.L    (A0),A3
         MOVE.W    A3,(A4)                       ; the new number of bytes in use
-PutLine.exit:
+PutLine.GOHOME:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         MOVEA.L   (SP)+,A0
         ADDA.W    #20,SP                        ; remove the arguments

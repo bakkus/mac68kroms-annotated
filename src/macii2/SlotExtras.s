@@ -284,7 +284,7 @@ SlotTo24Bit.minor:
         LSL.W     #8,D1
         SWAP      D1                            ; $Fs000000
         ADD.L     (A0),D1
-        JMP       FindDevBaseSet.L
+        JMP       RtnBase.L
         ; Free space again, with the same 19 groups.
         DC.B      'ABEMTTAJDAHMBKMGLJSPCRCRWHRDCBBMWRLSHF'
         DC.B      'GWNCSLEHBDAFFJLJTCSABEMTTAJDAHMBKMGLJSPCRCRWHRDCBBMWRLSHF'

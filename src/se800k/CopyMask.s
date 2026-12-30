@@ -56,7 +56,7 @@ CopyMask.notPort:
         MOVE.W    #4,-(SP)                      ; number of rectangles
         PEA       -cmMinRect(A6)
         JSR       RSect(PC)
-        BEQ.W     CopyMask.exit                 ; nothing to draw
+        BEQ.W     CopyMask.GOHOME               ; nothing to draw
         JSR       HideCursor(PC)                ; always, also if the destination is not the screen
         ; The region buffers start at a word limit of the destination. Then a long of the buffer
         ; goes with a long of the destination, without a shift.
@@ -218,7 +218,7 @@ CopyMask.nextLong:
         CMP.W     -cmMinRect+bottom(A6),D5      ; bottom
         BNE.S     CopyMask.nextRow
         JSR       ShowCursor(PC)
-CopyMask.exit:
+CopyMask.GOHOME:
         MOVEA.L   -cmSaveStk(A6),SP             ; removes the region buffers too
         MOVEM.L   (SP)+,D0-D7/A1-A4
         UNLK      A6

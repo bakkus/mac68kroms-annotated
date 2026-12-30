@@ -22,20 +22,20 @@ PenPat:
         MOVEA.L   4(SP),A1
         MOVEA.L   (A5),A0                       ; the current port
         MOVEA.L   (A0),A0
-PenPatSet:
+SETPPAT:
         TST.W     portVersion(A0)               ; negative in a color port
-        BMI.S     PenPat.color
+        BMI.S     PenPat.NEWPPAT
         LEA       pnPat(A0),A0
         MOVE.L    (A1)+,(A0)+
         MOVE.L    (A1)+,(A0)+
-PenPat.exit:
+PenPat.DONE:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
-PenPat.color:
+PenPat.NEWPPAT:
         MOVE.L    A1,-(SP)                      ; the pattern
         PEA       pnPixPat(A0)                  ; the field with the handle
         JSR       ([$1A44.W,ZA0,ZA0.W])         ; trap $AB11: OLDPATTONEW
-        BRA.S     PenPat.exit
+        BRA.S     PenPat.DONE
 
 ;---------------------------------------------------------------------------------------------------
 ; PenNormal                                                                                 $019E20
@@ -60,4 +60,4 @@ PenNormal:
         MOVE.L    #$10001,pnSize(A0)            ; 1 by 1
         MOVE.W    #patCopy,pnMode(A0)
         MOVE.L    (SP),-(SP)                    ; the return address one more time, because PenPat removes an argument
-        BRA.S     PenPatSet                     ; the end of PenPat sets the pattern
+        BRA.S     SETPPAT                       ; the end of PenPat sets the pattern

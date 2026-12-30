@@ -165,7 +165,7 @@ InitDskTbl:
         ; These 3 are for $0B40-$0B48.
         DC.W      jtDiskSel-InitDskTbl          ; jDiskSel: select a drive
         DC.W      jtSendCmd-InitDskTbl          ; jSendCmd: send a command to a DCD
-        DC.W      jtResetDCD-InitDskTbl         ; jDCDReset: reset a DCD
+        DC.W      jtDCDReset-InitDskTbl         ; jDCDReset: reset a DCD
 InitParams:
         ; The initial values for SonyVars, from readErrInit to ejectWait. Byte 2 of each
         ; pair is the counter. The unit of most times is 100 microseconds.
@@ -342,7 +342,7 @@ ChkNewIntf:
 ;        D5.W  the number for the drive queue
 ;        A1.L  SonyVars
 ; Uses:  D0-D3, D5, A0-A2
-; Name:  ours
+; Name:  ours, @4 in Sony.a:404, which does not use driveXlat
 ;---------------------------------------------------------------------------------------------------
 AddSonyDrive:
         LEA       driveXlat(A1),A1
@@ -485,25 +485,25 @@ ctlTrkCache:
         ADDA.W    #csParam,A0
         MOVE.B    (A0)+,D1                      ; D1 = on or off
         MOVE.B    (A0)+,D0
-        BEQ.S     jtControl.enable              ; do not install or remove
-        BPL.S     jtControl.install             ; install
+        BEQ.S     jtControl.ctlTCEnb            ; do not install or remove
+        BPL.S     jtControl.ctlTCInst           ; install
         BSR.W     TCdispose
-        BRA.S     jtControl.enable
-jtControl.install:
+        BRA.S     jtControl.ctlTCEnb
+jtControl.ctlTCInst:
         TST.L     tcBuffer(A1)
-        BNE.S     jtControl.enable              ; there is one
+        BNE.S     jtControl.ctlTCEnb            ; there is one
         ; Only for a machine with sufficient memory. The word at MemTop is the high word of the
         ; address. Thus the limit is $30000: a 128K machine gets no cache.
         CMPI.W    #2,MemTop
-        BLE.S     jtControl.enable              ; not sufficient memory
+        BLE.S     jtControl.ctlTCEnb            ; not sufficient memory
         MOVE.L    #tcEntry*maxGCRSectors,D0
         _NewPtrSysClear
-        BNE.S     jtControl.enable              ; no memory: no cache and no error
+        BNE.S     jtControl.ctlTCEnb            ; no memory: no cache and no error
         MOVE.L    A0,tcBuffer(A1)
         CLR.W     tcDrive(A1)                   ; the cache is empty
         ; A fault: the data of the cache stays while it is off, and a write then does not remove its
         ; sectors. If the cache is on again, the next read of them gets the old data.
-jtControl.enable:
+jtControl.ctlTCEnb:
         TST.L     tcBuffer(A1)
         SNE       tcInstalled(A1)
         BEQ.S     jtControl.good                ; no buffer: always off
@@ -559,7 +559,7 @@ ctlSonyEjc:
         MOVE.W    ejectTime(A1),D0              ; a 400K drive: keep LSTRB on for 750 ms
         BSR.W     WakeUp
         TST.B     ph3L(A0)
-        BRA.S     TCdispose.ejected
+        BRA.S     TCdispose.CtlEjtOK
         ; A pulse is sufficient for the 800K drive. But it must stay selected until the disk is out.
         ; Examine this each 100 ms, 16 times at most.
 TCdispose.newDrive:
@@ -573,7 +573,7 @@ TCdispose.waitOut:
         DBMI      D3,TCdispose.waitOut          ; wait while the signal is 0 (disk in place). 1: the disk is out
         MOVEQ     #$A,D0                        ; wait 1 ms more
         BSR.W     WakeUp
-TCdispose.ejected:
+TCdispose.CtlEjtOK:
         MOVE.B    ejectWait(A1),diskInPlace(A1,D1.W) ; -4: the VBL task counts this to 0, then looks for a disk again
         MOVEQ     #0,D0
         BRA.W     DiskDone
@@ -726,7 +726,7 @@ jtDiskPrime.hasDisk:
 ; In:    A1.L  SonyVars
 ;        D1.W  offset of the variables of the drive
 ; Uses:  D0-D7, A0-A6, and what the driver and the completion routine change
-; Name:  ours
+; Name:  ours, @10 in SonyRWT.a:215
 ; Apple: Drivers/Sony/SonyRWT.a:217-530
 ;---------------------------------------------------------------------------------------------------
 PrepNewDisk:
@@ -824,11 +824,11 @@ PrepNewDisk.nextTrack:
         MOVE.L    D4,D6                         ; D6 = side 1, if the disk has 2 sides
         SUB.W     D3,D2                         ; D2 = the first block of the last side
         CMP.L     D2,D0
-        BGE.S     PrepNewDisk.side              ; the block is on that side
+        BGE.S     PrepNewDisk.gtResume          ; the block is on that side
         SUB.W     D3,D2                         ; the other side
         MOVEQ     #0,D6                         ; side 0
-PrepNewDisk.side:
-        TST.B     D6
+PrepNewDisk.gtResume:
+        TST.B     D6                            ; which side?
         BEQ.S     PrepNewDisk.place
         BSET      #$B,D5                        ; bit 11 of the track number is the side
         TST.B     sides(A1,D1.W)
@@ -1034,8 +1034,8 @@ jtReSeek:
         MOVE.B    badSpdInit(A1),badSpdCnt(A1)
 jtReSeek.ReSeek1:
         MOVE.W    sideTrack(A1),D6
-        BSR.W     SonySeek                      ; move the head and set the speed
-        BMI.S     jtReSeek.toRecal              ; error
+        BSR.W     Seek_Sony                     ; move the head and set the speed
+        BMI.S     jtReSeek.toDoRecal            ; error
         MOVE.B    readErrInit(A1),readErrCnt(A1)
         TST.B     newIntf(A1,D1.W)
         BMI.S     OnTrack                       ; an 800K drive controls its speed
@@ -1058,7 +1058,7 @@ jtReSeek.test:
         LEA       jtReSeek.measured(PC),A3      ; GetFreq1 returns through A3
         BRA.W     GetFreq1                      ; D4 = the speed
 jtReSeek.measured:
-        BMI.S     jtReSeek.toRecal              ; no speed pulses
+        BMI.S     jtReSeek.toDoRecal            ; no speed pulses
         MOVE.W    -(A2),D0                      ; D0 = the change of the code
         LEA       SpdLimits(PC),A0              ; 2 words for each class: the largest and the smallest speed
         LSR.W     #1,D6
@@ -1075,7 +1075,7 @@ jtReSeek.adjust:
         SUBQ.B    #1,badSpdCnt(A1)
         BPL.S     jtReSeek.ReSeek1              ; seek again. The head is on the track, thus this only sets the new speed
         MOVEQ     #spdAdjErr,D0
-jtReSeek.toRecal:
+jtReSeek.toDoRecal:
         BRA.W     DoRecal
 OnTrack:
         ; The head is on the track. Read the address of the next sector that comes. RdAddrSetup
@@ -1414,9 +1414,9 @@ GetDrv2:
         MOVEA.L   SonyVars,A1
         MOVE.W    drive(A1),D1
         CMPI.W    #lastDrvNum,D1
-        BLE.S     GetDrv2.double
+        BLE.S     GetDrv2.GetDrv3
         MOVE.W    #lastDrvNum,D1
-GetDrv2.double:
+GetDrv2.GetDrv3:
         ADD.W     D1,D1
         RTS
 
@@ -1550,7 +1550,7 @@ Pulse:
 ; Out:   D0.B, N flag  N = 0: there is a DCD. N = 1: there is none
 ;        A0-A2, D1  see GetDrive
 ; Uses:  D0, D1, A0-A2
-; Name:  ours
+; Name:  Apple, SonyUtil.a:28. Only a change note there has the name, not the code
 ;---------------------------------------------------------------------------------------------------
 CkDCDExist:
         MOVEQ     #drvExstAdr,D0
@@ -1707,7 +1707,7 @@ SetASpeed.patLow:
         DC.B      $00                           ; makes the length even
 
 ;---------------------------------------------------------------------------------------------------
-; SonySeek                                                                                  $0350DE
+; Seek_Sony                                                                                 $0350DE
 ;
 ; Moves the head of the current drive to a track, and sets the speed for it. It continues in jtSeek
 ; through a RAM vector.
@@ -1715,10 +1715,10 @@ SetASpeed.patLow:
 ; In:    D6.W  the track. The routine clears bit 11, the side
 ; Out:   see jtSeek. D6 is the track without the side
 ; Uses:  D0-D2, D5-D7, A0-A2, A4-A6
-; Name:  ours. Apple calls it Seek (SonyUtil.a:328), as the routine of the file system
+; Name:  Apple, SonyUtil.a:328 (Seek)
 ; Apple: Drivers/Sony/SonyUtil.a:328-331. That version does not call SetSpeed here.
 ;---------------------------------------------------------------------------------------------------
-SonySeek:
+Seek_Sony:
         BCLR      #$B,D6                        ; the side has no function here
         BSR.W     SetSpeed
         MOVE.L    jSeek,-(SP)
@@ -1753,7 +1753,7 @@ jtSeek:
         BPL.S     jtSeek.known                  ; it is known
         BSR.W     Recal
         MOVE.W    D0,D7                         ; 0 or an error code
-        BRA.S     jtSeek.end
+        BRA.S     jtSeek.SeekEnd
 jtSeek.known:
         CMP.W     D6,D7
         BEQ.S     jtSeek.SeekEnd1               ; the head is there: wait only for the speed
@@ -1762,7 +1762,7 @@ jtSeek.nextStep:
         MOVEQ     #1,D1
         MOVE.W    D7,D2
         SUB.W     D6,D2
-        BEQ.S     jtSeek.end                    ; the head is there
+        BEQ.S     jtSeek.SeekEnd                ; the head is there
         BMI.S     jtSeek.step
         MOVEQ     #dirHAdr,D0                   ; out, to a lower track
         MOVEQ     #-1,D1
@@ -1774,14 +1774,14 @@ jtSeek.step:
         BSR.W     AdrAndSense
         BMI.S     jtSeek.doStep                 ; 1: the drive is ready for a step
         MOVEQ     #cantStepErr,D7
-        BRA.S     jtSeek.end
+        BRA.S     jtSeek.SeekEnd
 jtSeek.doStep:
         BSR.W     Pulse                         ; one step
         BSR.S     Wait100
         BRA.S     jtSeek.nextStep
         ; The head moved. Wait until it is stable: 30 ms for a 400K drive, or until an 800K drive
         ; shows /READY.
-jtSeek.end:
+jtSeek.SeekEnd:
         BSR.W     GetDrv1
         MOVE.W    D7,track(A1,D1.W)             ; or the error code
         MOVE.W    headSettle(A1),D0
@@ -2060,34 +2060,34 @@ jtRecal:
         BSR.W     GetDrive
         BSR.W     InvalTrkCache
         BSR.S     SetIWMMode
-        BNE.S     jtRecal.exit                  ; it does not operate
+        BNE.S     jtRecal.RecalExit             ; it does not operate
         MOVEQ     #$50,D7                       ; 80 tracks
-jtRecal.nextStep:
+jtRecal.SlowLoop:
         MOVE.W    seekTime(A1),D0               ; 12 ms for a 400K drive
         TST.B     newIntf(A1,D1.W)
-        BPL.S     jtRecal.waitStep
+        BPL.S     jtRecal.recalSlow
         LSR.W     #1,D0                         ; 6 ms for an 800K drive
-jtRecal.waitStep:
+jtRecal.recalSlow:
         BSR.W     WakeUp
         MOVEQ     #tk0Adr,D0
         BSR.W     AdrAndSense
-        BPL.S     jtRecal.atZero                ; 0: the head is at track 0
+        BPL.S     jtRecal.ReCalled              ; 0: the head is at track 0
         MOVEQ     #dirHAdr,D0                   ; direction: out
         BSR.W     AdrAndStrb
         MOVEQ     #stepLAdr,D0
         BSR.W     AdrAndSense
-        BPL.S     jtRecal.noStep                ; 0: the drive does not step
+        BPL.S     jtRecal.RecalFail             ; 0: the drive does not step
         MOVEQ     #tk0BadErr,D0
         SUBQ.W    #1,D7
-        BEQ.S     jtRecal.exit                  ; 80 tests and no track 0
+        BEQ.S     jtRecal.RecalExit             ; 80 tests and no track 0
         BSR.W     Pulse                         ; one step
-        BRA.S     jtRecal.nextStep
-jtRecal.atZero:
+        BRA.S     jtRecal.SlowLoop
+jtRecal.ReCalled:
         MOVEQ     #0,D0
-        BRA.S     jtRecal.exit
-jtRecal.noStep:
+        BRA.S     jtRecal.RecalExit
+jtRecal.RecalFail:
         MOVEQ     #cantStepErr,D0
-jtRecal.exit:
+jtRecal.RecalExit:
         MOVE.W    D0,track(A1,D1.W)             ; 0, or a negative code: the position is not known
         JMP       (A5)
 
@@ -2559,7 +2559,7 @@ jtFigTrkSpd:
         BSR.S     StrtTimer
         BSR.S     GetNxtEdge                    ; the start of a pulse
         BEQ.S     Wait15Pulses                  ; found: measure 15 more
-FigTrkExit:
+gFSExit:
         TST.B     q6L(A0)                       ; the IWM reads data again
         BSR.W     EmptyPD                       ; gives the collected serial data to its owner
         ; The Time Manager also uses timer 2. This starts the timer with a very small value. Then
@@ -2597,7 +2597,7 @@ Wait15Pulses:
         MOVEQ     #$E,D2                        ; 15 pulses
 StrtTimer.pulse:
         BSR.S     GetNxtEdge
-        BNE.S     FigTrkExit                    ; too slow
+        BNE.S     gFSExit                       ; too slow
         DBF       D2,StrtTimer.pulse
         MOVE.B    vT2CH(A2),D2
         MOVE.B    vT2C(A2),D1
@@ -2610,13 +2610,13 @@ StrtTimer.pulse:
         ; microseconds. They occur only if the disk turns at less than half of its correct speed.
 StrtTimer.read:
         BTST      D3,(A3)                       ; did the timer come to its end after the read of vT2C? That read clears the flag
-        BNE.S     FigTrkExit                    ; yes, and D0 is 0 here: the caller gets the time 0 and no error
+        BNE.S     gFSExit                       ; yes, and D0 is 0 here: the caller gets the time 0 and no error
         LSL.W     #8,D2                         ; D2 = value of the timer
         OR.B      D1,D2
         NOT.W     D2                            ; 65535 - value = the time
         MOVEQ     #0,D0
         MOVE.W    D2,D0
-        BRA.S     FigTrkExit
+        BRA.S     gFSExit
 
 ;---------------------------------------------------------------------------------------------------
 ; GetNxtEdge                                                                                $03550A
@@ -2639,7 +2639,7 @@ StrtTimer.read:
 GetNxtEdge:
         MOVE.L    (SP)+,DskRtnAdr               ; the stack must be free for the serial data
         ; Wait until the signal is low.
-GetNxtEdge.low:
+GetNxtEdge.WaitForLow:
         TST.B     (A5)                          ; serial data?
         BMI.S     GetNxtEdge.test
         MOVE.B    (A6),-(SP)                    ; yes: keep it
@@ -2647,15 +2647,15 @@ GetNxtEdge.test:
         TST.B     (A1)
         BMI.S     GetNxtEdge.timer
         TST.B     (A1)                          ; low: read it again
-        BPL.S     GetNxtEdge.high
+        BPL.S     GetNxtEdge.WaitForHigh
 GetNxtEdge.timer:
         BTST      D3,(A3)                       ; did the timer come to its end?
-        BEQ.S     GetNxtEdge.low
+        BEQ.S     GetNxtEdge.WaitForLow
 GetNxtEdge.noPulse:
         MOVEQ     #noDriveErr,D0
         BRA.S     DskRtn
         ; Wait until the signal is high.
-GetNxtEdge.high:
+GetNxtEdge.WaitForHigh:
         TST.B     (A5)                          ; serial data?
         BMI.S     GetNxtEdge.timer2
         MOVE.B    (A6),-(SP)
@@ -2663,9 +2663,9 @@ GetNxtEdge.timer2:
         BTST      D3,(A3)
         BNE.S     GetNxtEdge.noPulse            ; the timer came to its end
         TST.B     (A1)
-        BPL.S     GetNxtEdge.high               ; low
+        BPL.S     GetNxtEdge.WaitForHigh        ; low
         TST.B     (A1)
-        BPL.S     GetNxtEdge.high               ; that was only noise
+        BPL.S     GetNxtEdge.WaitForHigh        ; that was only noise
         MOVEQ     #0,D0
         NOP
 
@@ -2705,11 +2705,11 @@ DiskVBLTask:
         MOVEA.L   SonyVars,A1
         MOVE.W    dskVBLTime(A1),vblCount(A0)   ; 30 ticks until the next time
         TST.B     active(A1)
-        BNE.S     DiskVBLTask.exit              ; the driver does a request: go away
+        BNE.S     DiskVBLTask.DiskVBLExit       ; the driver does a request: go away
         TST.W     timeOut(A1)
         BEQ.S     DiskVBLTask.check             ; no motor waits for its stop
         SUBQ.W    #1,timeOut(A1)
-        BNE.S     DiskVBLTask.exit              ; no test for new disks while the motor has power
+        BNE.S     DiskVBLTask.DiskVBLExit       ; no test for new disks while the motor has power
         MOVEQ     #mtrOffAdr,D0
         BSR.W     AdrAndStrb
 DiskVBLTask.check:
@@ -2725,7 +2725,7 @@ DiskVBLTask.drive:
         BLE.S     DiskVBLTask.drive
 DiskVBLTask.off:
         TST.B     mtrOff(A0)                    ; A0 = IWM
-DiskVBLTask.exit:
+DiskVBLTask.DiskVBLExit:
         MOVE.W    (SP)+,SR
         RTS
 
@@ -2747,31 +2747,31 @@ Check4Disk:
         MOVE.W    D3,drive(A1)
         BSR.W     GetDrive                      ; A0 = IWM, A1 = SonyVars, A2 = VIA, D1 = offset of the drive
         TST.B     installed(A1,D1.W)
-        BMI.S     Check4Disk.exit               ; $FF: no such drive
+        BMI.S     Check4Disk.CkExit             ; $FF: no such drive
         TST.B     diskInPlace(A1,D1.W)
-        BGT.S     Check4Disk.eject              ; a disk: look for the eject signal
-        BEQ.S     Check4Disk.look               ; no disk: look for a new one
+        BGT.S     Check4Disk.CkEject            ; a disk: look for the eject signal
+        BEQ.S     Check4Disk.CkDIP              ; no disk: look for a new one
         ; A negative value: the drive ejected its disk a short time before. The driver counts
         ; up to 0 before it looks for a disk again, because that disk can be in the drive until
         ; then.
         ADDQ.B    #1,diskInPlace(A1,D1.W)
-        BMI.S     Check4Disk.noTrack            ; wait more
-        BRA.S     Check4Disk.look
+        BMI.S     Check4Disk.CkInval            ; wait more
+        BRA.S     Check4Disk.CkDIP
         ; There is a disk. Look for the eject signal.
-Check4Disk.eject:
+Check4Disk.CkEject:
         CMPI.W    #4,drive(A1)
-        BGE.S     Check4Disk.exit               ; an HD20 has no such signal
+        BGE.S     Check4Disk.CkExit             ; an HD20 has no such signal
         BSR.W     DiskSel1
         BSR.S     CkEjSw
-        BPL.S     Check4Disk.exit               ; no signal
+        BPL.S     Check4Disk.CkExit             ; no signal
         MOVEQ     #0,D0
         SUBQ.L    #1,D0                         ; high word -1: eject
         MOVE.W    drive(A1),D0
         MOVEA.W   #diskInsertEvt,A0
         _PostEvent
-        BRA.S     Check4Disk.exit
+        BRA.S     Check4Disk.CkExit
         ; There is no disk. Look for a new one.
-Check4Disk.look:
+Check4Disk.CkDIP:
         BSR.W     DiskSel1
         CMPI.W    #4,drive(A1)
         BLT.S     Check4Disk.floppy             ; a floppy disk drive
@@ -2779,23 +2779,23 @@ Check4Disk.look:
         TST.B     ph2L(A0)
         BSR.W     Sense
         BMI.S     Check4Disk.new                ; the handshake line is high: there is an HD20
-        BRA.S     Check4Disk.exit
+        BRA.S     Check4Disk.CkExit
 Check4Disk.floppy:
         MOVEQ     #dipAdr,D0
         BSR.W     AdrAndSense
-        BMI.S     Check4Disk.exit               ; no disk
+        BMI.S     Check4Disk.CkExit             ; no disk
 Check4Disk.new:
         BSR.S     CkEjSw                        ; floppy drive: removes an eject signal from before
         MOVEQ     #0,D0                         ; high word 0: new disk
         MOVE.W    drive(A1),D0
         MOVEA.W   #diskInsertEvt,A0
         _PostEvent
-        BNE.S     Check4Disk.noTrack            ; the event queue does not take it: the next call tries again
+        BNE.S     Check4Disk.CkInval            ; the event queue does not take it: the next call tries again
         ADDQ.B    #1,diskInPlace(A1,D1.W)       ; 1 = there is a disk, but the driver did not read it
-Check4Disk.noTrack:
+Check4Disk.CkInval:
         ST        0(A1,D1.W)                    ; the track of the head is not known
         MOVEA.L   IWM,A0                        ; A0 had the event number
-Check4Disk.exit:
+Check4Disk.CkExit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2830,47 +2830,47 @@ DrvTbl:
         ; lower one and drive 2 the upper one. In the last word, the low byte is the type of the
         ; drive: 3 = 800K drive, 7 = HD20. The bits of the high byte are: 8 = second drive of this
         ; type, 4 = fixed disk, 1 = external (SonyIcon.a:160-188).
-        DC.W      SonyDiskIcon-DrvTbl,SonyLowIcon-DrvTbl,$0003 ; 1: icon of the disk, icon of the drive, type
-        DC.W      SonyDiskIcon-DrvTbl,SonyHighIcon-DrvTbl,$0803 ; 2: the upper internal drive
-        DC.W      SonyDiskIcon-DrvTbl,SonyExtIcon-DrvTbl,$0103 ; 3: the external drive
-        DC.W      SonyDiskIcon-DrvTbl,SonyDiskIcon-DrvTbl,$0507 ; 4: the first HD20. Its icon comes from the HD20
-        DC.W      SonyDiskIcon-DrvTbl,SonyDiskIcon-DrvTbl,$0D07 ; 5: the second HD20
+        DC.W      DisketteIcon-DrvTbl,SonyLowIcon-DrvTbl,$0003 ; 1: icon of the disk, icon of the drive, type
+        DC.W      DisketteIcon-DrvTbl,SonyHighIcon-DrvTbl,$0803 ; 2: the upper internal drive
+        DC.W      DisketteIcon-DrvTbl,SonyExtIcon-DrvTbl,$0103 ; 3: the external drive
+        DC.W      DisketteIcon-DrvTbl,DisketteIcon-DrvTbl,$0507 ; 4: the first HD20. Its icon comes from the HD20
+        DC.W      DisketteIcon-DrvTbl,DisketteIcon-DrvTbl,$0D07 ; 5: the second HD20
 ctlLogIcon:
         ; Control call 22: gives the address of the icon for the disk in the drive, in csParam. The
         ; control dispatcher jumps here with A0 = parameter block and A1 = SonyVars (ctlLogIcon in
         ; SonyIcon.a:228).
         BSR.S     getDrvTbl
-        BNE.S     CkEjSw.done                   ; no such drive
+        BNE.S     CkEjSw.ctlRet                 ; no such drive
         MOVE.W    (A3),D0                       ; D0.L = offset of the icon
         LEA       DrvTbl(PC),A3
         ADD.L     A3,D0
-        BRA.S     CkEjSw.give
+        BRA.S     CkEjSw.CtlParam
 ctlPhysIcon:
         ; Control call 21: gives the address of the icon for the drive, in csParam (ctlPhysIcon in
         ; SonyIcon.a:244). This call and the calls 22 and 23 ignore the error for a bad drive
         ; number. They then use the drive number that was in SonyVars before.
         BSR.S     getDrvTbl
-        BNE.S     CkEjSw.done                   ; no such drive
+        BNE.S     CkEjSw.ctlRet                 ; no such drive
         MOVE.W    dvtPhysIcon(A3),D0            ; offset of the icon
         LEA       DrvTbl(PC),A3
         ADD.L     A3,D0
-        BRA.S     CkEjSw.give
+        BRA.S     CkEjSw.CtlParam
 ctlDrvInfo:
         ; Control call 23: gives the type of the drive, in csParam (ctlDrvInfo in SonyIcon.a:263).
         ; See DrvTbl for the bits.
         BSR.S     getDrvTbl
-        BNE.S     CkEjSw.done                   ; no such drive
+        BNE.S     CkEjSw.ctlRet                 ; no such drive
         MOVE.W    dvtInfo(A3),D0                ; the high word of D0 is 0
         CMPI.W    #4,drive(A1)
-        BGE.S     CkEjSw.give                   ; HD20
+        BGE.S     CkEjSw.CtlParam               ; HD20
         TST.B     newIntf(A1,D1.W)
-        BMI.S     CkEjSw.give                   ; an 800K drive, as in the table
+        BMI.S     CkEjSw.CtlParam               ; an 800K drive, as in the table
         MOVE.B    #2,D0                         ; type 2 = 400K drive
         NOP                                     ; no effect
-CkEjSw.give:
+CkEjSw.CtlParam:
         MOVE.L    D0,csParam(A0)
         MOVEQ     #noErr,D0
-CkEjSw.done:
+CkEjSw.ctlRet:
         BRA.W     DiskDone
 
 ;---------------------------------------------------------------------------------------------------
@@ -2911,7 +2911,7 @@ getDrvTbl.bad:
         RTS
         ; The icon of a 3.5-inch disk. An icon here has 32 rows of 32 bits, then a mask of the same
         ; size, then an empty string of 2 bytes.
-SonyDiskIcon:
+DisketteIcon:
         DC.L      $7FFFFFF8                     ; .############################...
         DC.L      $81000104                     ; #......#...............#.....#..
         DC.L      $81007102                     ; #......#.........###...#......#.
@@ -3329,7 +3329,7 @@ jtRdAddr.tested:
         ; - $96, and the disk byte is the index. That address is in the middle of jtRdData.
 jtRdAddr.table:
         LEA       DNibBase(PC),A3
-jtRdAddr.start:
+jtRdAddr.RdAddr1:
         MOVEA.L   A2,A0                         ; the first byte of the mark again
         MOVEQ     #3,D1
 jtRdAddr.find:
@@ -3344,13 +3344,13 @@ jtRdAddr.count:
         BRA.S     RdAddrXit
 jtRdAddr.compare:
         CMP.B     (A0)+,D5
-        BNE.S     jtRdAddr.start                ; a different byte: start again
+        BNE.S     jtRdAddr.RdAddr1              ; a different byte: start again
         SUBQ.W    #1,D1
         BNE.S     jtRdAddr.find
         ; The mark is here. Read its 5 bytes. D4 collects the checksum, the exclusive OR of all.
-jtRdAddr.track:
-        MOVE.B    (A4),D5
-        BPL.S     jtRdAddr.track
+jtRdAddr.RdAddrMk:
+        MOVE.B    (A4),D5                       ; the track byte
+        BPL.S     jtRdAddr.RdAddrMk
         MOVE.B    0(A3,D5.W),D1                 ; the low 6 bits of the track
         MOVE.B    D1,D4
         ROR.W     #6,D1                         ; go to bits 10-15, thus bits 0-5 are free for the side
@@ -3378,26 +3378,26 @@ jtRdAddr.sum:
         BPL.S     jtRdAddr.sum
         MOVE.B    0(A3,D5.W),D5
         EOR.B     D5,D4                         ; the checksum makes the total 0
-        BNE.S     jtRdAddr.badSum
+        BNE.S     jtRdAddr.BadCkSum
         ; Two more bytes must follow. If the IWM lost the bit position during the mark, they are
         ; wrong.
         MOVEQ     #1,D4
-jtRdAddr.end:
-        MOVE.B    (A4),D5
-        BPL.S     jtRdAddr.end
+jtRdAddr.RdAddrEnd:
+        MOVE.B    (A4),D5                       ; the 2 end bytes
+        BPL.S     jtRdAddr.RdAddrEnd
         TST.B     (A5)
         BMI.S     jtRdAddr.endByte
         MOVE.B    (A6),-(SP)
 jtRdAddr.endByte:
         CMP.B     (A0)+,D5
-        BNE.S     jtRdAddr.badEnd
-        DBF       D4,jtRdAddr.end
+        BNE.S     jtRdAddr.NoSlip
+        DBF       D4,jtRdAddr.RdAddrEnd
 RdAddrXit:
         BRA.W     DskRtn
-jtRdAddr.badSum:
+jtRdAddr.BadCkSum:
         MOVEQ     #badCksmErr,D0
         BRA.S     RdAddrXit
-jtRdAddr.badEnd:
+jtRdAddr.NoSlip:
         MOVEQ     #badBtSlpErr,D0
         BRA.S     RdAddrXit
 DtaMks:
@@ -3468,7 +3468,7 @@ jtRdData:
         MOVEQ     #0,D5                         ; SA
         MOVEQ     #0,D6                         ; SB
         MOVEQ     #0,D7                         ; SC
-jtRdData.start:
+jtRdData.RdData1:
         MOVEA.L   A1,A2                         ; the first byte of the mark again
         MOVEQ     #3,D1
 jtRdData.find:
@@ -3483,7 +3483,7 @@ jtRdData.count:
         BRA.S     RdAddrXit
 jtRdData.compare:
         CMP.B     (A2)+,D3
-        BNE.S     jtRdData.start
+        BNE.S     jtRdData.RdData1
         SUBQ.W    #1,D1
         BNE.S     jtRdData.find
 jtRdData.sector:
@@ -3492,13 +3492,13 @@ jtRdData.sector:
         LEA       TagData+1,A1
         MOVE.B    0(A3,D3.W),(A1)+
         ; The loop for the tags. Each pass reads 4 disk bytes and makes 3 bytes.
-jtRdData.tags:
+jtRdData.RdData2:
         TST.B     (A5)                          ; serial data?
         BMI.S     jtRdData.tagHigh
         MOVE.B    (A6),-(SP)
 jtRdData.tagHigh:
         MOVE.B    (A4),D3
-        BPL.S     jtRdData.tags
+        BPL.S     jtRdData.RdData2
         MOVE.B    0(A3,D3.W),D1                 ; 00 A7 A6 B7 B6 C7 C6
         ROL.B     #2,D1                         ; the bits of A go to the top
         MOVE.B    D1,D2
@@ -3538,20 +3538,20 @@ jtRdData.tagC:
         ; SUBQ changes the X flag. This has no effect, because the next pass sets X from bit 7 of
         ; SC.
         SUBQ.W    #3,D4
-        BPL.S     jtRdData.tags                 ; 4 passes
+        BPL.S     jtRdData.RdData2              ; 4 passes
         SWAP      D4                            ; now the counter for the 512 bytes
         TST.B     DskVerify
-        BEQ.S     jtRdData.dataHigh             ; read
-        BRA.S     jtRdData.verHigh              ; compare
+        BEQ.S     jtRdData.RdData3A             ; read
+        BRA.S     jtRdData.RdVer1               ; compare
         ; The loop for the 512 bytes of data. It is the same as above, but with the buffer of the
         ; caller.
-jtRdData.data:
+jtRdData.RdData3:
         TST.B     (A5)                          ; serial data?
-        BMI.S     jtRdData.dataHigh
+        BMI.S     jtRdData.RdData3A
         MOVE.B    (A6),-(SP)
-jtRdData.dataHigh:
+jtRdData.RdData3A:
         MOVE.B    (A4),D3
-        BPL.S     jtRdData.data
+        BPL.S     jtRdData.RdData3
         MOVE.B    0(A3,D3.W),D1
         ROL.B     #2,D1
         MOVE.B    D1,D2
@@ -3577,7 +3577,7 @@ jtRdData.dataB:
         MOVE.B    D2,(A0)+
         ADDX.B    D2,D6
         TST.W     D4                            ; 512 = 170 * 3 + 2
-        BEQ.S     jtRdData.checksum             ; the last group has no C
+        BEQ.S     jtRdData.RdCkSum              ; the last group has no C
         ROL.B     #2,D1
         AND.B     D0,D1
         TST.B     (A5)
@@ -3591,15 +3591,15 @@ jtRdData.dataC:
         MOVE.B    D1,(A0)+
         ADDX.B    D1,D7
         SUBQ.W    #3,D4
-        BRA.S     jtRdData.data
+        BRA.S     jtRdData.RdData3
         ; The same loop again, but it compares the data with the buffer.
-jtRdData.verify:
+jtRdData.RVerify:
         TST.B     (A5)                          ; serial data?
-        BMI.S     jtRdData.verHigh
+        BMI.S     jtRdData.RdVer1
         MOVE.B    (A6),-(SP)
-jtRdData.verHigh:
+jtRdData.RdVer1:
         MOVE.B    (A4),D3
-        BPL.S     jtRdData.verify
+        BPL.S     jtRdData.RVerify
         MOVE.B    0(A3,D3.W),D1
         ROL.B     #2,D1
         MOVE.B    D1,D2
@@ -3624,10 +3624,10 @@ jtRdData.verB:
         OR.B      0(A3,D3.W),D2
         EOR.B     D5,D2                         ; B
         CMP.B     (A0)+,D2
-        BNE.S     jtRdData.different
+        BNE.S     jtRdData.RdVerErr
         ADDX.B    D2,D6
         TST.W     D4
-        BEQ.S     jtRdData.checksum
+        BEQ.S     jtRdData.RdCkSum
         ROL.B     #2,D1
         AND.B     D0,D1
 DNibBase:
@@ -3641,13 +3641,13 @@ jtRdData.verC:
         EOR.B     D6,D1                         ; C
         CMP.B     (A0)+,D1
 jtRdData.toDiff:
-        BNE.S     jtRdData.different            ; a different byte
+        BNE.S     jtRdData.RdVerErr             ; a different byte
         ADDX.B    D1,D7
         SUBQ.W    #3,D4
-        BRA.S     jtRdData.verify
+        BRA.S     jtRdData.RVerify
         ; Read the 3 parts of the checksum, again as 4 disk bytes. Here the code tests for illegal
         ; bytes: their table value is $FF.
-jtRdData.checksum:
+jtRdData.RdCkSum:
         TST.B     (A5)                          ; serial data?
         BMI.S     jtRdData.sumHigh
         MOVE.B    (A6),-(SP)
@@ -3655,7 +3655,7 @@ jtRdData.sumHigh:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumHigh
         MOVE.B    0(A3,D3.W),D1
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         ROL.B     #2,D1
         MOVE.B    D1,D2
         AND.B     D0,D2
@@ -3663,10 +3663,10 @@ jtRdData.sumA:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumA
         MOVE.B    0(A3,D3.W),D3
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         OR.B      D3,D2
         CMP.B     D2,D5                         ; SA must agree
-        BNE.S     jtRdData.badSum
+        BNE.S     jtRdData.DCkSumBad
         ROL.B     #2,D1
         MOVE.B    D1,D2
         AND.B     D0,D2
@@ -3674,10 +3674,10 @@ jtRdData.sumB:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumB
         MOVE.B    0(A3,D3.W),D3
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         OR.B      D3,D2
         CMP.B     D2,D6                         ; SB must agree
-        BNE.S     jtRdData.badSum
+        BNE.S     jtRdData.DCkSumBad
         ROL.B     #2,D1
         AND.B     D0,D1
         TST.B     (A5)
@@ -3687,18 +3687,18 @@ jtRdData.sumC:
         MOVE.B    (A4),D3
         BPL.S     jtRdData.sumC
         MOVE.B    0(A3,D3.W),D3
-        BMI.S     jtRdData.badSum
+        BMI.S     jtRdData.DCkSumBad
         OR.B      D3,D1
         CMP.B     D1,D7                         ; SC must agree
-        BEQ.S     jtRdData.sumGood
-jtRdData.badSum:
+        BEQ.S     jtRdData.RdSlip
+jtRdData.DCkSumBad:
         MOVEQ     #badDCksum,D0
-        BRA.S     jtRdData.exit
-jtRdData.different:
+        BRA.S     jtRdData.RdDataXit
+jtRdData.RdVerErr:
         MOVEQ     #dataVerErr,D0
-        BRA.S     jtRdData.exit
+        BRA.S     jtRdData.RdDataXit
         ; At the end, 2 more bytes must follow.
-jtRdData.sumGood:
+jtRdData.RdSlip:
         MOVEQ     #1,D4
 jtRdData.end:
         MOVE.B    (A4),D3
@@ -3708,14 +3708,14 @@ jtRdData.end:
         MOVE.B    (A6),-(SP)
 jtRdData.endByte:
         CMP.B     (A2)+,D3
-        BNE.S     jtRdData.badEnd
+        BNE.S     jtRdData.NoDSlip
         DBF       D4,jtRdData.end
         MOVEQ     #0,D0
-jtRdData.exit:
+jtRdData.RdDataXit:
         BRA.W     DskRtn
-jtRdData.badEnd:
+jtRdData.NoDSlip:
         MOVEQ     #badDBtSlp,D0
-        BRA.S     jtRdData.exit
+        BRA.S     jtRdData.RdDataXit
         ; The table from disk bytes to 6-bit values. The first entry is for the disk byte $96. $FF =
         ; not a legal disk byte. Nibl is the opposite table.
 DNib:
@@ -3789,8 +3789,8 @@ jtWrData:
         LEA       q6H(A3),A3                    ; a write to this address gives the IWM its next byte
         MOVEQ     #0,D6                         ; SB
         MOVEQ     #0,D7                         ; SC
-jtWrData.mark:
-        MOVE.B    (A2)+,D1
+jtWrData.WrHead:
+        MOVE.B    (A2)+,D1                      ; the next sync byte or mark byte
 jtWrData.wait:
         TST.B     (A4)                          ; bit 7 = 1: the IWM can get a byte
         BPL.S     jtWrData.wait
@@ -3800,7 +3800,7 @@ jtWrData.wait:
         MOVE.B    (A6),-(SP)                    ; yes: keep it
 jtWrData.count:
         SUBQ.W    #1,D0
-        BNE.S     jtWrData.mark
+        BNE.S     jtWrData.WrHead
         MOVE.B    (A2)+,D1                      ; the last one of the 8 bytes: $AA
         LEA       Nibl(PC),A2
 jtWrData.waitAA:
@@ -3811,10 +3811,10 @@ jtWrData.waitAA:
         MOVE.B    (A1)+,D2                      ; the sector number, as if it were byte C
         BRA.S     jtWrData.WrData2              ; into the middle of the loop
         ; The tags are complete. Go on with the buffer.
-jtWrData.buffer:
+jtWrData.WrDataSw:
         MOVEA.L   A0,A1
         ; The loop. Each pass writes 4 disk bytes, for 3 bytes of data.
-jtWrData.group:
+jtWrData.WrData1:
         ADDX.B    D2,D7                         ; SC = SC + C + X
         EOR.B     D6,D2                         ; C XOR SB
         MOVE.B    D2,D3                         ; D3 = A7 A6 B7 B6, then the byte C
@@ -3862,10 +3862,11 @@ jtWrData.waitC:
         MOVE.B    0(A2,D2.W),(A3)               ; C of the group before goes out
         MOVE.B    (A1)+,D2                      ; the next C
         TST.W     D4                            ; the end of this buffer?
-        BNE.S     jtWrData.group
+        BNE.S     jtWrData.WrData1
         SWAP      D4                            ; the counter for the 512 bytes, or 0
-        BNE.S     jtWrData.buffer
+        BNE.S     jtWrData.WrDataSw
         ; The end. 524 is not a multiple of 3, thus the last group has only A and B.
+jtWrData.WrLast2:
         CLR.B     D3                            ; no byte C
         LSR.W     #6,D3
 jtWrData.lastHigh:
@@ -3916,17 +3917,17 @@ jtWrData.sumC:
         MOVE.B    0(A2,D7.W),(A3)
         ; Write the 2 end bytes and 2 bytes more, because the drive must have power for the write
         ; until the end bytes are complete.
-        LEA       jtWrData.endBytes(PC),A2
+        LEA       jtWrData.TrailMks(PC),A2
         MOVEQ     #3,D2
-jtWrData.end:
+jtWrData.WrSlip:
         MOVE.B    (A4),D1                       ; the last value of D1 tells if all bytes came in time
-        BPL.S     jtWrData.end
+        BPL.S     jtWrData.WrSlip
         MOVE.B    (A2)+,(A3)
         TST.B     (A5)                          ; serial data?
         BMI.S     jtWrData.endNext
         MOVE.B    (A6),-(SP)
 jtWrData.endNext:
-        DBF       D2,jtWrData.end
+        DBF       D2,jtWrData.WrSlip
         MOVEQ     #0,D0
         BTST      #6,D1                         ; bit 6 = 0: the IWM had no byte to write
         BNE.S     jtWrData.off
@@ -3934,7 +3935,7 @@ jtWrData.endNext:
 jtWrData.off:
         TST.B     q7L-q6H(A3)                   ; the write stops
         BRA.W     DskRtn
-jtWrData.endBytes:
+jtWrData.TrailMks:
         DC.B      $DE,$AA,$FF,$FF               ; the 2 end bytes, and 2 bytes more
 jtWrData.24:
         ; The table from 6-bit values to disk bytes. Each disk byte has bit 7 = 1 and never more
@@ -4005,7 +4006,7 @@ CtlFormat.byte:
         BSR.W     GetDrv1
         CLR.W     sideTrack(A1)                 ; track 0
         ; Format the tracks, from 0 to 79.
-CtlFormat.track:
+CtlFormat.TrackLoop:
         BSR.S     SpdSeek                       ; a seek, with a test of the speed
         BNE.S     FmtVerExit
         BSR.W     FormatTrack                   ; all sides
@@ -4014,7 +4015,7 @@ CtlFormat.track:
         BCLR      #3,sideTrack(A1)              ; back to side 0
         ADDQ.W    #1,sideTrack(A1)
         CMPI.W    #80,sideTrack(A1)
-        BLT.S     CtlFormat.track
+        BLT.S     CtlFormat.TrackLoop
         MOVEQ     #0,D0
 FmtVerExit:
         ; The end of CtlFormat and CtlVerify.
@@ -4133,7 +4134,7 @@ FormatTrack:
         SUB.W     D1,D0
         MOVE.W    D0,sectCnt(A1)
         BSR.W     FillInMarks                   ; put track, side and sectors into the marks
-FormatTrack.write:
+FormatTrack.FmtTrk1:
         BSR.W     DoFormat                      ; this prevents interrupts
         BEQ.S     FormatTrack.check             ; no error
         BSR.W     toEmptyPD
@@ -4164,13 +4165,13 @@ FormatTrack.checked:
         ; change DskErr before this read. D0 also has the value, thus the read is not necessary
         ; (SonyPatches.a:15-18).
         MOVE.W    DskErr,D0                     ; D0 = 1468 (1500 for a gap of 9 or 10) - number of bytes before the mark
-        BMI.S     FormatTrack.smaller           ; an error: try again with a smaller gap
+        BMI.S     FormatTrack.DecrSn1           ; an error: try again with a smaller gap
         MOVE.L    #mustFindCt+4,D2
         SUB.W     D0,D2                         ; the number of disk bytes before the mark of sector 0, plus 36 (plus 4 for a gap of 9 or 10)
         DIVU.W    #5,D2                         ; the IWM reads a sync group as 5 bytes
         MOVE.W    #fmt2Err,DskErr               ; the error, if the gap is too small
         SUB.W     (A0),D2                       ; the difference from the usual gap
-        BMI.S     FormatTrack.short
+        BMI.S     FormatTrack.DecrSync
         EXT.L     D2
         DIVU.W    sectCnt(A1),D2                ; divide it by the number of sectors
         BEQ.S     FormatTrack.FTExitOK          ; no change
@@ -4188,14 +4189,14 @@ FormatTrack.good:
 FormatTrack.FTExit:
         MOVE.W    DskErr,D0
         RTS
-FormatTrack.short:
+FormatTrack.DecrSync:
         ADDQ.W    #1,D2
         BEQ.S     FormatTrack.FTExitOK          ; only one sync group less: good
-FormatTrack.smaller:
-        SUBQ.W    #1,(A0)
+FormatTrack.DecrSn1:
+        SUBQ.W    #1,(A0)                       ; use one sync group less
         CMPI.W    #minSync,(A0)
         BLT.S     FormatTrack.FTExit            ; a smaller gap is not possible: an error
-        BRA.S     FormatTrack.write
+        BRA.S     FormatTrack.FmtTrk1
 
 ;---------------------------------------------------------------------------------------------------
 ; DoFormat                                                                                  $036166
@@ -4238,10 +4239,10 @@ DoFormat.select:
         MOVE.B    D3,q7H(A4)                    ; this starts the write. The value is not important
         LEA       q6L(A4),A4                    ; bit 7 = 1: the IWM can get a byte
         ; The sync groups at the start of the track.
-DoFormat.group:
+DoFormat.WrStrtSync:
         MOVEA.L   A1,A2
         MOVEQ     #2,D2
-DoFormat.pair:
+DoFormat.WSS1:
         MOVE.B    (A2)+,D4
 DoFormat.wait1:
         TST.B     (A4)
@@ -4255,8 +4256,8 @@ DoFormat.wait2:
         TST.B     (A4)
         BPL.S     DoFormat.wait2
         MOVE.B    D4,(A3)
-        DBF       D2,DoFormat.pair
-        DBF       D3,DoFormat.group
+        DBF       D2,DoFormat.WSS1
+        DBF       D3,DoFormat.WrStrtSync
         ; The gap before a sector.
 DoFormat.WrNxtSect:
         MOVE.W    D1,D3
@@ -4537,7 +4538,7 @@ toEmptyPD:
 ; Apple: Drivers/Sony/SonyFormat.a:723-733. That version uses the byte active as the flag
 ;---------------------------------------------------------------------------------------------------
 FmtVerSeek:
-        LEA       SonySeek(PC),A0
+        LEA       Seek_Sony(PC),A0
 SyncCall:
         ; The call has one level more than usual. The seek takes its return address ($0363AA) from
         ; the stack. At its first wait it returns to the next address, $0363A0, and the loop starts.
@@ -4563,7 +4564,7 @@ FmtVerSeek.wait:
 ; In:    A0      address of a routine that waits with the timer
 ; Out:   DskErr  the high byte is $FF
 ; Uses:  none, and what the routine at A0 changes
-; Name:  ours
+; Name:  ours, @2 in SonyFormat.a:731
 ;---------------------------------------------------------------------------------------------------
 SyncCallGo:
         JSR       (A0)
@@ -4746,7 +4747,7 @@ DCDGotStatus.error:
         BEQ.S     DCDGotStatus.reset            ; the first reset
         CLR.B     recalCnt(A1)                  ; the 2nd reset: this is the last try
 DCDGotStatus.reset:
-        BSR.W     ResetDCD
+        BSR.W     DCDReset
         BNE.S     DCDGotStatus.fail             ; the HD20 does not answer
         ST        dcdFlags(A1)
 DCDGotStatus.again:
@@ -5666,22 +5667,22 @@ DCDWrite.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; ResetDCD                                                                                  $036B44
+; DCDReset                                                                                  $036B44
 ;
-; Resets the controller of the HD20, through the RAM vector jDCDReset. On the SE that is jtResetDCD.
+; Resets the controller of the HD20, through the RAM vector jDCDReset. On the SE that is jtDCDReset.
 ; The RTS is the jump: it removes the address of the routine from the stack.
 ;
-; Name:  ours
+; Name:  Apple, SonyEqu.a:647. Only the name is in the 1994 source
 ; In:    A0.L  base address of the IWM
-; Out:   see jtResetDCD
+; Out:   see jtDCDReset
 ; Uses:  D0-D2, D5, A0-A4
 ;---------------------------------------------------------------------------------------------------
-ResetDCD:
+DCDReset:
         MOVE.L    jDCDReset,-(SP)
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; jtResetDCD                                                                                $036B4A
+; jtDCDReset                                                                                $036B4A
 ;
 ; Resets the controller of the HD20. The routine sets the reset state on the lines of the disk port
 ; for 100 ms and waits 2 seconds. Then it looks at the handshake line each 10 ms, for a maximum of
@@ -5698,7 +5699,7 @@ ResetDCD:
 ;        A1    SonyVars
 ; Uses:  D0-D2, D5, A0-A4
 ;---------------------------------------------------------------------------------------------------
-jtResetDCD:
+jtDCDReset:
         MOVEA.L   (SP)+,A3
         BSR.W     SetIWMMode                    ; set the mode register of the IWM
         BSR.W     DiskSelect                    ; select the drive. A0 = IWM, A1 = SonyVars
@@ -5714,18 +5715,18 @@ jtResetDCD:
         BSR.W     WakeUp
         MOVE.W    #100,chkTime(A1)              ; 10 ms (tRstChk)
         MOVE.W    #1600,maxTime(A1)             ; 1600 times, 16 seconds (tRstMax)
-jtResetDCD.look:
+jtDCDReset.look:
         BSR.W     Sense                         ; D0 = the state of the IWM, with the handshake line in bit 7
-        BMI.S     jtResetDCD.ready              ; high: the controller answers
+        BMI.S     jtDCDReset.ready              ; high: the controller answers
         SUBQ.W    #1,maxTime(A1)
-        BMI.S     jtResetDCD.timeOut
+        BMI.S     jtDCDReset.timeOut
         MOVE.W    chkTime(A1),D0
         BSR.W     WakeUp
-        BRA.S     jtResetDCD.look
-jtResetDCD.ready:
+        BRA.S     jtDCDReset.look
+jtDCDReset.ready:
         MOVEQ     #0,D0
         JMP       (A3)
-jtResetDCD.timeOut:
+jtDCDReset.timeOut:
         TST.B     q6L(A0)
         MOVEQ     #-1,D0
         JMP       (A3)
@@ -5855,7 +5856,7 @@ DCDFormatDisk.error:
 DCDFormatDisk.reset:
         BSET      #resetonce,dcdFlags(A1)
         BNE.S     DCDFormatDisk.giveUp          ; we did a reset before: give up
-        BSR.W     ResetDCD
+        BSR.W     DCDReset
         BNE.S     DCDFormatDisk.giveUp          ; the controller does not answer
         BRA.S     DCDFormatDisk.try
 DCDFormatDisk.answer:

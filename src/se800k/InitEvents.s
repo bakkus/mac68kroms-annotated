@@ -28,10 +28,10 @@ InitEvents:
         CLR.L     -(A1)                         ; the first element: none
         CLR.W     -(A1)                         ; the queue flags
         MOVE.L    A0,-(A1)                      ; SysEvtBuf
-InitEvents.fill:
+InitEvents.InitEvLoop:
         NOT.W     (A0)+                         ; from 0 to $FFFF
         SUBQ.W    #2,D1
-        BNE.S     InitEvents.fill
+        BNE.S     InitEvents.InitEvLoop
         MOVE.W    #$FFEF,-(A1)                  ; SysEvtMask: all events but key up
         CLR.W     KeyLast                       ; no key is down
         RTS

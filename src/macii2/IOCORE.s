@@ -116,18 +116,18 @@ FetchStash:
         MOVE.L    ioNumDone(A3),D1
         MOVEA.L   ioBuffer(A3),A2
         BCLR      #$F,D0                        ; which one? The byte for Stash is in the low part
-        BNE.S     Fetch.stash                   ; Stash
+        BNE.S     Fetch.StashOne                ; Stash
         MOVE.B    0(A2,D1.L),D0
-        BRA.S     Fetch.count
-Fetch.stash:
+        BRA.S     Fetch.FinishFS
+Fetch.StashOne:
         MOVE.B    D0,0(A2,D1.L)
-Fetch.count:
+Fetch.FinishFS:
         ADDQ.L    #1,D1
         MOVE.L    D1,ioNumDone(A3)
         CMP.L     ioByteCount(A3),D1
-        BLT.S     Fetch.done                    ; more bytes to do
+        BLT.S     Fetch.FSDone                  ; more bytes to do
         BSET      #$F,D0                        ; this was the last byte
-Fetch.done:
+Fetch.FSDone:
         EXT.L     D0                            ; bit 15 goes into N
         MOVEM.L   (SP)+,D1/A2-A3
         RTS
@@ -222,7 +222,7 @@ DeActDrvr:
         BCLR      #drvrActive,dCtlFlags+1(A1)
 DeActImed:
         BTST      #dNeedLock,dCtlFlags(A1)
-        BNE.S     DeActDrvr.done                ; it must stay locked
+        BNE.S     DeActDrvr.IORTS7              ; it must stay locked
         MOVEA.L   (A1),A0                       ; dCtlDriver: the handle, or the address of a driver in ROM
         BCLR      #lock,(A0)                    ; the lock bit is in the high byte of the master pointer
         ; Find the handle of the DCE from its address. The long before a block on the heap is the
@@ -230,7 +230,7 @@ DeActImed:
         MOVEA.L   SysZone,A0
         ADDA.L    handle-blkData(A1),A0
         BCLR      #lock,(A0)
-DeActDrvr.done:
+DeActDrvr.IORTS7:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -386,7 +386,7 @@ VGODRIVER.driver:
         MOVE.L    A2,-(SP)
         _LoadResource
         MOVE.W    ResErr,D0
-        BNE.S     VGODRIVER.loadError           ; the driver is lost
+        BNE.S     VGODRIVER.GoError             ; the driver is lost
 VGODRIVER.inRAM:
         EXG       A0,A2                         ; _HLock must have the handle in A0
         _HLock
@@ -400,10 +400,10 @@ VGODRIVER.call:
         MOVE.W    0(A2,D1.W),D1                 ; the offset of the routine
         MOVEQ     #0,D0
         JSR       0(A2,D1.W)
-        BRA.S     VGODRIVER.done
-VGODRIVER.loadError:
+        BRA.S     VGODRIVER.RegExit
+VGODRIVER.GoError:
         MOVE.W    D0,ioResult(A0)
-VGODRIVER.done:
+VGODRIVER.RegExit:
         EXT.L     D0                            ; condition codes for the caller
         MOVEM.L   (SP)+,D3-D7/A1-A6
         RTS
@@ -471,10 +471,10 @@ IsSlotDrvr:
         BEQ.W     IsSlotDrvr.notSlot            ; slot 0 is the main board, not a card
 IsSlotDrvr.isSlot:
         MOVEQ     #0,D0                         ; Z = 1
-        BRA.S     IsSlotDrvr.done
+        BRA.S     IsSlotDrvr.End
 IsSlotDrvr.notSlot:
         MOVEQ     #-1,D0                        ; Z = 0
-IsSlotDrvr.done:
+IsSlotDrvr.End:
         MOVEM.L   (SP)+,D0                      ; the condition codes stay
         RTS
 
@@ -507,12 +507,12 @@ SetUpspBlk:
         MOVE.B    seSRsrcId(A0),spId(A4)
         MOVE.B    seDevice(A0),spExtDev(A4)
         MOVEA.L   D0,A0
-        BRA.S     SetUpspBlk.done
+        BRA.S     SetUpspBlk.End
 SetUpspBlk.oneDevice:
         MOVE.B    ioSlot(A0),spSlot(A4)
         MOVE.B    ioId(A0),spId(A4)
         CLR.B     spExtDev(A4)                  ; device 0
-SetUpspBlk.done:
+SetUpspBlk.End:
         RTS
 ToFSOpen:
         ; This is a part of OPEN. The name has no period or no driver has it, thus the File Manager
@@ -562,11 +562,11 @@ OPEN:
         MOVEQ     #0,D1
         MOVE.B    (A0)+,D1                      ; D1 = the length, A0 = the first character
         CMPI.B    #$40,D2                       ; $40 = a desk accessory
-        BEQ.W     OPEN.driver                   ; the name of a desk accessory has no period
+        BEQ.W     OPEN.NonSlotDrvr              ; the name of a desk accessory has no period
         CMPI.B    #'.',(A0)
         BNE.S     ToFSOpen                      ; no period: a file
         BSR.W     IsSlotDrvr                    ; does the call ask for the driver of a card?
-        BNE.W     OPEN.driver                   ; no
+        BNE.W     OPEN.NonSlotDrvr              ; no
         ; Step 1a, the driver of a card. Look for its slot, sResource and device in the units from
         ; 48 on.
         SUBA.W    #$38,SP                       ; space for a Slot Manager block (spBlock)
@@ -579,57 +579,57 @@ OPEN:
         MOVEQ     #bgnSlotUnit,D0
         LSL.L     #2,D0                         ; 4 bytes for each unit
         ADDA.L    D0,A3                         ; A3 = the entry of unit 48
-OPEN.nextSlotUnit:
+OPEN.Repeat:
         MOVE.L    (A3)+,D0
-        BEQ.S     OPEN.noSlotMatch              ; nothing in this unit
+        BEQ.S     OPEN.Until                    ; nothing in this unit
         MOVEA.L   D0,A2                         ; A2 = the handle of the DCE
         MOVE.L    (A2),D0
         BNE.S     OPEN.haveSlotDCE
         CLR.L     -(A3)                         ; the DCE is purged: the unit is empty now
-        BRA.S     OPEN.nextSlotUnit             ; the same unit again. It is 0 now, thus the loop counts it
+        BRA.S     OPEN.Repeat                   ; the same unit again. It is 0 now, thus the loop counts it
 OPEN.haveSlotDCE:
         MOVEA.L   D0,A1
         MOVE.B    dCtlSlot(A1),D0
         CMP.B     spSlot(A4),D0
-        BNE.S     OPEN.noSlotMatch              ; a different slot
+        BNE.S     OPEN.Until                    ; a different slot
         MOVE.B    dCtlSlotId(A1),D0
         CMP.B     spId(A4),D0
-        BNE.S     OPEN.noSlotMatch              ; a different sResource
+        BNE.S     OPEN.Until                    ; a different sResource
         MOVE.B    dCtlExtDev(A1),D0
         CMP.B     spExtDev(A4),D0
-        BEQ.S     OPEN.slotMatch                ; the same driver: D4 = the reference number, A2 = the handle of the DCE
-OPEN.noSlotMatch:
-        SUBQ.W    #1,D4
+        BEQ.S     OPEN.DCEFound                 ; the same driver: D4 = the reference number, A2 = the handle of the DCE
+OPEN.Until:
+        SUBQ.W    #1,D4                         ; not this unit: go to the next one
         SUBQ.W    #1,D2
-        BGT.S     OPEN.nextSlotUnit
-        BRA.S     OPEN.loadSlot                 ; not installed
+        BGT.S     OPEN.Repeat
+        BRA.S     OPEN.LookInRsrc               ; not installed
         ; The unit has the DCE of this driver. Is the driver itself in memory?
-OPEN.slotMatch:
+OPEN.DCEFound:
         MOVE.L    (A1),D0                       ; dCtlDriver
-        BEQ.S     OPEN.driverGone               ; no driver
+        BEQ.S     OPEN.BadDCE                   ; no driver
         MOVEA.L   D0,A1                         ; a handle, without a test of dRAMBased
         MOVE.L    (A1),D0
-        BNE.W     OPEN.useOld                   ; the driver is there: use it
-OPEN.driverGone:
+        BNE.W     OPEN.OldDrvr                  ; the driver is there: use it
+OPEN.BadDCE:
         MOVEA.L   A2,A0                         ; the handle of the DCE. _DisposHandle is the correct trap for it
         _DisposPtr
         CLR.L     -(A3)                         ; the unit is empty now
         ; Step 2a. Get the driver from a resource file, from the ROM, or from the card.
-OPEN.loadSlot:
+OPEN.LookInRsrc:
         SUBQ.W    #4,SP                         ; space for the result
         MOVE.L    #'DRVR',-(SP)
         MOVE.L    spIOFileName(A4),-(SP)        ; the name
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue: look also in the resources in ROM, for the next call only
         _GetNamedResource
         MOVE.L    (SP)+,D3                      ; D3 = the handle of the driver
-        BNE.S     OPEN.slotLoaded               ; a resource. It comes before the driver of the card, also if it is older
+        BNE.S     OPEN.DetRefNum                ; a resource. It comes before the driver of the card, also if it is older
         MOVEA.L   A4,A0
         MOVEQ     #sGetDriver,D0                ; load the driver from the declaration ROM
         _SlotManager
-        BNE.S     OPEN.noSlotDriver             ; the card has none, or a different error
+        BNE.S     OPEN.DrvrBad                  ; the card has none, or a different error
         MOVE.L    spResult(A4),D3               ; D3 = the handle
         NOP                                     ; no effect. Possibly a branch to the next line, as in SetupFCB
-OPEN.slotLoaded:
+OPEN.DetRefNum:
         MOVE.L    D0,-(SP)                      ; the trap uses D0
         MOVE.L    D3,D0
         _StripAddress
@@ -645,7 +645,7 @@ OPEN.slotLoaded:
         ADDA.L    D0,A3
 OPEN.nextFree:
         TST.L     (A3)+
-        BEQ.W     OPEN.freeUnit                 ; an empty unit: D4 = its reference number
+        BEQ.W     OPEN.DrvrSet                  ; an empty unit: D4 = its reference number
         SUBQ.W    #1,D4
         SUBQ.W    #1,D2
         BGT.S     OPEN.nextFree
@@ -653,61 +653,61 @@ OPEN.nextFree:
         ; UnitNtryCnt starts at 64. Make the table 4 units longer. D4 is already the number of the
         ; first new one.
         CMPI.W    #maxUTEntries,UnitNtryCnt
-        BGE.S     OPEN.tableFull                ; the table cannot become longer
+        BGE.S     OPEN.UTFull                   ; the table cannot become longer
         MOVE.W    UnitNtryCnt,D0
         ADDQ.W    #4,D0
         CMPI.W    #maxUTEntries,D0
-        BGT.S     OPEN.tableFull
+        BGT.S     OPEN.UTFull
         MOVE.W    D0,UnitNtryCnt
-        BRA.S     OPEN.freeUnit
-OPEN.tableFull:
+        BRA.S     OPEN.DrvrSet
+OPEN.UTFull:
         MOVEA.L   D3,A0                         ; the driver. For a resource, _ReleaseResource is the correct trap
         _DisposHandle
         MOVE.W    #unitTblFullErr,D0
         ADDA.W    #$38,SP                       ; remove the spBlock
         BRA.W     OpenEnd
-OPEN.noSlotDriver:
-        ADDA.W    #$38,SP                       ; remove the spBlock
+OPEN.DrvrBad:
+        ADDA.W    #$38,SP                       ; the slot gives no driver: remove the spBlock
         BRA.W     ToFSOpen                      ; let the File Manager try the name
-OPEN.freeUnit:
+OPEN.DrvrSet:
         ADDA.W    #$38,SP                       ; remove the spBlock
-        BRA.W     OPEN.install                  ; install the driver
-OPEN.useOld:
-        ADDA.W    #$38,SP                       ; remove the spBlock
-        BRA.W     OPEN.lock
+        BRA.W     OPEN.InstallDrvr              ; install the driver
+OPEN.OldDrvr:
+        ADDA.W    #$38,SP                       ; the driver is installed: remove the spBlock
+        BRA.W     OPEN.DrvrLock
         ; Step 1, all other drivers. Compare the name with the name of each installed driver.
-OPEN.driver:
+OPEN.NonSlotDrvr:
         MOVEA.L   UTableBase,A3
         MOVE.W    UnitNtryCnt,D2
         MOVEQ     #-1,D4                        ; the reference number of unit 0
-OPEN.nextUnit:
-        MOVE.L    (A3)+,D0
-        BEQ.S     OPEN.noMatch                  ; nothing in this unit
+OPEN.CkInstLoop:
+        MOVE.L    (A3)+,D0                      ; the next entry of the unit table
+        BEQ.S     OPEN.NextEntry                ; nothing in this unit
         MOVEA.L   D0,A2                         ; A2 = the handle of the DCE
         MOVE.L    (A2),D0
-        BEQ.S     OPEN.noMatch                  ; the DCE is purged
+        BEQ.S     OPEN.NextEntry                ; the DCE is purged
         MOVEA.L   D0,A1
         BTST      #dRAMBased,dCtlFlags+1(A1)    ; the MOVEA below does not change the condition codes
         MOVEA.L   (A1),A1                       ; dCtlDriver
         BEQ.S     OPEN.header                   ; in ROM: A1 is a pointer
         MOVE.L    A1,D0
-        BEQ.S     OPEN.noMatch                  ; no driver
+        BEQ.S     OPEN.NextEntry                ; no driver
         MOVEA.L   (A1),A1
 OPEN.header:
         MOVE.L    A1,D0
-        BEQ.S     OPEN.noMatch                  ; the driver is purged
+        BEQ.S     OPEN.NextEntry                ; the driver is purged
         LEA       drvrName(A1),A1
         MOVE.L    D1,D0
         SWAP      D0                            ; _CmpString must have the 2 lengths in D0, this one in the high word
         MOVE.B    (A1)+,D0
         CMP.B     D0,D1
-        BNE.S     OPEN.noMatch                  ; the lengths are different
+        BNE.S     OPEN.NextEntry                ; the lengths are different
         _CmpString
-        BEQ.W     OPEN.lock                     ; the same name: D4 = the reference number, A2 = the handle of the DCE
-OPEN.noMatch:
+        BEQ.W     OPEN.DrvrLock                 ; the same name: D4 = the reference number, A2 = the handle of the DCE
+OPEN.NextEntry:
         SUBQ.W    #1,D4
         SUBQ.W    #1,D2
-        BGT.S     OPEN.nextUnit
+        BGT.S     OPEN.CkInstLoop
         ; Step 2. Get the driver from a resource file or from the ROM.
         SUBQ.W    #4,SP                         ; space for the result
         MOVE.L    #'DRVR',-(SP)
@@ -716,14 +716,14 @@ OPEN.noMatch:
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue: look also in the resources in ROM, for the next call only
         _GetNamedResource
         MOVE.L    (SP)+,D3                      ; D3 = the handle of the driver
-        BNE.S     OPEN.found
+        BNE.S     OPEN.gotDrvr
         MOVE.W    ResErr,D0
         BEQ.W     ToFSOpen                      ; no such driver: let the File Manager try
         CMPI.W    #-$C0,D0                      ; resNotFound
         BEQ.W     ToFSOpen
         BRA.W     OpenEnd                       ; a different error, for example no memory
         ; Step 3. The resource ID is the unit number. Make a DCE for this unit, if it has none.
-OPEN.found:
+OPEN.gotDrvr:
         CLR.W     -(SP)                         ; space for the ID
         MOVE.L    SP,D0
         MOVE.L    D3,-(SP)                      ; the resource
@@ -737,8 +737,8 @@ OPEN.found:
         MOVE.W    D4,D0
         BSR.W     MpUnitNum
         BMI.W     OpenEnd                       ; a bad number
-        BNE.S     OPEN.haveDCE                  ; the unit has a DCE: use it
-OPEN.install:
+        BNE.S     OPEN.DInstalled               ; the unit has a DCE: use it
+OPEN.InstallDrvr:
         MOVE.W    D4,D0
         MOVEA.L   D3,A0                         ; A0 = the driver header
         MOVEA.L   (A0),A0
@@ -751,11 +751,11 @@ OPEN.noLock:
 OPEN.installed:
         BNE.W     OpenEnd
         ; Step 4. Put the driver in the DCE.
-OPEN.haveDCE:
+OPEN.DInstalled:
         MOVE.W    D4,D2
         BSR.W     MapUnit
         BSET      #dOpened,dCtlFlags+1(A1)      ; is there an open driver in this unit?
-        BNE.W     OPEN.lock                     ; yes: use that one, without a comparison of the names
+        BNE.W     OPEN.DrvrLock                 ; yes: use that one, without a comparison of the names
         MOVEQ     #1<<dRAMBased,D0              ; assume that the driver is in RAM
         MOVE.L    D3,(A1)                       ; dCtlDriver = the handle
         MOVEA.L   D3,A0
@@ -780,7 +780,7 @@ OPEN.copyHeader:
         ; Write the slot, the sResource and the device into the DCE of the driver of a card. A later
         ; _Open finds the driver by them.
         BSR.W     IsSlotDrvr
-        BNE.W     OPEN.lock                     ; not the driver of a card
+        BNE.W     OPEN.DrvrLock                 ; not the driver of a card
         SUBA.W    #$38,SP                       ; space for a Slot Manager block (spBlock)
         MOVEA.L   SP,A4
         BSR.W     SetUpspBlk
@@ -789,12 +789,12 @@ OPEN.copyHeader:
         MOVE.B    spExtDev(A4),dCtlExtDev(A1)
         CLR.L     dCtlDevBase(A1)               ; 0 = not known
         JSR       JSlotDevBase.L                ; GetDevBase: finds the address of the device. A0 = the spBlock
-        BNE.S     OPEN.noBase                   ; it has no address
+        BNE.S     OPEN.DCEExtOk                 ; it has no address
         MOVE.L    spResult(A0),dCtlDevBase(A1)
-OPEN.noBase:
+OPEN.DCEExtOk:
         ADDA.W    #$38,SP
         ; Step 5. Lock the driver and the DCE, if the driver asks for it.
-OPEN.lock:
+OPEN.DrvrLock:
         MOVEA.L   (A2),A1
         BTST      #dNeedLock,dCtlFlags(A1)
         BEQ.S     OPEN.FoundUnit
@@ -827,12 +827,12 @@ OPEN.FoundUnit:
 OPEN.callOpen:
         MOVEQ     #drvrOpen,D1
         BSR.W     GoDriver
-        BPL.S     OPEN.opened                   ; no error
+        BPL.S     OPEN.UpdateSRT                ; no error
         MOVEA.L   D5,A0
         CLR.W     ioRefNum(A0)
         BCLR      #dOpened,dCtlFlags+1(A1)      ; the driver is closed after this, also a desk accessory that was open before
         BRA.S     UnLkStuff
-OPEN.opened:
+OPEN.UpdateSRT:
         NOP                                     ; no effect
         ; For the driver of a card: write the reference number into the Slot Resource Table. The
         ; result of this call replaces the 0 in D0. Thus an error of the Slot Manager becomes the
@@ -890,9 +890,9 @@ OpenOK:
 ;---------------------------------------------------------------------------------------------------
 CLOSE:
         MOVE.W    ioRefNum(A0),D2
-        BMI.S     CLOSE.driver                  ; negative: a driver
+        BMI.S     CLOSE.IOClose                 ; negative: a driver
         JMP       FILECLOSE(PC)
-CLOSE.driver:
+CLOSE.IOClose:
         MOVEM.L   D3-D5/A2-A4,-(SP)
         MOVE.L    A0,D5
         BSR.W     MapUnit
@@ -966,10 +966,10 @@ READ:
         MOVE.L    (SP)+,D1
 Read:
         MOVE.W    ioRefNum(A0),D2
-        BMI.S     READ.driver                   ; negative: a driver
+        BMI.S     READ.IORead                   ; negative: a driver
         JMP       FileRead(PC)
-READ.driver:
-        MOVEM.L   D3-D5/A2-A4,-(SP)
+READ.IORead:
+        MOVEM.L   D3-D5/A2-A4,-(SP)             ; the call is for a driver
         MOVEQ     #-$13,D0                      ; readErr, if the driver cannot read
         MOVEQ     #dReadEnable,D4
 IORWCS:
@@ -978,9 +978,9 @@ IORWCS:
         MOVE.L    A0,D5
         BSR.W     MapUnit
         CMPI.B    #aWrCmd,D1                    ; only for _Read and _Write:
-        BGT.S     READ.notRW
+        BGT.S     READ.RWCSInit
         CLR.L     ioNumDone(A0)
-READ.notRW:
+READ.RWCSInit:
         MOVE.W    #1,ioResult(A0)               ; 1 = in progress
         MOVE.W    D1,ioTrap(A0)
         MOVE.W    #ioQType,qType(A0)
@@ -1035,9 +1035,9 @@ RWCSDone:
 ;---------------------------------------------------------------------------------------------------
 WRITE:
         MOVE.W    ioRefNum(A0),D2
-        BMI.S     WRITE.driver                  ; negative: a driver
+        BMI.S     WRITE.IOWrite                 ; negative: a driver
         JMP       FILEWRITE(PC)
-WRITE.driver:
+WRITE.IOWrite:
         MOVEM.L   D3-D5/A2-A4,-(SP)
         MOVEQ     #-$14,D0                      ; writErr, if the driver cannot write
         MOVEQ     #dWritEnable,D4
@@ -1082,11 +1082,11 @@ Status:
         MOVE.W    ioRefNum(A0),D2
         MOVE.L    A0,D5
         CMPI.W    #1,csCode(A0)
-        BEQ.S     Status.getDCE
+        BEQ.S     Status.RetDCEHandle
         MOVEQ     #-$12,D0                      ; statusErr, if the driver has no status routine
         MOVEQ     #dStatEnable,D4
         BRA.W     IORWCS
-Status.getDCE:
+Status.RetDCEHandle:
         BSR.W     MapUnit
         MOVE.L    A2,csParam(A0)
         BRA.W     OpenOK
@@ -1117,24 +1117,24 @@ KillIO:
         MOVEQ     #-$11,D0                      ; controlErr
         MOVEQ     #dCtlEnable,D4
         BTST      D4,dCtlFlags(A1)
-        BEQ.S     KillIO.done
+        BEQ.S     KillIO.KillFailed
         MOVEQ     #-$1C,D0                      ; notOpenErr
         BTST      #dOpened,dCtlFlags+1(A1)
-        BEQ.S     KillIO.done
+        BEQ.S     KillIO.KillFailed
         BSR.W     GoDriver
-        BNE.S     KillIO.done                   ; the driver refuses: the queue does not change
-KillIO.nextRequest:
+        BNE.S     KillIO.KillFailed             ; the driver refuses: the queue does not change
+KillIO.KillLoop:
         TST.L     dCtlQHead(A1)
-        BEQ.S     KillIO.empty
+        BEQ.S     KillIO.DoneKillIO
         MOVEQ     #-$1B,D0                      ; abortErr
         MOVE.W    #$2700,D1                     ; interrupts stay off in the completion routines
         BSR.W     PostCompletion                ; removes the first request and calls its completion routine
-        BRA.S     KillIO.nextRequest
-KillIO.empty:
+        BRA.S     KillIO.KillLoop
+KillIO.DoneKillIO:
         BSR.W     DeActDrvr
         MOVEQ     #noErr,D0
-KillIO.done:
-        MOVE.W    (SP)+,SR
+KillIO.KillFailed:
+        MOVE.W    (SP)+,SR                      ; also without an error
         BRA.W     OpenEnd
 
 ;---------------------------------------------------------------------------------------------------
@@ -1156,7 +1156,7 @@ DrvrInstall:
         MOVE.L    D0,D3
         BSR.S     MpUnitNum
         BMI.S     DInstRTS                      ; a bad number
-        BNE.S     DrvrInstall.clear             ; the unit has a DCE: clear it and use it again
+        BNE.S     DrvrInstall.ClearDCE          ; the unit has a DCE: clear it and use it again
         BTST      #asyncTrpBit,D1               ; bit 10 means LOCK for this trap
         BEQ.S     DrvrInstall.allocate
         MOVEQ     #$34,D0                       ; the size of a DCE. In the SE it is $32: here dCtlExtDev and the byte after it are new
@@ -1165,7 +1165,7 @@ DrvrInstall.allocate:
         MOVEQ     #$34,D0
         _NewHandle +$400                        ; _NewHandle ,SYS
         BNE.S     DInstRTS
-DrvrInstall.clear:
+DrvrInstall.ClearDCE:
         MOVEQ     #$33,D0                       ; 52 bytes
         MOVEA.L   (A0),A1
 DrvrInstall.clearByte:
@@ -1234,7 +1234,7 @@ DrvrRemove:
         MOVEA.L   D0,A2                         ; A2 = the handle of the DCE
         MOVEA.L   (A2),A1
         BTST      #dOpened,dCtlFlags+1(A1)
-        BNE.S     DrvrRemove.isOpen             ; the driver is open: error
+        BNE.S     DrvrRemove.RemovErr           ; the driver is open: error
         BTST      #dRAMBased,dCtlFlags+1(A1)
         BEQ.S     DrvrRemove.freeDCE            ; the driver is in ROM
         MOVE.L    (A1),-(SP)                    ; dCtlDriver
@@ -1244,7 +1244,7 @@ DrvrRemove.freeDCE:
         _DisposHandle +$400                     ; _DisposHandle ,SYS
         CLR.L     (A3)
         BRA.S     DInstOKExit
-DrvrRemove.isOpen:
+DrvrRemove.RemovErr:
         MOVEQ     #-$19,D0                      ; dRemovErr
         BRA.S     DInstRTS
 

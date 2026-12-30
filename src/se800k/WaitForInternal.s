@@ -23,12 +23,12 @@ WaitForInternal:
         MOVEA.W   #kGetWaitFlags,A0
         _InternalWait
         ANDI.B    #$80,D0                       ; DynWaitBit
-        BNE.S     WaitForInternal.exit          ; the disk did not come at an earlier start: do not wait
+        BNE.S     WaitForInternal.RawExit       ; the disk did not come at an earlier start: do not wait
         SUBA.L    A0,A0                         ; kGetTimeout
         _InternalWait
-        BNE.S     WaitForInternal.haveTime      ; the user or a program set a time
+        BNE.S     WaitForInternal.UseGivenTime  ; the user or a program set a time
         MOVE.W    #15,D0                        ; usual time: 15 seconds
-WaitForInternal.haveTime:
+WaitForInternal.UseGivenTime:
         MULU.W    #60,D0                        ; seconds to ticks. Ticks started at 0 in this boot
         MOVE.L    D0,D5
         ; Set a mark in the parameter RAM during the wait. If the disk driver crashes, the mark
@@ -37,28 +37,28 @@ WaitForInternal.haveTime:
         MOVEA.W   #kDisablePermWait,A0
         _InternalWait
         ; The loop: load the driver from the disk with ID 0, and look for its drive.
-WaitForInternal.poll:
-        MOVE.W    KeyMap+6,D0
+WaitForInternal.WaitForIt:
+        MOVE.W    KeyMap+6,D0                   ; the loop until the time ends
         CMPI.W    #CmdShiftOptDel,D0
-        BEQ.S     WaitForInternal.exit          ; the user does not want this disk. This exit does not clear the mark
+        BEQ.S     WaitForInternal.RawExit       ; the user does not want this disk. This exit does not clear the mark
         MOVEQ     #1,D0                         ; only ID 0
         JSR       SCSIBoots(PC)
-        BEQ.S     WaitForInternal.done          ; no driver for ID 0 can start: do not wait
+        BEQ.S     WaitForInternal.MyExit        ; no driver for ID 0 can start: do not wait
         SUBA.L    A2,A2
-WaitForInternal.nextDrive:
-        BSR.W     NextDQEntry
-        BEQ.S     WaitForInternal.noDrive       ; no more drives
+WaitForInternal.FindIntHD:
+        BSR.W     NextDQEntry                   ; each drive in the queue
+        BEQ.S     WaitForInternal.EndOfQueue    ; no more drives
         CMPI.W    #-$21,dQRefNum(A2)            ; -33 is the driver for ID 0
-        BNE.S     WaitForInternal.nextDrive
-        BRA.S     WaitForInternal.done          ; found
-WaitForInternal.noDrive:
-        CMP.L     Ticks,D5
-        BCC.S     WaitForInternal.poll          ; there is more time
+        BNE.S     WaitForInternal.FindIntHD
+        BRA.S     WaitForInternal.MyExit        ; found
+WaitForInternal.EndOfQueue:
+        CMP.L     Ticks,D5                      ; the hard disk is not in the queue
+        BCC.S     WaitForInternal.WaitForIt     ; there is more time
         MOVEA.W   #kDisableDynWait,A0           ; no disk: do not wait at the next start
         _InternalWait
-WaitForInternal.done:
+WaitForInternal.MyExit:
         MOVEA.W   #kEnablePermWait,A0           ; no crash: clear the mark
         _InternalWait
-WaitForInternal.exit:
+WaitForInternal.RawExit:
         MOVEM.L   (SP)+,D5/A2
         RTS

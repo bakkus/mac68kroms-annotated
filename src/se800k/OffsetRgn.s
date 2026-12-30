@@ -33,16 +33,16 @@ OffsetRgn:
         ADD.W     D1,(A0)+                      ; bottom
         ADD.W     D0,(A0)+                      ; right
         CMPI.W    #rgnData,rgnSize-rgnData(A0)  ; rgnSize
-        BEQ.S     OffsetRgn.exit                ; a rectangle: no data
-OffsetRgn.nextRow:
+        BEQ.S     OffsetRgn.DONE                ; a rectangle: no data
+OffsetRgn.NXTVERT:
         ADD.W     D1,(A0)+                      ; v of this row
-OffsetRgn.nextPair:
+OffsetRgn.NXTHOR:
         ADD.W     D0,(A0)+                      ; h where the change from the row above starts
         ADD.W     D0,(A0)+                      ; h where it ends
         CMPI.W    #$7FFF,(A0)                   ; end mark of the row
-        BNE.S     OffsetRgn.nextPair
+        BNE.S     OffsetRgn.NXTHOR
         ADDQ.W    #2,A0
         CMPI.W    #$7FFF,(A0)                   ; end mark of the region
-        BNE.S     OffsetRgn.nextRow
-OffsetRgn.exit:
+        BNE.S     OffsetRgn.NXTVERT
+OffsetRgn.DONE:
         JMP       (A1)

@@ -36,12 +36,12 @@
 ;
 ; The code keeps the handle of the map in A4, and A2 and A3 point into the map. The map of a file
 ; has no lock. Thus the code changes A2 and A3 into offsets before a call that can move the map. In
-; most positions, RMSaveRegs does this.
+; most positions, SaveRegs_RMGR does this.
 ;
-; HOW A TRAP WORKS. Most traps start with RMStdEntry, or with an entry that continues there. It
+; HOW A TRAP WORKS. Most traps start with StdEntry_RMGR, or with an entry that continues there. It
 ; clears ResErr, saves the registers and makes a frame with a parameter block for the File Manager.
 ; StdMapEntry and StdResEntry also find the map or the resource of the argument. If there is none,
-; they end the trap. RMStdExit puts ResErr into D0. If there is an error, it goes to the procedure
+; they end the trap. StdExit_RMGR puts ResErr into D0. If there is an error, it goes to the procedure
 ; in ResErrProc, if the program has one.
 ;
 ; HOW DATA COMES INTO MEMORY. CheckLoad gives the handle for an entry. If the data is not in memory
@@ -64,8 +64,8 @@
 ;
 ; The high byte is the flag RomMapInsert. The low byte is TmpResLoad, which takes the place of
 ; ResLoad for this trap. SwapRomMap puts the ROM map directly before the map of the System file, and
-; RMStdExit removes it and clears the word. Thus the word is good for one trap. The traps that start
-; with RMStdZEntry, such as _OpenResFile, clear it first and do not use the ROM map. The code in
+; StdExit_RMGR removes it and clears the word. Thus the word is good for one trap. The traps that
+; start with StdZEntry, such as _OpenResFile, clear it first and do not use the ROM map. The code in
 ; 'ROvr' 0 of the System file can remove resources from the ROM map (RomOverRide).
 ;
 ; Thus there are 2 sequences for a resource that is in the ROM and also in the System file:
@@ -128,9 +128,9 @@ RMGR:
 ;---------------------------------------------------------------------------------------------------
 InitResources:
         CLR.L     HSCHandle                     ; empty the cache
-        BSR.W     RMStdZEntry                   ; make the frame
+        BSR.W     StdZEntry                     ; make the frame
         TST.L     TopMapHndl
-        BGT.S     InitResources.system          ; call 2
+        BGT.S     InitResources.skipROM         ; call 2
         CLR.L     ResErrProc
         BSR.S     ROZInit                       ; make the ROM zone, A0 = map handle
         MOVE.L    A0,TopMapHndl
@@ -138,12 +138,12 @@ InitResources:
         MOVE.L    OneOne,SysMap                 ; the ROM map has number 1, in SysMap and in CurMap
         BSR.W     ReDoMap                       ; copy the map from the ROM, A1 = the map
         CLR.L     mNext(A1)                     ; there is no next map
-        BRA.S     InitResources.done
+        BRA.S     InitResources.exit
         ; Call 2. The map of the System file must be in the system heap.
         ; There is a fault here, as in VCMPFRM: A3 is not a pointer into the map. If the new map
         ; moves in a read, the MOVE.L after the call writes to an incorrect address, and TheZone
         ; does not get its value again.
-InitResources.system:
+InitResources.skipROM:
         LEA       TheZone,A3
         MOVE.L    (A3),-(SP)
         MOVE.L    SysZone,(A3)
@@ -152,7 +152,7 @@ InitResources.system:
         MOVE.L    (SP)+,(A3)
         MOVE.W    D6,irsResult(A6)
         TST.L     D0
-        BLE.S     InitResources.done            ; an error, or the file was open
+        BLE.S     InitResources.exit            ; an error, or the file was open
         MOVE.L    A4,TopMapHndl
         MOVE.L    A4,SysMapHndl
         MOVE.W    D6,CurMap
@@ -164,8 +164,8 @@ InitResources.system:
         MOVEA.L   (A1),A1
         CLR.L     mNext(A1)                     ; and this is the last map
         BSR.S     RomOverRide                   ; let the System file replace ROM resources
-InitResources.done:
-        BRA.W     RMStdZeroExit                 ; no arguments to remove
+InitResources.exit:
+        BRA.W     StdZeroExit                   ; no arguments to remove
 
 ;---------------------------------------------------------------------------------------------------
 ; RomOverRide                                                                               $01232E
@@ -190,11 +190,11 @@ RomOverRide:
         CLR.W     -(SP)                         ; ID 0
         _GetResource
         MOVE.L    (SP)+,D0
-        BEQ.S     RomOverRide.done              ; there is none
+        BEQ.S     RomOverRide.ROvrOut           ; there is none
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0
         JSR       (A0)
-RomOverRide.done:
+RomOverRide.ROvrOut:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -299,7 +299,7 @@ ReDoMap.entry:
 ; the System file at startup.
 ;
 ; In:    D6.W  reference number of the file
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ; Out:   none
 ; Uses:  D0-D7, A0-A4
 ; Name:  Apple, ResourceMgr.a:1503
@@ -317,13 +317,13 @@ Preload:
 ; the sequence of their file positions. With little memory, SuperLoad loads only the locked ones.
 ;
 ; In:    D6.W  reference number of the file
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ; Out:   none
 ; Uses:  D0-D7, A0-A4
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:1505-1527
 ;---------------------------------------------------------------------------------------------------
 Preload2:
-        BSR.W     RMGetMap                      ; A4 = map handle
+        BSR.W     GetMap_RMGR                   ; A4 = map handle
         BMI.S     Preload2.done                 ; no such map
         BSR.W     GetRsrcCnt                    ; A2 = first entry, D4 = number of entries less 1
         BMI.S     Preload2.done                 ; no entries
@@ -353,7 +353,7 @@ Preload2.done:
 ;
 ; In:    A4.L  map handle
 ;        D6.W  reference number of the file
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ; Out:   as VSUPERLOAD
 ; Uses:  D0-D5, D7, A0-A3
 ; Name:  Apple, ResourceMgr.a:1551
@@ -373,7 +373,7 @@ SuperLoad:
 ;
 ; In:    A4.L  map handle
 ;        D6.W  reference number of the file
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        HSCache  0 if the file does not have the SuperLoad format
 ; Out:   D0.L  0 = the resources of the buffer are in memory, -1 = the caller must load one resource
 ;              at a time. The condition codes agree with D0
@@ -382,7 +382,7 @@ SuperLoad:
 ;---------------------------------------------------------------------------------------------------
 VSUPERLOAD:
         BSR.W     GetMaxLoad                    ; D7 = handle of the buffer with the data
-        BMI.W     RsrcNotFound                  ; no buffer
+        BMI.W     NotFound                      ; no buffer
         BSR.W     GetEntries                    ; A2 = first entry
         MOVEA.L   (A4),A1
         ; For each entry of the map: make a resource, if its data starts in the buffer.
@@ -448,7 +448,7 @@ VSUPERLOAD.error:
         MOVE.L    (SP)+,TheZone
         MOVEA.L   D7,A0
         _DisposHandle
-        BRA.W     RsrcNotFound
+        BRA.W     NotFound
 
 ;---------------------------------------------------------------------------------------------------
 ; SetupInBuff                                                                               $0124AA
@@ -499,7 +499,7 @@ OddSize:
 ;
 ; In:    A4.L  map handle
 ;        D6.W  reference number of the file
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        HSCache  0 if the file does not have the SuperLoad format
 ; Out:   D0.L  size of the data and EQ, or -1 and MI for an error
 ;        D7.L  handle of the buffer
@@ -556,7 +556,7 @@ GetMaxLoad.fits:
         MOVE.L    (A0),D1                       ; address for the data
         MOVEA.L   (A4),A0
         MOVE.L    (A0),D2                       ; resDataOffset: position in the file
-        BSR.W     RMRdData                      ; read it
+        BSR.W     RdData_RMGR                   ; read it
         BEQ.S     GetMaxLoad.done               ; no error
         MOVEA.L   D7,A0
         _DisposHandle
@@ -583,7 +583,7 @@ GetMaxLoad.done:
 ;---------------------------------------------------------------------------------------------------
 SizeFits:
         MOVE.L    D0,HSCache
-        BEQ.W     RsrcNotFound                  ; no data: the result is negative
+        BEQ.W     NotFound                      ; no data: the result is negative
         BMI.S     SizeFits.done                 ; not a correct size
         MOVE.L    D0,D1
         ADD.L     D0,D0
@@ -599,7 +599,7 @@ SizeFits.done:
 ; Goes to the routine at JNewMap. This is VNEWMAP in the ROM, if no patch changed it.
 ;
 ; In:    A1.L  pointer to the file name
-;        A6.L  frame of RMStdEntry, with ioVRefNum and ioPermssn
+;        A6.L  frame of StdEntry_RMGR, with ioVRefNum and ioPermssn
 ; Out:   as VNEWMAP
 ; Uses:  D0-D2, D4, D6, A0-A4, and what ResErrProc changes. A2 and A3 change only if the map moves
 ; Name:  Apple, ResourceMgr.a:1737
@@ -619,7 +619,7 @@ NewMap:
 ; key.
 ;
 ; In:    A1.L  pointer to the file name
-;        A6.L  frame of RMStdEntry, with ioVRefNum and ioPermssn
+;        A6.L  frame of StdEntry_RMGR, with ioVRefNum and ioPermssn
 ; Out:   D0.L  1 = new map, 0 = the map was in memory before, -1 = error
 ;        D6.W  reference number of the file, or -1
 ;        A4.L  handle of the new map
@@ -637,17 +637,17 @@ VNEWMAP:
         MOVEQ     #hdrSize+preSize,D0
         _NewHandle
         MOVE.W    D0,ResErr
-        BMI.W     VNEWMAP.nohandle
+        BMI.W     VNEWMAP.NMNoHandle
         MOVEA.L   A0,A4                         ; A4 = map handle
         BSR.W     SetFileIO                     ; A0 = parameter block
         BSR.W     ORFCommon                     ; open the resource fork, D6 = number
         BEQ.S     VNEWMAP.open                  ; no error
         CMPI.W    #opWrErr,D0                   ; is the fork open for write?
-        BNE.W     VNEWMAP.nofile                ; no, a different error
+        BNE.W     VNEWMAP.NMNoFile              ; no, a different error
         MOVEM.L   D6/A2-A4,-(SP)
-        BSR.W     RMGetMap                      ; look for its map
+        BSR.W     GetMap_RMGR                   ; look for its map
         MOVEM.L   (SP)+,D6/A2-A4
-        BNE.W     VNEWMAP.nofile                ; no map in this list
+        BNE.W     VNEWMAP.NMNoFile              ; no map in this list
         CLR.W     ResErr                        ; not an error
         MOVEA.L   A4,A0
         _DisposHandle                           ; this also sets D0 to 0
@@ -656,15 +656,15 @@ VNEWMAP.open:
         _GetEOF
         MOVE.W    #eofErr,ResErr                ; the error, if the fork is empty
         TST.L     ioLEOF(A0)
-        BEQ.S     VNEWMAP.fail
+        BEQ.S     VNEWMAP.NMFail
         ; Read the header and the SuperLoad data. The low-memory area at HSCache gets the key, the
         ; version, and the 3 sizes for GetMaxLoad.
         MOVEQ     #hdrSize+preSize,D0
         MOVEA.L   (A4),A1
         MOVE.L    A1,D1
         MOVEQ     #0,D2                         ; from the start of the file
-        BSR.W     RMRdData
-        BMI.S     VNEWMAP.fail
+        BSR.W     RdData_RMGR
+        BMI.S     VNEWMAP.NMFail
         MOVEA.L   A1,A0
         ADDA.W    #hdrSize,A0
         LEA       HSCache,A1
@@ -682,13 +682,13 @@ VNEWMAP.open:
         MOVEA.L   A4,A0
         _SetHandleSize
         MOVE.W    D0,ResErr
-        BNE.S     VNEWMAP.fail                  ; no memory
+        BNE.S     VNEWMAP.NMFail                ; no memory
         MOVEA.L   (A4),A1                       ; the block can be at a new address
         MOVE.L    D4,D0
         SUB.L     D1,D0                         ; number of bytes
         ADD.L     A1,D1                         ; address
-        BSR.W     RMRdData
-        BMI.S     VNEWMAP.fail
+        BSR.W     RdData_RMGR
+        BMI.S     VNEWMAP.NMFail
         TST.L     HSCache
         BEQ.S     VNEWMAP.oldformat
         MOVE.L    mapSize(A1),HSCache           ; key 2 is here, where other files have the size
@@ -696,19 +696,19 @@ VNEWMAP.open:
 VNEWMAP.oldformat:
         MOVE.L    D4,mapSize(A1)                ; the correct size
         BSR.W     CheckMap                      ; is the map correct?
-        BMI.S     VNEWMAP.fail
+        BMI.S     VNEWMAP.NMFail
         CLR.L     mNext(A1)
         MOVE.W    D6,mRefNum(A1)
         MOVEQ     #1,D0                         ; a new map
         RTS
         ; An error: close the file, release the block, and clear the cache.
-VNEWMAP.fail:
+VNEWMAP.NMFail:
         BSR.W     SetFileIO
         _Close
-VNEWMAP.nofile:
+VNEWMAP.NMNoFile:
         MOVEA.L   A4,A0
         _DisposHandle
-VNEWMAP.nohandle:
+VNEWMAP.NMNoHandle:
         CLR.L     HSCache
         CLR.L     HSCHandle
         MOVEQ     #-1,D6
@@ -753,22 +753,22 @@ PreFormat.ok:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:1892-1939
 ;---------------------------------------------------------------------------------------------------
 RsrcZoneInit:
-        BSR.W     RMStdZEntry
+        BSR.W     StdZEntry
         TST.W     SysMap
         BMI.S     RsrcZoneInit.done             ; the Resource Manager has no map
         BSR.S     CloseFiles
         MOVEA.L   SysMapHndl,A4
         BSR.W     GetRsrcCnt                    ; A2 = first entry, D4 = number of entries less 1
         BMI.S     RsrcZoneInit.done             ; no entries
-RsrcZoneInit.entry:
+RsrcZoneInit.unloadLoop:
         BTST      #resSysHeap,rAttr(A2)
-        BNE.S     RsrcZoneInit.next             ; in the system heap: it stays
+        BNE.S     RsrcZoneInit.entryInSysHeap   ; in the system heap: it stays
         CLR.L     rHndl(A2)
-RsrcZoneInit.next:
-        ADDA.W    #reSize,A2
-        DBF       D4,RsrcZoneInit.entry
+RsrcZoneInit.entryInSysHeap:
+        ADDA.W    #reSize,A2                    ; also after a CLR of the handle
+        DBF       D4,RsrcZoneInit.unloadLoop
 RsrcZoneInit.done:
-        BRA.W     RMStdZeroExit                 ; no arguments to remove
+        BRA.W     StdZeroExit                   ; no arguments to remove
 
 ;---------------------------------------------------------------------------------------------------
 ; CloseFiles                                                                                $012666
@@ -806,7 +806,7 @@ CloseFiles.done:
 ;
 ; In:    A0.L  parameter block in the frame, with ioVRefNum and ioPermssn
 ;        A1.L  pointer to the file name
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ; Out:   D0.W  error code, also in ResErr, and the condition codes
 ;        D6.W  reference number of the file
 ; Uses:  D0, D6, and what ResErrProc changes, but not A0 and A1
@@ -817,12 +817,12 @@ ORFCommon:
         MOVE.L    A1,D0
         _StripAddress                           ; remove flags from the high byte
         CMP.L     A1,D0
-        BEQ.S     ORFCommon.open                ; the pointer has no flags: a usual name
+        BEQ.S     ORFCommon.notPrint            ; the pointer has no flags: a usual name
         MOVE.L    A1,D0
         BTST      #0,D0                         ; a block always has an even address
-        BNE.S     ORFCommon.open
+        BNE.S     ORFCommon.notPrint
         BTST      #29,D0                        ; bit 5 of the high byte, the resource flag
-        BEQ.S     ORFCommon.open                ; a usual name
+        BEQ.S     ORFCommon.notPrint            ; a usual name
         MOVEM.L   A0-A1,-(SP)
         MOVEA.L   A1,A0
         _RecoverHandle                          ; A0 = handle of the block
@@ -840,7 +840,7 @@ ORFCommon:
 ORFCommon.notprinter:
         UNLK      A2
         MOVEM.L   (SP)+,A0-A1
-ORFCommon.open:
+ORFCommon.notPrint:
         MOVE.L    A1,ioFileName(A0)
         CLR.L     ioOwnBuf(A0)                  ; the usual buffer of the volume
         _OpenRF
@@ -861,7 +861,7 @@ ORFCommon.open:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:2122-2156
 ;---------------------------------------------------------------------------------------------------
 CreateResFile:
-        BSR.W     RMStdZEntry
+        BSR.W     StdZEntry
         MOVEA.L   (A0),A1                       ; file name
         BSR.W     SetFileIO                     ; A0 = parameter block
         BSR.S     ORFCommon                     ; open the resource fork
@@ -889,7 +889,7 @@ CreateResFile.open:
 CreateResFile.close:
         _Close
 CreateResFile.done:
-        BRA.W     RMStdFourExit                 ; remove the 4 bytes of arguments
+        BRA.W     StdFourExit                   ; remove the 4 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; OpenResFile                                                                               $012728
@@ -904,8 +904,8 @@ CreateResFile.done:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:2209-2250
 ;---------------------------------------------------------------------------------------------------
 OpenResFile:
-        BSR.W     RMStdZEntry
-OpenResCommon:
+        BSR.W     StdZEntry
+OPResFileCommon:
         ; OpenRFPerm also comes here, with the volume and the permission in the parameter block.
         MOVE.L    MinusOne,LastSPExtra          ; the file can have fonts: the font cache is not correct
         MOVEA.L   (A0),A1                       ; file name
@@ -919,14 +919,14 @@ OpenResCommon:
         MOVE.L    A4,TopMapHndl
         BSR.W     Preload2                      ; load its resPreload resources
 OpenResFile.done:
-        BRA.W     RMStdFourExit                 ; remove the 4 bytes of arguments
+        BRA.W     StdFourExit                   ; remove the 4 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; OpenRFPerm                                                                                $012758
 ;
 ; _OpenRFPerm: opens a resource file on a given volume and with a given permission. The routine
 ; removes these 2 arguments from the stack. Then the stack is as for _OpenResFile, and the code at
-; OpenResCommon does all other work.
+; OPResFileCommon does all other work.
 ;
 ; In:    4(SP).B  permission, in the high byte of a word
 ;        6(SP).W  volume
@@ -941,9 +941,9 @@ OpenRFPerm:
         MOVE.B    (SP)+,RMGRPerm                ; the next routine copies it to the parameter block
         MOVE.W    (SP)+,D0                      ; volume
         MOVE.L    A0,-(SP)
-        BSR.W     RMStdZEntry                   ; make the frame. D0 does not change
+        BSR.W     StdZEntry                     ; make the frame. D0 does not change
         MOVE.W    D0,ioVRefNum-rmPB(A6)
-        BRA.S     OpenResCommon
+        BRA.S     OPResFileCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; UseResFile                                                                                $01276C
@@ -959,7 +959,7 @@ OpenRFPerm:
 UseResFile:
         BSR.S     StdMapEntry                   ; an error does not come back here
         MOVE.W    D6,CurMap
-        BRA.W     RMStdTwoExit
+        BRA.W     StdTwoExit
 
 ;---------------------------------------------------------------------------------------------------
 ; GetResFileAttrs                                                                           $012776
@@ -976,7 +976,7 @@ UseResFile:
 GetResFileAttrs:
         BSR.S     StdMapEntry                   ; an error does not come back here
         MOVE.B    mAttr(A3),gfaResult+1(A6)     ; low byte of the result
-        BRA.W     RMStdTwoExit
+        BRA.W     StdTwoExit
 
 ;---------------------------------------------------------------------------------------------------
 ; SetResFileAttrs                                                                           $012782
@@ -991,13 +991,13 @@ GetResFileAttrs:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:2389-2395
 ;---------------------------------------------------------------------------------------------------
 SetResFileAttrs:
-        BSR.W     RMStdZEntry
+        BSR.W     StdZEntry
         MOVE.W    sfaRefNum(A6),D6              ; number of the file
-        BSR.W     RMGetMap                      ; A3 = its map
+        BSR.W     GetMap_RMGR                   ; A3 = its map
         BMI.S     SetResFileAttrs.done          ; not open
         MOVE.B    sfaAttrs+1(A6),mAttr(A3)
 SetResFileAttrs.done:
-        BRA.W     RMStdFourExit                 ; remove the 4 bytes of arguments
+        BRA.W     StdFourExit                   ; remove the 4 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; StdMapEntry                                                                               $01279A
@@ -1017,16 +1017,16 @@ SetResFileAttrs.done:
 ;---------------------------------------------------------------------------------------------------
 StdMapEntry:
         MOVE.L    (SP)+,D0                      ; return address, because the frame goes on the stack here
-        BSR.W     RMStdZEntry
+        BSR.W     StdZEntry
         MOVE.L    D0,-(SP)
         MOVE.W    (A0),D6                       ; the argument
-        BSR.W     RMGetMap
+        BSR.W     GetMap_RMGR
         BMI.S     StdMapEntry.error
         RTS
 StdMapEntry.error:
         ADDQ.W    #4,SP                         ; remove the return address
         MOVE.W    #resFNotFound,ResErr
-        BRA.W     RMStdTwoExit                  ; remove the 2 bytes of arguments and return from the trap
+        BRA.W     StdTwoExit                    ; remove the 2 bytes of arguments and return from the trap
 
 ;---------------------------------------------------------------------------------------------------
 ; ZFirstRes                                                                                 $0127B8
@@ -1057,7 +1057,7 @@ ZFirstRes:
 ;---------------------------------------------------------------------------------------------------
 FirstRes:
         MOVEQ     #-1,D0                        ; a position before all others
-        BRA.S     FindResAfter
+        BRA.S     FNCmn
 
 ;---------------------------------------------------------------------------------------------------
 ; ZNextRes                                                                                  $0127BE
@@ -1094,7 +1094,7 @@ ZNextRes:
 NextRes:
         MOVE.L    rLocn(A2),D0
         AND.L     Lo3Bytes,D0                   ; without the attributes in the high byte
-FindResAfter:
+FNCmn:
         ; FirstRes comes here with D0 = -1.
         MOVEM.L   D2-D7/A3,-(SP)
         MOVE.L    D0,D2                         ; D2 = position of the current resource
@@ -1179,14 +1179,14 @@ UpdateResFile:
         BSR.W     ResRW                         ; is the map read-only?
         BEQ.S     UpdateResFile.canwrite
         MOVE.W    #mapReadErr,ResErr
-        BRA.W     RMStdTwoExit
+        BRA.W     StdTwoExit
 UpdateResFile.canwrite:
         BTST      #mapChanged,mAttr(A0)
-        BEQ.W     RMStdTwoExit                  ; no changes
+        BEQ.W     StdTwoExit                    ; no changes
         BSR.W     SetRFEOF                      ; make the file as large as necessary: is the disk full?
-        BMI.W     RMStdTwoExit                  ; yes, or a different error of _SetEOF
+        BMI.W     StdTwoExit                    ; yes, or a different error of _SetEOF
         BCLR      #mapCompact,mAttr(A3)
-        BNE.S     UpdateResFile.compact         ; there are empty spaces in the file
+        BNE.S     UpdateResFile.UpDateCompact   ; there are empty spaces in the file
         ; No empty spaces: write each changed resource to its position.
         MOVEQ     #resChanged,D1
         BSR.W     FirstRes
@@ -1200,13 +1200,13 @@ UpdateResFile.writemap:
         ; Empty spaces: make the file smaller. First look at the positions of the data and the map.
         ; If the map is before the data, the data moves down to the position of the map. Each
         ; position in the map is relative to the start of the data, thus all of them must change.
-UpdateResFile.compact:
+UpdateResFile.UpDateCompact:
         BSR.W     ZFirstRes
         BMI.W     WriteMap                      ; no resources
         MOVEA.L   (A4),A0
         MOVE.L    (A0),D7                       ; resDataOffset
         SUB.L     resMapOffset(A0),D7
-        BCS.S     UpdateResFile.findgap         ; usual file: the map is after the data
+        BCS.S     UpdateResFile.findFirst       ; usual file: the map is after the data
         BSR.W     GetRsrcCnt                    ; A2 = first entry, D4 = number of entries less 1
 UpdateResFile.moveentry:
         ADD.L     D7,rLocn(A2)                  ; the attributes in the high byte do not change
@@ -1216,10 +1216,10 @@ UpdateResFile.moveentry:
         BSR.W     ZFirstRes                     ; first resource again
         ; Find the first empty space. D7 = end of the data that is correct to this point. A resource
         ; before this space does not move.
-UpdateResFile.findgap:
+UpdateResFile.findFirst:
         MOVEQ     #0,D7
-        BRA.S     UpdateResFile.isgap
-UpdateResFile.nogap:
+        BRA.S     UpdateResFile.stFindGap
+UpdateResFile.findGap:
         BTST      #resChanged,rAttr(A2)
         BEQ.S     UpdateResFile.onlysize
         BSR.W     WrRsrc                        ; write the changed resource
@@ -1234,12 +1234,12 @@ UpdateResFile.end:
         ADD.L     D0,D7
         AND.L     Lo3Bytes,D7                   ; D7 = end of this resource
         BSR.W     ZNextRes
-        BMI.W     SetDataSize                   ; no empty space: only the map can move
-UpdateResFile.isgap:
-        MOVE.L    D7,D0
+        BMI.W     wrDtSize                      ; no empty space: only the map can move
+UpdateResFile.stFindGap:
+        MOVE.L    D7,D0                         ; is there an empty space?
         SUB.L     rLocn(A2),D0
         AND.L     Lo3Bytes,D0                   ; compare 24 bits: the high byte has the attributes
-        BEQ.S     UpdateResFile.nogap           ; this resource starts at the end of the one before it
+        BEQ.S     UpdateResFile.findGap         ; this resource starts at the end of the one before it
         ; Empty space is before resource A2. Get the buffer. A2 is an offset while the map can move.
         SUBA.L    (A4),A2
         BSR.W     MaxRFEOF                      ; size of the file
@@ -1286,7 +1286,7 @@ UpdateResFile.start:
 ; bytes to the file. A changed resource that is in memory comes from there, the others from the
 ; file. This is the last part of UpdateResFile. A patch can replace it through the vector JCmpFrm.
 ;
-; There is a fault here. A3 is the handle of the buffer, not a pointer into the map. But RMRestRegs
+; There is a fault here. A3 is the handle of the buffer, not a pointer into the map. But RestRegs
 ; adds the movement of the map to A3 after each read and write. If the map moves in a call, A3 is
 ; incorrect. The file gets incorrect data, or PartWrite moves a very large number of bytes from an
 ; incorrect address and UpdateResFile does not return. The map can move when the disk is not in the
@@ -1296,7 +1296,7 @@ UpdateResFile.start:
 ;        A2.L  entry of the current resource
 ;        A3.L  handle of the buffer, or a dummy handle if the buffer is on the stack
 ;        A4.L  map handle
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D3.L  end of the buffer
 ;        D4.L  in the buffer: end of the bytes from the file. The bytes from A1 to D4 come next
 ;        D5.L  position in the file of the byte that is at A1
@@ -1338,12 +1338,12 @@ VCMPFRM.onstack:
         UNLK      A3
 VCMPFRM.setsize:
         MOVEA.L   (A4),A3                       ; A3 = the map
-SetDataSize:
+wrDtSize:
         MOVE.L    D7,dataSize(A3)
 WriteMap:
         ; Write the map after the data, and a new header, if the map has changes.
         BCLR      #mapChanged,mAttr(A3)
-        BEQ.S     VCMPFRM.done
+        BEQ.S     VCMPFRM.UpdateResExit
         MOVE.L    dataSize(A3),D2
         ADD.L     (A3),D2                       ; resDataOffset
         MOVE.L    D2,resMapOffset(A3)           ; the map starts at the end of the data
@@ -1355,8 +1355,8 @@ WriteMap:
         MOVEQ     #hdrSize,D0                   ; the first 16 bytes of the map are the header of the file
         BSR.W     WrDataSt                      ; write it at position 0
         BSR.W     SetRFEOF                      ; the file can become smaller
-VCMPFRM.done:
-        BRA.W     RMStdTwoExit                  ; remove the 2 bytes of arguments and return from the trap
+VCMPFRM.UpdateResExit:
+        BRA.W     StdTwoExit                    ; remove the 2 bytes of arguments and return from the trap
 
 ;---------------------------------------------------------------------------------------------------
 ; CmpFrmMem                                                                                 $012988
@@ -1377,7 +1377,7 @@ CmpFrmMem:
         MOVEA.L   rHndl(A2),A0
         _GetHandleSize
         TST.L     D0
-        BMI.W     RsrcNotFound                  ; purged
+        BMI.W     NotFound                      ; purged
         BSR.S     RLocnNew                      ; its new position goes into the map
         BSR.S     WriteSize                     ; the size long
         MOVE.L    D0,D2                         ; D2 = end of the resource, if it goes to A1
@@ -1637,7 +1637,7 @@ PartRead.size:
         MOVE.L    A1,D4
         ADD.L     D0,D4                         ; end of the new bytes
         AND.L     Lo3Bytes,D4
-        BSR.W     RMRdData
+        BSR.W     RdData_RMGR
         TST.L     D0                            ; the number of bytes
         MOVEM.L   (SP)+,D0-D2/A0                ; the condition codes do not change
         RTS
@@ -1653,7 +1653,7 @@ PartRead.size:
 ; In:    A1.L  end of the compacted data in the buffer
 ;        A3.L  address of the buffer pointer: the buffer is a locked handle or a stack frame
 ;        A4.L  handle of the resource map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D4.L  end of all data in the buffer
 ;        D6.W  reference number of the resource file
 ;        D7.L  offset of the buffer start in the resource data of the file
@@ -1726,9 +1726,9 @@ CloseResFile:
         CLR.L     HSCHandle                     ; empty the cache
 CloseResFile.cacheOK:
         TST.W     4(SP)
-        BNE.S     CloseResFile.closeOne         ; a file number, not 0
+        BNE.S     CloseResFile.ClsRFile         ; a file number, not 0
         BSR.W     CloseFiles                    ; close all files but the System file
-CloseResFile.closeOne:
+CloseResFile.ClsRFile:
         BSR.W     StdMapEntry                   ; A4 = the map, D6 = its number. If there is no such map, this call does not come back
         MOVE.W    D6,-(SP)
         _UpdateResFile                          ; write the changes
@@ -1738,7 +1738,7 @@ CloseResFile.closeOne:
         _GetTrapAddress                         ; A0 = its address
         BSR.W     GetRsrcCnt                    ; A2 = first entry, D4 = number of entries - 1
         BMI.S     CloseResFile.unlink           ; no resources
-        MOVEA.L   A0,A4                         ; RMGetMap gives A4 the map again
+        MOVEA.L   A0,A4                         ; GetMap_RMGR gives A4 the map again
         ADDQ.W    #rHndl,A2                     ; A2 = the handle field of the entry
 CloseResFile.nextRes:
         MOVE.L    (A2)+,D0
@@ -1750,7 +1750,7 @@ CloseResFile.noHandle:
         DBF       D4,CloseResFile.nextRes
         ; Remove the map from the chain.
 CloseResFile.unlink:
-        BSR.W     RMGetMap                      ; D0 = handle of the map before this one, or 0
+        BSR.W     GetMap_RMGR                   ; D0 = handle of the map before this one, or 0
         MOVEA.L   mNext(A3),A0                  ; A0 = the map after this one
         TST.L     D0
         BNE.S     CloseResFile.notTop           ; there is a map before this one
@@ -1788,7 +1788,7 @@ CloseResFile.closeIt:
 CloseResFile.freeMap:
         MOVEA.L   A4,A0                         ; the map goes away also after an error
         _DisposHandle
-        BRA.W     RMStdTwoExit
+        BRA.W     StdTwoExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Count1Resources                                                                           $012BB8
@@ -1819,7 +1819,7 @@ Count1Resources:
 ;        this ROM does not have
 ;---------------------------------------------------------------------------------------------------
 CountResources:
-        BSR.W     RMStdEntry                    ; A0 = the arguments
+        BSR.W     StdEntry_RMGR                 ; A0 = the arguments
         MOVE.L    (A0),D3                       ; D3 = type, for TypeScan
         MOVEQ     #0,D1                         ; the count
         BSR.W     GetTopMap
@@ -1832,7 +1832,7 @@ CountResources.endMap:
         BSR.W     NextMap
         BEQ.S     CountResources.nextMap        ; there is one more map
         MOVE.W    D1,crsResult(A6)
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Get1IndResource                                                                           $012BE2
@@ -1871,9 +1871,9 @@ Get1IndResource:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3282-3352 has the same arguments, but a different search
 ;---------------------------------------------------------------------------------------------------
 GetIndResource:
-        BSR.W     RMStdEntry
+        BSR.W     StdEntry_RMGR
         MOVE.W    (A0)+,D7
-        BLE.W     GetIndResource.notFound       ; 0 or negative: no such resource, and the result is not cleared
+        BLE.W     GetIndResource.get1IndErrExit ; 0 or negative: no such resource, and the result is not cleared
         MOVE.L    (A0)+,D3
         CLR.L     (A0)+                         ; the result if there is no such resource
         ; Is this the next step of a loop? The flag for one file, the type and the index must be the
@@ -1929,17 +1929,17 @@ GetIndResource.skipMap:
 GetIndResource.endMap:
         BSR.W     NextMap
         BEQ.S     GetIndResource.nextMap
-        BMI.S     GetIndResource.notFound       ; no more maps. This branch always goes
+        BMI.S     GetIndResource.get1IndErrExit ; no more maps. This branch always goes
 GetIndResource.found:
         BSR.W     SaveIndCache                  ; keep the position for the next call, and keep GIRIndex
         BSR.W     CheckLoad                     ; A0 = the handle. Load the data if ResLoad is on
         MOVE.L    A0,grsResult(A6)
         MOVE.L    A0,HSCHandle                  ; the cache is correct from here
-        BRA.S     GetIndResource.exit
-GetIndResource.notFound:
+        BRA.S     GetIndResource.get1IndOut
+GetIndResource.get1IndErrExit:
         MOVE.W    #resNotFound,ResErr           ; the index is too large, 0 or negative
-GetIndResource.exit:
-        BRA.W     RMStdSixExit
+GetIndResource.get1IndOut:
+        BRA.W     StdSixExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Count1Types                                                                               $012C7E
@@ -1967,11 +1967,11 @@ Count1Types:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3371-3376
 ;---------------------------------------------------------------------------------------------------
 CountTypes:
-        BSR.W     RMStdEntry
+        BSR.W     StdEntry_RMGR
         BSR.S     CountITypes                   ; D7 = number, and the types are on the stack
         UNLK      A6                            ; remove the types. A6 is the first frame again
         MOVE.W    D7,ctyResult(A6)
-        BRA.W     RMStdZeroExit
+        BRA.W     StdZeroExit
 
 ;---------------------------------------------------------------------------------------------------
 ; CountITypes                                                                               $012C92
@@ -2048,7 +2048,7 @@ Get1IndType:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3435-3449
 ;---------------------------------------------------------------------------------------------------
 GetIndType:
-        BSR.W     RMStdEntry
+        BSR.W     StdEntry_RMGR
         MOVE.W    (A0)+,D2                      ; index
         MOVE.L    (A0),D1                       ; address of the result. CountITypes keeps D1 and D2
         BSR.S     CountITypes                   ; the list is at (SP), D7 = number of types
@@ -2062,7 +2062,7 @@ GetIndType:
         MOVE.L    0(SP,D2.W),(A0)
 GetIndType.done:
         UNLK      A6                            ; remove the list
-        BRA.W     RMStdSixExit
+        BRA.W     StdSixExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Unique1ID                                                                                 $012CEE
@@ -2095,7 +2095,7 @@ Unique1ID:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3468-3493
 ;---------------------------------------------------------------------------------------------------
 UniqueID:
-        BSR.W     RMStdEntry
+        BSR.W     StdEntry_RMGR
         MOVE.W    Ticks+2,D7                    ; the low word of the time
 UniqueID.nextTry:
         BSR.W     GetTopMap
@@ -2115,7 +2115,7 @@ UniqueID.endMap:
         BSR.W     NextMap
         BEQ.S     UniqueID.nextMap
         MOVE.W    D2,uidResult(A6)              ; the ID is free in all maps
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Get1Resource                                                                              $012D2C
@@ -2149,7 +2149,7 @@ Get1Resource:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3590-3612
 ;---------------------------------------------------------------------------------------------------
 GetResource:
-        BSR.W     RMStdEntry
+        BSR.W     StdEntry_RMGR
         ; If CurMap is not the number of an open file, the search starts at the top map. Apple's
         ; source says that this is for a fault in an old Finder. For Get1Resource and a
         ; positive number, this is only the last map, the System map.
@@ -2176,7 +2176,7 @@ GetResource.found:
         MOVE.L    A0,grsResult(A6)
         MOVE.L    A0,HSCHandle                  ; the cache is correct from here
 GetResource.exit:
-        BRA.W     RMStdSixExit
+        BRA.W     StdSixExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Get1NamedResource                                                                         $012D70
@@ -2208,7 +2208,7 @@ Get1NamedResource:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3635-3668
 ;---------------------------------------------------------------------------------------------------
 GetNamedResource:
-        BSR.W     RMStdEntry
+        BSR.W     StdEntry_RMGR
         BSR.S     GetCurMap                     ; no test for an incorrect CurMap: a positive one gives the last map, and D6 stays incorrect
         MOVEA.L   (A0),A1                       ; A1 = the name to find
         CLR.L     gnrResult(A6)                 ; the result if there is no such resource
@@ -2243,7 +2243,7 @@ GetNamedResource.found:
         MOVE.L    A0,HSCHandle                  ; the cache is correct from here
 GetNamedResource.exit:
         MOVEQ     #8,D0                         ; the size of the arguments
-        BRA.W     RMStdExit
+        BRA.W     StdExit_RMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetTopMap                                                                                 $012DCA
@@ -2257,7 +2257,7 @@ GetNamedResource.exit:
 ; Out:   A4.L  handle of the map
 ;        A2.L, A3.L  pointer to the map
 ;        D6.W  reference number of the file
-; Uses:  A2, A3, A4, D6. With ResOneDeep also D0, and the condition codes of RMGetMap
+; Uses:  A2, A3, A4, D6. With ResOneDeep also D0, and the condition codes of GetMap_RMGR
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3696-3707
 ;---------------------------------------------------------------------------------------------------
 GetTopMap:
@@ -2276,20 +2276,20 @@ GetTopMap:
 ;
 ; Name:  Apple, ResourceMgr.a:3729
 ; In:    CurMap  reference number of the current file
-; Out:   the same as RMGetMap
+; Out:   the same as GetMap_RMGR
 ; Uses:  D0, D6, A2, A3, A4
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3729-3730
 ;---------------------------------------------------------------------------------------------------
 GetCurMap:
-        MOVE.W    CurMap,D6                     ; continue in RMGetMap
+        MOVE.W    CurMap,D6                     ; continue in GetMap_RMGR
 
 ;---------------------------------------------------------------------------------------------------
-; RMGetMap                                                                                  $012DE2
+; GetMap_RMGR                                                                               $012DE2
 ;
 ; Finds the map of a resource file from its reference number. It goes through the chain from the top
 ; map. Number 0 is the System file.
 ;
-; Name:  ours, GetMap in ResourceMgr.a:3731. The B-tree code has a routine with that name
+; Name:  Apple, ResourceMgr.a:3731 (GetMap)
 ; In:    D6.W  reference number, 0 = the System file
 ; Out:   EQ  found. MI = there is no such map, or the number is negative
 ;        A4.L  handle of the map
@@ -2299,23 +2299,23 @@ GetCurMap:
 ; Uses:  D0, D6, A2, A3, A4
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:3731-3750
 ;---------------------------------------------------------------------------------------------------
-RMGetMap:
+GetMap_RMGR:
         TST.W     D6
-        BMI.W     RsrcNotFound                  ; negative: no file has this number
-        BNE.S     RMGetMap.start
+        BMI.W     NotFound                      ; negative: no file has this number
+        BNE.S     GetMap_RMGR.start
         MOVE.W    SysMap,D6
-RMGetMap.start:
+GetMap_RMGR.start:
         MOVEA.L   TopMapHndl,A4
         MOVEQ     #0,D0                         ; no map before the top map
-        BRA.S     RMGetMap.compare
-RMGetMap.nextMap:
+        BRA.S     GetMap_RMGR.compare
+GetMap_RMGR.nextMap:
         MOVE.L    mNext(A3),D0
-        BEQ.W     RsrcNotFound                  ; end of the chain
+        BEQ.W     NotFound                      ; end of the chain
         EXG       D0,A4                         ; D0 = the map before, A4 = this map
-RMGetMap.compare:
+GetMap_RMGR.compare:
         MOVEA.L   (A4),A3
         CMP.W     mRefNum(A3),D6
-        BNE.S     RMGetMap.nextMap
+        BNE.S     GetMap_RMGR.nextMap
         MOVEA.L   A3,A2
         RTS
 
@@ -2345,10 +2345,10 @@ NextMap.follow:
         MOVEA.L   mNext(A3),A4
 NextMap.test:
         MOVE.L    A4,D0
-        BEQ.S     RsrcNotFound
+        BEQ.S     NotFound
         MOVEA.L   (A4),A3
         MOVE.W    mRefNum(A3),D6
-        BRA.S     RsrcFound
+        BRA.S     Found_RMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetTypes                                                                                  $012E28
@@ -2447,7 +2447,7 @@ IDScan.nextRes:
         ADDA.W    D0,A2
         DBEQ      D4,IDScan.nextRes
         BEQ.S     SubA2Found                    ; SubA2Found subtracts D0 again
-        BRA.S     RsrcNotFound
+        BRA.S     NotFound
 
 ;---------------------------------------------------------------------------------------------------
 ; TypeScan                                                                                  $012E60
@@ -2466,14 +2466,14 @@ IDScan.nextRes:
 ;---------------------------------------------------------------------------------------------------
 TypeScan:
         BSR.S     GetTypes
-        BMI.S     RsrcNotFound                  ; the map is empty
+        BMI.S     NotFound                      ; the map is empty
         MOVEQ     #tSize,D0
 TypeScan.nextType:
         CMP.L     (A2),D3                       ; the same loop as in IDScan
         ADDA.W    D0,A2
         DBEQ      D5,TypeScan.nextType
         BEQ.S     SubA2Found
-        BRA.S     RsrcNotFound
+        BRA.S     NotFound
 
 ;---------------------------------------------------------------------------------------------------
 ; SkipToEntry                                                                               $012E72
@@ -2501,52 +2501,52 @@ SkipToEntry:
 SubA2Found:
         ; These ends set D0 and the condition codes: EQ = found, MI = not found.
         SUBA.W    D0,A2                         ; go back to the entry that agrees
-RsrcFound:
+Found_RMGR:
         MOVEQ     #0,D0
         RTS
-RsrcNotFound:
+NotFound:
         MOVEQ     #-1,D0
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; RMStdZEntry                                                                               $012E90
+; StdZEntry                                                                                 $012E90
 ;
 ; The start of each trap that must not use the map of the ROM. It clears RomMapInsert and
-; TmpResLoad, and continues in RMStd1Entry.
+; TmpResLoad, and continues in Std1Entry.
 ;
-; Name:  ours, StdZEntry in ResourceMgr.a:4026
-; In:    the same as RMStdEntry
-; Out:   the same as RMStdEntry
+; Name:  Apple, ResourceMgr.a:4026
+; In:    the same as StdEntry_RMGR
+; Out:   the same as StdEntry_RMGR
 ; Uses:  A0, A4, A6, SP
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:4026-4027
 ;---------------------------------------------------------------------------------------------------
-RMStdZEntry:
+StdZEntry:
         CLR.W     RomMapInsert                  ; a word: TmpResLoad is the low byte
 
 ;---------------------------------------------------------------------------------------------------
-; RMStd1Entry                                                                               $012E94
+; Std1Entry                                                                                 $012E94
 ;
 ; The start of each trap that cannot work on one file only. It clears ResOneDeep and continues in
-; RMStdEntry.
+; StdEntry_RMGR.
 ;
-; Name:  ours, Std1Entry in ResourceMgr.a:4028
-; In:    the same as RMStdEntry
-; Out:   the same as RMStdEntry
+; Name:  Apple, ResourceMgr.a:4028
+; In:    the same as StdEntry_RMGR
+; Out:   the same as StdEntry_RMGR
 ; Uses:  A0, A4, A6, SP, and D1 if RomMapInsert is on
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:4028-4029
 ;---------------------------------------------------------------------------------------------------
-RMStd1Entry:
+Std1Entry:
         CLR.B     ResOneDeep
 
 ;---------------------------------------------------------------------------------------------------
-; RMStdEntry                                                                                $012E98
+; StdEntry_RMGR                                                                             $012E98
 ;
 ; The start of almost all Resource Manager traps. It clears ResErr, makes a stack frame with a
 ; parameter block for the File Manager, and saves the registers. If RomMapInsert is on, it also puts
-; the map of the ROM into the chain. RMStdExit does the opposite. D0 does not change, and OpenRFPerm,
-; StdMapEntry and StdResEntry use that.
+; the map of the ROM into the chain. StdExit_RMGR does the opposite. D0 does not change, and
+; OpenRFPerm, StdMapEntry and StdResEntry use that.
 ;
-; Name:  ours, StdEntry in ResourceMgr.a:4030
+; Name:  Apple, ResourceMgr.a:4030 (StdEntry)
 ; In:    (SP).L  return address to the trap routine
 ;        4(SP).L  return address to the program
 ;        8(SP)  last argument of the trap
@@ -2558,7 +2558,7 @@ RMStd1Entry:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:4030-4132. This ROM has no vector here and no override
 ;        maps
 ;---------------------------------------------------------------------------------------------------
-RMStdEntry:
+StdEntry_RMGR:
         CLR.W     ResErr
         MOVEA.L   (SP)+,A0                      ; the return address moves below the saved registers
         LINK.W    A6,#-ioQElSize
@@ -2566,16 +2566,16 @@ RMStdEntry:
         CLR.W     ioFileType-ioQElSize(A6)      ; and ioPermssn, the byte after it
         MOVE.B    RMGRPerm,ioPermssn-ioQElSize(A6) ; OpenRFPerm puts its permission here
         MOVEM.L   D1-D7/A1-A4,-(SP)
-        ; RMSaveRegs subtracts (A4) from A2 and A3. A4 = 0 gives it a good address to read when
+        ; SaveRegs_RMGR subtracts (A4) from A2 and A3. A4 = 0 gives it a good address to read when
         ; there is no map.
         SUBA.L    A4,A4
         MOVE.L    A0,-(SP)
         LEA       rmLastArg(A6),A0              ; the last argument
         TST.B     RomMapInsert
-        BEQ.S     RMStdEntry.exit
+        BEQ.S     StdEntry_RMGR.done
         MOVEQ     #0,D1                         ; 0 = put the map of the ROM in
         BSR.S     SwapRomMap
-RMStdEntry.exit:
+StdEntry_RMGR.done:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2606,25 +2606,25 @@ SwapRomMap:
         ; the System map becomes the current map.
         EXG       A1,A2
         CMPI.W    #1,D0                         ; 1 = the number of the ROM map
-        BNE.S     SwapRomMap.findLink
+        BNE.S     SwapRomMap.begin
         MOVE.W    SysMap,CurMap
-        BRA.S     SwapRomMap.findLink
+        BRA.S     SwapRomMap.begin
         ; If the System map is the current map, the ROM map becomes the current map. Thus
         ; GetResource starts there.
 SwapRomMap.insert:
         CMP.W     SysMap,D0
-        BNE.S     SwapRomMap.findLink
+        BNE.S     SwapRomMap.begin
         MOVE.W    #1,CurMap
-SwapRomMap.findLink:
-        MOVEA.L   TopMapHndl,A0
-SwapRomMap.nextMap:
-        MOVEA.L   (A0),A0
+SwapRomMap.begin:
+        MOVEA.L   TopMapHndl,A0                 ; find the map before the ROM map
+SwapRomMap.loop:
+        MOVEA.L   (A0),A0                       ; the next map
         MOVE.L    mNext(A0),D0
         BEQ.S     SwapRomMap.noLink             ; end of the chain
         CMP.L     A1,D0
         BEQ.S     SwapRomMap.link               ; A0 = the map before A1
         MOVEA.L   D0,A0
-        BRA.S     SwapRomMap.nextMap
+        BRA.S     SwapRomMap.loop
 SwapRomMap.link:
         MOVE.L    A2,mNext(A0)
         BRA.S     SwapRomMap.swapLoad
@@ -2643,18 +2643,18 @@ SwapRomMap.swapLoad:
 SwapRomMap.exit:
         MOVEM.L   (SP)+,D0/A0-A2
         RTS
-RMStdSixExit:
+StdSixExit:
         MOVEQ     #6,D0
-        BRA.S     RMStdExit
-RMStdFourExit:
+        BRA.S     StdExit_RMGR
+StdFourExit:
         MOVEQ     #4,D0
-        BRA.S     RMStdExit
-RMStdTwoExit:
+        BRA.S     StdExit_RMGR
+StdTwoExit:
         MOVEQ     #2,D0
-        BRA.S     RMStdExit
-RMStdZeroExit:
+        BRA.S     StdExit_RMGR
+StdZeroExit:
         MOVEQ     #0,D0
-RMStdExit:
+StdExit_RMGR:
         TST.B     RomMapInsert
         BEQ.S     SwapRomMap.clear
         MOVEQ     #-1,D1                        ; -1 = remove the map of the ROM
@@ -2670,12 +2670,12 @@ SwapRomMap.clear:
         MOVE.L    A0,-(SP)
         SUBA.L    A0,A0                         ; Apple names the program "Duvall's Edit" as the cause, with a question mark
         MOVE.W    ResErr,D0
-        BEQ.S     SwapRomMap.return             ; no error
+        BEQ.S     SwapRomMap.StdExitOut         ; no error
         ; Push the address of the procedure for the RTS. The MOVE also tests it.
         MOVE.L    ResErrProc,-(SP)
-        BNE.S     SwapRomMap.return             ; call it
+        BNE.S     SwapRomMap.StdExitOut         ; call it
         ADDQ.W    #4,SP                         ; there is no procedure: remove the 0
-SwapRomMap.return:
+SwapRomMap.StdExitOut:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2699,7 +2699,7 @@ SwapRomMap.return:
 ;---------------------------------------------------------------------------------------------------
 HandleScan:
         MOVE.L    A1,D0
-        BEQ.W     RsrcNotFound                  ; 0 is not a resource
+        BEQ.W     NotFound                      ; 0 is not a resource
         CMPA.L    HSCHandle,A1
         BEQ.S     RestoreCache                  ; it is in the cache
 HndlScan:
@@ -2728,12 +2728,12 @@ HandleScan.endMap:
         BSR.W     NextMap
         BEQ.S     HandleScan.nextMap
         MOVEA.L   (SP)+,A0
-        BRA.W     RsrcNotFound                  ; the handle is in no map
+        BRA.W     NotFound                      ; the handle is in no map
 HandleScan.found:
         SUBA.W    #reSize,A2                    ; back to the entry
         BSR.S     SaveCache                     ; the next call with this handle is fast
         MOVEA.L   (SP)+,A0
-        BRA.W     RsrcFound
+        BRA.W     Found_RMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; RestoreCache                                                                              $012FCC
@@ -2755,7 +2755,7 @@ RestoreCache:
         ADDA.L    (A4),A2                       ; offsets to pointers
         ADDA.L    (A4),A3
         CMPA.L    rHndl(A2),A1
-        BEQ.W     RsrcFound
+        BEQ.W     Found_RMGR
         CLR.L     HSCHandle                     ; not correct: empty the cache
         BRA.S     HndlScan
 
@@ -2822,10 +2822,10 @@ NameResource:
         MOVEA.L   (A4),A0
         ADDA.W    mNames(A0),A0
         ADDA.W    D0,A0
-        BRA.W     RsrcFound
+        BRA.W     Found_RMGR
 NameResource.noName:
         LEA       RMGR(PC),A0                   ; its first byte is 0: an empty name
-        BRA.W     RsrcNotFound
+        BRA.W     NotFound
 
 ;---------------------------------------------------------------------------------------------------
 ; NextEntry                                                                                 $013022
@@ -2847,9 +2847,9 @@ NameResource.noName:
 NextEntry:
         ADDA.W    #reSize,A2
         SUBQ.W    #1,D4
-        BPL.W     RsrcFound                     ; more entries of this type
+        BPL.W     Found_RMGR                    ; more entries of this type
         SUBQ.W    #1,D5
-        BMI.W     RsrcNotFound                  ; that was the last type
+        BMI.W     NotFound                      ; that was the last type
         MOVE.W    (A3),D0                       ; number of types - 1
         SUB.W     D5,D0                         ; D0 = index of the new type, from 0
         ASL.W     #3,D0                         ; 8 bytes for each type entry
@@ -2922,7 +2922,7 @@ CheckLoad:
 ; In:    A2.L  the resource entry
 ;        A3.L  pointer into the map
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ;        ResLoad  not 0 = load the data
 ; Out:   A0.L  handle, or 0 after an error
@@ -2948,7 +2948,7 @@ VCHECKLOAD.zoneOK:
         TST.B     ResLoad
         BEQ.S     NoResLoad
         MOVE.L    A0,D0
-        BNE.S     GotResHandle                  ; it has a handle
+        BNE.S     GotHandle_RMGR                ; it has a handle
         ; There is no handle: make one with the full size.
         BSR.S     PrepHandle                    ; D0 = size, D2 = size, A2 = offset
         _NewHandle
@@ -2965,7 +2965,7 @@ VCHECKLOAD.zoneOK:
 ; Name:  Apple, ResourceMgr.a:5012
 ; In:    A2.L  the resource entry
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D1.B  attributes
 ;        D6.W  reference number of the file
 ; Out:   D0.L, D2.L  size of the data
@@ -2983,11 +2983,11 @@ PrepHandle:
 PrepHandle.sizeOK:
         MOVE.L    D2,D0
         RTS
-GotResHandle:
+GotHandle_RMGR:
         ; There is a handle. If it is empty, it gets memory again. This occurs after a purge, or
         ; after a call with ResLoad off.
         TST.L     (A0)
-        BNE.S     PrepHandle.store              ; the data is in memory
+        BNE.S     PrepHandle.EndLoad            ; the data is in memory
         BSR.S     PrepHandle
         _ReallocHandle
         BMI.S     ErrLoad
@@ -2998,21 +2998,21 @@ LoadRes:
         BSR.S     RdRsrc                        ; the size is in D2
         BSR.S     SetPL
         MOVE.W    ResErr,D0
-        BEQ.S     PrepHandle.store              ; no read error
+        BEQ.S     PrepHandle.EndLoad            ; no read error
         SUBA.L    (A4),A2
 ErrLoad:
         MOVE.W    D0,ResErr
         SUBA.L    A0,A0                         ; the result is 0. The handle stays in the entry
-        BRA.S     PrepHandle.mapMoved
+        BRA.S     PrepHandle.EndLoadA2
 NoResLoad:
         ; ResLoad is off. The caller gets the handle that is there, or a new empty one.
         MOVE.L    A0,D0
-        BNE.S     PrepHandle.store
+        BNE.S     PrepHandle.EndLoad
         SUBA.L    (A4),A2
         _NewEmptyHandle
-PrepHandle.mapMoved:
+PrepHandle.EndLoadA2:
         ADDA.L    (A4),A2                       ; a pointer again
-PrepHandle.store:
+PrepHandle.EndLoad:
         MOVE.L    A0,D0
         BEQ.S     PrepHandle.exit               ; an error: do not change the entry
         MOVE.L    A0,rHndl(A2)
@@ -3057,7 +3057,7 @@ SetPL:
 ; Name:  Apple, ResourceMgr.a:5166
 ; In:    A2.L  the resource entry
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ; Out:   D0.L  size of the data. It is not correct after an error
 ;        ResErr  the result of the read
@@ -3070,7 +3070,7 @@ SizeRsrc:
         SUBQ.L    #4,SP                         ; the long on the stack is the buffer
         MOVE.L    SP,D1
         MOVEQ     #lenWdLen,D0
-        BSR.S     RMRdData
+        BSR.S     RdData_RMGR
         MOVE.L    (SP)+,D0                      ; the size
         MOVEM.L   (SP)+,D1-D2/A0-A1
         RTS
@@ -3086,7 +3086,7 @@ SizeRsrc:
 ; Name:  Apple, ResourceMgr.a:5238
 ; In:    A2.L  the resource entry. Its handle has a block of the correct size
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D2.L  size of the data
 ;        D6.W  reference number of the file
 ; Out:   ResErr  the result of the read
@@ -3099,7 +3099,7 @@ RdRsrc:
         BSR.S     RREntry                       ; D2 = position of the size in the file, A1 = handle
         ADDQ.L    #lenWdLen,D2                  ; the data is after the size
         MOVE.L    (A1),D1                       ; D1 = address of the buffer
-        BSR.S     RMRdData
+        BSR.S     RdData_RMGR
 RRExit:
         MOVEM.L   (SP)+,D0-D2/A0-A1
         RTS
@@ -3137,7 +3137,7 @@ RREntry:
 ; Name:  Apple, ResourceMgr.a:5289
 ; In:    A2.L  the resource entry
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ; Out:   ResErr  the result of the last write. The result of the first one goes away
 ;        resChanged is clear in the entry
@@ -3166,11 +3166,11 @@ WrRsrc.writeSize:
 ;---------------------------------------------------------------------------------------------------
 ; SetFileIO                                                                                 $01317E
 ;
-; Fills the parameter block in the frame of RMStdEntry for a File Manager call. If the call does not
-; use a buffer, D0-D2 have no function.
+; Fills the parameter block in the frame of StdEntry_RMGR for a File Manager call. If the call does
+; not use a buffer, D0-D2 have no function.
 ;
 ; Name:  Apple, ResourceMgr.a:5327
-; In:    A6.L  frame of RMStdEntry
+; In:    A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ;        D0.L  number of bytes
 ;        D1.L  address of the buffer
@@ -3192,11 +3192,11 @@ SetFileIO:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; RMRdData                                                                                  $013198
+; RdData_RMGR                                                                               $013198
 ;
 ; Reads bytes from a resource file. The map can move during the call, and A2 and A3 stay correct.
 ;
-; Name:  ours, RdData in ResourceMgr.a:5388
+; Name:  Apple, ResourceMgr.a:5388 (RdData)
 ; In:    the same as SetFileIO
 ;        A2.L, A3.L  pointers into the map
 ;        A4.L  handle of the map
@@ -3204,11 +3204,11 @@ SetFileIO:
 ; Uses:  A2, A3. They change only if the map moves
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:5388-5393
 ;---------------------------------------------------------------------------------------------------
-RMRdData:
-        BSR.S     RMSaveRegs
+RdData_RMGR:
+        BSR.S     SaveRegs_RMGR
         BSR.S     SetFileIO
         _Read
-        BRA.S     RMIOExit
+        BRA.S     IOExit
 
 ;---------------------------------------------------------------------------------------------------
 ; WrDataSt                                                                                  $0131A0
@@ -3241,25 +3241,25 @@ WrDataSt:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:5424-5434
 ;---------------------------------------------------------------------------------------------------
 WrData:
-        BSR.S     RMSaveRegs
+        BSR.S     SaveRegs_RMGR
         BSR.S     SetFileIO
         _Write
-RMIOExit:
-        ; The end of the routines that start with RMSaveRegs. ResizeMap goes to RMRestRegs and does
-        ; not change ResErr. SetRFEOF does the same for a read-only file. No instruction after the
-        ; MOVE changes the condition codes. Thus the caller can test the error with BMI.
+IOExit:
+        ; The end of the routines that start with SaveRegs_RMGR. ResizeMap goes to RestRegs and
+        ; does not change ResErr. SetRFEOF does the same for a read-only file. No instruction after
+        ; the MOVE changes the condition codes. Thus the caller can test the error with BMI.
         MOVE.W    D0,ResErr
-RMRestRegs:
+RestRegs:
         ADDA.L    (A4),A3                       ; pointers again, from the new address of the map
         ADDA.L    (A4),A2
         MOVEM.L   (SP)+,D0-D1/A0-A1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; RMSaveRegs                                                                                $0131B6
+; SaveRegs_RMGR                                                                             $0131B6
 ;
 ; Saves D0, D1, A0 and A1, and changes A2 and A3 from pointers into offsets in the map. After this
-; the map can move. RMRestRegs does the opposite. There is a trick with the stack. The routine comes
+; the map can move. RestRegs does the opposite. There is a trick with the stack. The routine comes
 ; in with BSR, but the registers must stay on the stack. Thus it puts A1 in the position of its
 ; return address, and goes back with a JMP.
 ;
@@ -3267,7 +3267,7 @@ RMRestRegs:
 ; and VCMPFRM have a different address in A3, and VCHECKLOAD has an offset. After VCHECKLOAD no
 ; caller uses A3. For the effect in VCMPFRM, see there.
 ;
-; Name:  ours, SaveRegs in ResourceMgr.a:5450
+; Name:  Apple, ResourceMgr.a:5450 (SaveRegs)
 ; In:    A2.L, A3.L  pointers into the map
 ;        A4.L  handle of the map
 ; Out:   A2.L, A3.L  offsets in the map
@@ -3275,7 +3275,7 @@ RMRestRegs:
 ; Uses:  A0, A2, A3, SP
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:5450-5456
 ;---------------------------------------------------------------------------------------------------
-RMSaveRegs:
+SaveRegs_RMGR:
         MOVEM.L   D0-D1/A0,-(SP)
         MOVEA.L   $C(SP),A0                     ; the return address
         MOVE.L    A1,$C(SP)                     ; A1 goes to its position
@@ -3291,7 +3291,7 @@ RMSaveRegs:
 ;
 ; Name:  Apple, ResourceMgr.a:5471
 ; In:    A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ; Out:   ResErr and the condition codes  the result: MI = error. For a read-only file ResErr does
 ;                                        not change, and the result is NE
@@ -3299,14 +3299,14 @@ RMSaveRegs:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:5471-5480
 ;---------------------------------------------------------------------------------------------------
 SetRFEOF:
-        BSR.S     RMSaveRegs
+        BSR.S     SaveRegs_RMGR
         BSR.W     ResRW
-        BNE.S     RMRestRegs                    ; read-only
+        BNE.S     RestRegs                      ; read-only
         BSR.S     SetFileIO
         BSR.S     MaxRFEOF
         MOVE.L    D0,ioLEOF(A0)
         _SetEOF
-        BRA.S     RMIOExit
+        BRA.S     IOExit
 
 ;---------------------------------------------------------------------------------------------------
 ; MaxRFEOF                                                                                  $0131DC
@@ -3382,24 +3382,24 @@ SpaceAt:
         BSR.W     ZNextRes                      ; D0 = offset of the next resource in the file
         BMI.S     SpaceAt.toMap                 ; there is none
         CMPA.L    D0,A1
-        BPL.S     SpaceAt.toNext                ; it is before the map
+        BPL.S     SpaceAt.satNotLast            ; it is before the map
 SpaceAt.toMap:
         MOVE.L    A1,D0
-        BRA.S     SpaceAt.last
+        BRA.S     SpaceAt.satLast
         ; The resource is after the map. The space goes to the next resource or to the end of the
         ; file.
 SpaceAt.afterMap:
         BSR.W     ZNextRes
-        BPL.S     SpaceAt.toNext
+        BPL.S     SpaceAt.satNotLast
         BSR.S     MaxRFEOF
         SUB.L     (A0),D0                       ; an offset from the start of the data
-SpaceAt.last:
+SpaceAt.satLast:
         SUB.L     D7,D0
         MOVEQ     #-1,D7                        ; this sets MI. The MOVEM does not change it
-        BRA.S     SpaceAt.exit
-SpaceAt.toNext:
+        BRA.S     SpaceAt.satReturn
+SpaceAt.satNotLast:
         SUB.L     D7,D0                         ; PL
-SpaceAt.exit:
+SpaceAt.satReturn:
         MOVEM.L   (SP)+,D1/D7-A2
         RTS
 
@@ -3413,7 +3413,7 @@ SpaceAt.exit:
 ; Name:  Apple, ResourceMgr.a:5600
 ; In:    A2.L  the resource entry. The data must be in memory
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ; Out:   the same as AllocRes
 ; Uses:  D0, D1, A0, A2, A3. A2 and A3 change only if the map moves
@@ -3434,7 +3434,7 @@ ReallocRes:
 ; Name:  Apple, ResourceMgr.a:5605
 ; In:    A2.L  the resource entry. The data must be in memory
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ; Out:   the new location in the entry, and the new dataSize in the map
 ;        ResErr and the condition codes  the result of SetRFEOF
@@ -3491,7 +3491,7 @@ ResRW:
 ; In:    A1.L  handle of the resource that gets space in the file, or 0
 ;        A2.L, A3.L  pointers into the map
 ;        A4.L  handle of the map
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ;        D6.W  reference number of the file
 ; Out:   ResErr and the condition codes  the result: MI = there is not sufficient space, the handle
 ;                                        in A1 is empty, or _SetEOF gives a different error
@@ -3500,7 +3500,7 @@ ResRW:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:5672-5714
 ;---------------------------------------------------------------------------------------------------
 CheckGrow:
-        BSR.W     RMSaveRegs
+        BSR.W     SaveRegs_RMGR
         MOVE.L    D2,-(SP)
         ; Try the heap.
         MOVEQ     #$46,D1                       ; 70 * 4 = 280, because MOVEQ only goes up to 127
@@ -3513,27 +3513,27 @@ CheckGrow:
         EXG       D0,D2                         ; D2 = the error, D0 = the initial size
         _SetHandleSize
         MOVE.W    D2,D0
-        BMI.S     CheckGrow.done                ; not sufficient memory
+        BMI.S     CheckGrow.CG9                 ; not sufficient memory
         BSR.S     ResRW
-        BNE.S     CheckGrow.done                ; read-only: no error
+        BNE.S     CheckGrow.CG9                 ; read-only: no error
         ; Try the disk: 280 bytes and the size of the resource.
         MOVE.L    A1,D0
-        BEQ.S     CheckGrow.tryFile             ; the size of the data does not change
+        BEQ.S     CheckGrow.CG1                 ; the size of the data does not change
         MOVEA.L   A1,A0
         _GetHandleSize
         MOVE.L    D0,D2
-        BMI.S     CheckGrow.done                ; an error: the handle has no data
+        BMI.S     CheckGrow.CG9                 ; an error: the handle has no data
         ADD.L     D0,D1
-CheckGrow.tryFile:
+CheckGrow.CG1:
         BSR.W     SetFileIO
         LEA       ioLEOF(A0),A1                 ; A1 = the field for the length of the file
         _GetEOF
         MOVE.L    (A1),D2                       ; no code uses this D2
         ADD.L     D1,(A1)                       ; the longer length, with no test for 16 MB
         _SetEOF                                 ; an error if the disk is full
-CheckGrow.done:
-        MOVE.L    (SP)+,D2
-        BRA.W     RMIOExit
+CheckGrow.CG9:
+        MOVE.L    (SP)+,D2                      ; the end for each case
+        BRA.W     IOExit
 
 ;---------------------------------------------------------------------------------------------------
 ; CheckMap                                                                                  $0132C0
@@ -3598,7 +3598,7 @@ CheckMap.exit:
 ;
 ; Loads the data of a resource, also when ResLoad is off. If the data is in memory, it does not read
 ; it again. This trap keeps all registers of the program, also D0 and A0. Other code can thus call
-; it at almost all points. For this, there is one more return address on the stack. RMStdZeroExit
+; it at almost all points. For this, there is one more return address on the stack. StdZeroExit
 ; goes back to this routine, and this routine goes back to the program. There is no test for a
 ; handle of 0. For 0, the routine looks at the long at address 0. The caller must also clear the high
 ; byte of the handle of a definition procedure, which can have a variant. If not, HandleScan
@@ -3613,8 +3613,8 @@ CheckMap.exit:
 ;---------------------------------------------------------------------------------------------------
 LoadResource:
         MOVEM.L   D0/A0,-(SP)
-        PEA       LoadResource.backHere(PC)     ; RMStdZeroExit goes there
-        BSR.W     RMStd1Entry
+        PEA       LoadResource.backHere(PC)     ; StdZeroExit goes there
+        BSR.W     Std1Entry
         ; The frame has the saved D0 at 8(A6), A0 at $C(A6) and the return address at $10(A6).
         MOVEA.L   lrsHandle(A6),A1              ; A1 = the handle
         TST.L     (A1)
@@ -3629,7 +3629,7 @@ LoadResource.load:
         BSR.W     CheckLoad
         MOVE.B    (SP)+,ResLoad
 LoadResource.exit:
-        BRA.W     RMStdZeroExit
+        BRA.W     StdZeroExit
 LoadResource.backHere:
         MOVEM.L   (SP)+,D0/A0
         MOVE.L    (SP)+,(SP)                    ; the return address goes to the position of the argument
@@ -3664,7 +3664,7 @@ ReleaseResource.notFont:
         CLR.L     rHndl(A2)
         CLR.L     HSCHandle                     ; empty the cache
 RelExt2:
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; DetachResource                                                                            $01338A
@@ -3725,7 +3725,7 @@ ChangedResource.exit:
         MOVEA.L   A1,A0                         ; the flags of the handle again
         MOVE.B    D7,D0
         _HSetState
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; WriteResource                                                                             $0133DE
@@ -3746,7 +3746,7 @@ WriteResource:
         BEQ.S     WriteResource.exit
         BSR.W     WrRsrc                        ; this also clears resChanged
 WriteResource.exit:
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; Std2ResEntry                                                                              $0133F6
@@ -3767,7 +3767,7 @@ Std2ResEntry:
 ;---------------------------------------------------------------------------------------------------
 ; StdResEntry                                                                               $0133FC
 ;
-; The start of 8 traps that have a resource handle as their only argument. It does RMStd1Entry and
+; The start of 8 traps that have a resource handle as their only argument. It does Std1Entry and
 ; finds the resource entry. If the handle is not a resource, the trap ends here with resNotFound,
 ; and the trap routine does not continue.
 ;
@@ -3776,13 +3776,13 @@ Std2ResEntry:
 ;        8(SP).L  handle of the resource
 ; Out:   A1.L  handle of the resource
 ;        A2-A4, D3-D6  the entry and its map, as from HandleScan
-;        A6.L  frame of RMStdEntry
+;        A6.L  frame of StdEntry_RMGR
 ; Uses:  D0, D1, D3-D6, A0-A4, A6, SP. D1 changes only if RomMapInsert is on
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:5995-6006
 ;---------------------------------------------------------------------------------------------------
 StdResEntry:
-        MOVE.L    (SP)+,D0                      ; RMStdEntry keeps D0
-        BSR.W     RMStd1Entry
+        MOVE.L    (SP)+,D0                      ; StdEntry_RMGR keeps D0
+        BSR.W     Std1Entry
         MOVE.L    D0,-(SP)
         ; This test for a handle of 0 has no effect. A0 is the address of the argument, not the
         ; handle. HandleScan does the correct test.
@@ -3793,7 +3793,7 @@ StdResEntry:
         BEQ.S     StdResEntry.return            ; it is a resource
 StdResEntry.noResource:
         ADDQ.W    #4,SP                         ; end the trap: remove the address of the trap routine
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 StdResEntry.return:
         RTS
 
@@ -3818,7 +3818,7 @@ HomeResFile:
         MOVEQ     #0,D6
 HomeResFile.haveNum:
         MOVE.W    D6,hrfResult(A6)
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; RPHook                                                                                    $013430
@@ -3866,8 +3866,8 @@ SetResPurge.install:
         MOVE.L    (SP)+,purgeProc(A0)
         MOVE.L    D0,-(SP)
 RsClrEx:
-        ; The end of the small traps that do not use RMStdExit. The flags for one call become 0 here
-        ; too.
+        ; The end of the small traps that do not use StdExit_RMGR. The flags for one call become 0
+        ; here too.
         CLR.B     ResOneDeep
         CLR.W     RomMapInsert                  ; and TmpResLoad
         RTS
@@ -3965,13 +3965,13 @@ RmveReference:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6199-6207
 ;---------------------------------------------------------------------------------------------------
 GetResAttrs:
-        BSR.W     RMStd1Entry
+        BSR.W     Std1Entry
         MOVEA.L   (A0),A1
         BSR.S     RefHandle
         BMI.S     GetResAttrs.exit              ; not a resource
         MOVE.B    rAttr(A2),graResult+1(A6)
 GetResAttrs.exit:
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; SetResAttrs                                                                               $0134AA
@@ -3987,7 +3987,7 @@ GetResAttrs.exit:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6227-6239
 ;---------------------------------------------------------------------------------------------------
 SetResAttrs:
-        BSR.W     RMStd1Entry
+        BSR.W     Std1Entry
         MOVEA.L   sraHandle(A6),A1
         BSR.S     RefHandle
         BMI.S     SetResAttrs.exit              ; not a resource
@@ -3997,7 +3997,7 @@ SetResAttrs:
         MOVEA.L   (A4),A0
         BSET      #mapChanged,mAttr(A0)
 SetResAttrs.exit:
-        BRA.W     RMStdSixExit
+        BRA.W     StdSixExit
 
 ;---------------------------------------------------------------------------------------------------
 ; RefHandle                                                                                 $0134CE
@@ -4036,7 +4036,7 @@ RefHandle.return:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6280-6307
 ;---------------------------------------------------------------------------------------------------
 GetResInfo:
-        BSR.W     RMStd1Entry
+        BSR.W     Std1Entry
         MOVEA.L   rgiHandle(A6),A1
         BSR.S     RefHandle
         BEQ.S     GetResInfo.haveEntry          ; A2 = the entry, D3 = type
@@ -4063,7 +4063,7 @@ GetResInfo.name:
         BSR.S     CopyStr
 GetResInfo.exit:
         MOVEQ     #$10,D0                       ; the size of the arguments
-        BRA.W     RMStdExit
+        BRA.W     StdExit_RMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; CopyStr                                                                                   $013518
@@ -4100,7 +4100,7 @@ CopyStr:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6349-6375
 ;---------------------------------------------------------------------------------------------------
 SetResInfo:
-        BSR.W     RMStd1Entry
+        BSR.W     Std1Entry
         MOVEA.L   rsiHandle(A6),A1
         BSR.S     RefHandle
         BMI.S     SetResInfo.exit               ; not a resource
@@ -4124,7 +4124,7 @@ SetResInfo.protected:
         MOVE.W    #resAttrErr,ResErr
 SetResInfo.exit:
         MOVEQ     #$A,D0                        ; the size of the arguments
-        BRA.W     RMStdExit
+        BRA.W     StdExit_RMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; AddResource                                                                               $01356C
@@ -4145,7 +4145,7 @@ SetResInfo.exit:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6396-6437
 ;---------------------------------------------------------------------------------------------------
 AddResource:
-        BSR.W     RMStdZEntry
+        BSR.W     StdZEntry
         MOVE.W    #addResFailed,ResErr          ; until CheckGrow sets ResErr
         MOVEA.L   adrData(A6),A1
         MOVE.L    A1,D0
@@ -4170,7 +4170,7 @@ AddResource:
         BSR.W     AllocRes                      ; a position at the end of the file
 AddResource.exit:
         MOVEQ     #$E,D0                        ; the size of the arguments
-        BRA.W     RMStdExit
+        BRA.W     StdExit_RMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; AddNewRef                                                                                 $0135BE
@@ -4189,6 +4189,7 @@ AddResource.exit:
 ;---------------------------------------------------------------------------------------------------
 AddNewRef:
         BSET      #mapChanged,mAttr(A3)
+AddNewRef.AddNewRefWithoutUpdate:
         BSR.W     TypeScan
         BEQ.S     AddNewRef.haveType            ; the map has the type
         ; A new type. Move the names up by one resource entry and one type entry.
@@ -4280,15 +4281,15 @@ UTInLoop:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6566-6682. This ROM has no override maps
 ;---------------------------------------------------------------------------------------------------
 RmveResource:
-        BSR.W     RMStd1Entry
+        BSR.W     Std1Entry
         MOVE.W    #rmvResFailed,ResErr          ; until the end
         MOVEA.L   (A0),A1
         BSR.W     HandleScan
-        BMI.S     RmveResource.exit             ; not a resource
+        BMI.S     RmveResource.RmveExit         ; not a resource
         BTST      #resProtected,rAttr(A2)
-        BNE.S     RmveResource.exit
+        BNE.S     RmveResource.RmveExit
         CMP.W     CurMap,D6
-        BNE.S     RmveResource.exit             ; in a different file
+        BNE.S     RmveResource.RmveExit         ; in a different file
         MOVEA.L   A1,A0
         _HClrRBit                               ; the block is not a resource after this
         MOVEQ     #mCCMask,D0
@@ -4337,9 +4338,9 @@ RmveResource.moveNames:
         BSR.W     SetRFEOF
 RmveResource.good:
         CLR.W     ResErr
-RmveResource.exit:
+RmveResource.RmveExit:
         CLR.L     HSCHandle
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; AddName                                                                                   $0136D6
@@ -4433,13 +4434,13 @@ MoveNames.exit:
 ; Apple: Toolbox/ResourceMgr/ResourceMgr.a:6789-6796
 ;---------------------------------------------------------------------------------------------------
 ResizeMap:
-        BSR.W     RMSaveRegs
+        BSR.W     SaveRegs_RMGR
         MOVEA.L   (A4),A0
         ADD.L     mapSize(A0),D0
         MOVE.L    D0,mapSize(A0)
         MOVEA.L   A4,A0
         _SetHandleSize
-        BRA.W     RMRestRegs
+        BRA.W     RestRegs
 
 ;---------------------------------------------------------------------------------------------------
 ; ShiftBlock                                                                                $013754
@@ -4543,7 +4544,7 @@ SizeResource.fromFile:
         MOVE.B    (SP)+,rAttr(A2)
 SizeRExit:
         MOVE.L    D0,srsResult(A6)
-        BRA.W     RMStdFourExit
+        BRA.W     StdFourExit
 
 ;---------------------------------------------------------------------------------------------------
 ; MaxSizeRsrc                                                                               $0137E2
@@ -4613,17 +4614,17 @@ RsrcMapEntry:
 ;---------------------------------------------------------------------------------------------------
 RGETRESOURCE:
         CLR.B     RomMapInsert                  ; not the map of the ROM
-        BSR.S     RGetTry
-        BNE.S     RGETRESOURCE.done             ; found
+        BSR.S     getrsrc_RMGR
+        BNE.S     RGETRESOURCE.exit             ; found
         ST        RomMapInsert                  ; put the map of the ROM before the System map
-        BSR.S     RGetTry
-RGETRESOURCE.done:
+        BSR.S     getrsrc_RMGR
+RGETRESOURCE.exit:
         MOVEA.L   (SP)+,A0
         ADDQ.W    #6,SP                         ; remove the arguments
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; RGetTry                                                                                   $013816
+; getrsrc_RMGR                                                                              $013816
 ;
 ; Calls GetResource with the arguments of RGetResource, and puts the handle into the result of
 ; RGetResource.
@@ -4636,9 +4637,9 @@ RGETRESOURCE.done:
 ;        $A(SP).L  resource type
 ; Out:   $E(SP).L  handle, 0 = not found, also in the condition codes
 ; Uses:  D0, A0, and what ResErrProc changes
-; Name:  ours
+; Name:  Apple, ResourceMgr.a:7046 (getrsrc)
 ;---------------------------------------------------------------------------------------------------
-RGetTry:
+getrsrc_RMGR:
         MOVE.B    ResLoad,TmpResLoad
         SUBQ.W    #4,SP                         ; space for the result
         MOVE.L    $E(SP),-(SP)                  ; type

@@ -24,7 +24,7 @@ DrawRgn:
         MOVEA.L   (A5),A0                       ; QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort
         TST.W     pnVis(A0)
-        BMI.S     DrawRgn.exit                  ; the pen is hidden
+        BMI.S     DrawRgn.DONE                  ; the pen is hidden
         ; The source and the destination are the same bit map and the same rectangle.
         PEA       portBits(A0)                  ; srcBits
         MOVE.L    (SP),-(SP)                    ; dstBits
@@ -36,7 +36,7 @@ DrawRgn:
         MOVE.L    visRgn(A0),-(SP)
         MOVE.L    dgnRgn(A6),-(SP)              ; the region
         JSR       RgnBlt(PC)
-DrawRgn.exit:
+DrawRgn.DONE:
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDA.W    #$A,SP                        ; remove the arguments

@@ -23,28 +23,28 @@
 VisualUpdate:
         ; The first call draws no icon. Thus there is no icon if the first or second drive is good.
         BSET      #8,D6
-        BEQ.S     VisualUpdate.exit
+        BEQ.S     VisualUpdate.DoneDisk
         CMPA.L    Ticks,A4
-        BHI.S     VisualUpdate.exit             ; too early
+        BHI.S     VisualUpdate.DoneDisk         ; too early
         MOVEA.L   Ticks,A4
         ADDA.W    #60,A4                        ; 1 second after this change
         BCLR      #10,D6
-        BEQ.S     VisualUpdate.change
+        BEQ.S     VisualUpdate.NoSwitch
         MOVE.B    #3,D6                         ; a bad floppy disk: show the X 3 times
-VisualUpdate.change:
+VisualUpdate.NoSwitch:
         BCHG      #9,D6
-        BNE.S     VisualUpdate.mark             ; it is time for a mark
+        BNE.S     VisualUpdate.XorQ             ; it is time for a mark
         BSR.W     ShowPlainDisk
-        BRA.S     VisualUpdate.exit
-VisualUpdate.mark:
+        BRA.S     VisualUpdate.DoneDisk
+VisualUpdate.XorQ:
         TST.B     D6
-        BEQ.S     VisualUpdate.question         ; no X necessary
+        BEQ.S     VisualUpdate.ShowQ            ; no X necessary
         BSR.W     ShowDiskX
         SUBQ.B    #1,D6
-        BRA.S     VisualUpdate.exit
-VisualUpdate.question:
+        BRA.S     VisualUpdate.DoneDisk
+VisualUpdate.ShowQ:
         BSR.W     ShowDiskQ
-VisualUpdate.exit:
+VisualUpdate.DoneDisk:
         RTS
 
 ;---------------------------------------------------------------------------------------------------

@@ -25,11 +25,11 @@ StdPutPic:
         MOVEA.L   (A5),A4
         MOVEA.L   (A4),A4                       ; thePort
         TST.L     picSave(A4)
-        BEQ.S     StdPutPic.exit                ; no open picture
+        BEQ.S     StdPutPic.GOHOME              ; no open picture
         MOVEA.L   picSave(A4),A4
         MOVEA.L   (A4),A1                       ; A1 = the record of the open picture
         MOVE.L    picIndex(A1),D7               ; D7 = the size before this data
-        BEQ.S     StdPutPic.exit                ; the memory was full before: the picture is dead
+        BEQ.S     StdPutPic.GOHOME              ; the memory was full before: the picture is dead
         MOVEA.L   (A1),A3                       ; A3 = the picture (thePic)
         MOVE.W    sppByteCount(A6),D0
         EXT.L     D0
@@ -38,7 +38,7 @@ StdPutPic:
         MOVEA.L   (A3),A0
         MOVE.W    D0,(A0)                       ; picSize gets only the low word of the size
         CMP.L     picMax(A1),D0
-        BLE.S     StdPutPic.copy                ; the block is sufficiently large
+        BLE.S     StdPutPic.SIZEOK              ; the block is sufficiently large
         ; Make the block larger. SetHandleSize gives its result in the Z flag, and the MOVEA does
         ; not change the flags.
         ADDI.L    #$100,D0
@@ -46,7 +46,7 @@ StdPutPic:
         MOVEA.L   A3,A0
         _SetHandleSize
         MOVEA.L   (A4),A1                       ; the picSave record can have a new address
-        BEQ.S     StdPutPic.copy                ; no error
+        BEQ.S     StdPutPic.SIZEOK              ; no error
         ; Not sufficient memory. The picture becomes 10 bytes: a picSize of -1 and an empty
         ; picFrame.
         CLR.L     picIndex(A1)                  ; the mark of a dead picture
@@ -57,19 +57,19 @@ StdPutPic:
         MOVE.W    #-1,(A0)+                     ; picSize
         CLR.L     (A0)+                         ; picFrame
         CLR.L     (A0)+
-        BRA.S     StdPutPic.exit
-StdPutPic.copy:
+        BRA.S     StdPutPic.GOHOME
+StdPutPic.SIZEOK:
         MOVEA.L   (A1),A1
         MOVEA.L   (A1),A1
         ADDA.L    D7,A1                         ; the end of the data
         MOVEA.L   sppDataPtr(A6),A0
         MOVE.W    sppByteCount(A6),D0
-        BRA.S     StdPutPic.next
-StdPutPic.copyByte:
+        BRA.S     StdPutPic.START
+StdPutPic.NXTBYTE:
         MOVE.B    (A0)+,(A1)+
-StdPutPic.next:
-        DBF       D0,StdPutPic.copyByte
-StdPutPic.exit:
+StdPutPic.START:
+        DBF       D0,StdPutPic.NXTBYTE          ; count the bytes
+StdPutPic.GOHOME:
         MOVEM.L   (SP)+,D7/A3-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

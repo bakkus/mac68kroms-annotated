@@ -22,18 +22,18 @@ SETFILLPAT:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         TST.W     D0
-        BEQ.S     SETFILLPAT.oldPattern
+        BEQ.S     SETFILLPAT.OldPat
         MOVE.L    A1,-(SP)
         JSR       PHILPIXPAT(PC)
         BRA.S     SETFILLPAT.done
-SETFILLPAT.oldPattern:
+SETFILLPAT.OldPat:
         TST.W     portVersion(A0)               ; bit 15 = a color port
-        BPL.S     SETFILLPAT.oldPort
+        BPL.S     SETFILLPAT.SETOLD
         MOVE.L    A1,-(SP)
         PEA       fillPixPat(A0)
         JSR       ([$1A44.W,ZA0,ZA0.W])         ; trap $AB11: OLDPATTONEW
         BRA.S     SETFILLPAT.done
-SETFILLPAT.oldPort:
+SETFILLPAT.SETOLD:
         LEA       fillPat(A0),A0
         MOVE.L    (A1)+,(A0)+
         MOVE.L    (A1)+,(A0)+

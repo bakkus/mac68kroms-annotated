@@ -35,12 +35,12 @@
 ;
 ;     0      drawCtlMsg    draw the control or a part of it    CallDControl
 ;     1      hitCtlMsg     find the part at a point            TestControl
-;     2      calcCtlMsg    calculate the region                EraseControl, DragControlOrThumb
+;     2      calcCtlMsg    calculate the region                EraseControl, DragCon1
 ;     3      newCtlMsg     set up contrlData                   NewControl
 ;     4      dispCtlMsg    release contrlData                  DisposeControl
 ;     5      posCtlMsg     the indicator moved: set the value  TrackControl
 ;     6      thumbCtlMsg   give the limits for the indicator   TrackControl
-;     7      dragCtlMsg    do the full drag                    DragControlOrThumb
+;     7      dragCtlMsg    do the full drag                    DragCon1
 ;     8      trackCtlMsg   do the work of an actionProc        TrackControl
 ;
 ; CDEF 0 has code only for the messages 0 to 2. CDEF 1 has no code for 7 and 8.
@@ -60,14 +60,14 @@
 ;                   outline, and calls the actionProc without arguments. If the outline moved, the
 ;                   CDEF calculates the new value from the distance.
 ;
-; DragControlOrThumb does the drag for DragControl and for an indicator. DragFlag tells which of
+; DragCon1 does the drag for DragControl and for an indicator. DragFlag tells which of
 ; them it is, and CurDragAction has the actionProc for the indicator. The Window Manager also uses
 ; DragFlag, to tell BringToFront not to paint.
 ;
 ; WHERE TO START. Read NewControl, CallControl and EraseControl first, and then TrackControl with
-; DragControlOrThumb.
+; DragCon1.
 ;
-; FAULTS. NewControl, CallControl, DragControlOrThumb, TrackControl, DisposeControl and SetCTitle
+; FAULTS. NewControl, CallControl, DragCon1, TrackControl, DisposeControl and SetCTitle
 ; have faults.
 
 ;---------------------------------------------------------------------------------------------------
@@ -138,7 +138,7 @@ CMGR:
         ; buttons. If this also gives no handle, the loop does not end.
         MOVE.W    -(A4),D0                      ; definition ID
         LSR.W     #4,D0                         ; resource ID of the 'CDEF'
-NewControl.getcdef:
+NewControl.GetCDefProc:
         SUBQ.W    #4,SP                         ; space for the handle
         MOVE.L    #'CDEF',-(SP)
         MOVE.W    D0,-(SP)
@@ -148,7 +148,7 @@ NewControl.getcdef:
         MOVEA.L   (A3),A0
         LEA       contrlDefHandle(A0),A0
         MOVE.L    (SP)+,(A0)
-        BEQ.S     NewControl.getcdef            ; not found
+        BEQ.S     NewControl.GetCDefProc        ; not found
         MOVE.W    (A4),D0                       ; definition ID again
         ANDI.W    #$F,D0                        ; the variant
         MOVE.B    D0,(A0)                       ; it goes into the high byte of the handle
@@ -159,10 +159,10 @@ NewControl.getcdef:
         MOVEQ     #newCtlMsg,D0                 ; the definition sets up its data
         BSR.S     CallControl
         TST.B     ncVisible(A6)
-        BEQ.S     NewControl.hidden             ; hidden
+        BEQ.S     NewControl.NCDone             ; hidden
         MOVEQ     #0,D1                         ; draw all parts
         BSR.S     CallDControl
-NewControl.hidden:
+NewControl.NCDone:
         MOVEM.L   (SP)+,A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0
@@ -186,7 +186,7 @@ CallDControl:
         MOVEA.L   (A3),A0
         TST.B     contrlVis(A0)
         ; The routine goes on into CallControl.
-        BEQ.S     NotDrawn                      ; hidden
+        BEQ.S     NoDControl                    ; hidden
 
 ;---------------------------------------------------------------------------------------------------
 ; CallControl                                                                               $00D430
@@ -218,7 +218,7 @@ CallControl:
         MOVEA.L   (A3),A0
         MOVEA.L   contrlDefHandle(A0),A0
         TST.L     (A0)                          ; is the code in memory?
-        BNE.S     CallControl.loaded            ; yes
+        BNE.S     CallControl.SkipCLoad         ; yes
         ; The address goes to the stack as a long and its high byte, the variant, becomes 0. This is
         ; a clean handle for the Resource Manager.
         MOVE.L    A0,-(SP)
@@ -230,7 +230,7 @@ CallControl:
         ;        (ControlMgrPatches.a:162-171).
         ; The code sets the lock bit in the master pointer, without _HLock. With 24-bit addresses,
         ; the variant in the high byte of A0 has no effect on the address.
-CallControl.loaded:
+CallControl.SkipCLoad:
         BSET      #lock,(A0)
         MOVEA.L   (A0),A0
         JSR       (A0)                          ; call the control definition
@@ -238,9 +238,9 @@ CallControl.loaded:
         MOVEA.L   (A3),A0                       ; the record can be at a new address
         MOVEA.L   contrlDefHandle(A0),A0
         BCLR      #lock,(A0)                    ; it can move again
-RestoreCtlPort:
+RPortExit:
         _SetPort                                ; the port from the stack
-NotDrawn:
+NoDControl:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -272,7 +272,7 @@ EraseControl:
         MOVE.L    A4,-(SP)
         _DisposRgn
         MOVEM.L   (SP)+,A2-A4
-        BRA.S     RestoreCtlPort                ; set the initial port again and return
+        BRA.S     RPortExit                     ; set the initial port again and return
 
 ;---------------------------------------------------------------------------------------------------
 ; DisposeControl                                                                            $00D49A
@@ -302,7 +302,7 @@ DisposeControl:
         BSR.W     CallControl
         MOVEA.L   A3,A0
         _DisposHandle
-        BRA.S     ControlDone
+        BRA.S     CShowDone
 
 ;---------------------------------------------------------------------------------------------------
 ; KillControls                                                                              $00D4BE
@@ -319,12 +319,12 @@ DisposeControl:
 KillControls:
         MOVE.L    A3,-(SP)
         MOVEA.L   8(SP),A3
-KillControls.next:
+KillControls.KillCLoop:
         MOVE.L    wControlList(A3),D0
-        BEQ.S     ControlDone                   ; the list is empty
+        BEQ.S     CShowDone                     ; the list is empty
         MOVE.L    D0,-(SP)
         _DisposControl
-        BRA.S     KillControls.next
+        BRA.S     KillControls.KillCLoop
 
 ;---------------------------------------------------------------------------------------------------
 ; DRAWONECONTROL                                                                            $00D4D0
@@ -340,7 +340,7 @@ DRAWONECONTROL:
         MOVE.L    A3,-(SP)
         MOVEA.L   8(SP),A3
         MOVEA.L   (A3),A0
-        BRA.S     DrawAllOfControl              ; the same as ShowControl after its test
+        BRA.S     ShowCommon                    ; the same as ShowControl after its test
 
 ;---------------------------------------------------------------------------------------------------
 ; ShowControl                                                                               $00D4DA
@@ -358,12 +358,12 @@ ShowControl:
         MOVEA.L   8(SP),A3
         MOVEA.L   (A3),A0
         TST.B     contrlVis(A0)
-        BNE.S     ControlDone                   ; visible before
+        BNE.S     CShowDone                     ; visible before
         ST        contrlVis(A0)
-DrawAllOfControl:
+ShowCommon:
         MOVEQ     #0,D1                         ; all parts
         BSR.W     CallDControl
-ControlDone:
+CShowDone:
         MOVEA.L   (SP)+,A3
         MOVE.L    (SP)+,(SP)                    ; the return address replaces the argument
         RTS
@@ -385,11 +385,11 @@ HIDECONTROL:
         MOVEA.L   8(SP),A3
         MOVEA.L   (A3),A0
         TST.B     contrlVis(A0)
-        BEQ.S     ControlDone                   ; hidden before
+        BEQ.S     CShowDone                     ; hidden before
         BSR.W     EraseControl
         MOVEA.L   (A3),A0
         CLR.B     contrlVis(A0)
-        BRA.S     ControlDone
+        BRA.S     CShowDone
 
 ;---------------------------------------------------------------------------------------------------
 ; MoveControl                                                                               $00D512
@@ -422,15 +422,15 @@ MoveControl:
         MOVE.W    D1,-(SP)
         MOVE.W    D0,-(SP)
         _OffsetRect
-ShowIfVisible:
+DoneMC0:
         ; Show the control again if it was visible. SizeControl also ends here.
         TST.B     D3
-        BEQ.S     MoveControl.hidden            ; the control was not on the screen
+        BEQ.S     MoveControl.DoneMC            ; the control was not on the screen
         MOVE.L    A3,-(SP)
         _ShowControl
-MoveControl.hidden:
+MoveControl.DoneMC:
         MOVEM.L   (SP)+,D3/A3
-CtlExit8:
+EightBytExit:
         ; The exit of routines with 8 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP
@@ -448,7 +448,7 @@ CtlExit8:
 ;---------------------------------------------------------------------------------------------------
 GetCRefCon:
         MOVEQ     #contrlRFcon,D1
-GetCtlLong:
+GetCCommon:
         ; D1 = offset of a long in the control record. GetCtlAction also comes here.
         MOVEA.L   (SP)+,A0
         MOVEA.L   (SP)+,A1                      ; control handle
@@ -469,7 +469,7 @@ GetCtlLong:
 ;---------------------------------------------------------------------------------------------------
 SetCRefCon:
         MOVEQ     #contrlRFcon,D1
-SetCtlLong:
+SetCCommon:
         ; D1 = offset of a long in the control record. SetCtlAction also comes here.
         MOVEA.L   (SP)+,A0
         MOVE.L    (SP)+,D0                      ; new value
@@ -490,7 +490,7 @@ SetCtlLong:
 ;---------------------------------------------------------------------------------------------------
 GetCtlAction:
         MOVEQ     #contrlAction,D1
-        BRA.S     GetCtlLong
+        BRA.S     GetCCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; SetCtlAction                                                                              $00D572
@@ -505,7 +505,7 @@ GetCtlAction:
 ;---------------------------------------------------------------------------------------------------
 SetCtlAction:
         MOVEQ     #contrlAction,D1
-        BRA.S     SetCtlLong
+        BRA.S     SetCCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; SizeControl                                                                               $00D576
@@ -536,7 +536,7 @@ SizeControl:
         ADD.W     (A0)+,D1                      ; right = left + width
         MOVE.W    D0,(A0)+
         MOVE.W    D1,(A0)+
-        BRA.S     ShowIfVisible                 ; go on in MoveControl: show the control again
+        BRA.S     DoneMC0                       ; go on in MoveControl: show the control again
 
 ;---------------------------------------------------------------------------------------------------
 ; HiliteControl                                                                             $00D59E
@@ -559,7 +559,7 @@ HiliteControl:
         MOVE.B    9(SP),D1                      ; use only the low byte
         MOVE.B    contrlHilite(A0),D0
         CMP.B     D0,D1
-        BEQ.S     HiliteControl.done            ; no change
+        BEQ.S     HiliteControl.DoneHiControl   ; no change
         MOVE.B    D1,contrlHilite(A0)
         ; For the new state 0, the definition draws only the part that had the highlight before.
         ; Thus the other parts do not flicker.
@@ -567,9 +567,9 @@ HiliteControl:
         MOVE.W    D0,D1                         ; the part from before. 255 = the full control
 HiliteControl.draw:
         BSR.W     CallDControl
-HiliteControl.done:
+HiliteControl.DoneHiControl:
         MOVEA.L   (SP)+,A3
-CtlExit6:
+SixBytExit_CMGR:
         ; The exit of routines with 6 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #6,SP
@@ -635,12 +635,12 @@ SetCTitle:
         ADDQ.W    #1,D0                         ; the length byte also
         _BlockMove
         TST.B     D3
-        BEQ.S     SetCTitle.hidden              ; the control was not on the screen
+        BEQ.S     SetCTitle.DoneSetCString      ; the control was not on the screen
         MOVE.L    A3,-(SP)
         _ShowControl
-SetCTitle.hidden:
+SetCTitle.DoneSetCString:
         MOVEM.L   (SP)+,D3/A3-A4
-        BRA.W     CtlExit8
+        BRA.W     EightBytExit
 
 ;---------------------------------------------------------------------------------------------------
 ; GetCtlValue                                                                               $00D624
@@ -654,7 +654,7 @@ SetCTitle.hidden:
 ;---------------------------------------------------------------------------------------------------
 GetCtlValue:
         MOVEQ     #contrlValue,D0
-GetCtlWord:
+GetCtlCommon:
         ; D0 = offset of a word in the control record. GetCtlMin and GetCtlMax also come here.
         MOVEA.L   (SP)+,A1
         MOVEA.L   (SP)+,A0
@@ -674,7 +674,7 @@ GetCtlWord:
 ;---------------------------------------------------------------------------------------------------
 GetCtlMin:
         MOVEQ     #contrlMin,D0
-        BRA.S     GetCtlWord
+        BRA.S     GetCtlCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetCtlMax                                                                                 $00D636
@@ -688,7 +688,7 @@ GetCtlMin:
 ;---------------------------------------------------------------------------------------------------
 GetCtlMax:
         MOVEQ     #contrlMax,D0
-        BRA.S     GetCtlWord
+        BRA.S     GetCtlCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; SetCtlValue                                                                               $00D63A
@@ -704,8 +704,7 @@ GetCtlMax:
 ;---------------------------------------------------------------------------------------------------
 SetCtlValue:
         MOVEQ     #contrlValue,D0
-SetCtlWord:
-        ; In Apple's source this is SetCtlCommon (ControlMgr.a:1097).
+SetCtlCommon:
         ; D0 = offset of the word to set. SetCtlMin and SetCtlMax also come here. After a new
         ; minimum or maximum, the value must again be in its range.
         MOVE.L    A3,-(SP)
@@ -713,7 +712,7 @@ SetCtlWord:
         MOVE.W    8(SP),D1                      ; new word
         MOVEA.L   (A3),A0
         CMP.W     0(A0,D0.W),D1
-        BEQ.S     SetCtlValue.done              ; no change
+        BEQ.S     SetCtlValue.ValSetDone        ; no change
         MOVE.W    D1,0(A0,D0.W)
         MOVE.W    contrlValue(A0),D1
         CMP.W     contrlMin(A0),D1
@@ -727,9 +726,9 @@ SetCtlValue.inrange:
         MOVE.W    D1,contrlValue(A0)
         MOVE.W    #inThumb,D1                   ; draw only the indicator
         BSR.W     CallDControl
-SetCtlValue.done:
+SetCtlValue.ValSetDone:
         MOVEA.L   (SP)+,A3
-        BRA.W     CtlExit6
+        BRA.W     SixBytExit_CMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SetCtlMin                                                                                 $00D67C
@@ -745,7 +744,7 @@ SetCtlValue.done:
 ;---------------------------------------------------------------------------------------------------
 SetCtlMin:
         MOVEQ     #contrlMin,D0
-        BRA.S     SetCtlWord
+        BRA.S     SetCtlCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; SetCtlMax                                                                                 $00D680
@@ -761,7 +760,7 @@ SetCtlMin:
 ;---------------------------------------------------------------------------------------------------
 SetCtlMax:
         MOVEQ     #contrlMax,D0
-        BRA.S     SetCtlWord
+        BRA.S     SetCtlCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; TestControl                                                                               $00D684
@@ -781,16 +780,16 @@ TestControl:
         MOVEA.L   (A3),A0
         CLR.W     $10(SP)                       ; result 0
         MOVE.B    contrlVis(A0),D1
-        BEQ.S     TestControl.done              ; hidden
+        BEQ.S     TestControl.DoneTControl      ; hidden
         CMPI.B    #$FF,contrlHilite(A0)
-        BEQ.S     TestControl.done              ; the highlight is 255
+        BEQ.S     TestControl.DoneTControl      ; the highlight is 255
         MOVE.L    8(SP),D1                      ; the point
         MOVEQ     #hitCtlMsg,D0
         BSR.W     CallControl
         MOVE.W    D0,$10(SP)                    ; part code
-TestControl.done:
+TestControl.DoneTControl:
         MOVEA.L   (SP)+,A3
-        BRA.W     CtlExit8
+        BRA.W     EightBytExit
 
 ;---------------------------------------------------------------------------------------------------
 ; DragControl                                                                               $00D6B2
@@ -811,11 +810,11 @@ TestControl.done:
 ; Apple: Toolbox/ControlMgr/ControlMgr.a:1199-1311
 ;---------------------------------------------------------------------------------------------------
 DragControl:
-        ; The routine goes on into DragControlOrThumb.
+        ; The routine goes on into DragCon1.
         CLR.W     DragFlag                      ; the full control, not the indicator
 
 ;---------------------------------------------------------------------------------------------------
-; DragControlOrThumb                                                                        $00D6B6
+; DragCon1                                                                                  $00D6B6
 ;
 ; Moves an outline of a control, or of its indicator, until the user releases the mouse button. The
 ; control definition can do all this work. If not, it gives the outline as a region, and the Window
@@ -835,10 +834,10 @@ DragControl:
 ; Uses:  D0-D2, A0, A1, and what the control definition, the actionProc, the routines in DragHook
 ;        and DeskHook, an FKEY resource, ResErrProc, EjectNotify, the window definition functions,
 ;        the grafProcs of the port and the JGNEFilter procedure change
-; Name:  ours, DragCon1 in ControlMgr.a:1201
+; Name:  Apple, ControlMgr.a:1201
 ; Apple: Toolbox/ControlMgr/ControlMgr.a:1201-1311 (there its name is DragCon1)
 ;---------------------------------------------------------------------------------------------------
-DragControlOrThumb:
+DragCon1:
         LINK.W    A6,#0
         MOVEM.L   D3-D4/A3-A4,-(SP)
         MOVEM.L   dctLimit(A6),D3-D4/A3         ; D3 = limitRect, D4 = start point, A3 = control
@@ -849,7 +848,7 @@ DragControlOrThumb:
         MOVEQ     #dragCtlMsg,D0
         BSR.W     CallControl
         TST.W     D0
-        BNE.S     DragControlOrThumb.nomove     ; the definition did the work
+        BNE.S     DragCon1.DoneDC1              ; the definition did the work
         ; The region goes on the stack and is the parameter of calcCtlMsg. The high bit of the
         ; handle means: only the indicator.
         JSR       GetNewRgn(PC)                 ; a new region
@@ -867,24 +866,24 @@ DragControlOrThumb:
         MOVE.W    dctAxis(A6),-(SP)
         MOVE.L    CurDragAction,-(SP)
         TST.W     DragFlag
-        BNE.S     DragControlOrThumb.drag       ; the indicator
+        BNE.S     DragCon1.drag                 ; the indicator
         CLR.L     (SP)                          ; no actionProc for a full control
-DragControlOrThumb.drag:
+DragCon1.drag:
         _DragTheRgn
         MOVE.L    A4,-(SP)
         _DisposRgn
         ; The result is the distance. The low word is $8000 if the mouse was out of slopRect at the
         ; end.
         MOVE.L    (SP)+,D3
-        BEQ.S     DragControlOrThumb.done       ; no distance
+        BEQ.S     DragCon1.DoneDrgControl       ; no distance
         CMPI.W    #-$8000,D3
-        BNE.S     DragControlOrThumb.moved
-DragControlOrThumb.nomove:
+        BNE.S     DragCon1.DCMoveIt
+DragCon1.DoneDC1:
         MOVEQ     #0,D3
-        BRA.S     DragControlOrThumb.done
-DragControlOrThumb.moved:
+        BRA.S     DragCon1.DoneDrgControl
+DragCon1.DCMoveIt:
         TST.W     DragFlag
-        BNE.S     DragControlOrThumb.done       ; the caller moves the indicator
+        BNE.S     DragCon1.DoneDrgControl       ; the caller moves the indicator
         ; Add the distance to the top left corner. There is one ADD.W for each word, with a SWAP
         ; between, thus no carry goes from one to the other.
         MOVEA.L   (A3),A0
@@ -897,7 +896,7 @@ DragControlOrThumb.moved:
         MOVE.L    A3,-(SP)
         MOVE.L    D0,-(SP)
         _MoveControl
-DragControlOrThumb.done:
+DragCon1.DoneDrgControl:
         _SetPort                                ; the initial port
         MOVE.L    D3,D1                         ; distance for TrackControl
         MOVEM.L   (SP)+,D3-D4/A3-A4
@@ -957,52 +956,52 @@ TrackControl:
         MOVEQ     #0,D3                         ; D3 = part that the user pushes, not known at the start
         ; One time for each mouse position. The control handle goes on the stack here, because it is
         ; an argument of _HiliteControl below.
-TrackControl.loop:
+TrackControl.TrkCtlLoop:
         MOVE.L    A3,-(SP)
         CLR.W     -(SP)
         MOVE.L    A3,-(SP)
         MOVE.L    -tcMouse(A6),-(SP)
         _TestControl                            ; the part at the mouse
         TST.W     D3                            ; no part to follow yet? The start can be in no part
-        BNE.S     TrackControl.follow           ; no
+        BNE.S     TrackControl.CheckCPart       ; no
         MOVE.W    (SP),D3                       ; this part is the one to follow
         TST.B     D3                            ; part codes of indicators have bit 7. A fault: so does 254, the part of a control with the highlight 254
-        BPL.S     TrackControl.inpart
-        BRA.S     TrackControl.indicator        ; the indicator
-TrackControl.follow:
+        BPL.S     TrackControl.CheckAction
+        BRA.S     TrackControl.DoTheThumb       ; the indicator
+TrackControl.CheckCPart:
         CMP.W     (SP),D3                       ; is the mouse in the same part?
-        BEQ.S     TrackControl.inpart
+        BEQ.S     TrackControl.CheckAction
         CLR.W     (SP)                          ; no: no highlight
-TrackControl.inpart:
+TrackControl.CheckAction:
         MOVE.W    (SP),tcPart(A6)               ; the result, if this is the last position
         _HiliteControl                          ; highlight on or off
         ; Call the actionProc. An odd address is not a routine: it means: use the one of the
         ; control. If that is also odd, the control definition gets trackCtlMsg.
         MOVE.L    tcAction(A6),D0
-        BEQ.S     TrackControl.mouse            ; no action
+        BEQ.S     TrackControl.TCNextMouse      ; no action
         BTST      #0,D0
-        BEQ.S     TrackControl.action           ; an address
+        BEQ.S     TrackControl.UseGAction       ; an address
         MOVEA.L   (A3),A0
         MOVE.L    contrlAction(A0),D0
-        BEQ.S     TrackControl.mouse            ; no action
+        BEQ.S     TrackControl.TCNextMouse      ; no action
         BTST      #0,D0
-        BEQ.S     TrackControl.action           ; an address
+        BEQ.S     TrackControl.UseGAction       ; an address
         MOVEQ     #trackCtlMsg,D0
         MOVE.W    tcPart(A6),D1
         BSR.W     CallControl
-        BRA.S     TrackControl.mouse
-TrackControl.action:
+        BRA.S     TrackControl.TCNextMouse
+TrackControl.UseGAction:
         MOVE.L    A3,-(SP)                      ; arguments: the control and the part code
         MOVE.W    tcPart(A6),-(SP)
         MOVEA.L   D0,A0
         JSR       (A0)
-TrackControl.mouse:
+TrackControl.TCNextMouse:
         PEA       -tcMouse(A6)
         _GetMouse
         CLR.W     -(SP)                         ; space for the result
         _WaitMouseUp
         TST.B     (SP)+
-        BNE.S     TrackControl.loop             ; the button is down
+        BNE.S     TrackControl.TrkCtlLoop       ; the button is down
         MOVE.L    A3,-(SP)
         CLR.W     -(SP)                         ; no highlight
         _HiliteControl
@@ -1017,7 +1016,7 @@ TrackDone:
         JMP       (A0)
         ; An indicator: get its limits from the control definition. The start point goes in, and 2
         ; rectangles and the axis come back in the same memory.
-TrackControl.indicator:
+TrackControl.DoTheThumb:
         MOVE.W    (SP)+,tcPart(A6)
         ADDQ.W    #4,SP                         ; the control handle for _HiliteControl is not necessary
         LEA       -tcThumb(A6),A0
@@ -1025,7 +1024,7 @@ TrackControl.indicator:
         MOVE.L    A0,D1
         MOVEQ     #thumbCtlMsg,D0
         BSR.W     CallControl
-        ST        DragFlag                      ; tell DragControlOrThumb that it is the indicator
+        ST        DragFlag                      ; tell DragCon1 that it is the indicator
         ; The actionProc, with the same rules as above. If the 2 addresses are odd, there is none.
         MOVE.L    tcAction(A6),D0
         BTST      #0,D0
@@ -1043,15 +1042,15 @@ TrackControl.setaction:
         MOVE.L    A0,-(SP)                      ; limitRect
         PEA       SRect(A0)                     ; slopRect
         MOVE.W    TAxis(A0),-(SP)
-        BSR.W     DragControlOrThumb
+        BSR.W     DragCon1
         TST.L     D1                            ; D1 = distance
-        BEQ.S     TrackControl.notmoved
+        BEQ.S     TrackControl.ReturnZero
         MOVEQ     #posCtlMsg,D0                 ; the definition sets the new value and draws the indicator
         BSR.W     CallControl
         BRA.S     TrackDone
         ; This is also the path when the definition does the full drag itself. The result is then 0
         ; although the value can have changed.
-TrackControl.notmoved:
+TrackControl.ReturnZero:
         CLR.W     tcPart(A6)
         BRA.S     TrackDone
 
@@ -1073,7 +1072,7 @@ UpdtControls:
         MOVEM.L   D7/A3,-(SP)
         MOVEA.L   uctWindow(A6),A3
         MOVEQ     #8,D7                         ; with a region, 8 bytes of arguments
-        BRA.S     DrawControlList
+        BRA.S     DCCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; DrawControls                                                                              $00D862
@@ -1091,7 +1090,7 @@ DrawControls:
         MOVEM.L   D7/A3,-(SP)
         MOVEA.L   drcWindow(A6),A3
         MOVEQ     #4,D7                         ; no region, 4 bytes of arguments
-DrawControlList:
+DCCommon:
         ; UpdtControls also comes here. Save the port on the stack, and the pen state of the window
         ; in the frame.
         SUBQ.W    #4,SP
@@ -1104,26 +1103,26 @@ DrawControlList:
         _GetPenState
         _PenNormal
         MOVE.L    wControlList(A3),D0
-        BEQ.S     DrawControls.done             ; no controls
-DrawControls.control:
+        BEQ.S     DrawControls.DoneDrwCtls      ; no controls
+DrawControls.DCLoop:
         MOVEA.L   D0,A3
         CMPI.W    #8,D7                         ; is there a region?
-        BNE.S     DrawControls.draw             ; no
+        BNE.S     DrawControls.DoDC             ; no
         SUBQ.W    #2,SP
         MOVEA.L   (A3),A0
         PEA       contrlRect(A0)
         MOVE.L    uctRegion(A6),-(SP)
         _RectInRgn
         TST.B     (SP)+
-        BEQ.S     DrawControls.next             ; not in the region
-DrawControls.draw:
+        BEQ.S     DrawControls.SkipDC           ; not in the region
+DrawControls.DoDC:
         MOVEQ     #0,D1                         ; all parts
         BSR.W     CallDControl
-DrawControls.next:
+DrawControls.SkipDC:
         MOVEA.L   (A3),A0
         MOVE.L    (A0),D0                       ; nextControl
-        BNE.S     DrawControls.control
-DrawControls.done:
+        BNE.S     DrawControls.DCLoop
+DrawControls.DoneDrwCtls:
         _SetPenState                            ; the argument is on the stack from the start
         _SetPort
         MOVE.L    D7,D0                         ; number of bytes of the arguments
@@ -1150,24 +1149,24 @@ DeleteList:
         MOVEM.L   D1/A2-A3,-(SP)
         MOVEQ     #-1,D0                        ; not found, until the search finds it
         TST.L     (A1)
-        BEQ.S     DeleteList.done               ; the list is empty
+        BEQ.S     DeleteList.DELDONE            ; the list is empty
         ; A2 = current element, A3 = address of the long that points to it. The start of the list
         ; has the same form as an element.
         MOVEA.L   (A1),A2
         MOVEA.L   A1,A3
-        BRA.S     DeleteList.test
-DeleteList.next:
+        BRA.S     DeleteList.DeleteNext
+DeleteList.DELETELOOP:
         MOVEA.L   (A2),A3                       ; go to the next element
         MOVEA.L   (A3),A2
         MOVE.L    A2,D1
-        BEQ.S     DeleteList.done               ; end of the list
-DeleteList.test:
+        BEQ.S     DeleteList.DELDONE            ; end of the list
+DeleteList.DeleteNext:
         CMPA.L    A0,A2
-        BNE.S     DeleteList.next
+        BNE.S     DeleteList.DELETELOOP
         MOVEA.L   (A2),A2                       ; found
         MOVE.L    (A2),(A3)                     ; the element before it now points to the one after it
         MOVEQ     #0,D0
-DeleteList.done:
+DeleteList.DELDONE:
         MOVEM.L   (SP)+,D1/A2-A3
         RTS
 
@@ -1213,25 +1212,25 @@ FindControl:
         MOVE.L    wControlList(A3),D0
         BEQ.W     TrackDone                     ; no controls
         MOVEA.L   D0,A3
-FindControl.control:
+FindControl.FControlLoop:
         MOVEA.L   (A3),A0
         CMPI.B    #$FF,contrlHilite(A0)
-        BEQ.S     FindControl.next              ; the highlight is 255
+        BEQ.S     FindControl.SkipControl       ; the highlight is 255
         CLR.W     -(SP)
         MOVE.L    A3,-(SP)
         MOVE.L    D3,-(SP)
         _TestControl
         MOVE.W    (SP)+,D0
-        BNE.S     FindControl.found             ; the point is in this control
-FindControl.next:
+        BNE.S     FindControl.GotFControl       ; the point is in this control
+FindControl.SkipControl:
         MOVEA.L   (A3),A0
         MOVEA.L   (A0),A3                       ; nextControl
         MOVE.L    A3,D0
-        BNE.S     FindControl.control
+        BNE.S     FindControl.FControlLoop
         BRA.W     TrackDone
-FindControl.found:
+FindControl.GotFControl:
         MOVEA.L   fctHandle(A6),A0              ; the variable of the caller
         MOVE.L    A3,(A0)
         MOVE.W    D0,tcPart(A6)                 ; the same position in the frame as in TrackControl
-        BRA.S     FindControl.next              ; look also at the other controls
+        BRA.S     FindControl.SkipControl       ; look also at the other controls
 CMGREND:

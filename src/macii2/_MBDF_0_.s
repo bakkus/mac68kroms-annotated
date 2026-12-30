@@ -68,8 +68,8 @@
 ; the title has the highlight or the box is open, the 2 blocks can move. In this time baseAddr has
 ; the handle of the pixels and not their address.
 ;
-; FAULTS. DrawBar, DrawCommon, DrawColorApple, CalcBar, HiliteBar, SaveBitsBar and GetMDItem have
-; faults.
+; FAULTS. DrawBar, DrawCommon, DrawColorApple, CalcBar, HiliteBar, SaveBitsBar and
+; GetItemRecord_MBDF have faults.
 
         ; The header of a heap block: $C0 = the tag, $0C14 = the length with this header. The long
         ; after it is the relative handle.
@@ -115,22 +115,22 @@ MenuBarDefProc:
         _TextFace
         MOVEA.L   MenuList,A0
         TST.L     (A0)
-        BNE.S     _MBDF_0_.locked               ; the list is in memory
+        BNE.S     _MBDF_0_.menuListOK           ; the list is in memory
         MOVEQ     #menuPrgErr,D0                ; the system error "a menu was purged"
         _SysError
-_MBDF_0_.locked:
+_MBDF_0_.menuListOK:
         _HLock                                  ; A3 points into the list
         MOVEA.L   (A0),A3                       ; A3 = the menu list
-        LEA       _MBDF_0_.handlers(PC),A0
+        LEA       _MBDF_0_.GoBarProc(PC),A0
         MOVE.W    mbfMessage(A6),D0
         CMPI.W    #$C,D0
-        BHI.S     _MBDF_0_.done                 ; more than 12: no such message
+        BHI.S     _MBDF_0_.InvalidMsg           ; more than 12: no such message
         CMPI.W    #0,D0
-        BCS.S     _MBDF_0_.done                 ; less than 0: the branch never occurs, because the compare above has no sign
+        BCS.S     _MBDF_0_.InvalidMsg           ; less than 0: the branch never occurs, because the compare above has no sign
         ADD.W     D0,D0
-        ADDA.W    _MBDF_0_.handlers(PC,D0.W),A0 ; the offset is relative to the table
+        ADDA.W    _MBDF_0_.GoBarProc(PC,D0.W),A0 ; the offset is relative to the table
         JSR       (A0)
-_MBDF_0_.done:
+_MBDF_0_.InvalidMsg:
         _SetPort                                ; the port of the caller, from the stack
         MOVEA.L   MenuList,A0
         _HUnlock
@@ -139,33 +139,33 @@ _MBDF_0_.done:
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDA.W    #$A,SP                        ; remove the 10 bytes of arguments. The result stays
         JMP       (A0)
-_MBDF_0_.handlers:
-        DC.W   DrawBar-_MBDF_0_.handlers        ; 0: draw the menu bar
-        DC.W      HitBar-_MBDF_0_.handlers      ; 1: which menu is at this position?
-        DC.W      CalcBar-_MBDF_0_.handlers     ; 2: calculate the left edges of the titles
-        DC.W      InitBar-_MBDF_0_.handlers     ; 3: start
-        DC.W      DisposeBar-_MBDF_0_.handlers  ; 4: end
-        DC.W      HiliteBar-_MBDF_0_.handlers   ; 5: highlight a title, or put it back
-        DC.W      HeightBar-_MBDF_0_.handlers   ; 6: calculate the height of the bar
-        DC.W      SaveBitsBar-_MBDF_0_.handlers ; 7: keep the pixels behind a menu, draw its box
-        DC.W      RestoreBitsBar-_MBDF_0_.handlers ; 8: put the pixels behind the last menu back
-        DC.W      GetRectBar-_MBDF_0_.handlers  ; 9: get the rectangle of a menu
-        DC.W      SaveAltBar-_MBDF_0_.handlers  ; 10: keep the scroll position of a menu
-        DC.W      ResetScrollBar-_MBDF_0_.handlers ; 11: set the scroll position again
-        DC.W      ReturnMenuRgn-_MBDF_0_.handlers ; 12: get the region of the menu bar
+_MBDF_0_.GoBarProc:
+        DC.W   DrawBar-_MBDF_0_.GoBarProc       ; 0: draw the menu bar
+        DC.W      HitBar-_MBDF_0_.GoBarProc     ; 1: which menu is at this position?
+        DC.W      CalcBar-_MBDF_0_.GoBarProc    ; 2: calculate the left edges of the titles
+        DC.W      InitBar-_MBDF_0_.GoBarProc    ; 3: start
+        DC.W      DisposeBar-_MBDF_0_.GoBarProc ; 4: end
+        DC.W      HiliteBar-_MBDF_0_.GoBarProc  ; 5: highlight a title, or put it back
+        DC.W      HeightBar-_MBDF_0_.GoBarProc  ; 6: calculate the height of the bar
+        DC.W      SaveBitsBar-_MBDF_0_.GoBarProc ; 7: keep the pixels behind a menu, draw its box
+        DC.W      RestoreBitsBar-_MBDF_0_.GoBarProc ; 8: put the pixels behind the last menu back
+        DC.W      GetRectBar-_MBDF_0_.GoBarProc ; 9: get the rectangle of a menu
+        DC.W      SaveAltBar-_MBDF_0_.GoBarProc ; 10: keep the scroll position of a menu
+        DC.W      ResetScrollBar-_MBDF_0_.GoBarProc ; 11: set the scroll position again
+        DC.W      ReturnMenuRgn-_MBDF_0_.GoBarProc ; 12: get the region of the menu bar
 
 ;---------------------------------------------------------------------------------------------------
-; MBFullClip                                                                                $030F8E
+; FullClip_MBDF                                                                             $030F8E
 ;
 ; Sets the clip region to the full screen of the menu bar.
 ;
-; Name:  ours, FullClip in StandardMBDF.a:489
+; Name:  Apple, StandardMBDF.a:489 (FullClip)
 ; In:    A2.L  the color port of the Window Manager
 ; Out:   clipRgn of the current port
 ; Uses:  D0, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:489-494. In 1994 it uses the region wideOpen
 ;---------------------------------------------------------------------------------------------------
-MBFullClip:
+FullClip_MBDF:
         PEA       portRect(A2)
         _ClipRect
         RTS
@@ -196,11 +196,11 @@ MBFullClip:
 ;---------------------------------------------------------------------------------------------------
 InitBar:
         CMPI.L    #-1,MBSaveLoc                 ; -1 from the start of the system: no block
-        BNE.S     InitBar.clear                 ; the block is there
+        BNE.S     InitBar.clearIt               ; the block is there
         MOVE.L    #mbSaveSize,D0                ; the size of 6 menus: the header and 5 menus
         _NewHandle +$600                        ; SYS and CLEAR
         MOVE.L    A0,MBSaveLoc
-InitBar.clear:
+InitBar.clearIt:
         MOVEA.L   MBSaveLoc,A0
         MOVEA.L   (A0),A0
         CLR.W     lastMBSave(A0)                ; no menu is open
@@ -314,28 +314,28 @@ DrawBar:
         _SetRecRgn
         ; Set the color of the bar, if the screen has 2 bits for each pixel or more.
         BSR.W     SaveCurrentColors
-        BSR.W     MBGetPixelDepth               ; -mbfDepth(A6) = bits for each pixel
+        BSR.W     GetPixelDepth                 ; -mbfDepth(A6) = bits for each pixel
         CMPI.W    #2,-mbfDepth(A6)
-        BLT.S     DrawBar.erase                 ; black and white
+        BLT.S     DrawBar.DoErase               ; black and white
         SUBQ.W    #4,SP
         CLR.L     -(SP)                         ; menu 0, item 0: the entry of the menu bar
         _GetMCEntry
         MOVE.L    (SP)+,D0
-        BEQ.S     DrawBar.noEntry               ; the table has no such entry
+        BEQ.S     DrawBar.DoDefault             ; the table has no such entry
         MOVEA.L   D0,A0
         PEA       mctRGB1(A0)                   ; the color of the titles
         PEA       mctRGB4(A0)                   ; the color of the bar
         _RGBBackColor
         _RGBForeColor
-        BRA.S     DrawBar.erase
-DrawBar.noEntry:
+        BRA.S     DrawBar.DoErase
+DrawBar.DoDefault:
         PEA       RGBBlack                      ; black on white
         PEA       RGBWhite
         _RGBBackColor
         _RGBForeColor
         ; Erase the full screen, but the clip region lets only the bar change. The corners have a
         ; radius of 8 pixels.
-DrawBar.erase:
+DrawBar.DoErase:
         PEA       portRect(A2)
         MOVE.L    #screenRadius,-(SP)           ; the ovals of the corners: 16 by 16
         _EraseRoundRect
@@ -374,12 +374,12 @@ DrawBar.erase:
         CMPI.L    #-1,mbParam(A6)
         BEQ.S     DrawBar.exit                  ; only the empty bar
         TST.W     lastMenu(A3)
-        BEQ.S     DrawBar.fullClip              ; no menus
+        BEQ.S     DrawBar.DrawDone              ; no menus
         ; Draw each title without the highlight.
         CLR.W     -mbfHilited(A6)               ; no title with the highlight
         MOVEQ     #6,D3                         ; D3 = the offset of the first menu
-DrawBar.title:
-        MOVE.W    D3,D0
+DrawBar.DrawMLoop:
+        MOVE.W    D3,D0                         ; the next title
         BSR.W     GetTitleRect                  ; TempRect = the rectangle of the title
         MOVEA.L   menuoH(A3,D3.W),A0
         _HLock
@@ -389,17 +389,17 @@ DrawBar.title:
         MOVEA.L   menuoH(A3,D3.W),A4
         MOVEA.L   (A4),A4
         CMP.W     menuID(A4),D0                 ; does this menu have the highlight?
-        BNE.S     DrawBar.unlock
+        BNE.S     DrawBar.NEXTDRAW
         MOVE.W    D3,-mbfHilited(A6)
-DrawBar.unlock:
+DrawBar.NEXTDRAW:
         MOVEA.L   menuoH(A3,D3.W),A0
         _HUnlock
         ADDQ.W    #6,D3
         CMP.W     lastMenu(A3),D3
-        BLE.S     DrawBar.title
+        BLE.S     DrawBar.DrawMLoop
         ; Then draw the title with the highlight again.
         MOVE.W    -mbfHilited(A6),D0
-        BEQ.S     DrawBar.fullClip              ; none
+        BEQ.S     DrawBar.DrawDone              ; none
         MOVE.W    -mbfHilited(A6),D0            ; D0 has this value already
         MOVE.W    D0,D3
         BSR.W     GetTitleRect
@@ -409,8 +409,8 @@ DrawBar.unlock:
         BSR.W     DoSelected
         MOVEA.L   menuoH(A3,D3.W),A0
         _HUnlock
-DrawBar.fullClip:
-        BSR.W     MBFullClip
+DrawBar.DrawDone:
+        BSR.W     FullClip_MBDF
 DrawBar.exit:
         RTS
 
@@ -536,46 +536,46 @@ SetTitleColor:
         PEA       -mbfSaveBack(A6)
         _GetBackColor
         _GetForeColor
-        BSR.W     MBGetPixelDepth
+        BSR.W     GetPixelDepth
         CMPI.W    #2,-mbfDepth(A6)
-        BLT.S     SetTitleColor.blackWhite      ; 1 bit for each pixel
+        BLT.S     SetTitleColor.DefaultColors   ; 1 bit for each pixel
         SUBQ.W    #4,SP
         MOVE.W    menuID(A4),-(SP)
         CLR.W     -(SP)                         ; item 0: the title
         _GetMCEntry
         MOVE.L    (SP)+,D0
-        BEQ.S     SetTitleColor.bar             ; no entry for this title
+        BEQ.S     SetTitleColor.TryMenuBar      ; no entry for this title
         MOVEA.L   D0,A0
         TST.W     -mbfBackFlag(A6)
-        BEQ.S     SetTitleColor.title
+        BEQ.S     SetTitleColor.FromTitle1
         PEA       mctRGB1(A0)                   ; of no importance: the caller only erases
         PEA       mctRGB4(A0)                   ; the background of this menu
-        BRA.S     SetTitleColor.set
-SetTitleColor.title:
+        BRA.S     SetTitleColor.SetColors
+SetTitleColor.FromTitle1:
         PEA       mctRGB1(A0)                   ; the title
         PEA       mctRGB2(A0)                   ; the menu bar
-        BRA.S     SetTitleColor.set
-SetTitleColor.bar:
-        SUBQ.W    #4,SP
+        BRA.S     SetTitleColor.SetColors
+SetTitleColor.TryMenuBar:
+        SUBQ.W    #4,SP                         ; no entry for the title: try the menu bar
         CLR.L     -(SP)                         ; menu 0, item 0: the entry of the menu bar
         _GetMCEntry
         MOVE.L    (SP)+,D0
-        BEQ.S     SetTitleColor.blackWhite      ; no entry
+        BEQ.S     SetTitleColor.DefaultColors   ; no entry
         MOVEA.L   D0,A0
         TST.W     -mbfBackFlag(A6)
-        BEQ.S     SetTitleColor.barTitle
+        BEQ.S     SetTitleColor.FromTitle2
         PEA       mctRGB3(A0)                   ; the default for the items
         PEA       mctRGB2(A0)                   ; the default background of a menu
-        BRA.S     SetTitleColor.set
-SetTitleColor.barTitle:
+        BRA.S     SetTitleColor.SetColors
+SetTitleColor.FromTitle2:
         PEA       mctRGB1(A0)                   ; the default for titles
         PEA       mctRGB4(A0)                   ; the menu bar
-        BRA.S     SetTitleColor.set
-SetTitleColor.blackWhite:
+        BRA.S     SetTitleColor.SetColors
+SetTitleColor.DefaultColors:
         PEA       RGBBlack
         PEA       RGBWhite
         ; The stack has the addresses of the foreground color and the background color.
-SetTitleColor.set:
+SetTitleColor.SetColors:
         TST.W     -mbfSelect(A6)
         BEQ.S     SetTitleColor.pop             ; no highlight
         MOVEA.L   (SP),A0                       ; exchange the 2 addresses
@@ -620,7 +620,7 @@ ResetPreviousColors:
 ;---------------------------------------------------------------------------------------------------
 PaintTitleDisable:
         BTST      #0,menuEnable+3(A4)           ; bit 0 = the full menu
-        BNE.S     PaintTitleDisable.enabled
+        BNE.S     PaintTitleDisable.EndCheck
         MOVEA.L   (A5),A0
         PEA       gray(A0)
         _PenPat
@@ -628,7 +628,7 @@ PaintTitleDisable:
         _PenMode
         PEA       TempRect
         _PaintRect
-PaintTitleDisable.enabled:
+PaintTitleDisable.EndCheck:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -654,7 +654,7 @@ PaintTitleDisable.enabled:
 ;---------------------------------------------------------------------------------------------------
 DrawColorApple:
         MOVE.L    A4,-(SP)                      ; A4 becomes the address of the PixMap
-        BSR.W     MBGetPixelDepth
+        BSR.W     GetPixelDepth
         CMPI.W    #4,-mbfDepth(A6)
         BLT.W     DrawColorApple.no             ; fewer than 16 colors
         ; CopyMask changes the colors of the picture if the port is not black on white.
@@ -746,19 +746,19 @@ DrawColorApple.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MBGetPixelDepth                                                                           $03132E
+; GetPixelDepth                                                                             $03132E
 ;
 ; Finds how many bits a pixel of the screen with the menu bar has. It uses the active screen with
 ; the most bits that the portRect of this port touches.
 ;
-; Name:  ours, GetPixelDepth in StandardMBDF.a:1268
+; Name:  Apple, StandardMBDF.a:1268
 ; In:    A2.L  the color port of the Window Manager
 ; Out:   -mbfDepth(A6).W  bits for each pixel
 ;        A1.L  address of the PixMap of this screen
 ; Uses:  D0, A0, A1
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:1268-1279
 ;---------------------------------------------------------------------------------------------------
-MBGetPixelDepth:
+GetPixelDepth:
         SUBQ.W    #4,SP                         ; space for the result
         PEA       portRect(A2)
         _GetMaxDevice
@@ -813,41 +813,41 @@ HitBar:
         BLT.S     HitBar.noTitle                ; before the first title
         MOVEQ     #0,D0
         MOVE.W    lastMenu(A3),D0
-HitBar.next:
+HitBar.HitLoop:
         CMP.W     menuLeft(A3,D0.W),D1          ; for offset 0 this is mbResID
-        BGE.S     HitBar.found
+        BGE.S     HitBar.HitThisOne
         SUBQ.W    #6,D0
-        BRA.S     HitBar.next
-HitBar.found:
+        BRA.S     HitBar.HitLoop
+HitBar.HitThisOne:
         MOVE.L    D0,mbfResult(A6)
-HitBar.exit:
+HitBar.HitDone:
         RTS
 HitBar.noTitle:
         CLR.L     mbfResult(A6)
-        BRA.S     HitBar.exit
+        BRA.S     HitBar.HitDone
         ; The point is not in the bar. Look from the last open menu to the first.
 HitBar.notInBar:
         MOVEA.L   MBSaveLoc,A0
         MOVEA.L   (A0),A3
         MOVE.W    lastMBSave(A3),D3
-        BEQ.S     HitBar.nowhere                ; no menu is open
-HitBar.nextOpen:
+        BEQ.S     HitBar.NotInAnyMenu           ; no menu is open
+HitBar.RectLoop:
         CLR.W     -(SP)                         ; space for the result
         MOVE.L    mbParam(A6),-(SP)
         PEA       mbRectSave(A3,D3.W)
         _PtInRect
         TST.B     (SP)+
-        BNE.S     HitBar.inMenu
+        BNE.S     HitBar.FoundMenu
         SUBI.W    #mbEntrySize,D3
-        BEQ.S     HitBar.nowhere                ; no more menus
-        BRA.S     HitBar.nextOpen
-HitBar.inMenu:
+        BEQ.S     HitBar.NotInAnyMenu           ; no more menus
+        BRA.S     HitBar.RectLoop
+HitBar.FoundMenu:
         CLR.L     mbfResult(A6)                 ; the high word is 0
         MOVE.W    mbMLOffset(A3,D3.W),mbfResult+2(A6)
-        BRA.S     HitBar.exit
-HitBar.nowhere:
+        BRA.S     HitBar.HitDone
+HitBar.NotInAnyMenu:
         MOVE.L    MinusOne,mbfResult(A6)
-        BRA.S     HitBar.exit
+        BRA.S     HitBar.HitDone
 
 ;---------------------------------------------------------------------------------------------------
 ; CalcBar                                                                                   $0313D0
@@ -870,16 +870,16 @@ CalcBar:
         BEQ.S     CalcBar.exit                  ; no menus
         MOVE.L    mbParam(A6),D0
         TST.W     D0
-        BEQ.S     CalcBar.all
+        BEQ.S     CalcBar.entireBar
         CMP.W     lastMenu(A3),D0
         BGT.S     CalcBar.exit                  ; there is no such menu
         MOVE.W    menuLeft(A3,D0.W),D3          ; D4 is not set here
-        BRA.S     CalcBar.title
-CalcBar.all:
+        BRA.S     CalcBar.CalcLoop
+CalcBar.entireBar:
         MOVEQ     #mbMenu1Loc,D3
         MOVEQ     #6,D4                         ; the first menu
         MOVE.W    D3,menuLeft(A3,D4.W)
-CalcBar.title:
+CalcBar.CalcLoop:
         MOVEA.L   menuoH(A3,D4.W),A0            ; the menu
         MOVEA.L   (A0),A0
         CLR.W     -(SP)                         ; space for the width
@@ -889,10 +889,10 @@ CalcBar.title:
         ADDI.W    #mTitleSpace,D3               ; the space between two titles
         ADDQ.W    #6,D4
         CMP.W     lastMenu(A3),D4               ; was this the last menu?
-        BGT.S     CalcBar.end
+        BGT.S     CalcBar.CalcLoopDone
         MOVE.W    D3,menuLeft(A3,D4.W)          ; the left edge of the subsequent title
-        BRA.S     CalcBar.title
-CalcBar.end:
+        BRA.S     CalcBar.CalcLoop
+CalcBar.CalcLoopDone:
         MOVE.W    D3,lastRight(A3)
 CalcBar.exit:
         RTS
@@ -954,7 +954,7 @@ HiliteBar.unlock:
         MOVEA.L   menuoH(A3,D3.W),A0
         _HUnlock
 DoneHilite:
-        BSR.W     MBFullClip
+        BSR.W     FullClip_MBDF
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1026,28 +1026,28 @@ FlipBar:
         ; the bar and that of the titles. For this it uses the highlight color of QuickDraw. The
         ; color port keeps this new highlight color, because no code puts the old one back.
         BSR.W     SaveCurrentColors
-        BSR.W     MBGetPixelDepth
+        BSR.W     GetPixelDepth
         CMPI.W    #2,-mbfDepth(A6)
-        BLT.S     DoSelected.region             ; 1 bit for each pixel: a usual inversion
+        BLT.S     DoSelected.DoInvert           ; 1 bit for each pixel: a usual inversion
         SUBQ.W    #4,SP
         CLR.L     -(SP)                         ; menu 0, item 0: the entry of the menu bar
         _GetMCEntry
         MOVE.L    (SP)+,D0
-        BEQ.S     DoSelected.noEntry
+        BEQ.S     DoSelected.DoDefault
         MOVEA.L   D0,A0
         PEA       mctRGB1(A0)                   ; the color of the titles becomes the highlight color
         PEA       mctRGB4(A0)                   ; the color of the bar
-        BRA.S     DoSelected.set
-DoSelected.noEntry:
+        BRA.S     DoSelected.DoColorSet
+DoSelected.DoDefault:
         PEA       RGBBlack                      ; black and white
         PEA       RGBWhite
-DoSelected.set:
+DoSelected.DoColorSet:
         _RGBBackColor
         _HiliteColor
         BCLR      #hiliteBit,HiliteMode         ; 0 = the next inversion exchanges the background and the highlight color
         ; Remove the round corners of the screen from the clip region. The handle of the new region
         ; stays on the stack for the 3 calls.
-DoSelected.region:
+DoSelected.DoInvert:
         SUBQ.W    #4,SP                         ; space for the result
         _NewRgn
         _OpenRgn
@@ -1083,7 +1083,7 @@ DoSelected.region:
 ;---------------------------------------------------------------------------------------------------
 GetTitleRect:
         TST.W     D0
-        BEQ.S     GetTitleRect.fullBar
+        BEQ.S     GetTitleRect.WholeBar
         LEA       TempRect,A0
         MOVE.W    portRect(A2),(A0)
         ADDQ.W    #1,(A0)+                      ; top + 1
@@ -1097,21 +1097,21 @@ GetTitleRect:
         SUBQ.W    #1,(A0)+                      ; bottom: without the black line
         MOVE.W    portRect+left(A2),(A0)
         CMP.W     lastMenu(A3),D0
-        BEQ.S     GetTitleRect.last
+        BEQ.S     GetTitleRect.useLastRight
         ADDQ.W    #6,D0                         ; the next menu
         MOVE.W    menuLeft(A3,D0.W),D1
         ADD.W     D1,(A0)
         BRA.S     GetTitleRect.margin
-GetTitleRect.last:
-        MOVE.W    lastRight(A3),D1
+GetTitleRect.useLastRight:
+        MOVE.W    lastRight(A3),D1              ; the last menu: its right side
         ADD.W     D1,(A0)
 GetTitleRect.margin:
         ADDQ.W    #4,(A0)                       ; right + 4
-GetTitleRect.exit:
+GetTitleRect.GTDone:
         RTS
         ; The full bar, with its first row and the black line. The callers in this MBDF do not send
         ; 0.
-GetTitleRect.fullBar:
+GetTitleRect.WholeBar:
         LEA       TempRect,A0
         MOVE.W    portRect(A2),(A0)+
         MOVE.W    portRect+left(A2),(A0)+
@@ -1119,7 +1119,7 @@ GetTitleRect.fullBar:
         MOVE.W    MBarHeight,D1
         ADD.W     D1,(A0)+
         MOVE.W    portRect+right(A2),(A0)
-        BRA.S     GetTitleRect.exit
+        BRA.S     GetTitleRect.GTDone
 
 ;---------------------------------------------------------------------------------------------------
 ; SaveBitsBar                                                                               $031582
@@ -1145,7 +1145,7 @@ GetTitleRect.fullBar:
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:1974-2106
 ;---------------------------------------------------------------------------------------------------
 SaveBitsBar:
-        BSR.W     MBFullClip
+        BSR.W     FullClip_MBDF
         MOVEA.L   mbParam(A6),A0
         LEA       mbMenuRect(A6),A1
         MOVE.L    (A0),(A1)
@@ -1178,7 +1178,7 @@ SaveBitsBar:
         MOVE.L    A4,-(SP)
         _EmptyRect
         TST.B     (SP)+
-        BNE.S     SaveBitsBar.keep              ; no frame for an empty menu
+        BNE.S     SaveBitsBar.SaveBitsDone      ; no frame for an empty menu
         ; The frame goes 1 point out of the menu rectangle: down, to the right, up, and to the left.
         _PenNormal
         MOVE.W    left(A4),-(SP)
@@ -1218,8 +1218,8 @@ SaveBitsBar:
         _LineTo
         _PenNormal
         ; Add the menu to the block of the open menus.
-SaveBitsBar.keep:
-        MOVEA.L   MBSaveLoc,A0
+SaveBitsBar.SaveBitsDone:
+        MOVEA.L   MBSaveLoc,A0                  ; now the entry in MBSaveLoc
         MOVEA.L   (A0),A0
         ADDI.W    #mbEntrySize,lastMBSave(A0)
         MOVE.W    lastMBSave(A0),D0
@@ -1233,12 +1233,12 @@ SaveBitsBar.keep:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MBCalcMenuRect                                                                            $03167C
+; CalcMenuRect                                                                              $03167C
 ;
 ; Calculates the rectangle of a menu that is not open. If the menu has no size, it first calls the
 ; MDEF for the size.
 ;
-; Name:  ours. Apple has the name without MB, StandardMBDF.a:2115
+; Name:  Apple, StandardMBDF.a:2115
 ; In:    mbParam+2(A6).W  offset of the menu in the menu list
 ;        mbParam(A6).W  vertical mouse position for a submenu, 0 = a menu of the bar
 ;        A2.L  the color port of the Window Manager
@@ -1249,7 +1249,7 @@ SaveBitsBar.keep:
 ;        the port change
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:2115-2138
 ;---------------------------------------------------------------------------------------------------
-MBCalcMenuRect:
+CalcMenuRect:
         MOVE.L    mbParam(A6),D0
         MOVE.W    mbParam(A6),-mbfMouseV(A6)
         MOVEA.L   menuoH(A3,D0.W),A1
@@ -1257,13 +1257,13 @@ MBCalcMenuRect:
         ADD.W     portRect+left(A2),D3          ; D3 = the left edge of the title on the screen
         MOVEA.L   (A1),A0
         TST.L     menuWidth(A0)                 ; the width and the height
-        BPL.S     MBCalcMenuRect.sized          ; the size is known
+        BPL.S     CalcMenuRect.SkipCalcSize     ; the size is known
         MOVE.L    A1,-(SP)                      ; keep the menu on the stack
         MOVE.L    A1,-(SP)
         _CalcMenuSize                           ; the size is -1: calculate it
         MOVEA.L   (SP)+,A0
         MOVEA.L   (A0),A0
-MBCalcMenuRect.sized:
+CalcMenuRect.SkipCalcSize:
         BSR.S     MakeMRect                     ; the result goes to mbMenuRect
         RTS
 
@@ -1300,7 +1300,7 @@ MBCalcMenuRect.sized:
 ;---------------------------------------------------------------------------------------------------
 MakeMRect:
         MOVE.W    -mbfMouseV(A6),D1
-        BNE.S     MakeMRect.submenu
+        BNE.S     MakeMRect.MakeHMRect
         ; A menu of the bar.
         CLR.W     -mbfMenuDir(A6)               ; 0 = mbRightDir
         MOVE.W    portRect(A2),D1               ; D1 = top: the first row below the bar
@@ -1309,13 +1309,13 @@ MakeMRect:
         ADD.W     menuWidth(A0),D0
         ADDQ.W    #8,D0                         ; a margin of 8 points
         CMP.W     portRect+right(A2),D0
-        BLE.S     MakeMRect.store               ; there is space
+        BLE.S     MakeMRect.StoreRect           ; there is space
         MOVE.W    #mbLeftDir,-mbfMenuDir(A6)
         MOVE.W    portRect+right(A2),D3
         SUBQ.W    #8,D3
         SUB.W     menuWidth(A0),D3
         ; Write the rectangle: D1 = top, D3 = left.
-MakeMRect.store:
+MakeMRect.StoreRect:
         LEA       mbMenuRect(A6),A1
         MOVE.W    D1,(A1)+
         MOVE.W    D3,(A1)+
@@ -1326,7 +1326,7 @@ MakeMRect.store:
         RTS
         ; A submenu. First find the item at the mouse in the menu before it: D2 goes down by the
         ; height of each item until it is below the mouse.
-MakeMRect.submenu:
+MakeMRect.MakeHMRect:
         MOVEM.L   D2-D5/A0-A3,-(SP)
         MOVE.L    D1,D5                         ; D5 = the mouse position
         BSR.W     GetSizes
@@ -1335,48 +1335,48 @@ MakeMRect.submenu:
         MOVEA.L   mbMLHandle(A1),A3
         MOVEA.L   (A3),A3
         MOVEQ     #1,D4                         ; D4 = item number
-MakeMRect.item:
-        MOVE.W    D4,D0
+MakeMRect.ItemLoop:
+        MOVE.W    D4,D0                         ; each item
         MOVEA.L   A3,A0
-        BSR.W     GetMDItem
-        BSR.W     MBItemHeight                  ; D0 = the height of the item
+        BSR.W     GetItemRecord_MBDF
+        BSR.W     GetItemHeight_MBDF            ; D0 = the height of the item
         ADD.W     D0,D2
         CMP.W     D5,D2
-        BGT.S     MakeMRect.atItem              ; its bottom is below the mouse
+        BGT.S     MakeMRect.FoundItem           ; its bottom is below the mouse
         ADDQ.W    #1,D4
-        BRA.S     MakeMRect.item
-MakeMRect.atItem:
+        BRA.S     MakeMRect.ItemLoop
+MakeMRect.FoundItem:
         SUB.W     D0,D2                         ; the top of the item
         MOVE.W    D2,D1
         MOVEM.L   (SP)+,D2-D5/A0-A3             ; also A0 = the menu record of the submenu again
         SUBI.W    #7,D1                         ; the minimum is MBarHeight + 7
         CMP.W     MBarHeight,D1
-        BGE.S     MakeMRect.topOK
+        BGE.S     MakeMRect.SetBottom
         MOVE.W    MBarHeight,D1
-MakeMRect.topOK:
-        ADDQ.W    #7,D1
+MakeMRect.SetBottom:
+        ADDQ.W    #7,D1                         ; the top is not in the menu bar
         MOVE.W    D1,D0
         ADD.W     menuHeight(A0),D0
         ADDI.W    #$C,D0                        ; a margin of 12 points
         CMP.W     portRect+bottom(A2),D0
-        BLS.S     MakeMRect.side
+        BLS.S     MakeMRect.BottomOK
         MOVE.W    portRect+bottom(A2),D0
         SUBI.W    #$C,D0
         SUB.W     menuHeight(A0),D0
         MOVE.W    D0,D1
         ; Then the side. D3 = the left edge.
-MakeMRect.side:
+MakeMRect.BottomOK:
         BSR.W     GetA1SaveData
         MOVE.W    mbMenuDir(A1),-mbfMenuDir(A6) ; the same side as the menu before
         CMPI.W    #mbLeftDir,-mbfMenuDir(A6)
-        BEQ.S     MakeMRect.toLeft
+        BEQ.S     MakeMRect.MenuToLeft
         MOVE.W    mbRectSave+right(A1),D0
         SUBI.W    #4,D0                         ; cover 4 points of the menu before
         MOVE.W    D0,D3
         ADD.W     menuWidth(A0),D0
         ADDQ.W    #8,D0                         ; a margin of 8 points
         CMP.W     portRect+right(A2),D0
-        BLE.S     MakeMRect.ready               ; there is space
+        BLE.S     MakeMRect.DoneMakeH           ; there is space
         MOVE.W    #mbLeftDir,-mbfMenuDir(A6)    ; no space: to the left
         MOVE.W    mbRectSave+left(A1),D0
         SUB.W     menuWidth(A0),D0
@@ -1384,20 +1384,20 @@ MakeMRect.side:
         MOVE.W    D0,D3
         SUBQ.W    #8,D0
         CMP.W     portRect+left(A2),D0
-        BGE.S     MakeMRect.ready
+        BGE.S     MakeMRect.DoneMakeH
         MOVE.W    portRect+left(A2),D0          ; no space here too: 8 points from the left side of the screen
         ADDQ.W    #8,D0
         MOVE.W    D0,D3
         CLR.W     -mbfMenuDir(A6)               ; the next submenu goes to the right
-        BRA.S     MakeMRect.ready
-MakeMRect.toLeft:
+        BRA.S     MakeMRect.DoneMakeH
+MakeMRect.MenuToLeft:
         MOVE.W    mbRectSave+left(A1),D0
         ADDI.W    #8,D0
         SUB.W     menuWidth(A0),D0
         MOVE.W    D0,D3
         SUBQ.W    #8,D0
         CMP.W     portRect+left(A2),D0
-        BGT.S     MakeMRect.ready               ; there is space
+        BGT.S     MakeMRect.DoneMakeH           ; there is space
         CLR.W     -mbfMenuDir(A6)               ; no space: to the right
         MOVE.W    mbRectSave+right(A1),D0
         SUBQ.W    #4,D0
@@ -1405,17 +1405,17 @@ MakeMRect.toLeft:
         ADD.W     menuWidth(A0),D0
         ADDQ.W    #8,D0
         CMP.W     portRect+right(A2),D0
-        BLE.S     MakeMRect.ready
+        BLE.S     MakeMRect.DoneMakeH
         MOVE.W    portRect+right(A2),D0         ; no space here too: 8 points from the right side of the screen
         SUB.W     menuWidth(A0),D0
         SUBQ.W    #8,D0
         MOVE.W    D0,D3
         MOVE.W    #mbLeftDir,-mbfMenuDir(A6)
-MakeMRect.ready:
-        BRA.W     MakeMRect.store
+MakeMRect.DoneMakeH:
+        BRA.W     MakeMRect.StoreRect
 
 ;---------------------------------------------------------------------------------------------------
-; GetMDItem                                                                                 $0317E8
+; GetItemRecord_MBDF                                                                        $0317E8
 ;
 ; Finds an item in the data of a menu. After the menu title, each item has its text and then 4
 ; bytes: icon, command key, mark and style. A text with the length 0 ends the list. The Menu Manager
@@ -1425,7 +1425,7 @@ MakeMRect.ready:
 ; more than 255, and the next MOVE.B keeps the high byte of D1. Thus the step from the next item is
 ; 256 bytes too long.
 ;
-; Name:  ours, GetItemRecord in StandardMBDF.a:2364
+; Name:  Apple, StandardMBDF.a:2364 (GetItemRecord)
 ; In:    A0.L  menu record
 ;        D0.W  item number
 ; Out:   A0.L  text of the item, or 0 = no such item
@@ -1434,29 +1434,29 @@ MakeMRect.ready:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/MenuMgr/MenuMgr.a:3224-3270
 ;---------------------------------------------------------------------------------------------------
-GetMDItem:
+GetItemRecord_MBDF:
         TST.W     D0
-        BLE.S     GetMDItem.none                ; 0 and negative numbers are not items
+        BLE.S     GetItemRecord_MBDF.NoItem     ; 0 and negative numbers are not items
         MOVEQ     #0,D1
         LEA       menuData(A0),A1
         MOVE.B    (A1)+,D1                      ; the length of the title
         ADDA.W    D1,A1                         ; A1 = the first item
-GetMDItem.next:
+GetItemRecord_MBDF.GetILoop:
         SUBQ.W    #1,D0
-        BEQ.S     GetMDItem.found               ; this is the item
+        BEQ.S     GetItemRecord_MBDF.GotItem    ; this is the item
         MOVE.B    (A1)+,D1
-        BEQ.S     GetMDItem.none                ; the end of the list
+        BEQ.S     GetItemRecord_MBDF.NoItem     ; the end of the list
         ADDQ.W    #4,D1                         ; the text and 4 bytes
         ADDA.W    D1,A1
-        BRA.S     GetMDItem.next
-GetMDItem.none:
+        BRA.S     GetItemRecord_MBDF.GetILoop
+GetItemRecord_MBDF.NoItem:
         SUBA.L    A0,A0
         MOVEA.L   A0,A1
         MOVE.L    A0,D0                         ; sets the Z flag
         RTS
-GetMDItem.found:
+GetItemRecord_MBDF.GotItem:
         TST.B     (A1)
-        BEQ.S     GetMDItem.none                ; the end of the list
+        BEQ.S     GetItemRecord_MBDF.NoItem     ; the end of the list
         MOVEA.L   A1,A0                         ; the text
         MOVE.B    (A1)+,D1
         ADDA.W    D1,A1                         ; the properties. ADDA does not change the Z flag: it is clear from the length
@@ -1483,35 +1483,35 @@ GetSizes:
         ; If the maximum width is 14, the code thinks that the font is Chicago, and uses 12. The
         ; MDEF needs this width. The MBDF does not.
         CMPI.W    #$E,(A2)
-        BNE.S     GetSizes.height               ; not 14
+        BNE.S     GetSizes.notChicago           ; not 14
         SUBQ.W    #2,(A2)
-GetSizes.height:
+GetSizes.notChicago:
         ADDQ.W    #2,A2                         ; to the leading
         ADD.W     D0,(A2)                       ; mbfHeight = ascent + descent + leading
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MBItemHeight                                                                              $031832
+; GetItemHeight_MBDF                                                                        $031832
 ;
 ; Finds the height of a menu item: 36 rows with an icon, or the height of a line. The command
 ; character $1C tells that the icon number is not an icon, but a script. GetItemHeight in the MDEF
 ; does the same.
 ;
-; Name:  ours, GetItemHeight in StandardMBDF.a:2519
+; Name:  Apple, StandardMBDF.a:2519 (GetItemHeight)
 ; In:    A1.L  the 4 property bytes of the item
 ;        -mbfHeight(A6).W  the height of a line
 ; Out:   D0.W  the height
 ; Uses:  D0
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:2519-2534. In 1994 the icon can have 2 sizes
 ;---------------------------------------------------------------------------------------------------
-MBItemHeight:
+GetItemHeight_MBDF:
         MOVE.W    -mbfHeight(A6),D0
         CMPI.B    #$1C,itemCmd(A1)              ; the item has a script number
-        BEQ.S     MBItemHeight.exit
+        BEQ.S     GetItemHeight_MBDF.gotHeight
         TST.B     itemIcon(A1)
-        BEQ.S     MBItemHeight.exit             ; no icon
+        BEQ.S     GetItemHeight_MBDF.gotHeight  ; no icon
         MOVEQ     #$24,D0
-MBItemHeight.exit:
+GetItemHeight_MBDF.gotHeight:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1543,7 +1543,7 @@ SaveDemBits:
         SUB.W     (A3),D4
         LSR.W     #4,D3
         ADD.W     D3,D3                         ; bytes
-        BSR.W     MBGetPixelDepth               ; A1 = the PixMap of the screen
+        BSR.W     GetPixelDepth                 ; A1 = the PixMap of the screen
         MOVE.L    pmTable(A1),-mbfColorTbl(A6)
         MULU.W    -mbfDepth(A6),D3              ; bytes of a row, for all bits of a pixel
         SUBQ.W    #4,SP                         ; space for the result
@@ -1629,7 +1629,7 @@ CopyMenuBits:
 ; Apple: Toolbox/MenuMgr/StandardMBDF.a:2609-2626
 ;---------------------------------------------------------------------------------------------------
 RestoreBitsBar:
-        BSR.W     MBFullClip
+        BSR.W     FullClip_MBDF
         BSR.S     GetA0SaveData
         MOVEA.L   mbBitsSave(A0),A0
         MOVE.L    A0,D0
@@ -1710,7 +1710,7 @@ GetA1SaveData:
         ADDA.W    lastMBSave(A1),A1
         RTS
 MakeUpdate:
-        ; MakeUpdate (our name) is the part of RestoreBitsBar for a menu without a copy of the
+        ; MakeUpdate is the part of RestoreBitsBar for a menu without a copy of the
         ; pixels.
         ; It calls PaintBehind for the menu with its frame and shadow. The windows there get update
         ; events.
@@ -1762,26 +1762,26 @@ GetRectBar:
         MOVEA.L   MBSaveLoc,A0
         MOVEA.L   (A0),A0
         MOVE.W    lastMBSave(A0),D1
-        BEQ.S     GetRectBar.notOpen            ; no menu is open
-GetRectBar.next:
+        BEQ.S     GetRectBar.MenuNotFound       ; no menu is open
+GetRectBar.MenuLoop:
         CMP.W     mbMLOffset(A0,D1.W),D0
-        BEQ.S     GetRectBar.found
+        BEQ.S     GetRectBar.MenuFound
         SUBI.W    #mbEntrySize,D1
-        BEQ.S     GetRectBar.notOpen
-        BRA.S     GetRectBar.next
-GetRectBar.found:
+        BEQ.S     GetRectBar.MenuNotFound
+        BRA.S     GetRectBar.MenuLoop
+GetRectBar.MenuFound:
         LEA       mbRectSave(A0,D1.W),A1
         MOVE.L    A1,mbfResult(A6)
-GetRectBar.exit:
+GetRectBar.RectBarDone:
         RTS
-GetRectBar.notOpen:
-        BSR.W     MBCalcMenuRect
+GetRectBar.MenuNotFound:
+        BSR.W     CalcMenuRect
         LEA       TempRect,A0
         LEA       mbMenuRect(A6),A1
         MOVE.L    (A1),(A0)
         MOVE.L    bottom(A1),bottom(A0)
         MOVE.L    A0,mbfResult(A6)
-        BRA.S     GetRectBar.exit
+        BRA.S     GetRectBar.RectBarDone
 
 ;---------------------------------------------------------------------------------------------------
 ; SaveAltBar                                                                                $0319D2
@@ -1801,17 +1801,17 @@ SaveAltBar:
         MOVEA.L   MBSaveLoc,A0
         MOVEA.L   (A0),A0
         MOVE.W    lastMBSave(A0),D1
-        BEQ.S     SaveAltBar.exit               ; no menu is open
-SaveAltBar.next:
+        BEQ.S     SaveAltBar.SaveAltBarDone     ; no menu is open
+SaveAltBar.MenuLoop:
         CMP.W     mbMLOffset(A0,D1.W),D0
-        BEQ.S     SaveAltBar.found
+        BEQ.S     SaveAltBar.MenuFound
         SUBI.W    #mbEntrySize,D1
-        BEQ.S     SaveAltBar.exit
-        BRA.S     SaveAltBar.next
-SaveAltBar.found:
+        BEQ.S     SaveAltBar.SaveAltBarDone
+        BRA.S     SaveAltBar.MenuLoop
+SaveAltBar.MenuFound:
         MOVE.W    TopMenuItem,mbTopScroll(A0,D1.W)
         MOVE.W    AtMenuBottom,mbBotScroll(A0,D1.W)
-SaveAltBar.exit:
+SaveAltBar.SaveAltBarDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1831,17 +1831,17 @@ ResetScrollBar:
         MOVEA.L   MBSaveLoc,A0
         MOVEA.L   (A0),A0
         MOVE.W    lastMBSave(A0),D1
-        BEQ.S     ResetScrollBar.exit           ; no menu is open
-ResetScrollBar.next:
+        BEQ.S     ResetScrollBar.ResetBarDone   ; no menu is open
+ResetScrollBar.MenuLoop:
         CMP.W     mbMLOffset(A0,D1.W),D0
-        BEQ.S     ResetScrollBar.found
+        BEQ.S     ResetScrollBar.MenuFound
         SUBI.W    #mbEntrySize,D1
-        BEQ.S     ResetScrollBar.exit
-        BRA.S     ResetScrollBar.next
-ResetScrollBar.found:
+        BEQ.S     ResetScrollBar.ResetBarDone
+        BRA.S     ResetScrollBar.MenuLoop
+ResetScrollBar.MenuFound:
         MOVE.W    mbTopScroll(A0,D1.W),TopMenuItem
         MOVE.W    mbBotScroll(A0,D1.W),AtMenuBottom
-ResetScrollBar.exit:
+ResetScrollBar.ResetBarDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------

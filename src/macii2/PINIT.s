@@ -21,9 +21,9 @@
 ;---------------------------------------------------------------------------------------------------
 PINIT:
         TST.W     -2(A0)
-        BPL.S     PINIT.negative                ; the correct result is negative
+        BPL.S     PINIT.SETNEG                  ; the correct result is negative
         MOVE.W    #$7FFE,-2(A0)
         RTS
-PINIT.negative:
-        MOVE.W    #-$7FFE,-2(A0)
+PINIT.SETNEG:
+        MOVE.W    #-$7FFE,-2(A0)                ; the largest negative number
         RTS

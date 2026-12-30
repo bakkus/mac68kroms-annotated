@@ -22,9 +22,9 @@ COPYPIXMAP:
         MOVEA.L   4(SP),A1
         MOVEA.L   (A1),A1
         MOVEQ     #$14,D0                       ; 21 words, all fields before pmTable
-COPYPIXMAP.word:
+COPYPIXMAP.NXTWORD:
         MOVE.W    (A0)+,(A1)+
-        DBF       D0,COPYPIXMAP.word
+        DBF       D0,COPYPIXMAP.NXTWORD
         MOVE.L    4(A0),4(A1)                   ; pmReserved. A0 and A1 are at pmTable
         MOVE.L    (A0),-(SP)                    ; the color table of the source
         MOVE.L    (A1),-(SP)                    ; the color table of the destination

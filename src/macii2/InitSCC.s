@@ -1,4 +1,4 @@
-; SCCInitTable.s
+; InitSCC.s
 ; Resets the serial chip (SCC), and sets its channels from SCCInitTable
 ; $000796-$0007D6
 ;

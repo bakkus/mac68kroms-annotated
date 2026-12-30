@@ -76,7 +76,7 @@
 ;
 ; DIALOGS. ModalDialog in DMGR.s is such a loop in the ROM, for the dialog in front. It calls
 ; SystemTask and GetNextEvent. For a mouse-down event, IsDialogEvent calls FindWindow. DialogSelect
-; calls DlgHandleEvent, which does the work for each type of event. The loop ends when the filter or
+; calls EventAD, which does the work for each type of event. The loop ends when the filter or
 ; DialogSelect gives an item.
 ;
 ; THREE SOURCES. Only a part of the events is in the queue. The Window Manager posts no events: it
@@ -151,9 +151,9 @@ Button:
         LEA       4(SP),A1                      ; A1 = the function result
         CLR.W     (A1)                          ; FALSE
         TST.B     MBState
-        BMI.S     Button.journal                ; the button is up
+        BMI.S     Button.itsUp                  ; the button is up
         ADDQ.B    #1,(A1)                       ; TRUE: a Boolean is the high byte of the word
-Button.journal:
+Button.itsUp:
         MOVEQ     #jcButton,D1
         BRA.S     GetJournal
 
@@ -193,15 +193,15 @@ TickCount:
 ;---------------------------------------------------------------------------------------------------
 GetJournal:
         MOVE.W    JournalFlag,D0
-        BEQ.S     GetJournal.exit               ; the journal is off
-        BPL.S     GetJournal.record             ; positive: record
+        BEQ.S     GetJournal.adios              ; the journal is off
+        BPL.S     GetJournal.ItsRecord          ; positive: record
         MOVEQ     #jPlayCtl,D0
-        BRA.S     GetJournal.call
-GetJournal.record:
+        BRA.S     GetJournal.CallJournal
+GetJournal.ItsRecord:
         MOVEQ     #jRecordCtl,D0
         ; Build a parameter block of 40 bytes on the stack. It is shorter than a standard block, but
         ; the call uses only the first 36 bytes.
-GetJournal.call:
+GetJournal.CallJournal:
         SUBA.W    #$28,SP
         LEA       ioRefNum(SP),A0
         MOVE.W    JournalRef,(A0)+
@@ -212,12 +212,12 @@ GetJournal.call:
         MOVEA.L   SP,A0
         _Control
         ADDA.W    #$28,SP                       ; ADDA does not change the flags
-        BNE.S     GetJournal.stop               ; the driver gave an error
+        BNE.S     GetJournal.BadJournal         ; the driver gave an error
         RTS
-GetJournal.stop:
+GetJournal.BadJournal:
         CLR.W     JournalFlag                   ; the journal goes off
         ST        CrsrCouple                    ; the cursor follows the mouse again
-GetJournal.exit:
+GetJournal.adios:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -258,15 +258,15 @@ StillDown:
         SUBQ.W    #2,SP
         _Button
         TST.W     (SP)+
-        BEQ.S     StillDown.exit                ; the button is up
+        BEQ.S     StillDown.SDDONE              ; the button is up
         SUBQ.W    #2,SP
         MOVE.W    #7,-(SP)                      ; mask: null, mouse-down and mouse-up events
         PEA       -sdnEvent(A6)
         _EventAvail
         TST.W     (SP)+
-        BNE.S     StillDown.exit                ; an event in the queue: FALSE
+        BNE.S     StillDown.SDDONE              ; an event in the queue: FALSE
         ADDQ.B    #1,sdnResult(A6)              ; TRUE
-StillDown.exit:
+StillDown.SDDONE:
         UNLK      A6
         RTS
 
@@ -288,12 +288,12 @@ WaitMouseUp:
         CLR.W     -(SP)
         _StillDown
         MOVE.W    (SP)+,wmuResult(A6)           ; the result of StillDown is the result here
-        BNE.S     WaitMouseUp.exit              ; the button is down
+        BNE.S     WaitMouseUp.ItStillDown       ; the button is down
         SUBQ.W    #2,SP
         MOVE.W    #4,-(SP)                      ; mask: mouse-up events only
         PEA       -wmuEvent(A6)
         _GetNextEvent                           ; the result stays on the stack, UNLK removes it
-WaitMouseUp.exit:
+WaitMouseUp.ItStillDown:
         UNLK      A6
         RTS
 
@@ -412,42 +412,42 @@ GNECommon.start:
         MOVE.W    gneMask(A6),D0
         MOVEA.L   A3,A0
         BSR.W     CheckActivate
-        BEQ.S     GNECommon.queue               ; no
+        BEQ.S     GNECommon.Dormant             ; no
         ADDQ.B    #1,gneResult(A6)              ; TRUE
-        BRA.S     GNECommon.system
+        BRA.S     GNECommon.PassToSystem
         ; 2. An event in the queue of the Operating System Event Manager?
-GNECommon.queue:
+GNECommon.Dormant:
         MOVE.W    gneMask(A6),D0
         MOVEA.L   A3,A0
         TST.W     D3
-        BPL.S     GNECommon.remove              ; GetNextEvent: remove the event
+        BPL.S     GNECommon.DontPeek            ; GetNextEvent: remove the event
         _OSEventAvail
-        BRA.S     GNECommon.record
-GNECommon.remove:
+        BRA.S     GNECommon.GoCheckJournal
+GNECommon.DontPeek:
         _GetOSEvent
-GNECommon.record:
+GNECommon.GoCheckJournal:
         MOVEA.L   A3,A1                         ; A1 = the event, for the journal
         MOVEQ     #jcEvent,D1
         BSR.W     GetJournal
         TST.W     (A3)
-        BEQ.S     GNECommon.update              ; a null event
+        BEQ.S     GNECommon.noneYet             ; a null event
         ADDQ.B    #1,gneResult(A6)              ; TRUE
-        BRA.S     GNECommon.system
+        BRA.S     GNECommon.PassToSystem
         ; 3. An update event for a window?
-GNECommon.update:
+GNECommon.noneYet:
         MOVE.W    gneMask(A6),D0
         BTST      #updatEvt,D0                  ; does the program want update events?
-        BEQ.S     GNECommon.system              ; no
+        BEQ.S     GNECommon.PassToSystem        ; no
         CLR.W     -(SP)
         MOVE.L    A3,-(SP)
         _CheckUpDate
         MOVE.W    (SP)+,gneResult(A6)           ; CheckUpdate tells if there is one
         ; The event is complete. EventAvail and null events do not go to the system.
-GNECommon.system:
+GNECommon.PassToSystem:
         TST.W     D3
-        BMI.S     GNECommon.poll                ; EventAvail
+        BMI.S     GNECommon.DoneGNE             ; EventAvail
         TST.W     gneResult(A6)
-        BEQ.S     GNECommon.poll                ; no event
+        BEQ.S     GNECommon.DoneGNE             ; no event
         ; Is it Command-Shift-digit? D1 gets the Command, Shift and Option bits of the modifiers.
         ; The result must be 3: Command and Shift without Option. Caps Lock has no effect.
         ; A bug: the code does not look at ScrDmpEnb. In Inside Macintosh, 0 there stops this work
@@ -457,16 +457,16 @@ GNECommon.system:
         MOVEQ     #$B,D1
         AND.B     evtMeta(A3),D1
         SUBQ.B    #3,D1
-        BNE.S     GNECommon.desk                ; a different event
+        BNE.S     GNECommon.TrySysEvent         ; a different event
         MOVE.B    evtMessage+3(A3),D1           ; the character, low byte of evtMessage
         SUBI.B    #$30,D1                       ; '0'
         CMPI.B    #$A,D1
-        BCC.S     GNECommon.desk                ; not a digit
+        BCC.S     GNECommon.TrySysEvent         ; not a digit
         MOVE.W    (A3),D0
         SUBQ.W    #keyUpEvt,D0
-        BEQ.S     GNECommon.null                ; key up: only remove the event
+        BEQ.S     GNECommon.DoneFKey            ; key up: only remove the event
         ADDQ.W    #1,D0
-        BNE.S     GNECommon.desk                ; not key down
+        BNE.S     GNECommon.TrySysEvent         ; not key down
         SUBQ.W    #4,SP
         MOVE.L    #$464B4559,-(SP)              ; 'FKEY'
         MOVE.W    D1,-(SP)                      ; resource ID = the digit
@@ -475,20 +475,20 @@ GNECommon.system:
         BNE.S     GNECommon.fkey                ; the resource is there: call it
         ; There is no FKEY resource. Digits 1, 2 and 0 then eject the disk from drive 1, 2 and 3.
         CMPI.W    #2,D1
-        BGT.S     GNECommon.null                ; 3 to 9: no eject
+        BGT.S     GNECommon.DoneFKey            ; 3 to 9: no eject
         TST.W     D1
-        BMI.S     GNECommon.null                ; not possible: D1 is 0 to 9 here
+        BMI.S     GNECommon.DoneFKey            ; not possible: D1 is 0 to 9 here
         BNE.S     GNECommon.eject
         MOVEQ     #3,D1                         ; 0 is drive 3
 GNECommon.eject:
         MOVEQ     #kEjectFromKeyboard,D2
         MOVEA.L   JDoEject,A0                   ; D1 = the drive
         JSR       (A0)
-        BRA.S     GNECommon.null
+        BRA.S     GNECommon.DoneFKey
 GNECommon.fkey:
         MOVEA.L   D0,A0                         ; A0 = the handle
         MOVE.L    (A0),D0
-        BEQ.S     GNECommon.null                ; purged: no call
+        BEQ.S     GNECommon.DoneFKey            ; purged: no call
         _HLock
         MOVE.L    A0,-(SP)
         MOVEA.L   (A0),A0
@@ -497,25 +497,25 @@ GNECommon.fkey:
         _HUnlock
         ; The event becomes a null event and the result is FALSE. Programs that look only at the
         ; record thus do not see the key.
-GNECommon.null:
+GNECommon.DoneFKey:
         CLR.W     (A3)
-        BRA.S     GNECommon.false
+        BRA.S     GNECommon.HandBySys
         ; Give the event to the Desk Manager, unless the program set SEvtEnb to 0.
-GNECommon.desk:
+GNECommon.TrySysEvent:
         TST.B     SEvtEnb
-        BEQ.S     GNECommon.poll                ; the program wants all events
+        BEQ.S     GNECommon.DoneGNE             ; the program wants all events
         SUBQ.W    #2,SP
         MOVE.L    A3,-(SP)
         _SystemEvent
         TST.W     (SP)+
-        BEQ.S     GNECommon.poll                ; the event is for the program
-GNECommon.false:
+        BEQ.S     GNECommon.DoneGNE             ; the event is for the program
+GNECommon.HandBySys:
         CLR.W     gneResult(A6)
         ; A test that occurs one time, for GetNextEvent and EventAvail. Bit 7 of SCSIPoll = 1 shows
         ; that the test is necessary.
         ; It waits for 20 seconds after the start. Apple's source says that a hard disk starts
         ; slowly.
-GNECommon.poll:
+GNECommon.DoneGNE:
         BTST      #7,SCSIPoll
         BEQ.S     GNECommon.mouse               ; done before
         CMPI.L    #$4B0,Ticks                   ; 1200 ticks
@@ -529,10 +529,10 @@ GNECommon.poll:
         ; the port of the Window Manager first (ToolboxEventMgrPatches.a:182-203).
 GNECommon.mouse:
         TST.W     (A3)
-        BNE.S     GNECommon.exit                ; there is an event
+        BNE.S     GNECommon.NeverMind           ; there is an event
         PEA       Scratch8                      ; the result has no use
         _GetMouse
-GNECommon.exit:
+GNECommon.NeverMind:
         MOVEM.L   (SP)+,D3/A3
         UNLK      A6
         MOVEA.L   (SP)+,A0
@@ -558,13 +558,13 @@ GNECommon.exit:
 ;---------------------------------------------------------------------------------------------------
 CheckActivate:
         BTST      #activateEvt,D0
-        BEQ.S     CheckActivate.no              ; the program does not want these events
+        BEQ.S     CheckActivate.DoneChkActive   ; the program does not want these events
         MOVE.L    CurDeactive,D1
-        BGT.S     CheckActivate.deactivate      ; a window to deactivate
+        BGT.S     CheckActivate.GotDActive      ; a window to deactivate
         MOVE.L    CurActivate,D1
-        BLE.S     CheckActivate.no              ; none, or the program has it
+        BLE.S     CheckActivate.DoneChkActive   ; none, or the program has it
         MOVEQ     #1,D2                         ; bit 0 of the modifiers = activate
-CheckActivate.make:
+CheckActivate.GotActCommon:
         MOVEQ     #0,D0                         ; an empty mask
         _OSEventAvail                           ; gives a null event with time, mouse and modifiers
         MOVE.W    #activateEvt,(A0)+
@@ -590,22 +590,22 @@ CheckActivate.flags:
         MOVE.W    D0,evtMeta(A3)
         ; GetNextEvent marks the event as done, EventAvail does not.
         TST.W     D3
-        BNE.S     CheckActivate.yes             ; EventAvail
+        BNE.S     CheckActivate.GotDone1        ; EventAvail
         LSR.W     #1,D0                         ; carry = bit 0 = activate
-        BCC.S     CheckActivate.doneDeactivate
+        BCC.S     CheckActivate.ClearDAct
         BSET      #7,CurActivate
-CheckActivate.yes:
-        MOVEQ     #-1,D1
+CheckActivate.GotDone1:
+        MOVEQ     #-1,D1                        ; there is an event
         RTS
-CheckActivate.no:
-        MOVEQ     #0,D1
+CheckActivate.DoneChkActive:
+        MOVEQ     #0,D1                         ; no event
         RTS
-CheckActivate.doneDeactivate:
+CheckActivate.ClearDAct:
         BSET      #7,CurDeactive
-        BRA.S     CheckActivate.yes
-CheckActivate.deactivate:
+        BRA.S     CheckActivate.GotDone1
+CheckActivate.GotDActive:
         CLR.W     D2                            ; bit 0 = 0
-        BRA.S     CheckActivate.make
+        BRA.S     CheckActivate.GotActCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; TryDevice                                                                                 $00B79A
@@ -632,16 +632,16 @@ TryDevice:
         MOVE.W    #scsiGet,-(SP)                ; get the bus
         _SCSIDispatch
         TST.W     (SP)
-        BNE.S     TryDevice.exit                ; the bus is busy: no record
+        BNE.S     TryDevice.TryDevDone          ; the bus is busy: no record
         CLR.W     -(SP)                         ; SCSI ID 0
         MOVE.W    #scsiSelect,-(SP)
         _SCSIDispatch
         TST.W     (SP)
-        BEQ.S     TryDevice.found               ; the device is there
+        BEQ.S     TryDevice.SelectOK            ; the device is there
         MOVEA.W   #kDisableDynWait,A0
         _InternalWait
-        BRA.S     TryDevice.exit
-TryDevice.found:
+        BRA.S     TryDevice.TryDevDone
+TryDevice.SelectOK:
         PEA       2(SP)                         ; the command
         MOVE.W    #6,-(SP)                      ; its length
         MOVE.W    #scsiCmd,-(SP)
@@ -656,6 +656,6 @@ TryDevice.found:
         _SCSIDispatch
         MOVEA.W   #kEnableDynWait,A0
         _InternalWait
-TryDevice.exit:
+TryDevice.TryDevDone:
         ADDQ.L    #8,SP
         RTS

@@ -31,9 +31,9 @@ INITCPORT:
         MOVEA.L   portPixMap(A2),A1
         MOVEA.L   (A1),A1                       ; A1 = the pixel map of the port
         MOVE.W    #$18,D0                       ; 25 words, the full record
-INITCPORT.word:
+INITCPORT.NXTWORD:
         MOVE.W    (A0)+,(A1)+
-        DBF       D0,INITCPORT.word
+        DBF       D0,INITCPORT.NXTWORD
         MOVE.L    A2,-(SP)
         JSR       INITCOLORSTUFF(PC)            ; the patterns, the colors and grafVars
 INITCPORT.done:

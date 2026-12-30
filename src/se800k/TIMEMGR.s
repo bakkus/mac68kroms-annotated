@@ -13,7 +13,7 @@
 ;
 ; The queue has no sequence. tmCount of each task is the time in ms until its end. The value 0 tells
 ; that the task does not wait. VIA timer 2 operates for the task with the shortest time. When the
-; timer ends, TimeTimer2Int subtracts its time from all tasks that wait. The Time Manager of 1988
+; timer ends, Timer2Int subtracts its time from all tasks that wait. The Time Manager of 1988
 ; and after is a different program (TimeMgr.a:57-60).
 ;
 ; The routine does not set tmCount to 0. If the program did not do this, the task can start without
@@ -99,8 +99,8 @@ PrimeTime:
         BGE.S     PrimeTime.taskOK              ; the new task has no shorter time
         ; The new task is the next one to end. Read the timer, high byte and low byte, and calculate
         ; the time since its start. Put this time into TTInt, as if the timer had that value and is
-        ; at its end. Add it to the new task, because TimeTimer2Int subtracts it from that task.
-        ; Then TimeTimer2Int starts the timer again. There is no test for a timer that is after 0.
+        ; at its end. Add it to the new task, because Timer2Int subtracts it from that task.
+        ; Then Timer2Int starts the timer again. There is no test for a timer that is after 0.
         ; This occurs if the interrupts are off at the end of the time. Such a timer continues from
         ; $FFFF (TimeMgr.a:191-193), and D1 becomes 83 or less. The time since the start is then
         ; approximately 83 ms too small. Thus it can be 0 or negative. All tasks that waited before
@@ -119,7 +119,7 @@ PrimeTime:
         MOVE.L    TTInt(A0),D1                  ; D1 = time in ms since the start of the timer
         MOVEA.L   (SP)+,A0
         ADD.L     D1,tmCount(A0)
-        BSR.W     TimeTimer2Int
+        BSR.W     Timer2Int
         BRA.S     PrimeTime.exit
         ; Start the timer. If the time is 0, TimeSelectTask sees no task that waits. Then the Time
         ; Manager does not call the routine of the task.
@@ -174,7 +174,7 @@ TimeSelectTask.store:
 ; TimeStartTimer                                                                            $01AA10
 ;
 ; Loads VIA timer 2 with the time of a task. The timer has only 16 bits and counts for a maximum of
-; 83 ms. A longer time uses the timer more than one time: TimeTimer2Int subtracts 83 ms, and no task
+; 83 ms. A longer time uses the timer more than one time: Timer2Int subtracts 83 ms, and no task
 ; ends.
 ;
 ; In:    D1.L  task, or 0 = do not start the timer
@@ -200,13 +200,13 @@ TimeStartTimer.load:
         ROR.W     #8,D1                         ; the high byte
         MOVE.B    D1,vT2CH(A1)                  ; this starts the timer
         MOVE.B    #$A0,vIER(A1)                 ; enable the interrupt: bit 7 = 1
-        LEA       TimeTimer2Int(PC),A0          ; the code sets the vector at each start
+        LEA       Timer2Int(PC),A0              ; the code sets the vector at each start
         MOVE.L    A0,Lvl1DT+20                  ; the routine for interrupt 5 of the VIA, timer 2
 TimeStartTimer.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; TimeTimer2Int                                                                             $01AA4A
+; Timer2Int                                                                                 $01AA4A
 ;
 ; The interrupt routine of VIA timer 2. It subtracts the time of the timer from all tasks that wait,
 ; and starts the timer for the next task. Then it calls the routine of each task that is at its end.
@@ -223,42 +223,42 @@ TimeStartTimer.exit:
 ; In:    none
 ; Out:   none
 ; Uses:  none, and what the task routines change, but not D0-D2 and A0-A2
-; Name:  ours (Apple: Timer2Int in the later source)
+; Name:  Apple, TimeMgr.a:611
 ;---------------------------------------------------------------------------------------------------
-TimeTimer2Int:
+Timer2Int:
         MOVEM.L   D0-D2/A0-A2,-(SP)
         MOVE.W    SR,D2                         ; D2 = SR of the caller
         ORI.W     #$300,SR
         MOVEA.L   TimeVars,A1
         MOVE.L    MSQueue+qHead(A1),D0
-        BEQ.S     TimeTimer2Int.noTasks         ; empty queue
+        BEQ.S     Timer2Int.noTasks             ; empty queue
         MOVE.L    TTInt(A1),D1                  ; D1 = the time since the start of the timer
         MOVEA.L   SP,A2                         ; A2 = the end of the list on the stack
-TimeTimer2Int.task:
+Timer2Int.task:
         MOVEA.L   D0,A0
         TST.L     tmCount(A0)
-        BEQ.S     TimeTimer2Int.next            ; this task does not wait
+        BEQ.S     Timer2Int.next                ; this task does not wait
         SUB.L     D1,tmCount(A0)
-        BGT.S     TimeTimer2Int.next            ; not at its end
+        BGT.S     Timer2Int.next                ; not at its end
         CLR.L     tmCount(A0)                   ; it does not wait now
         MOVE.L    tmAddr(A0),-(SP)              ; put its routine on the list
-TimeTimer2Int.next:
+Timer2Int.next:
         MOVE.L    qLink(A0),D0
-        BNE.S     TimeTimer2Int.task
+        BNE.S     Timer2Int.task
         ; Start the timer first. Then the time of the task routines does not change the time of the
         ; other tasks. A task can also call PrimeTime again.
         BSR.W     TimeSelectTask
         MOVE.W    D2,SR
-TimeTimer2Int.call:
+Timer2Int.call:
         CMPA.L    A2,SP
-        BEQ.S     TimeTimer2Int.exit            ; the list is empty
+        BEQ.S     Timer2Int.exit                ; the list is empty
         MOVEA.L   (SP)+,A0
         MOVEM.L   D2/A2,-(SP)                   ; a task routine can change these registers
         JSR       (A0)
         MOVEM.L   (SP)+,D2/A2
-        BRA.S     TimeTimer2Int.call
-TimeTimer2Int.noTasks:
+        BRA.S     Timer2Int.call
+Timer2Int.noTasks:
         MOVE.W    D2,SR
-TimeTimer2Int.exit:
+Timer2Int.exit:
         MOVEM.L   (SP)+,D0-D2/A0-A2
         RTS

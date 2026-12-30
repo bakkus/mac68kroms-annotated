@@ -33,11 +33,11 @@ PackRgn:
         CLR.L     botRight-packBounds(A6)
         CMPI.W    #4,D6
         BGT.S     PackRgn.notRect               ; more than 4 points: not a rectangle
-        BLT.S     PackRgn.store                 ; less than 4 points: an empty region
+        BLT.S     PackRgn.DONE                  ; less than 4 points: an empty region
         ; 4 points are a rectangle. The first point is top left, the last point is bottom right.
         MOVE.L    (A0),-packBounds(A6)
         MOVE.L    $C(A0),botRight-packBounds(A6) ; fourth point
-        BRA.S     PackRgn.store
+        BRA.S     PackRgn.DONE
         ; Find the bounds. Top is the v of the first point, bottom is the v of the last point. For
         ; left and right, look at all points.
 PackRgn.notRect:
@@ -45,19 +45,19 @@ PackRgn.notRect:
         MOVE.W    h(A0),D1                      ; D1 = smallest h
         MOVE.W    D1,D2                         ; D2 = largest h
         MOVE.W    D6,D3
-PackRgn.nextBound:
+PackRgn.SCAN:
         SUBQ.W    #1,D3
         BLT.S     PackRgn.ENDSCAN               ; all points are done
         MOVE.L    (A0)+,D0
         CMP.W     D1,D0
-        BGE.S     PackRgn.notLeft
+        BGE.S     PackRgn.LEFTOK
         MOVE.W    D0,D1                         ; new smallest h
-        BRA.S     PackRgn.nextBound
-PackRgn.notLeft:
+        BRA.S     PackRgn.SCAN
+PackRgn.LEFTOK:
         CMP.W     D2,D0
-        BLE.S     PackRgn.nextBound
+        BLE.S     PackRgn.SCAN
         MOVE.W    D0,D2                         ; new largest h
-        BRA.S     PackRgn.nextBound
+        BRA.S     PackRgn.SCAN
 PackRgn.ENDSCAN:
         MOVE.W    D1,left-packBounds(A6)
         MOVE.W    D2,right-packBounds(A6)
@@ -76,15 +76,15 @@ PackRgn.ENDSCAN:
         SUBQ.W    #1,D6
         MOVE.W    (A0)+,D0                      ; first v
         MOVE.W    #$7FFF,D1                     ; end mark
-        BRA.S     PackRgn.newRow
+        BRA.S     PackRgn.START
         ; Write the v only if it is different from the v of the last point.
 PackRgn.NEXTPT:
         CMP.W     (A0)+,D0
         BEQ.S     PackRgn.VSAME                 ; the same v
         MOVE.W    D1,(A1)+                      ; end mark of the row
         MOVE.W    -2(A0),D0                     ; new v
-PackRgn.newRow:
-        MOVE.W    D0,(A1)+
+PackRgn.START:
+        MOVE.W    D0,(A1)+                      ; a new row
 PackRgn.VSAME:
         MOVE.W    (A0)+,(A1)+                   ; h
         DBF       D6,PackRgn.NEXTPT
@@ -94,17 +94,17 @@ PackRgn.VSAME:
         SUBA.L    A0,A1
         MOVE.W    A1,D7                         ; D7 = rgnSize
         ; Write the size and the bounds, and give the memory that is not necessary back.
-PackRgn.store:
+PackRgn.DONE:
         MOVEA.L   (A3),A0
         MOVE.W    D7,(A0)+                      ; rgnSize
         MOVE.L    -packBounds(A6),(A0)+         ; rgnBBox
         MOVE.L    botRight-packBounds(A6),(A0)+
         CMP.W     D7,D5                         ; the block has this size
-        BEQ.S     PackRgn.exit
+        BEQ.S     PackRgn.SIZEOK
         MOVE.L    A3,-(SP)
         MOVE.W    D7,-(SP)
         JSR       SetHSize(PC)
-PackRgn.exit:
+PackRgn.SIZEOK:
         MOVEM.L   (SP)+,D0-D7/A1-A4
         UNLK      A6
         RTD       #$A

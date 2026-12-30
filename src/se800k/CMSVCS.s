@@ -116,7 +116,7 @@ CMSVCS:
         SUBA.L    A0,A0
         MOVEQ     #0,D2                         ; look in all the tree
         JSR       LOCCREC(PC)
-        BNE.W     CMCreateCN.exit               ; no such directory, or an error of GetNode
+        BNE.W     CMCreateCN.CCExit1            ; no such directory, or an error of GetNode
         ; Step 2: make the key and the data record of the new item.
         MOVE.L    D3,D0
         MOVEA.L   A3,A0
@@ -138,7 +138,7 @@ CMCreateCN.clear:
         MOVE.L    D2,dirCrDat(A1)
         MOVE.L    D2,dirMdDat(A1)
         MOVEQ     #lendir,D1
-        BRA.S     CMCreateCN.insert
+        BRA.S     CMCreateCN.CCAddRec
 CMCreateCN.file:
         MOVE.L    D2,filCrDat(A1)
         MOVE.L    D2,filMdDat(A1)
@@ -149,20 +149,21 @@ CMCreateCN.file:
         SWAP      D5                            ; the record type is in the low byte again
         MOVEQ     #lenfil,D1
         ; Step 3: put the record into the catalog.
-CMCreateCN.insert:
+CMCreateCN.CCAddRec:
         MOVE.W    vcbCTRef(A2),D0
         LEA       (A4),A0                       ; the key
         JSR       BTINSERT(PC)                  ; D2 = the node that has the record
         BEQ.S     CMCreateCN.thread
         CMPI.W    #btexists,D0
-        BNE.W     CMCreateCN.exit               ; a different error
+        BNE.W     CMCreateCN.CCExit1            ; a different error
         MOVEQ     #cmexists,D0                  ; the name is in use
-        BRA.W     CMCreateCN.exit
+        BRA.W     CMCreateCN.CCExit1
         ; Step 4: a directory also gets a thread record. Its key has the new DirID and no name.
 CMCreateCN.thread:
         MOVE.L    D2,D7                         ; D7 = the node, for the caller
+CMCreateCN.CCBldThd:
         CMPI.B    #cdrDirRec,D5
-        BNE.S     CMCreateCN.parent             ; a file has no thread in this ROM
+        BNE.S     CMCreateCN.CCUpdPar           ; a file has no thread in this ROM
         MOVE.L    D6,D0                         ; the new DirID is the key
         SUBA.L    A0,A0                         ; no name
         LEA       (A4),A1
@@ -183,7 +184,7 @@ CMCreateCN.clear2:
         LEA       (A4),A0
         LEA       cdrOff(A4),A1
         JSR       BTINSERT(PC)
-        BEQ.S     CMCreateCN.parent
+        BEQ.S     CMCreateCN.CCUpdPar
         ; The thread did not go in. Remove the directory record again. A directory must always have
         ; a thread.
         MOVE.L    D0,-(A6)                      ; keep the first error
@@ -196,21 +197,21 @@ CMCreateCN.clear2:
         JSR       BTDelete(PC)                  ; the code does not test the result
         MOVE.L    (A6)+,D0
         CMPI.W    #btexists,D0
-        BNE.S     CMCreateCN.exit
+        BNE.S     CMCreateCN.CCExit1
         MOVEQ     #cmexists,D0
-        BRA.S     CMCreateCN.exit
+        BRA.S     CMCreateCN.CCExit1
         ; Step 5: the directory that contains the new item has one more item and a new date.
-CMCreateCN.parent:
+CMCreateCN.CCUpdPar:
         MOVE.L    D3,D0
         SUBA.L    A0,A0                         ; no name: go through the thread
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)                  ; A1 = the directory record, in the cache
-        BNE.S     CMCreateCN.exit
+        BNE.S     CMCreateCN.CCExit1
         ADDQ.W    #1,dirVal(A1)                 ; the number of items in it
         MOVE.L    Time,dirMdDat(A1)
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)                  ; mark the node as changed
-        BNE.S     CMCreateCN.exit
+        BNE.S     CMCreateCN.CCExit1
         ; Step 6: correct the counts of the volume and flush the catalog.
         MOVE.B    D5,D0
         MOVE.L    D3,D1
@@ -223,7 +224,7 @@ CMCreateCN.parent:
         ; counts and vcbNxtCNID are new. In 1994 the routine calls MarkVCB (CMSVCS.a:279).
         JSR       MarkVCBTime(PC)               ; keeps D0 to D2
         JSR       CMFlush(PC)                   ; flush the catalog: D0 = its result
-CMCreateCN.exit:
+CMCreateCN.CCExit1:
         ADDA.W    #lenCMVars,A6                 ; remove the variables that CMSetUp made
         MOVEM.L   (A6)+,D3-A4
         MOVE.L    (A6)+,-(SP)
@@ -256,29 +257,30 @@ CMDELETECN:
         ;         thread. After the call, the key of the directory or file record is always at A4.
         MOVEQ     #0,D2                         ; look in all the tree
         JSR       LOCCNODE(PC)
-        BNE.W     CMDELETECN.exit
+        BNE.W     CMDELETECN.DCExit1
         MOVE.B    (A1),D4                       ; D4 = cdrType
         MOVE.L    ckrParID(A0),D6               ; D6 = ParID
+CMDELETECN.DCCkDir:
         CMPI.B    #cdrDirRec,D4
-        BNE.S     CMDELETECN.erase              ; a file: no more tests
+        BNE.S     CMDELETECN.DCDelete           ; a file: no more tests
         MOVE.L    dirDirID(A1),D5               ; D5 = DirID, for the thread
         CMPI.L    #fsRtDirID,D5
         BNE.S     CMDELETECN.empty
         MOVEQ     #cmRootCN,D0                  ; the root directory must stay
-        BRA.S     CMDELETECN.exit
+        BRA.S     CMDELETECN.DCExit1
 CMDELETECN.empty:
         TST.W     dirVal(A1)                    ; are there items in the directory?
-        BEQ.S     CMDELETECN.erase              ; no
+        BEQ.S     CMDELETECN.DCDelete           ; no
         MOVEQ     #cmnotempty,D0
-        BRA.S     CMDELETECN.exit
+        BRA.S     CMDELETECN.DCExit1
         ; Step 2: erase the record, and for a directory also its thread.
-CMDELETECN.erase:
+CMDELETECN.DCDelete:
         LEA       (A4),A0                       ; the key from LOCCNODE
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTDelete(PC)
-        BNE.S     CMDELETECN.exit
+        BNE.S     CMDELETECN.DCExit1
         CMPI.B    #cdrDirRec,D4
-        BNE.S     CMDELETECN.parent
+        BNE.S     CMDELETECN.DCUpdPar
         SUBA.L    A0,A0                         ; no name
         MOVE.L    D5,D0                         ; the key of the thread is the DirID
         LEA       (A4),A1
@@ -286,19 +288,19 @@ CMDELETECN.erase:
         LEA       (A4),A0
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTDelete(PC)
-        BNE.S     CMDELETECN.exit
+        BNE.S     CMDELETECN.DCExit1
         ; Step 3: the directory that contained the item has one item less and a new date.
-CMDELETECN.parent:
-        MOVE.L    D6,D0
+CMDELETECN.DCUpdPar:
+        MOVE.L    D6,D0                         ; the parent has 1 entry less
         SUBA.L    A0,A0                         ; no name: go through the thread
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)
-        BNE.S     CMDELETECN.exit
+        BNE.S     CMDELETECN.DCExit1
         SUBQ.W    #1,dirVal(A1)
         MOVE.L    Time,dirMdDat(A1)
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)
-        BNE.S     CMDELETECN.exit
+        BNE.S     CMDELETECN.DCExit1
         ; Step 4: correct the counts of the volume and flush the catalog.
         MOVE.B    D4,D0
         MOVE.L    D6,D1
@@ -307,7 +309,7 @@ CMDELETECN.parent:
         CLR.W     D0
         JSR       MarkVCBTime(PC)               ; the date only: this does not mark the VCB as changed
         JSR       CMFlush(PC)                   ; flush the catalog: D0 = its result
-CMDELETECN.exit:
+CMDELETECN.DCExit1:
         ADDA.W    #lenCMVars,A6
         MOVEM.L   (A6)+,D1-D6/A0-A1/A3-A4
         MOVE.L    (A6)+,-(SP)
@@ -374,7 +376,7 @@ CMGETOFF:
         MOVE.L    vcbDirIDM(A2),D1              ; the directory of the last call
         BEQ.S     CMGETOFF.search               ; none
         CMP.L     D3,D1
-        BEQ.S     CMGETOFF.get                  ; the same directory: the marker is good
+        BEQ.S     CMGETOFF.GOGetOff             ; the same directory: the marker is good
         ; A different directory: go to its thread, which is item 0. D2 has no value for this, but
         ; LOCCREC clears it if there is no name.
 CMGETOFF.search:
@@ -382,10 +384,10 @@ CMGETOFF.search:
         MOVE.L    D3,D0
         SUBA.L    A0,A0
         JSR       LOCCREC(PC)
-        BNE.S     CMGETOFF.exit                 ; no such directory, or an error of GetNode
+        BNE.S     CMGETOFF.GOExit               ; no such directory, or an error of GetNode
         MOVE.L    D3,vcbDirIDM(A2)
         CLR.W     vcbOffsM(A2)                  ; the marker of the B-tree is on item 0
-CMGETOFF.get:
+CMGETOFF.GOGetOff:
         MOVE.W    vcbCTRef(A2),D0
         MOVE.W    D4,D1
         SUB.W     vcbOffsM(A2),D1               ; how many records to move, also back
@@ -397,12 +399,12 @@ CMGETOFF.none:
         MOVEQ     #cmnotfound,D0
 CMGETOFF.error:
         CLR.L     vcbDirIDM(A2)                 ; the marker is not good
-        BRA.S     CMGETOFF.exit
+        BRA.S     CMGETOFF.GOExit
 CMGETOFF.check:
         CMP.L     ckrParID(A0),D3               ; does this record have the same ParID?
         BNE.S     CMGETOFF.none                 ; no: we are after the last item
         MOVE.W    D4,vcbOffsM(A2)
-CMGETOFF.exit:
+CMGETOFF.GOExit:
         ADDA.W    #lenCMVars,A6
         MOVEM.L   (A6)+,D1/D3-D4/A4
         MOVE.L    (A6)+,-(SP)
@@ -437,28 +439,28 @@ CMMOVECN:
         ; Step 1: find the item.
         MOVEQ     #0,D2                         ; look in all the tree
         JSR       LOCCNODE(PC)
-        BNE.W     CMMOVECN.exit
+        BNE.W     CMMOVECN.MCExit1
         MOVEQ     #0,D4                         ; D4 = 0: a file
         CMPI.B    #cdrDirRec,(A1)
-        BNE.S     CMMOVECN.dest
+        BNE.S     CMMOVECN.MCChkDest
         MOVE.L    dirDirID(A1),D4               ; D4 = its DirID: a directory
         ; Step 2: find the new directory.
-CMMOVECN.dest:
+CMMOVECN.MCChkDest:
         MOVE.L    D5,D0
         MOVEA.L   D6,A0
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)
-        BNE.W     CMMOVECN.exit
+        BNE.W     CMMOVECN.MCExit1
         CMPI.B    #cdrDirRec,(A1)
         BEQ.S     CMMOVECN.isDir
         MOVE.W    #-$7A,D0                      ; badMovErr: the destination is a file
-        BRA.W     CMMOVECN.exit
+        BRA.W     CMMOVECN.MCExit1
         ; Step 3: a directory cannot go into its subtree. Go from the new directory up to the root
         ;         and look for it.
 CMMOVECN.isDir:
         MOVE.L    dirDirID(A1),D7               ; D7 = DirID of the new directory
         TST.L     D4                            ; do we move a directory?
-        BEQ.S     CMMOVECN.move                 ; no: no tests are necessary
+        BEQ.S     CMMOVECN.MCGetSrc             ; no: no tests are necessary
         CMPI.L    #fsRtDirID,D4
         BEQ.S     CMMOVECN.bad                  ; the root cannot move
         CMP.L     D4,D7                         ; is it the same directory?
@@ -468,26 +470,26 @@ CMMOVECN.up:
         CMP.L     D4,D0
         BEQ.S     CMMOVECN.bad                  ; the new directory is in the moved directory
         CMPI.L    #fsRtDirID,D0
-        BLE.S     CMMOVECN.move                 ; at the root: the move is good
+        BLE.S     CMMOVECN.MCGetSrc             ; at the root: the move is good
         SUBA.L    A0,A0                         ; find it by its DirID
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)
-        BNE.W     CMMOVECN.exit
+        BNE.W     CMMOVECN.MCExit1
         BRA.S     CMMOVECN.up
 CMMOVECN.bad:
         MOVE.W    #-$7A,D0                      ; badMovErr
-        BRA.W     CMMOVECN.exit
+        BRA.W     CMMOVECN.MCExit1
         ; Step 4: copy the key and the data record of the item.
-CMMOVECN.move:
+CMMOVECN.MCGetSrc:
         MOVE.L    D3,D0
         MOVEA.L   A3,A0
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)
-        BNE.W     CMMOVECN.exit
+        BNE.W     CMMOVECN.MCExit1
         CMP.L     ckrParID(A0),D7               ; is it in that directory before the move?
         BNE.S     CMMOVECN.copy                 ; no
         MOVE.L    D2,D7                         ; yes: the move is complete
-        BRA.W     CMMOVECN.done
+        BRA.W     CMMOVECN.MCExit
 CMMOVECN.copy:
         MOVE.L    A1,-(SP)                      ; the data record
         LEA       (A4),A1                       ; to A4
@@ -502,6 +504,7 @@ CMMOVECN.copy:
         ; Step 5: put in the record with the new ParID. Step 7 erases the initial record only after
         ;         this. Thus, after an error between the steps, the item has more than one record,
         ;         but not none.
+CMMOVECN.MCInsert:
         LEA       (A4),A0
         MOVE.L    ckrParID(A0),D4               ; D4 = the initial ParID
         MOVE.L    D7,ckrParID(A0)               ; the new ParID
@@ -516,23 +519,24 @@ CMMOVECN.insert:
         JSR       BTINSERT(PC)
         BEQ.S     CMMOVECN.target
         CMPI.W    #btexists,D0
-        BNE.W     CMMOVECN.exit                 ; a different error
+        BNE.W     CMMOVECN.MCExit1              ; a different error
         MOVEQ     #cmexists,D0
-        BNE.W     CMMOVECN.exit                 ; always goes: D0 is not 0
+        BNE.W     CMMOVECN.MCExit1              ; always goes: D0 is not 0
         ; Step 6: the new directory has one more item and a new date.
 CMMOVECN.target:
         MOVE.L    D2,D7                         ; D7 = the node, for the caller
         MOVE.L    ckrParID(A0),D0
+CMMOVECN.MCUpdDest:
         EXG       D5,D0                         ; D5 = the DirID, D0 = the value from the caller
         MOVEA.L   D6,A0
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)
-        BNE.W     CMMOVECN.exit
+        BNE.W     CMMOVECN.MCExit1
         ADDQ.W    #1,dirVal(A1)
         MOVE.L    Time,dirMdDat(A1)
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)
-        BNE.W     CMMOVECN.exit
+        BNE.W     CMMOVECN.MCExit1
         LEA       cdrOff(A4),A1
         MOVE.B    (A1),D0                       ; its type
         MOVE.L    D5,D1
@@ -543,48 +547,48 @@ CMMOVECN.target:
         MOVEA.L   A3,A0
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)                  ; puts the initial key at A4 again
-        BNE.S     CMMOVECN.exit
+        BNE.S     CMMOVECN.MCExit1
         LEA       (A4),A0
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTDelete(PC)
-        BNE.S     CMMOVECN.exit
+        BNE.S     CMMOVECN.MCExit1
         ; Step 8: the thread of a moved directory gets the new ParID.
         LEA       cdrOff(A4),A1
         CMPI.B    #cdrDirRec,(A1)
-        BNE.S     CMMOVECN.source               ; a file has no thread
+        BNE.S     CMMOVECN.MCUpdPar             ; a file has no thread
         MOVE.L    dirDirID(A1),D0
 CMMOVECN.MCUpdThd1:
         SUBA.L    A0,A0                         ; no name: only the thread
         MOVEQ     #0,D2
         JSR       LOCCREC(PC)
-        BNE.S     CMMOVECN.exit
+        BNE.S     CMMOVECN.MCExit1
         MOVE.L    D5,thdParID(A1)
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)
-        BNE.S     CMMOVECN.exit
+        BNE.S     CMMOVECN.MCExit1
         ; Step 9: the initial directory has one item less and a new date.
-CMMOVECN.source:
+CMMOVECN.MCUpdPar:
         MOVE.L    D4,D0
         SUBA.L    A0,A0
         MOVEQ     #0,D2
         JSR       LOCCNODE(PC)
-        BNE.S     CMMOVECN.exit
+        BNE.S     CMMOVECN.MCExit1
         SUBQ.W    #1,dirVal(A1)
         MOVE.L    Time,dirMdDat(A1)
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)
-        BNE.S     CMMOVECN.exit
+        BNE.S     CMMOVECN.MCExit1
         LEA       cdrOff(A4),A1
         MOVE.B    (A1),D0
         MOVE.L    D4,D1
         MOVEQ     #-1,D2                        ; one less, if the initial directory is the root
         BSR.W     UpdRtCnts
-CMMOVECN.done:
+CMMOVECN.MCExit:
         CLR.W     D0
         MOVE.L    D7,D2                         ; the node of the new record
         JSR       MarkVCBTime(PC)               ; the date only: this does not mark the VCB as changed
         JSR       CMFlush(PC)                   ; flush the catalog
-CMMOVECN.exit:
+CMMOVECN.MCExit1:
         ADDA.W    #lenCMVars,A6
         MOVEM.L   (A6)+,D1/D3-A1/A3-A4
         MOVE.L    (A6)+,-(SP)
@@ -622,7 +626,7 @@ CMRENAMECN:
         MOVE.L    A1,D5                         ; D5 = the new name
         ; Step 1: find the record and copy its data.
         JSR       LOCCNODE(PC)
-        BNE.W     CMRENAMECN.exit
+        BNE.W     CMRENAMECN.RCExit1
         MOVE.L    D2,D4                         ; D4 = the node of the initial record
         MOVE.W    D1,D6                         ; D6 = the length of the data
         MOVEA.L   A1,A0
@@ -632,6 +636,7 @@ CMRENAMECN:
         _BlockMove
         ; Step 2: put in the data with the new key. The ParID comes from the key at A4, because D3
         ;         can be the DirID of the item.
+CMRENAMECN.RCInsert:
         LEA       (A4),A1
         MOVE.L    ckrParID(A1),D0
         MOVEA.L   D5,A0
@@ -641,9 +646,9 @@ CMRENAMECN:
         MOVE.W    D6,D1
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTINSERT(PC)
-        BEQ.S     CMRENAMECN.erase              ; the new name is free
+        BEQ.S     CMRENAMECN.RCDelOld           ; the new name is free
         CMPI.W    #btexists,D0
-        BNE.W     CMRENAMECN.exit
+        BNE.W     CMRENAMECN.RCExit1
         ; Step 3: the key is in use. If it is the same item, the new name and the initial name are
         ;         equal for the catalog.
         LEA       (A4),A1
@@ -651,7 +656,7 @@ CMRENAMECN:
         MOVEA.L   D5,A0
         MOVEQ     #0,D2                         ; look in all the tree
         JSR       LOCCNODE(PC)                  ; A0 = the key, A1 = the data, in the cache
-        BNE.W     CMRENAMECN.exit
+        BNE.W     CMRENAMECN.RCExit1
         MOVE.L    D2,D7                         ; D7 = the node, for the caller
         MOVE.L    A0,D6                         ; D6 = the key in the node
         LEA       cdrOff(A4),A0                 ; the data from step 1
@@ -662,57 +667,57 @@ CMRENAMECN:
         BNE.S     CMRENAMECN.cmpFile
         MOVE.L    dirDirID(A1),D1
         CMP.L     dirDirID(A0),D1
-        BEQ.S     CMRENAMECN.replace            ; the same directory
+        BEQ.S     CMRENAMECN.RCReplace          ; the same directory
         BRA.S     CMRENAMECN.inUse
 CMRENAMECN.cmpFile:
         MOVE.L    filFlNum(A1),D1
         CMP.L     filFlNum(A0),D1
-        BEQ.S     CMRENAMECN.replace            ; the same file
+        BEQ.S     CMRENAMECN.RCReplace          ; the same file
 CMRENAMECN.inUse:
         MOVEQ     #cmexists,D0                  ; a different item has the new name
-        BRA.S     CMRENAMECN.exit
-CMRENAMECN.replace:
+        BRA.S     CMRENAMECN.RCExit1
+CMRENAMECN.RCReplace:
         MOVEA.L   D6,A1
         LEA       ckrCName(A1),A1               ; the name in the key
         MOVEA.L   D5,A0
         JSR       UpdCName(PC)                  ; replace it
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)                  ; mark the node as changed
-        BRA.S     CMRENAMECN.thread             ; a bug: the code does not test the result
+        BRA.S     CMRENAMECN.RCUpdThd           ; a bug: the code does not test the result
         ; Step 4: the new record is in the catalog. Find the initial record again and erase it.
-CMRENAMECN.erase:
+CMRENAMECN.RCDelOld:
         MOVE.L    D2,D7                         ; D7 = the node, for the caller
         MOVE.L    D3,D0
         MOVEA.L   A3,A0
         MOVE.L    D4,D2                         ; look in its node first
         JSR       LOCCNODE(PC)                  ; puts the initial key at A4 again
-        BNE.S     CMRENAMECN.exit
+        BNE.S     CMRENAMECN.RCExit1
         LEA       (A4),A0
         MOVE.W    vcbCTRef(A2),D0
         MOVEQ     #0,D2
         JSR       BTDelete(PC)
-        BNE.S     CMRENAMECN.exit
+        BNE.S     CMRENAMECN.RCExit1
         ; Step 5: the thread of a directory also contains the name.
-CMRENAMECN.thread:
+CMRENAMECN.RCUpdThd:
         LEA       cdrOff(A4),A1
         CMPI.B    #cdrDirRec,(A1)
-        BNE.S     CMRENAMECN.done               ; a file has no thread
+        BNE.S     CMRENAMECN.RCExit             ; a file has no thread
         MOVE.L    dirDirID(A1),D0
         SUBA.L    A0,A0                         ; no name: only the thread
         MOVEQ     #0,D2
         JSR       LOCCREC(PC)
-        BNE.S     CMRENAMECN.exit
+        BNE.S     CMRENAMECN.RCExit1
         MOVEA.L   D5,A0
         LEA       thdCName(A1),A1
         JSR       UpdCName(PC)
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)                  ; here also the code does not test the result
-CMRENAMECN.done:
+CMRENAMECN.RCExit:
         CLR.W     D0
         MOVE.L    D7,D2                         ; the node of the record
         JSR       MarkVCBTime(PC)               ; the date only: this does not mark the VCB as changed
         JSR       CMFlush(PC)                   ; flush the catalog
-CMRENAMECN.exit:
+CMRENAMECN.RCExit1:
         ADDA.W    #lenCMVars,A6
         MOVEM.L   (A6)+,D1/D3-A1/A3-A4
         MOVE.L    (A6)+,-(SP)
@@ -738,17 +743,17 @@ CMUpdateCN:
         BSR.S     CMSetUp                       ; there is no use for the variables here
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTUpdate(PC)                  ; the node must be in the cache
-        BEQ.S     CMUpdateCN.ok
+        BEQ.S     CMUpdateCN.UCExit
         ; In this ROM, BTUpdate does not give $20. If the node is not in the cache, the code is
         ; chnotfound(3) from GetBlock.
         CMPI.W    #btnotfound,D0
-        BNE.S     CMUpdateCN.exit
+        BNE.S     CMUpdateCN.UCExit1
         MOVEQ     #cmnotfound,D0
-        BRA.S     CMUpdateCN.exit
-CMUpdateCN.ok:
+        BRA.S     CMUpdateCN.UCExit1
+CMUpdateCN.UCExit:
         JSR       MarkVCBTime(PC)               ; the date only: this does not mark the VCB as changed
         JSR       CMFlush(PC)                   ; D0 = the result of the flush
-CMUpdateCN.exit:
+CMUpdateCN.UCExit1:
         ADDA.W    #lenCMVars,A6
         MOVEM.L   (A6)+,D1-D2/A0-A1
         MOVE.L    (A6)+,-(SP)

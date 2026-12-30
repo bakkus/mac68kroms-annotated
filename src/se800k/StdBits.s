@@ -36,7 +36,7 @@ StdBits:
         LINK.W    A6,#-sbDstPtr
         MOVEM.L   D3-D7/A2-A4,-(SP)
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.W     StdBits.draw                  ; no open picture, or pnVis is less than -1
+        BLE.W     StdBits.NOTPIC                ; no open picture, or pnVis is less than -1
         MOVEQ     #8,D6                         ; size of a Rect, also the smallest row for PackBits
         ; Make a BitMap for the part of the source in srcRect. A3 = address of its first byte, D4 =
         ; rowBytes of the source.
@@ -88,16 +88,16 @@ StdBits.rightOk:
         SUB.W     bounds+left(A1),D5
         ADDI.W    #$F,D5
         LSR.W     #4,D5                         ; number of words
-        BLE.W     StdBits.recorded              ; no width: do not record
+        BLE.W     StdBits.BITSOK                ; no width: do not record
         ADD.W     D5,D5
         MOVE.W    D5,rowBytes(A1)
         ; Write the opcode: $90 = bits with rectangles, plus 1 with a mask region, plus 8 with
         ; packed rows.
         MOVE.B    #opBitsRect,-(SP)
         TST.L     stbMaskRgn(A6)
-        BEQ.S     StdBits.noMask
+        BEQ.S     StdBits.NOTRGN
         ADDQ.B    #1,(SP)
-StdBits.noMask:
+StdBits.NOTRGN:
         CMP.W     D6,D5                         ; rows of less than 8 bytes?
         BLT.S     StdBits.NOPACK                ; yes: do not pack
         ADDQ.B    #8,(SP)
@@ -116,16 +116,16 @@ StdBits.NOPACK:
         MOVE.W    stbMode(A6),-(SP)
         JSR       PutPicWord(PC)
         TST.L     stbMaskRgn(A6)
-        BEQ.S     StdBits.putRows
+        BEQ.S     StdBits.NOMASK
         MOVE.L    stbMaskRgn(A6),-(SP)
         JSR       PutPicRgn(PC)                 ; the data of the region
-StdBits.putRows:
+StdBits.NOMASK:
         LEA       -sbBits(A6),A2
         MOVE.W    bounds+bottom(A2),D7
         SUB.W     bounds+top(A2),D7             ; D7 = number of rows
         CMP.W     D6,D5
         BLT.S     StdBits.START2                ; rows of less than 8 bytes: do not pack
-        BRA.S     StdBits.countPacked
+        BRA.S     StdBits.START1
         ; Pack each row and write it, with its packed size in the byte before it.
 StdBits.MORE1:
         MOVE.L    A3,-sbSrcPtr(A6)
@@ -144,23 +144,23 @@ StdBits.MORE1:
         MOVE.W    D6,-(SP)
         JSR       PutPicData(PC)
         ADDA.W    D4,A3                         ; next row of the source
-StdBits.countPacked:
-        DBF       D7,StdBits.MORE1
-        BRA.S     StdBits.recorded
+StdBits.START1:
+        DBF       D7,StdBits.MORE1              ; count the rows
+        BRA.S     StdBits.BITSOK
         ; Write each row without a change.
-StdBits.nextPlain:
+StdBits.MORE2:
         MOVE.L    A3,-(SP)
         MOVE.W    D5,-(SP)
         JSR       PutPicData(PC)
         ADDA.W    D4,A3                         ; next row of the source
 StdBits.START2:
-        DBF       D7,StdBits.nextPlain          ; the next row
-StdBits.recorded:
+        DBF       D7,StdBits.MORE2              ; the next row
+StdBits.BITSOK:
         MOVEA.L   (A4),A3                       ; A3 = the port again
         ; Draw the bits in the port.
-StdBits.draw:
+StdBits.NOTPIC:
         TST.W     pnVis(A3)
-        BLT.S     StdBits.exit                  ; the pen is hidden
+        BLT.S     StdBits.GOHOME                ; the pen is hidden
         MOVE.L    stbSrcBits(A6),-(SP)
         PEA       portBits(A3)                  ; dstBits
         MOVE.L    stbSrcRect(A6),-(SP)
@@ -173,7 +173,7 @@ StdBits.draw:
         MOVE.L    wideOpen(A4),(SP)             ; no mask: a region without limits
 StdBits.MASKOK:
         JSR       StretchBits(PC)
-StdBits.exit:
+StdBits.GOHOME:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

@@ -18,7 +18,7 @@
 ;
 ; If the destination is an old port, the pattern is 8 bytes. The routine then makes a buffer on the
 ; stack below the frame of the caller, and it stays there after the return. For a color port, the
-; pattern is the handle of a PixPat, and ExpandPixPat continues.
+; pattern is the handle of a PixPat, and NEWPATEXPAND continues.
 ;
 ; In:    A6    the shared frame: qfLocPat, qfNewPat, qfLocMode, qfDstPix, qfDstShift, qfFColor,
 ;              qfBColor
@@ -31,23 +31,23 @@
 ;---------------------------------------------------------------------------------------------------
 PatExpand:
         TST.B     -qfNewPat(A6)
-        BNE.W     ExpandPixPat                  ; the handle of a PixPat
+        BNE.W     NEWPATEXPAND                  ; the handle of a PixPat
         MOVEA.L   (SP)+,A0                      ; the return address, because the buffer goes above it
         MOVEQ     #$40,D0                       ; 64 bytes for 1, 2 and 4 bits
         MOVE.W    -qfDstShift(A6),D1
         LSR.W     #3,D1                         ; a shift of 3 gives 1
-        BEQ.S     PatExpand.haveSize
+        BEQ.S     PatExpand.GETBUF
         LSL.W     D1,D0                         ; 8 bits: 128 bytes. The code for this depth writes only 64
-PatExpand.haveSize:
-        SUBA.W    D0,SP
+PatExpand.GETBUF:
+        SUBA.W    D0,SP                         ; D0 = the size of the buffer
         MOVE.L    SP,-qfExPat(A6)
         MOVE.L    A0,-(SP)
 
 ;---------------------------------------------------------------------------------------------------
-; ExpandOldPattern                                                                          $01F0A8
+; PSHARE                                                                                    $01F0A8
 ;
 ; Expands a pattern of 8 bytes to the depth of the destination, and gives it the colors for the
-; transfer mode. PatExpand continues here for an old port, and ExpandPixPat calls it for a PixPat
+; transfer mode. PatExpand continues here for an old port, and NEWPATEXPAND calls it for a PixPat
 ; with patType 0.
 ;
 ; For a copy mode or an arithmetic mode, the 1 bits get the foreground pixel and the 0 bits the
@@ -66,10 +66,10 @@ PatExpand.haveSize:
 ;        D7.L  -1 = invert the pattern, 0 = do not
 ; Out:   the memory at qfExPat(A6), and qfPatRow, qfPatHMask, qfPatVMask
 ; Uses:  D0-D2, A0, A1
-; Name:  ours, PSHARE in Patterns.a:699
+; Name:  Apple, Patterns.a:699
 ; Apple: QuickDraw/Patterns.a:699-819
 ;---------------------------------------------------------------------------------------------------
-ExpandOldPattern:
+PSHARE:
         LINK.W    A4,#-$20
         MOVEM.L   D3-D6/A2-A3/A5,-(SP)
         MOVE.W    -qfLocMode(A6),D0
@@ -80,91 +80,91 @@ ExpandOldPattern:
         MOVEA.L   -qfLocPat(A6),A0
         LEA       -qfPatRow(A6),A1              ; the 3 words for the form of the pattern, then qfExPat
         ANDI.W    #$F3,D0                       ; the mode without the bits for 'pattern' and 'invert'
-        BEQ.S     ExpandOldPattern.haveColors   ; a copy mode
+        BEQ.S     PSHARE.GOTCOPY                ; a copy mode
         BTST      #5,D0
-        BNE.S     ExpandOldPattern.haveColors   ; an arithmetic mode
+        BNE.S     PSHARE.GOTCOPY                ; an arithmetic mode
         MOVEQ     #-1,D3                        ; a mask: 1 bits
         MOVEQ     #0,D4                         ; and 0 bits
-ExpandOldPattern.haveColors:
-        MOVEA.L   GrafGlobals(A5),A3
+PSHARE.GOTCOPY:
+        MOVEA.L   GrafGlobals(A5),A3            ; D3 and D4 = the two colors
         ; The vertical part of patAlign: 0 to 7 rows.
         MOVEQ     #7,D0
         AND.W     patAlign(A3),D0
-        BEQ.S     ExpandOldPattern.rowOK
+        BEQ.S     PSHARE.VERTOK
         MOVE.L    (A0),-pteTwoPat(A4)
         MOVE.L    (A0)+,8-pteTwoPat(A4)
         MOVE.L    (A0),4-pteTwoPat(A4)
         MOVE.L    (A0),12-pteTwoPat(A4)
         LEA       -pteTwoPat(A4),A0
         ADDA.W    D0,A0                         ; start at this row
-ExpandOldPattern.rowOK:
-        ADD.W     patAlign+h(A3),D2
+PSHARE.VERTOK:
+        ADD.W     patAlign+h(A3),D2             ; the horizontal part of patAlign
         MOVEQ     #7,D6
         AND.W     D6,D2                         ; D2 = 0 to 7 pixels to the left
         TST.W     D5                            ; the depth
-        BNE.S     ExpandOldPattern.3            ; more than 1 bit: no patStretch
+        BNE.S     PSHARE.NEWWAY                 ; more than 1 bit: no patStretch
         MOVEA.L   thePort(A3),A3
         MOVE.W    patStretch(A3),D0
         CMPI.W    #-2,D0
-        BEQ.S     ExpandOldPattern.thin
+        BEQ.S     PSHARE.thin
         CMPI.W    #2,D0
-        BEQ.S     ExpandOldPattern.double
+        BEQ.S     PSHARE.double
         ; Call the routine for this depth. It sets qfPatRow and the 2 masks too.
-ExpandOldPattern.3:
+PSHARE.NEWWAY:
         LEA       EXTBL1(PC),A2
         ADDA.W    0(A2,D5.W*2),A2               ; EXTBL1 has offsets from its start
         JSR       (A2)
-        BRA.S     ExpandOldPattern.done
-ExpandOldPattern.double:
+        BRA.S     PSHARE.done
+PSHARE.double:
         CLR.W     (A1)+                         ; qfPatRow = 0: 16 rows of 4 bytes
         CLR.L     (A1)+                         ; qfPatHMask and qfPatVMask
         MOVEA.L   (A1),A1                       ; the buffer
         ; Size 2 by 2: a table changes 4 pixels into 8.
         CLR.W     D0                            ; the high byte of the index must be 0
-ExpandOldPattern.doubleRow:
-        MOVE.B    (A0)+,D0
+PSHARE.DLOOP:
+        MOVE.B    (A0)+,D0                      ; one row of 8 pixels
         EOR.B     D7,D0                         ; invert
         ROL.B     D2,D0                         ; the horizontal position
         MOVE.B    D0,-(SP)
         LSR.B     #4,D0                         ; the left 4 pixels
-        MOVE.B    ExpandOldPattern.doubleTab(PC,D0.W),(A1)+ ; become 8 pixels
+        MOVE.B    PSHARE.STRETCH(PC,D0.W),(A1)+ ; become 8 pixels
         MOVEQ     #$F,D0
         AND.B     (SP)+,D0                      ; the right 4 pixels
-        MOVE.B    ExpandOldPattern.doubleTab(PC,D0.W),(A1)+
+        MOVE.B    PSHARE.STRETCH(PC,D0.W),(A1)+
         MOVE.W    -2(A1),(A1)+                  ; the first 16 pixels again, to fill 32
         MOVE.L    -4(A1),(A1)+                  ; the next row is the same
-        DBF       D6,ExpandOldPattern.doubleRow
-        BRA.S     ExpandOldPattern.done
-ExpandOldPattern.thin:
+        DBF       D6,PSHARE.DLOOP
+        BRA.S     PSHARE.done
+PSHARE.thin:
         CLR.W     (A1)+                         ; the same 3 words
         CLR.L     (A1)+
         MOVEA.L   (A1),A1
         ; Size 2 by 2, but thin: the table puts a white pixel before each pixel.
         CLR.W     D0
-ExpandOldPattern.thinRow:
-        MOVE.B    (A0)+,D0
+PSHARE.THINLP:
+        MOVE.B    (A0)+,D0                      ; one row of 8 pixels
         EOR.B     D7,D0
         ROL.B     D2,D0
         MOVE.B    D0,-(SP)
         LSR.B     #4,D0
-        MOVE.B    ExpandOldPattern.thinTab(PC,D0.W),(A1)+ ; 4 pixels become 8
+        MOVE.B    PSHARE.THINSTR(PC,D0.W),(A1)+ ; 4 pixels become 8
         MOVEQ     #$F,D0
         AND.B     (SP)+,D0
-        MOVE.B    ExpandOldPattern.thinTab(PC,D0.W),(A1)+
+        MOVE.B    PSHARE.THINSTR(PC,D0.W),(A1)+
         MOVE.W    -2(A1),(A1)+
         CLR.L     (A1)+                         ; the next row is white
-        DBF       D6,ExpandOldPattern.thinRow
-ExpandOldPattern.done:
+        DBF       D6,PSHARE.THINLP
+PSHARE.done:
         MOVEM.L   (SP)+,D3-D6/A2-A3/A5
         UNLK      A4
         RTS
-ExpandOldPattern.doubleTab:
+PSHARE.STRETCH:
         DC.B      $00,$03,$0C,$0F,$30,$33,$3C,$3F,$C0,$C3,$CC,$CF,$F0,$F3,$FC,$FF ; 4 pixels become 8: each bit 2 times
         ; 4 pixels become 8: each bit with a 0 before it
-ExpandOldPattern.thinTab:
+PSHARE.THINSTR:
         DC.B      $00,$01,$04,$05,$10,$11,$14,$15,$40,$41,$44,$45,$50,$51,$54,$55
-ExpandPixPat:
-        ; ExpandPixPat is the part of PatExpand for a PixPat. The expanded pixels stay in the block
+NEWPATEXPAND:
+        ; NEWPATEXPAND is the part of PatExpand for a PixPat. The expanded pixels stay in the block
         ; patXData of the pattern, thus the next operation can use them again.
         ; For a color pattern, a new expansion is necessary only if the depth or the color table is
         ; different from the last time.
@@ -180,33 +180,33 @@ ExpandPixPat:
         MOVEA.L   (A0),A0                       ; the handle
         MOVEA.L   (A0),A0                       ; the PixPat
         TST.W     patType(A0)
-        BNE.S     ExpandOldPattern.colorPattern
+        BNE.S     PSHARE.NOTOLD
         ; A pattern of the old kind. Expand its 8 bytes each time, because the colors of the port
         ; can be different. The buffer is patXData.
         MOVEA.L   patXData(A0),A0
         MOVEQ     #$40,D0                       ; 64 bytes, or 128 for 8 bits
         MOVE.W    -qfDstShift(A6),D1
         LSR.W     #3,D1
-        BEQ.S     ExpandOldPattern.haveSize
+        BEQ.S     PSHARE.BUFOK
         LSL.L     D1,D0
-ExpandOldPattern.haveSize:
+PSHARE.BUFOK:
         JSR       RSETHSIZE(PC)
         MOVE.L    (A0),-qfExPat(A6)             ; not locked
         MOVEA.L   -qfLocPat(A6),A0
-        MOVE.L    A0,-(SP)                      ; ExpandOldPattern wants the address of the 8 bytes at qfLocPat. Keep the old value
+        MOVE.L    A0,-(SP)                      ; PSHARE wants the address of the 8 bytes at qfLocPat. Keep the old value
         MOVEA.L   (A0),A0
         MOVEA.L   (A0),A0
         MOVEA.L   patData(A0),A0
         MOVEA.L   (A0),A0
         MOVE.L    A0,-qfLocPat(A6)
-        JSR       ExpandOldPattern(PC)
+        JSR       PSHARE(PC)
         MOVE.L    (SP)+,-qfLocPat(A6)
-ExpandOldPattern.end:
+PSHARE.NEWDONE:
         MOVEA.L   -pteSaveSP(A4),SP
-        BRA.W     ExpandOldPattern.done
+        BRA.W     PSHARE.done
         ; A color pattern. Are the depth and the color table of the device the same as the last
         ; time?
-ExpandOldPattern.colorPattern:
+PSHARE.NOTOLD:
         MOVEA.L   -qfLocPat(A6),A0
         MOVEA.L   (A0),A0                       ; A0 = the PixPat handle
         MOVEA.L   (A0),A2                       ; A2 = the PixPat
@@ -221,17 +221,17 @@ ExpandOldPattern.colorPattern:
         MOVEA.L   patXMap(A2),A5
         MOVEA.L   (A5),A5                       ; A5 = the ppXInfo record
         CMP.W     patXValid(A2),D1              ; the depth of the last time, or -1
-        BNE.S     ExpandOldPattern.convert
+        BNE.S     PSHARE.CONVERT
         CMP.L     LastCTable(A5),D0
-        BEQ.S     ExpandOldPattern.converted
-ExpandOldPattern.convert:
+        BEQ.S     PSHARE.NOCNVRT
+PSHARE.CONVERT:
         MOVE.L    D0,LastCTable(A5)
         MOVE.W    D1,patXValid(A2)
         MOVE.L    A0,-(SP)
         MOVEA.L   -pteSaveA5(A4),A5             ; the program's A5 for the call
         JSR       ([$1A4C.W,ZA0,ZA0.W])         ; trap $AB13: PATCONVERT, which starts again at position 0
         ; Give the form of the pattern to the caller.
-ExpandOldPattern.converted:
+PSHARE.NOCNVRT:
         MOVEA.L   -qfLocPat(A6),A0
         MOVEA.L   (A0),A0
         MOVEA.L   (A0),A0                       ; A0 = the PixPat
@@ -250,38 +250,38 @@ ExpandOldPattern.converted:
         MOVEA.L   thePort(A3),A1
         MOVE.W    (A2)+,D0
         CMP.W     bounds+left-qfDstPix(A6),D0
-        BNE.S     ExpandOldPattern.turn
+        BNE.S     PSHARE.DOPAT
         CMP.L     (A2)+,D7                      ; LastInvert
-        BNE.S     ExpandOldPattern.turn
+        BNE.S     PSHARE.DOPAT
         MOVE.W    patAlign(A3),D0
         CMP.W     (A2)+,D0                      ; LastAlign, vertical
-        BNE.S     ExpandOldPattern.turn
+        BNE.S     PSHARE.DOPAT
         MOVE.W    patAlign+h(A3),D0
         CMP.W     (A2)+,D0                      ; LastAlign, horizontal
-        BNE.S     ExpandOldPattern.turn
+        BNE.S     PSHARE.DOPAT
         MOVE.W    patStretch(A1),D0
         CMP.W     (A2)+,D0                      ; LastStretch
-        BEQ.W     ExpandOldPattern.done         ; nothing changed
+        BEQ.W     PSHARE.done                   ; nothing changed
         ; Save the values for the next time. LastOfst already has its new value. After a turn of the
         ; rows, D7 is a bit number and no longer the invert flag. The next call then finds a
         ; difference and comes here one more time.
-ExpandOldPattern.save:
+PSHARE.SAVESTATE:
         LEA       LastInvert(A5),A2
         MOVE.L    D7,(A2)+
         MOVEA.L   -pteGlobals(A4),A3
         MOVE.L    patAlign(A3),(A2)+            ; LastAlign
         MOVEA.L   thePort(A3),A1
         MOVE.W    patStretch(A1),(A2)+          ; LastStretch
-        BRA.W     ExpandOldPattern.end
+        BRA.W     PSHARE.NEWDONE
         ; Turn each row of the expanded pattern to the left, from the old position to the new one.
         ; The pixels that go out at the left come in at the right. This code does not use the
         ; vertical part of patAlign.
-ExpandOldPattern.turn:
+PSHARE.DOPAT:
         MOVE.W    patXRow(A5),D0                ; D0 = the bytes in a row
-        BNE.S     ExpandOldPattern.haveRow
+        BNE.S     PSHARE.NOSMALL
         MOVEQ     #4,D0                         ; a small pattern
-ExpandOldPattern.haveRow:
-        MOVEA.L   patMap(A0),A1
+PSHARE.NOSMALL:
+        MOVEA.L   patMap(A0),A1                 ; D0 = the bytes in a row
         MOVEA.L   (A1),A1                       ; A1 = the pixel map of the source, for its height
         MOVE.W    -qfDstShift(A6),D1
         LSL.W     #3,D0                         ; bytes to bits
@@ -289,9 +289,9 @@ ExpandOldPattern.haveRow:
         MOVE.W    D0,D4
         LSR.W     D1,D4                         ; D4 = the pixels in a row
         LSR.W     #5,D0                         ; bits to long words
-ExpandOldPattern.clear:
+PSHARE.NXTLNG0:
         CLR.L     -(SP)                         ; a buffer for one row, and one long word more
-        DBF       D0,ExpandOldPattern.clear
+        DBF       D0,PSHARE.NXTLNG0
         MOVE.W    bounds+left-qfDstPix(A6),D2
         ADD.W     patAlign+h(A3),D2
         MOVE.W    D2,D0                         ; the new position
@@ -299,7 +299,7 @@ ExpandOldPattern.clear:
         MOVE.W    D0,LastOfst(A5)
         SUBQ.W    #1,D4                         ; the width is a power of 2: make a mask
         AND.W     D4,D2
-        BEQ.S     ExpandOldPattern.save         ; the rows are right already
+        BEQ.S     PSHARE.SAVESTATE              ; the rows are right already
         LSL.W     D1,D2                         ; pixels to bits
         MOVE.W    D2,-pteRotShift(A4)
         MOVE.W    D3,-pteRotSize(A4)
@@ -308,27 +308,27 @@ ExpandOldPattern.clear:
         MOVEQ     #$20,D6                       ; D6 = 32, a constant
         MOVEQ     #$10,D5                       ; a small pattern has 16 rows
         TST.W     patXRow(A5)
-        BEQ.S     ExpandOldPattern.nextRow
+        BEQ.S     PSHARE.CHKSCAN
         MOVE.W    pmBounds+bottom(A1),D5
         SUB.W     pmBounds+top(A1),D5
         MOVEQ     #0,D3
-        BRA.S     ExpandOldPattern.nextRow
-ExpandOldPattern.row:
+        BRA.S     PSHARE.CHKSCAN
+PSHARE.NXTSCAN:
         MOVEA.L   SP,A2                         ; A2 = the buffer
         MOVE.W    -pteRotSize(A4),D3
         MOVE.W    -pteRotShift(A4),D2
         MOVE.W    D2,D7                         ; D7 = the bit to start at
         EXT.L     D7
         SUB.W     D7,D3                         ; D3 = the bits from there to the end of the row
-ExpandOldPattern.long1:
+PSHARE.NXTLNG1:
         BFEXTU    (A3){D7:32},D0                ; 32 bits
         ADD.L     D6,D7
         SUB.W     D6,D3
-        BMI.S     ExpandOldPattern.rowEnd       ; the row ends in this long word
+        BMI.S     PSHARE.NOTLONG                ; the row ends in this long word
         MOVE.L    D0,(A2)+
-        BRA.S     ExpandOldPattern.long1
+        BRA.S     PSHARE.NXTLNG1
         ; Put the last bits of the row and the first bits of the same row together in one long word.
-ExpandOldPattern.rowEnd:
+PSHARE.NOTLONG:
         MOVE.L    D6,D1
         ADD.W     D3,D1                         ; D1 = the number of bits that are still from the end of the row
         ROL.L     D1,D0                         ; move them to the low end
@@ -338,22 +338,22 @@ ExpandOldPattern.rowEnd:
         BFINS     D0,(A2){D1:D3}
         ADDQ.W    #4,A2                         ; the next long word
         SUB.W     D3,D2                         ; D2 = the bits from the start of the row that are still to do
-        BLE.S     ExpandOldPattern.copyBack
-ExpandOldPattern.long2:
+        BLE.S     PSHARE.DONESCAN
+PSHARE.NXTLNG2:
         BFEXTU    (A3){D3:32},D0                ; 32 bits
         ADD.L     D6,D3
         SUB.W     D6,D2
-        BMI.S     ExpandOldPattern.copyBack
+        BMI.S     PSHARE.DONESCAN
         MOVE.L    D0,(A2)+
-        BRA.S     ExpandOldPattern.long2
-ExpandOldPattern.copyBack:
+        BRA.S     PSHARE.NXTLNG2
+PSHARE.DONESCAN:
         MOVEA.L   SP,A2                         ; the buffer goes back into the pattern
         MOVE.W    -pteRotSize(A4),D0
         SUBQ.W    #1,D0
         LSR.W     #5,D0                         ; the number of long words, minus 1
-ExpandOldPattern.long3:
+PSHARE.NXTLNG3:
         MOVE.L    (A2)+,(A3)+                   ; A3 goes to the next row
-        DBF       D0,ExpandOldPattern.long3
-ExpandOldPattern.nextRow:
-        DBF       D5,ExpandOldPattern.row
-        BRA.W     ExpandOldPattern.save
+        DBF       D0,PSHARE.NXTLNG3
+PSHARE.CHKSCAN:
+        DBF       D5,PSHARE.NXTSCAN             ; the next row
+        BRA.W     PSHARE.SAVESTATE

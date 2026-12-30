@@ -25,10 +25,10 @@ InitIOMgr:
         SUBA.W    #ioQElSize,SP                 ; a parameter block on the stack
         MOVEA.L   SP,A0
         CLR.B     ioPermssn(A0)                 ; 0: no request for read or write
-        LEA       InitIOMgr.sonyName(PC),A1
+        LEA       InitIOMgr.DiskName(PC),A1
         MOVE.L    A1,ioNamePtr(A0)
         _Open
-        LEA       InitIOMgr.soundName(PC),A1
+        LEA       InitIOMgr.SndName(PC),A1
         MOVE.L    A1,ioNamePtr(A0)
         _Open
         ADDA.W    #ioQElSize,SP
@@ -38,14 +38,14 @@ InitIOMgr:
         MOVE.W    #-1,RomMapInsert              ; look also in the resources of the ROM
         _GetResource
         MOVE.L    (SP)+,D0
-        BEQ.S     InitIOMgr.exit                ; not found
+        BEQ.S     InitIOMgr.exitDrivers         ; not found
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0
         JSR       (A0)                          ; the installation routine
-InitIOMgr.exit:
+InitIOMgr.exitDrivers:
         RTS
-InitIOMgr.sonyName:
+InitIOMgr.DiskName:
         DC.B      5,'.Sony'
-InitIOMgr.soundName:
+InitIOMgr.SndName:
         DC.B      6,'.Sound'
         DC.B      $20                           ; makes the length even, not part of the name

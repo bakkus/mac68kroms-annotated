@@ -49,7 +49,7 @@ PtToAngle:
         TST.W     D1
         BLE.S     PtToAngle.zero                ; above it, or the center: 0
         MOVE.W    #180,D0
-        BRA.S     PtToAngle.store
+        BRA.S     PtToAngle.DONE
         ; The angle is that of the slope dh/dv, multiplied by height / width. This makes the sides
         ; of the rectangle equal, as DrawArc does in the opposite direction.
 PtToAngle.DHOK:
@@ -77,13 +77,13 @@ PtToAngle.DHOK:
         JSR       ([$1110.W,ZA0,ZA0.W])         ; _AngleFromSlope
         MOVE.W    (SP)+,D0
         TST.W     D7
-        BPL.S     PtToAngle.store               ; the point is on the right
+        BPL.S     PtToAngle.DONE                ; the point is on the right
         ADDI.W    #180,D0                       ; on the left: the opposite direction
         CMPI.W    #360,D0
-        BNE.S     PtToAngle.store
+        BNE.S     PtToAngle.DONE
 PtToAngle.zero:
         CLR.W     D0
-PtToAngle.store:
+PtToAngle.DONE:
         MOVEA.L   ptaAngle(A6),A0
         MOVE.W    D0,(A0)
         MOVEM.L   (SP)+,D6-D7/A4

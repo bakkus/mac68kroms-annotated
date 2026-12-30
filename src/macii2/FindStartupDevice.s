@@ -85,22 +85,22 @@ FindStartupDevice:
         BSR.W     LOADSLOTDRVRS                 ; a default disk on a card: the card has the driver
         BSR.W     LoadDrivers                   ; the drivers of the SCSI disks come from the disks
         BSR.W     WaitForInternal
-        BRA.S     FindStartupDevice.find        ; the first search uses the A3 from EmbarkOnSearch
+        BRA.S     FindStartupDevice.FirstEntry  ; the first search uses the A3 from EmbarkOnSearch
         ; A new search: new disks are possible.
-FindStartupDevice.newSearch:
-        BSR.W     PlanStrategy
+FindStartupDevice.NextPass:
+        BSR.W     PlanStrategy                  ; look at all drives again
         BSR.W     LoadDrivers
-FindStartupDevice.next:
+FindStartupDevice.TryAgain:
         BSR.W     VisualUpdate                  ; the disk icon
-FindStartupDevice.find:
+FindStartupDevice.FirstEntry:
         BSR.W     FindNextCandidate
-        BEQ.S     FindStartupDevice.newSearch   ; no more drives
+        BEQ.S     FindStartupDevice.NextPass    ; no more drives
         BSR.W     SelectDevice
         BSR.W     CheckMouseEject
-        BEQ.S     FindStartupDevice.next        ; the button is down, and the eject gave no error
+        BEQ.S     FindStartupDevice.TryAgain    ; the button is down, and the eject gave no error
         BSR.W     GetStartupInfo
-        BEQ.S     FindStartupDevice.found       ; good boot blocks
+        BEQ.S     FindStartupDevice.GotIt       ; good boot blocks
         BSR.W     ReactToFailure
-        BRA.S     FindStartupDevice.next
-FindStartupDevice.found:
+        BRA.S     FindStartupDevice.TryAgain
+FindStartupDevice.GotIt:
         BRA.W     ShowSuccess                   ; the RTS there returns to BootMe

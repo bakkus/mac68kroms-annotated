@@ -1,5 +1,5 @@
 ; SWAPMMUMODE.s
-; _SwapMMUMode, and the set-up of the address translation: 68851 or the 24-bit mode chip
+; _SwapMMUMode, and the start of the 68851 or of the 24-bit mode chip
 ; $003A8A-$003BAA
 ;
 ; The 68020 has addresses of 32 bits. The 68000 ignores the high 8 bits, and the software can keep
@@ -168,7 +168,7 @@ ProbePMMUExit:
 ;        MMUType  the chip
 ; Out:   none
 ; Uses:  D0, A0
-; Name:  ours
+; Name:  ours. It is @to32 in SwapHMMU of Apple (MMUPatches.a:93), with other code
 ;---------------------------------------------------------------------------------------------------
 SwapTo32Bit:
         MOVE.B    MMUType,D0

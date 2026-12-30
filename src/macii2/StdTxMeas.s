@@ -84,17 +84,17 @@ StdTxMeas.info:
         MOVEA.L   (A1),A1
         MOVEQ     #0,D1                         ; D1 = the sum
         MOVE.W    stmCount(A6),D2
-        BRA.S     StdTxMeas.test
-StdTxMeas.nextChar:
+        BRA.S     StdTxMeas.MORE
+StdTxMeas.NEXTCH:
         CLR.W     D0
         MOVE.B    (A0)+,D0
         LSL.W     #2,D0                         ; 4 bytes for each entry
         ADD.L     0(A1,D0.W),D1                 ; add the width of this character
         CMPI.W    #$80,D0                       ; $80 = 4 * $20: is it a space?
-        BEQ.S     StdTxMeas.test                ; a space gets no chExtra. spExtra is part of its width in the table
+        BEQ.S     StdTxMeas.MORE                ; a space gets no chExtra. spExtra is part of its width in the table
         ADD.L     stmChExtra(A6),D1
-StdTxMeas.test:
-        DBF       D2,StdTxMeas.nextChar
+StdTxMeas.MORE:
+        DBF       D2,StdTxMeas.NEXTCH
         MOVE.L    D1,fontAdj(A4)
         SWAP      D1                            ; the integer part
         MOVE.W    D1,stmResult(A6)

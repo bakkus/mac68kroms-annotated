@@ -38,31 +38,31 @@ InitDispatcher.fillOS:
         MOVEQ     #$7F,D2                       ; the mask for a 1-byte entry
         ; An entry with bit 7 clear has 2 bytes: a signed distance in words. The value 0 is the end
         ; of the table.
-InitDispatcher.next:
-        MOVE.B    (A0)+,D1
-        BMI.S     InitDispatcher.short
+InitDispatcher.TablesLoop:
+        MOVE.B    (A0)+,D1                      ; the next entry
+        BMI.S     InitDispatcher.notSignedWord
         ASL.W     #8,D1
         MOVE.B    (A0)+,D1
         ADD.W     D1,D1                         ; words to bytes
         EXT.L     D1
-        BEQ.S     InitDispatcher.done
+        BEQ.S     InitDispatcher.TablesDone
 InitDispatcher.add:
         ADDA.L    D1,A2
-InitDispatcher.store:
+InitDispatcher.WriteEntry:
         MOVE.L    A2,(A1)
-InitDispatcher.skip:
+InitDispatcher.nextEntry:
         ADDQ.W    #4,A1
         SUBQ.W    #1,D0
-        BNE.S     InitDispatcher.next
+        BNE.S     InitDispatcher.TablesLoop
         ; The Toolbox table is full. The counter of -1 does not end the loop again: the entry of 0
         ; ends it.
         MOVEQ     #-1,D0
         LEA       OSTable,A1
-        BRA.S     InitDispatcher.next
+        BRA.S     InitDispatcher.TablesLoop
         ; An entry with bit 7 set has 1 byte: a positive distance in words. $80 and $FF are special.
-InitDispatcher.short:
-        AND.L     D2,D1
-        BEQ.S     InitDispatcher.skip           ; $80: no routine, keep BadTrap
+InitDispatcher.notSignedWord:
+        AND.L     D2,D1                         ; an entry of 1 byte
+        BEQ.S     InitDispatcher.nextEntry      ; $80: no routine, keep BadTrap
         CMP.W     D2,D1
         BEQ.S     InitDispatcher.long           ; $FF: an offset from the start of the ROM
         ADD.W     D1,D1
@@ -79,7 +79,7 @@ InitDispatcher.byte:
         ; Step 3: select the dispatcher for the processor. Programs from Lotus read this code to get
         ;         the address of the dispatcher (comment in Dispatch.a:524-530). Thus the 1994 ROM
         ;         contains a copy of the last part of this routine that it does not execute.
-InitDispatcher.done:
+InitDispatcher.TablesDone:
         MOVE.B    CPUFlag,D1
         LEA       ATRAP68010(PC),A0
         SUBQ.B    #1,D1

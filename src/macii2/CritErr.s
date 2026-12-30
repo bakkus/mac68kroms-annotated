@@ -21,7 +21,7 @@
 ;                blanks, 3 = no table with the order of the slots. Other numbers are errors of the
 ;                Slot Manager.
 ;
-; The errors of StartTest1 do not come here. TestFailed plays a sound and starts the Test Manager.
+; The errors of StartTest1 do not come here. Error1Handler plays a sound and starts the Test Manager.
 ;
 ; THE SCREEN is on a card. CritErr draws only if VideoInfoOK has the value videoMagic. RDVIDPARAM
 ; writes it when it reads the data of the main screen (RDVIDPARAM.s). In a start, this occurs
@@ -85,10 +85,10 @@ CritErr.haveIWM:
         ; Make the full screen black.
         MOVEQ     #-1,D0                        ; 1 = black
         LSR.L     #2,D3                         ; bytes to long words
-CritErr.fill:
+CritErr.FillLoop:
         MOVE.L    D0,(A2)+
         SUBQ.L    #1,D3
-        BHI.S     CritErr.fill
+        BHI.S     CritErr.FillLoop
         ; Draw the major code, 24 rows below the center. 8 digits of 8 pixels are 64 pixels. Thus
         ; the number starts 4 bytes to the left.
         MOVEA.L   A3,A2
@@ -121,11 +121,11 @@ FailData:
         MOVE.W    D0,D5
         ANDI.W    #$F,D5
         MULU.W    #3,D5                         ; 3 bytes for a digit
-        LEA       CritErr.font(PC,D5.W),A1      ; A1 = the dots of the digit
+        LEA       CritErr.numFont(PC,D5.W),A1   ; A1 = the dots of the digit
         MOVEQ     #-$3D,D1                      ; the mask $C3: 2 black columns on each side
         MOVEQ     #2,D3                         ; 3 bytes = 6 rows
         ; One byte of the font has 2 rows of the digit. The high 4 bits are the first row.
-CritErr.rows:
+CritErr.chLoop:
         MOVE.B    (A1),D5
         LSR.W     #2,D5                         ; first row to bits 5-2
         OR.W      D1,D5
@@ -136,7 +136,7 @@ CritErr.rows:
         OR.W      D1,D5
         MOVE.B    D5,(A2)
         ADDA.W    D2,A2
-        DBF       D3,CritErr.rows
+        DBF       D3,CritErr.chLoop
         MOVE.W    D2,D1                         ; 6 rows up again
         MULU.W    #6,D1
         SUBA.L    D1,A2
@@ -145,7 +145,7 @@ CritErr.rows:
         JMP       (A6)
         ; The font. A 0 bit is white, because the screen is black. The comments show the 6 rows of
         ; each digit from top to bottom.
-CritErr.font:
+CritErr.numFont:
         DC.B      $96,$42,$69                   ; 0  .##. #..# #.## ##.# #..# .##.
         DC.B      $B3,$BB,$B1                   ; 1  .#.. ##.. .#.. .#.. .#.. ###.
         DC.B      $96,$ED,$B0                   ; 2  .##. #..# ...# ..#. .#.. ####
@@ -229,34 +229,34 @@ PutIcon:
         MOVEQ     #3,D2                         ; 4 bytes on a row
         ; Bit 8 of D4 is an end mark. D4 becomes zero only when the 8 flags and the mark are out.
         ; Thus no counter is necessary.
-PutIcon.group:
+PutIcon.UILOOP:
         MOVE.W    #$100,D4
         MOVE.B    (A4)+,D4                      ; the 8 flags
-PutIcon.flag:
-        LSR.W     #1,D4
-        BEQ.S     PutIcon.groupEnd              ; the mark went out: the group is complete
-        BCC.S     PutIcon.data                  ; 0: a data byte
+PutIcon.MLOOP:
+        LSR.W     #1,D4                         ; the next flag
+        BEQ.S     PutIcon.DONE                  ; the mark went out: the group is complete
+        BCC.S     PutIcon.IBLACK                ; 0: a data byte
         CLR.B     (A2)+                         ; 1: a zero byte
-        BRA.S     PutIcon.stored
-PutIcon.data:
-        MOVE.B    (A4)+,(A2)+
-PutIcon.stored:
-        DBF       D2,PutIcon.flag               ; the row is not full
+        BRA.S     PutIcon.CHECK
+PutIcon.IBLACK:
+        MOVE.B    (A4)+,(A2)+                   ; a data byte
+PutIcon.CHECK:
+        DBF       D2,PutIcon.MLOOP              ; the row is not full
         ADDA.W    ScreenRow,A2                  ; next row
         SUBQ.W    #4,A2                         ; back to the left side
         MOVEQ     #3,D2
-        BRA.S     PutIcon.flag
-PutIcon.groupEnd:
-        DBF       D3,PutIcon.group
+        BRA.S     PutIcon.MLOOP
+PutIcon.DONE:
+        DBF       D3,PutIcon.UILOOP
         ; Remove the exclusive OR: XOR each row with the correct row above it, from row 1 to row 31.
         MOVEA.L   A0,A1
         MOVEQ     #$1E,D3                       ; 31 rows
-PutIcon.row:
-        ADDA.W    ScreenRow,A1
+PutIcon.XLOOP:
+        ADDA.W    ScreenRow,A1                  ; the next row of the icon
         MOVE.L    (A0),D4                       ; the correct row above
         EOR.L     D4,(A1)
         MOVEA.L   A1,A0
-        DBF       D3,PutIcon.row
+        DBF       D3,PutIcon.XLOOP
         JMP       (A6)
 MacIcon:
         ; The Macintosh without a face, 32 by 32 pixels. The pixels around it are a gray pattern.

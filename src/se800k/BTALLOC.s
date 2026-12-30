@@ -41,15 +41,15 @@ VALLOCNODE:
         MOVEM.L   D2-D4/A2-A3,-(A6)
         MOVEQ     #0,D4                         ; D4 = the node number of the first bit in this part
         SUBA.L    A2,A2                         ; start with the header node
-VALLOCNODE.nextMap:
+VALLOCNODE.ANGetMap:
         BSR.W     GetMap                        ; A1 = the next part of the map, D1 = its size in bytes
-        BEQ.S     VALLOCNODE.look
+        BEQ.S     VALLOCNODE.ANSearch
         CMPI.W    #btnotfound,D0
-        BNE.S     VALLOCNODE.exit               ; an error of GetNode
+        BNE.S     VALLOCNODE.ANExit1            ; an error of GetNode
         MOVEQ     #btnospace,D0                 ; no more parts
-        BRA.S     VALLOCNODE.exit
+        BRA.S     VALLOCNODE.ANExit1
         ; Look at 32 nodes at a time. The size of each part is a multiple of 4 bytes.
-VALLOCNODE.look:
+VALLOCNODE.ANSearch:
         MOVE.W    D1,D2
         LSR.W     #2,D2
         SUBQ.W    #1,D2
@@ -57,13 +57,13 @@ VALLOCNODE.look:
 VALLOCNODE.nextLong:
         MOVE.L    (A0)+,D0
         CMPI.L    #-1,D0                        ; is a bit 0?
-        BNE.S     VALLOCNODE.free
+        BNE.S     VALLOCNODE.ANFound
         DBF       D2,VALLOCNODE.nextLong
         EXT.L     D1                            ; go to the next part:
         LSL.L     #3,D1                         ; 8 nodes for each byte
         ADD.L     D1,D4
-        BRA.S     VALLOCNODE.nextMap
-VALLOCNODE.free:
+        BRA.S     VALLOCNODE.ANGetMap
+VALLOCNODE.ANFound:
         MOVE.W    #$1F,D2                       ; bit 31 is the first node
 VALLOCNODE.nextBit:
         BTST      D2,D0
@@ -84,11 +84,11 @@ VALLOCNODE.gotBit:
         ADD.L     D4,D1
         MOVE.L    btcNNodes(A4),D0              ; the map can have more bits than the file has nodes
         CMP.L     D1,D0
-        BGT.S     VALLOCNODE.use
+        BGT.S     VALLOCNODE.ANAlloc
         BSR.W     RelMap
         MOVEQ     #btnospace,D0                 ; the bit is after the last node: the file is full
-        BRA.S     VALLOCNODE.exit
-VALLOCNODE.use:
+        BRA.S     VALLOCNODE.ANExit1
+VALLOCNODE.ANAlloc:
         MOVE.L    D3,(A3)
         MOVEA.L   A2,A0                         ; the map node changed
         JSR       MarkBlock(PC)
@@ -96,7 +96,7 @@ VALLOCNODE.use:
         BSET      #btcDirty,(A4)                ; BTFlush must write the header
         CLR.W     D0
         BSR.W     RelMap                        ; D0 = the result
-VALLOCNODE.exit:
+VALLOCNODE.ANExit1:
         MOVEM.L   (A6)+,D2-D4/A2-A3
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -140,16 +140,16 @@ VEXTBTFILE:
         MOVEQ     #0,D3                         ; no options
         MOVE.L    fcbClmpSize(A1,D1.W),D4
         JSR       EXTENDFILE(PC)
-        BEQ.S     VEXTBTFILE.count
+        BEQ.S     VEXTBTFILE.EFCalRange
         CMPI.W    #-$22,D0                      ; dskFulErr
         ; A bug: the file can have a part of the space here, but btcNNodes stays. The disk does not
         ;        mount again. A disk with many small free parts can cause it: the extents tree cannot
         ;        have more than 3 extents.
-        BNE.W     VEXTBTFILE.exit               ; a different error
+        BNE.W     VEXTBTFILE.EFExit1            ; a different error
         TST.L     D6                            ; did it get a part of the space?
-        BEQ.W     VEXTBTFILE.exit               ; no
+        BEQ.W     VEXTBTFILE.EFExit1            ; no
         ; Step 2: D3 and D4 = the first new node, D5 and D6 = the last new node.
-VEXTBTFILE.count:
+VEXTBTFILE.EFCalRange:
         MOVE.L    btcNNodes(A4),D3
         MOVE.L    D3,D4
         MOVE.L    fcbPLen(A1,D1.W),D5
@@ -168,23 +168,24 @@ VEXTBTFILE.count:
         ; A fault: an error in step 3 or 4 goes to the exit before the code sets btcDirty. The
         ; header on the disk can then keep the old number of nodes, and VBTOPEN refuses the tree.
         SUBA.L    A2,A2                         ; start with the header node
-VEXTBTFILE.nextMap:
+VEXTBTFILE.EFGetMap:
         BSR.W     GetMap                        ; A1 = the next part of the map, D1 = its size in bytes
-        BNE.W     VEXTBTFILE.exit
+        BNE.W     VEXTBTFILE.EFExit1
         EXT.L     D1                            ; 8 nodes for each byte
         LSL.L     #3,D1
         SUB.L     D1,D3
         SUB.L     D1,D5
         BGE.S     VEXTBTFILE.more               ; the last node is after this part
         SUBQ.L    #1,D4                         ; the map is sufficient. All new nodes are free: D6 - D4 must include the first one
-        BRA.S     VEXTBTFILE.free
+        BRA.S     VEXTBTFILE.EFUpdFree
 VEXTBTFILE.more:
         TST.L     (A2)                          ; ndFLink: is there one more map node?
-        BNE.S     VEXTBTFILE.nextMap
+        BNE.S     VEXTBTFILE.EFGetMap
         ; Step 4: the map is too short. Node D4 becomes the new map node. It must have the mark
         ;         "used" in the map.
         ; A bug: the routine makes one map node only. If more than 3936 nodes are after the
         ;        previous end of the map, the last ones have no bit.
+VEXTBTFILE.EFAddMap:
         MOVE.L    D4,(A2)                       ; ndFLink of the last map node
         TST.L     D3                            ; is its bit in this part?
         BGE.S     VEXTBTFILE.noBit              ; no, it is the first bit of the new part
@@ -201,10 +202,11 @@ VEXTBTFILE.noBit:
         MOVEA.L   A2,A0
         JSR       MarkBlock(PC)
         BSR.W     RelMap                        ; release it
-        BNE.S     VEXTBTFILE.exit
+        BNE.S     VEXTBTFILE.EFExit1
+VEXTBTFILE.EFNewMap:
         MOVE.L    D4,D1
         JSR       InitNode(PC)                  ; A0 = a clean node in the cache
-        BNE.S     VEXTBTFILE.exit
+        BNE.S     VEXTBTFILE.EFExit1
         MOVEA.L   A0,A2
         MOVE.B    #ndMapNode,ndType(A2)
         MOVE.W    #1,ndNRecs(A2)
@@ -225,7 +227,7 @@ VEXTBTFILE.bitDone:
         MOVEA.L   A2,A0
         JSR       MarkBlock(PC)
         ; Step 5: count the new free nodes. A new map node is not in this count.
-VEXTBTFILE.free:
+VEXTBTFILE.EFUpdFree:
         SUB.L     D4,D6
         ADD.L     D6,btcFree(A4)
         BSET      #btcDirty,(A4)                ; BTFlush must write the header
@@ -233,7 +235,7 @@ VEXTBTFILE.free:
         BSR.W     RelMap                        ; D0 = the result
         ST        CacheFlag                     ; FlushCache must write all changed blocks the next time
         BSR.W     UpdAltMDB                     ; does not change D0
-VEXTBTFILE.exit:
+VEXTBTFILE.EFExit1:
         MOVEM.L   (A6)+,D2-D6/A2
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -272,13 +274,14 @@ VFREENODE:
         MOVEM.L   D2-D3/A2,-(A6)
         MOVE.L    D1,D3                         ; D3 = node number
         SUBA.L    A2,A2                         ; start with the header node
-VFREENODE.nextMap:
+VFREENODE.FNGetMap:
         BSR.S     GetMap                        ; A1 = the next part of the map, D1 = its size in bytes
-        BNE.S     VFREENODE.exit
+        BNE.S     VFREENODE.FNExit1
         EXT.L     D1                            ; 8 nodes for each byte
         LSL.L     #3,D1
         SUB.L     D1,D3                         ; D3 = the number relative to the next part
-        BGE.S     VFREENODE.nextMap             ; not in this part
+        BGE.S     VFREENODE.FNGetMap            ; not in this part
+VFREENODE.FNFound:
         ADD.L     D1,D3                         ; D3 = bit number in this part
         DIVU.W    #8,D3                         ; byte offset, and the bit in that byte
         MOVEQ     #0,D0
@@ -294,7 +297,7 @@ VFREENODE.nextMap:
         BSET      #btcDirty,(A4)                ; BTFlush must write the header
         CLR.B     D0                            ; no effect: RelMap replaces D0
         BSR.S     RelMap
-VFREENODE.exit:
+VFREENODE.FNExit1:
         MOVEM.L   (A6)+,D2-D3/A2
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -322,18 +325,18 @@ GetMap:
         MOVE.L    (SP)+,-(A6)
         MOVEQ     #0,D2                         ; node 0 = the header node
         MOVE.L    A2,D0
-        BEQ.S     GetMap.get
+        BEQ.S     GetMap.GMGetNode
         MOVE.L    (A2),D2                       ; ndFLink, the next map node
         BSR.S     RelMap                        ; also sets A2 to 0
-        BNE.S     GetMap.exit
+        BNE.S     GetMap.GMExit
         TST.L     D2                            ; is there one?
-        BNE.S     GetMap.get
+        BNE.S     GetMap.GMGetNode
         MOVEQ     #btnotfound,D0
-        BRA.S     GetMap.exit
-GetMap.get:
+        BRA.S     GetMap.GMExit
+GetMap.GMGetNode:
         MOVEQ     #0,D1                         ; no options
         JSR       GetNode(PC)
-        BNE.S     GetMap.exit
+        BNE.S     GetMap.GMExit
         MOVEA.L   A0,A2
         MOVEQ     #0,D0                         ; record 0 of a map node
         CMPI.B    #ndHdrNode,ndType(A2)
@@ -349,7 +352,7 @@ GetMap.record:
         SUBA.L    A1,A0
         MOVE.W    A0,D1                         ; the size
         CLR.W     D0
-GetMap.exit:
+GetMap.GMExit:
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
         RTS
@@ -402,7 +405,7 @@ UpdAltMDB:
         MOVEA.L   fcbVPtr(A5),A2                ; A2 = VCB
         MOVE.W    vcbDrvNum(A2),D2
         JSR       FindDrive(PC)                 ; A3 = drive queue element
-        BNE.S     UpdAltMDB.exit                ; no such drive
+        BNE.S     UpdAltMDB.uaExit              ; no such drive
         ; Find the size of the disk in blocks. The element of a floppy drive does not contain it.
         ; The routine assumes that drives 1 and 2 are floppy drives. It knows only disks of 400K and
         ; 800K. For a disk of 720K or 1440K in a SuperDrive the size is incorrect. A floppy drive
@@ -413,14 +416,14 @@ UpdAltMDB:
         MOVEQ     #0,D2
         MOVE.W    dQDrvSz(A3),D2
         CMPI.W    #2,dQDrive(A3)
-        BGT.S     UpdAltMDB.notSony
+        BGT.S     UpdAltMDB.ckVersn
         MOVE.W    #$320,D2                      ; 400K: 800 blocks
         TST.B     twoSideFmt-dqel(A3)           ; the disk has two sides? The .Sony driver keeps this byte in the element
-        BEQ.S     UpdAltMDB.notSony
+        BEQ.S     UpdAltMDB.ckVersn
         ASL.L     #1,D2                         ; 800K: 1600 blocks
-UpdAltMDB.notSony:
+UpdAltMDB.ckVersn:
         TST.W     qType(A3)                     ; does the element have a size of 32 bits?
-        BEQ.S     UpdAltMDB.haveSize
+        BEQ.S     UpdAltMDB.uaGetMDB
         MOVE.L    dQDrvSz(A3),D2                ; yes: the low word is first
         SWAP      D2
         ; A bug: SUBQ.W changes only the low word of the size. If the disk has 65536 * n or
@@ -436,24 +439,25 @@ UpdAltMDB.notSony:
         ;        end of the volume. The SCSI driver of Apple HD SC Setup 1.5 (1987) does not compare
         ;        the block with the size of the volume. It gives ioErr if the same block has an
         ;        error 5 times.
-UpdAltMDB.haveSize:
+UpdAltMDB.uaGetMDB:
         SUBQ.W    #2,D2                         ; the block before the last
         ; Read the copy. The buffer is in the cache of the B-trees.
         MOVE.W    vcbVRefNum(A2),D0             ; a block of the volume, not of a file
         MOVEQ     #kGBRead,D1                   ; always read it from the disk
         MOVEA.L   btcCQPtr(A4),A1
         JSR       GetBlock(PC)
-        BNE.S     UpdAltMDB.exit
+        BNE.S     UpdAltMDB.uaExit
         MOVEQ     #kRBtrash,D1                  ; if this is not an MDB, do not keep the block
         CMPI.W    #'BD',(A0)                    ; drSigWord of an HFS volume
-        BNE.S     UpdAltMDB.release
+        BNE.S     UpdAltMDB.uaRelBlk
+UpdAltMDB.uaUpdate:
         LEA       drCTFlSize(A0),A3
         MOVEQ     #fsCTCNID,D0
         CMP.L     (A5),D0                       ; fcbFlNm: is it the catalog?
         BEQ.S     UpdAltMDB.copy
         MOVEQ     #fsXTCNID,D0
         CMP.L     (A5),D0
-        BNE.S     UpdAltMDB.release             ; it is also not the extents file
+        BNE.S     UpdAltMDB.uaRelBlk            ; it is also not the extents file
         LEA       drXTFlSize(A0),A3
 UpdAltMDB.copy:
         MOVE.L    fcbPLen(A5),(A3)+             ; the size. The extents are after it
@@ -464,9 +468,9 @@ UpdAltMDB.nextExt:
         DBF       D0,UpdAltMDB.nextExt
         MOVE.L    Time,drLsMod(A0)
         MOVEQ     #kRBwrite,D1                  ; write the block immediately
-UpdAltMDB.release:
+UpdAltMDB.uaRelBlk:
         JSR       RelBlock(PC)
-UpdAltMDB.exit:
+UpdAltMDB.uaExit:
         MOVEM.L   (A6)+,D0-D2/A0-A3/A5          ; D0 is again the value from the caller
         MOVE.L    (A6)+,-(SP)
         TST.W     D0

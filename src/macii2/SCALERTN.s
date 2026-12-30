@@ -26,23 +26,23 @@ SCALERTN:
         MOVEQ     #0,D1                         ; D1 = bit offset in the source long word
         MOVEQ     #0,D2                         ; D2 = bit offset in the destination long word
         MOVEQ     #$1F,D7                       ; the mask for an offset
-SCALERTN.nextLong:
-        MOVE.L    (A0)+,D5
-SCALERTN.nextPixel:
+SCALERTN.NXTSLNG:
+        MOVE.L    (A0)+,D5                      ; the next long of the source
+SCALERTN.NXTSPXL:
         BFEXTU    D5{D1:D3},D0                  ; a source pixel
         MOVE.W    0(A4,D0.W*2),D0               ; its new value
         BFINS     D0,D6{D2:D4}                  ; D6 = the destination long word
         ADD.W     D4,D2
         AND.W     D7,D2
-        BNE.S     SCALERTN.noStore              ; more pixels in this long word
+        BNE.S     SCALERTN.NXTDPXL              ; more pixels in this long word
         MOVE.L    D6,(A1)+
         CMPA.L    A2,A1
-        BCC.S     SCALERTN.exit
-SCALERTN.noStore:
-        ADD.W     D3,D1
+        BCC.S     SCALERTN.DONESCL
+SCALERTN.NXTDPXL:
+        ADD.W     D3,D1                         ; the next source pixel
         AND.W     D7,D1
-        BEQ.S     SCALERTN.nextLong
-        BRA.S     SCALERTN.nextPixel
-SCALERTN.exit:
-        MOVEM.L   (SP)+,D6-D7
+        BEQ.S     SCALERTN.NXTSLNG
+        BRA.S     SCALERTN.NXTSPXL
+SCALERTN.DONESCL:
+        MOVEM.L   (SP)+,D6-D7                   ; the row is complete
         RTS

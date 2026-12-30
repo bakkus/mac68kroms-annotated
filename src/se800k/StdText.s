@@ -58,7 +58,7 @@
 ; dtxBufStart is an address in the bitmap.
 ;
 ; WHERE TO START. Read CallText, StdTxMeas and TextWidth first. Then read DrText up to .fast, and
-; its loop from .NEXTCH to .textEnd. The styles start at .style.
+; its loop from .NEXTCH to .STRDONE. The styles start at .style.
 ;
 ; FAULTS. StdText has a fault.
 
@@ -91,23 +91,22 @@
 StdText:
         LINK.W    A6,#-4                        ; 4 bytes that no code uses (TXLOC of Apple)
         MOVEM.L   D5-D7/A3-A4,-(SP)
-StdTextLoop:
-        ; In QuickDraw 1984 this is TXTLOOP (Text.a:59).
+TXTLOOP:
         MOVE.W    dtxCount(A6),D6
-        BLE.W     StdTextDone                   ; no characters
+        BLE.W     GOHOME_StdText                ; no characters
         ; Use at most 255 characters in this part.
         CMPI.W    #$FF,D6
-        BLE.S     StdText.partOK
+        BLE.S     StdText.COUNTOK
         MOVE.W    #$FF,D6
-StdText.partOK:
+StdText.COUNTOK:
         JSR       CheckPic(PC)                  ; also sets A3 = the port and records changes of color, origin and clip region
-        BLE.W     StdTextDraw                   ; no picture is open, or pnVis is less than -1
+        BLE.W     StdDraw_StdText               ; no picture is open, or pnVis is less than -1
         ; A picture is open. Record the attributes that are different from those of the last text.
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    txFont(A3),D7
         CMP.W     picTxFont(A4),D7
-        BEQ.S     StdText.face
+        BEQ.S     StdText.FONTOK
         MOVEQ     #opTxFont,D0
         JSR       DPutPicByte(PC)
         MOVE.W    D7,-(SP)
@@ -115,10 +114,10 @@ StdText.partOK:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D7,picTxFont(A4)
-StdText.face:
+StdText.FONTOK:
         MOVE.B    txFace(A3),D7
         CMP.B     picTxFace(A4),D7
-        BEQ.S     StdText.mode
+        BEQ.S     StdText.FACEOK
         MOVEQ     #opTxFace,D0
         JSR       DPutPicByte(PC)
         MOVE.B    D7,D0
@@ -126,10 +125,10 @@ StdText.face:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.B    D7,picTxFace(A4)
-StdText.mode:
+StdText.FACEOK:
         MOVE.W    txMode(A3),D7
         CMP.W     picTxMode(A4),D7
-        BEQ.S     StdText.size
+        BEQ.S     StdText.MODEOK
         MOVEQ     #opTxMode,D0
         JSR       DPutPicByte(PC)
         MOVE.W    D7,-(SP)
@@ -137,10 +136,10 @@ StdText.mode:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D7,picTxMode(A4)
-StdText.size:
+StdText.MODEOK:
         MOVE.W    txSize(A3),D7
         CMP.W     picTxSize(A4),D7
-        BEQ.S     StdText.extra
+        BEQ.S     StdText.SIZEOK
         MOVEQ     #opTxSize,D0
         BSR.S     JDPutPicByte
         MOVE.W    D7,-(SP)
@@ -148,7 +147,7 @@ StdText.size:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D7,picTxSize(A4)
-StdText.extra:
+StdText.SIZEOK:
         MOVE.L    spExtra(A3),D7
         CMP.L     picSpExtra(A4),D7
         BEQ.S     StdText.SPOK
@@ -163,10 +162,10 @@ StdText.SPOK:
         MOVE.L    dtxNumer(A6),D7               ; is the scale the same?
         MOVE.L    dtxDenom(A6),D5
         CMP.L     picTxNumer(A4),D7
-        BNE.S     StdText.newRatio
+        BNE.S     StdText.NOTSAME
         CMP.L     picTxDenom(A4),D5
-        BEQ.S     StdText.position
-StdText.newRatio:
+        BEQ.S     StdText.NUMEROK
+StdText.NOTSAME:
         MOVEQ     #opTxRatio,D0
         BSR.S     JDPutPicByte
         MOVE.L    D7,-(SP)
@@ -179,17 +178,17 @@ StdText.newRatio:
         MOVE.L    D5,picTxDenom(A4)
         ; Record the position. There are 4 opcodes: one with the full position, and 3 with the
         ; distance from the last text.
-StdText.position:
+StdText.NUMEROK:
         MOVE.L    pnLoc(A3),D5
         SUB.L     picTxLoc(A4),D5               ; D5 = the distance from the last text, v and h
         MOVE.L    D5,D0
         ANDI.L    #$FF00FF00,D0                 ; the 2 distances must be from 0 to 255
-        BEQ.S     StdTextShort                  ; they are: use a short opcode
+        BEQ.S     SHORT_StdText                 ; they are: use a short opcode
         MOVEQ     #opLongText,D0
         BSR.S     JDPutPicByte
         MOVE.L    pnLoc(A3),-(SP)               ; the full position
         BSR.S     JPutPicLong
-        BRA.S     StdTextChars
+        BRA.S     TEXT2_StdText
 
 ;---------------------------------------------------------------------------------------------------
 ; JDPutPicByte
@@ -221,31 +220,31 @@ JDPutPicByte:
 ;---------------------------------------------------------------------------------------------------
 JPutPicLong:
         JMP       PutPicLong(PC)
-StdTextShort:
+SHORT_StdText:
         ; Use the shortest of the 3 opcodes.
         MOVE.L    D5,D0
         ANDI.L    #$FF0000,D0                   ; the vertical distance
         BNE.S     JPutPicLong.DV
         MOVEQ     #opDHText,D0                  ; 0: only the horizontal distance
         BSR.S     JDPutPicByte
-        BRA.S     JPutPicLong.putLast
+        BRA.S     JPutPicLong.SHARE2
 JPutPicLong.DV:
         TST.B     D5                            ; the horizontal distance
-        BNE.S     JPutPicLong.both
+        BNE.S     JPutPicLong.DHDV
         MOVEQ     #opDVText,D0                  ; 0: only the vertical distance
         BSR.S     JDPutPicByte
         BRA.S     JPutPicLong.SHARE1
-JPutPicLong.both:
+JPutPicLong.DHDV:
         MOVEQ     #opDHDVText,D0
         BSR.S     JDPutPicByte
         MOVE.B    D5,D0
         BSR.S     JDPutPicByte                  ; the horizontal distance
 JPutPicLong.SHARE1:
         SWAP      D5                            ; the vertical distance to the low word
-JPutPicLong.putLast:
-        MOVE.B    D5,D0
+JPutPicLong.SHARE2:
+        MOVE.B    D5,D0                         ; the last byte
         BSR.S     JDPutPicByte
-StdTextChars:
+TEXT2_StdText:
         ; Record the characters.
         MOVE.B    D6,D0                         ; the number of characters
         BSR.S     JDPutPicByte
@@ -255,7 +254,7 @@ StdTextChars:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.L    pnLoc(A3),picTxLoc(A4)        ; the base for the next text
-StdTextDraw:
+StdDraw_StdText:
         ; Draw this part. DrText also moves the pen.
         MOVE.W    D6,-(SP)
         MOVE.L    dtxText(A6),-(SP)
@@ -263,12 +262,12 @@ StdTextDraw:
         MOVE.L    dtxDenom(A6),-(SP)
         JSR       DrText(PC)
         SUB.W     D6,dtxCount(A6)
-        BLE.S     StdTextDone                   ; all characters are complete
+        BLE.S     GOHOME_StdText                ; all characters are complete
         MOVEA.L   dtxText(A6),A0
         ADDA.W    D6,A0                         ; the next part
         MOVE.L    A0,dtxText(A6)
-        BRA.W     StdTextLoop
-StdTextDone:
+        BRA.W     TXTLOOP
+GOHOME_StdText:
         MOVEM.L   (SP)+,D5-D7/A3-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

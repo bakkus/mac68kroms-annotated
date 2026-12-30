@@ -25,10 +25,10 @@ MovePortTo:
         MOVE.W    portRect+top(A0),D1
         SUB.W     portBits+bounds+top(A0),D1
         SUB.W     4(SP),D1                      ; D1 = the old top - the new top, global
-        MOVE.L    (SP)+,(SP)                    ; the code continues in OfsPortBounds
+        MOVE.L    (SP)+,(SP)                    ; the code continues in OFSPORT
 
 ;---------------------------------------------------------------------------------------------------
-; OfsPortBounds
+; OFSPORT
 ;
 ; Adds an offset to the bounds of the bitmap of a port. The code continues in OFSRECT.
 ;
@@ -37,10 +37,10 @@ MovePortTo:
 ;        D1.W  the vertical offset
 ; Out:   A0.L  the address after the bounds, which is portRect
 ; Uses:  A0
-; Name:  ours, OFSPORT in GrafAsm.m.a:469
+; Name:  Apple, GrafAsm.m.a:469
 ; Apple: QuickDraw/Classic/GrafAsm.m.a:469-474
 ;---------------------------------------------------------------------------------------------------
-OfsPortBounds:
+OFSPORT:
         LEA       portBits+bounds(A0),A0
 
 ;---------------------------------------------------------------------------------------------------
@@ -81,7 +81,7 @@ SetOrigin:
         MOVEA.L   thePort(A0),A0
         MOVE.L    4(SP),D0
         CMP.L     portRect+topLeft(A0),D0
-        BEQ.S     QDPop4B                       ; no change
+        BEQ.S     DONE_MovePortTo               ; no change
         MOVE.W    6(SP),D0
         SUB.W     portRect+left(A0),D0
         MOVE.W    4(SP),D1
@@ -89,12 +89,12 @@ SetOrigin:
         MOVE.L    visRgn(A0),-(SP)              ; the arguments for OffsetRgn
         MOVE.W    D0,-(SP)
         MOVE.W    D1,-(SP)
-        BSR.S     OfsPortBounds
+        BSR.S     OFSPORT
         LEA       (A0),A0                       ; no change: portRect comes immediately after the bounds
         BSR.S     OFSRECT
         JSR       OffsetRgn(PC)
-QDPop4B:
-        MOVE.L    (SP)+,(SP)
+DONE_MovePortTo:
+        MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -114,4 +114,4 @@ ClipRect:
         MOVE.L    clipRgn(A0),-(SP)
         MOVE.L    8(SP),-(SP)                   ; the argument, above clipRgn and the return address
         JSR       RectRgn(PC)
-        BRA.S     QDPop4B
+        BRA.S     DONE_MovePortTo

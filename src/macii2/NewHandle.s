@@ -27,10 +27,10 @@ NewHandle:
         MOVEQ     #2,D0                         ; 0: get 2 bytes
 NewHandle.sizeOK:
         _NewHandleClear                         ; the block is all 0
-        BNE.S     QDMemFull                     ; no memory
+        BNE.S     MemFull_NewHandle             ; no memory
         MOVE.L    A0,(SP)
         JMP       (A1)
-QDMemFull:
+MemFull_NewHandle:
         MOVEQ     #dsMemFullErr,D0
         JSR       ([$1524.W,ZA0,ZA0.W])         ; _SysError, which does not come back
         _Debugger                               ; for a machine where it does come back
@@ -47,7 +47,7 @@ QDMemFull:
 ;---------------------------------------------------------------------------------------------------
 RNEWHANDLE:
         _NewHandleClear
-        BNE.S     QDMemFull                     ; no memory: error 25
+        BNE.S     MemFull_NewHandle             ; no memory: error 25
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -68,7 +68,7 @@ SetHSize:
         MOVE.W    (SP)+,D0
         MOVEA.L   (SP)+,A0
         _SetHandleSize
-        BNE.S     QDMemFull                     ; an error, for example no memory
+        BNE.S     MemFull_NewHandle             ; an error, for example no memory
         JMP       (A1)
 
 ;---------------------------------------------------------------------------------------------------
@@ -84,5 +84,5 @@ SetHSize:
 ;---------------------------------------------------------------------------------------------------
 RSETHSIZE:
         _SetHandleSize
-        BNE.S     QDMemFull                     ; an error, for example no memory: error 25
+        BNE.S     MemFull_NewHandle             ; an error, for example no memory: error 25
         RTS

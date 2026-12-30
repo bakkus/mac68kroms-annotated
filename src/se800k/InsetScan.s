@@ -29,7 +29,7 @@ InsetScan:
         BLT.S     InsetScan.OUTSET              ; negative: larger
 InsetScan.INSET:
         CMPI.W    #$7FFF,(A0)                   ; each part becomes smaller
-        BEQ.S     InsetScan.end
+        BEQ.S     InsetScan.DONE
         MOVE.W    (A0)+,D0                      ; left
         MOVE.W    (A0)+,D1                      ; right
         ADD.W     D2,D0
@@ -41,7 +41,7 @@ InsetScan.INSET:
         BRA.S     InsetScan.INSET
 InsetScan.OUTSET:
         MOVEA.W   #-$7FFF,A1                    ; A1 = right side of the last part
-        BRA.S     InsetScan.check
+        BRA.S     InsetScan.START
 InsetScan.OUTLOOP:
         MOVE.W    (A0)+,D0                      ; left
         MOVE.W    (A0)+,D1                      ; right
@@ -56,18 +56,17 @@ InsetScan.OUTOK:
 InsetScan.OUTOK2:
         MOVE.W    D1,(A2)+                      ; its right side
         MOVEA.W   D1,A1
-InsetScan.check:
+InsetScan.START:
         CMPI.W    #$7FFF,(A0)
         BNE.S     InsetScan.OUTLOOP
-InsetScan.end:
+InsetScan.DONE:
         MOVE.W    #$7FFF,(A2)+                  ; end mark
         RTS
-XorScanSame:
-        ; In QuickDraw 1984 this is EQUAL (RgnOp.a:429).
+EQUAL_XorScan:
         ; A part of XorScan: two equal h values cancel each other. If they are the end marks, the
         ; end is above.
         CMPI.W    #$7FFF,D0
-        BEQ.S     InsetScan.end
+        BEQ.S     InsetScan.DONE
 
 ;---------------------------------------------------------------------------------------------------
 ; XorScan
@@ -88,14 +87,14 @@ XorScanSame:
 XorScan:
         MOVE.W    (A0)+,D0
         MOVE.W    (A1)+,D1
-XorScan.compare:
+XorScan.NEXT:
         CMP.W     D1,D0
-        BEQ.S     XorScanSame                   ; equal: ignore the two values
-        BLT.S     XorScan.putFirst
+        BEQ.S     EQUAL_XorScan                 ; equal: ignore the two values
+        BLT.S     XorScan.ALESS
         MOVE.W    D1,(A2)+                      ; the value of A1 is smaller
         MOVE.W    (A1)+,D1
-        BRA.S     XorScan.compare
-XorScan.putFirst:
+        BRA.S     XorScan.NEXT
+XorScan.ALESS:
         MOVE.W    D0,(A2)+                      ; the value of A0 is smaller
         MOVE.W    (A0)+,D0
-        BRA.S     XorScan.compare
+        BRA.S     XorScan.NEXT

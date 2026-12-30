@@ -31,7 +31,7 @@ InsetRgn:
         LINK.W    A6,#0
         MOVEM.L   D3-D7/A2-A4,-(SP)
         MOVE.L    isgDvDh(A6),D6                ; dv in the high word, dh in the low word
-        BEQ.S     InsetRgn.toExit               ; both are zero: no change
+        BEQ.S     InsetRgn.JGOHOME              ; both are zero: no change
         MOVEA.L   isgRgn(A6),A4                 ; the region
         MOVEA.L   (A4),A3
         MOVE.W    (A3)+,D7                      ; rgnSize. A3 = address of rgnBBox
@@ -46,12 +46,12 @@ InsetRgn:
         BGE.S     InsetRgn.empty                ; no width
         MOVE.W    (A3),D0                       ; top
         CMP.W     bottom(A3),D0
-        BLT.S     InsetRgn.toExit               ; the rectangle is good
+        BLT.S     InsetRgn.JGOHOME              ; the rectangle is good
 InsetRgn.empty:
         CLR.L     (A3)+                         ; rgnBBox = (0,0,0,0)
         CLR.L     (A3)+
-InsetRgn.toExit:
-        BRA.S     InsetRgnExit                  ; the exit is too far for the short branches above
+InsetRgn.JGOHOME:
+        BRA.S     GOHOME_InsetRgn               ; the exit is too far for the short branches above
         ; The buffer for the points has 2 times the size of the region. RgnOp makes it larger if
         ; necessary.
 InsetRgn.notRect:
@@ -63,7 +63,7 @@ InsetRgn.notRect:
         BSR.S     HINSET                        ; move the left and right edges, interchange v and h
         SWAP      D6                            ; now dv
         BSR.S     HINSET                        ; move the top and bottom edges, interchange v and h back
-        BRA.S     InsetRgnDone
+        BRA.S     DONE_InsetRgn
 
 ;---------------------------------------------------------------------------------------------------
 ; HINSET
@@ -109,21 +109,21 @@ HINSET.SWAP2:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; InsetRgnDone
+; DONE_InsetRgn
 ;
 ; The end of InsetRgn. It releases the buffer for the points.
 ;
-; Name:  ours, DONE in Regions.m.a:605
+; Name:  Apple, Regions.m.a:605 (DONE)
 ; In:    A3  handle of the buffer
 ;        A6  frame of InsetRgn
 ; Out:   returns to the caller of InsetRgn
 ; Uses:  D0, D3-D7, A0, A2-A4, A6. D3-D7, A2-A4 and A6 get the values of the caller of InsetRgn.
 ; Apple: QuickDraw/Classic/Regions.m.a:605-609
 ;---------------------------------------------------------------------------------------------------
-InsetRgnDone:
+DONE_InsetRgn:
         MOVEA.L   A3,A0
         _DisposHandle
-InsetRgnExit:
+GOHOME_InsetRgn:
         ; InsetRgn comes here for a rectangle, or if there is no change.
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6

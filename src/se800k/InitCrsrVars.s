@@ -15,8 +15,8 @@
 InitCrsrVars:
         LEA       GrafBegin,A0
         LEA       GrafEnd,A1                    ; WWExist, the next variable, stays $FF
-InitCrsrVars.clear:
+InitCrsrVars.ZeroLoop:
         CLR.W     (A0)+
         CMPA.L    A1,A0
-        BCS.S     InitCrsrVars.clear
+        BCS.S     InitCrsrVars.ZeroLoop
         RTS

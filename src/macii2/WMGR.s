@@ -138,15 +138,15 @@
 ; Out:   A0.L  its BitMap or PixMap. The field `bounds` is at the same offset in each record.
 ; Uses:  A0
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:560-570
-; Name:  Apple, map: the name of the module. The routine is PortToBitMap in WindowMgr.a:560
+; Name:  Apple, map: the name of the module. The routine is PortToMap_WDEF1 in WindowMgr.a:560
 ;---------------------------------------------------------------------------------------------------
 WMGR:
         ADDQ.W    #portBits,A0
         TST.W     rowBytes(A0)                  ; bit 15 = 1: a color port
-        BPL.S     WMGR.exit                     ; a standard port
+        BPL.S     WMGR.GotBitMap                ; a standard port
         MOVEA.L   (A0),A0                       ; the handle to the PixMap
         MOVEA.L   (A0),A0                       ; its address
-WMGR.exit:
+WMGR.GotBitMap:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -179,13 +179,13 @@ SetUpColor:
         MOVEA.L   (A0),A0
         MOVE.W    ctSize(A0),D1                 ; the number of the last entry
         MULU.W    #ctEntrySize,D1               ; D1 = its offset
-SetUpColor.nextEntry:
+SetUpColor.LegalIndex:
         CMP.W     ctTable(A0,D1.W),D3           ; is it for this part?
-        BEQ.S     SetUpColor.found              ; yes
+        BEQ.S     SetUpColor.FoundIt            ; yes
         SUBQ.W    #ctEntrySize,D1               ; look at the entry before it
-        BGE.S     SetUpColor.nextEntry
+        BGE.S     SetUpColor.LegalIndex
         MOVEQ     #0,D1                         ; no entry for the part: use the first one
-SetUpColor.found:
+SetUpColor.FoundIt:
         LEA       ctTable+rgb(A0,D1.W),A0       ; the color comes after the number of the part
         MOVE.L    A0,D0
         MOVEM.L   (SP)+,D1/D3
@@ -238,7 +238,7 @@ GetSPtr:
 ;
 ; In:    8(SP).L  the handle
 ;        4(SP).L  the address of the string
-; Out:   none. WTwoParmExit removes the arguments.
+; Out:   none. TwoParmExit_WMGR removes the arguments.
 ; Uses:  D0-D2, A0, A1
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:646-654
 ;---------------------------------------------------------------------------------------------------
@@ -246,7 +246,7 @@ SetString:
         MOVEA.L   8(SP),A1                      ; the handle
         BSR.S     GetSPtr
         _PtrToXHand                             ; change the size and copy
-        BRA.S     WTwoParmExit
+        BRA.S     TwoParmExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; PrevWindow                                                                                $00F422
@@ -265,14 +265,14 @@ PrevWindow:
         MOVE.L    D0,-(SP)
         MOVEA.L   WindowList,A1
         SUBA.L    A0,A0                         ; no previous window
-PrevWindow.next:
+PrevWindow.PrevLoop:
         CMPA.L    (SP),A1
-        BEQ.S     PrevWindow.found              ; found
+        BEQ.S     PrevWindow.DonePWindow        ; found
         MOVEA.L   A1,A0
         MOVEA.L   nextWindow(A0),A1
         MOVE.L    A1,D0
-        BNE.S     PrevWindow.next               ; go on until the end of the list
-PrevWindow.found:
+        BNE.S     PrevWindow.PrevLoop           ; go on until the end of the list
+PrevWindow.DonePWindow:
         MOVE.L    (SP)+,D0
         RTS
 
@@ -296,19 +296,19 @@ InsertWindow:
         TST.L     WindowList
         BNE.S     InsertWindow.list             ; there are other windows
         MOVE.L    D1,WindowList                 ; the only window
-        BRA.S     WTwoParmExit
+        BRA.S     TwoParmExit_WMGR
 InsertWindow.list:
         MOVE.L    4(SP),D0
-        BEQ.S     InsertWindow.last             ; 0: at the end
+        BEQ.S     InsertWindow.InsertLast       ; 0: at the end
         MOVEA.L   D0,A0
         MOVE.L    nextWindow(A0),nextWindow(A1) ; between this window and the next one
         MOVE.L    A1,nextWindow(A0)
-        BRA.S     WTwoParmExit
-InsertWindow.last:
+        BRA.S     TwoParmExit_WMGR
+InsertWindow.InsertLast:
         MOVEQ     #0,D0                         ; find the last window
         BSR.S     PrevWindow
         MOVE.L    D1,nextWindow(A0)
-WTwoParmExit:
+TwoParmExit_WMGR:
         ; The shared end of many Window Manager routines that have 8 bytes of arguments
         ; (TwoParmExit in Apple's source).
         MOVEA.L   (SP)+,A0
@@ -336,7 +336,7 @@ DeleteWindow:
 DeleteWindow.unlink:
         MOVEA.L   D0,A1
         MOVE.L    nextWindow(A1),nextWindow(A0) ; go around the window
-        BRA.S     WOneParmExit
+        BRA.S     OneParmExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; CalcVis                                                                                   $00F48C
@@ -361,7 +361,7 @@ CalcVis:
         _SetEmptyRgn
 CalcVis.exit:
         MOVEM.L   (SP)+,D4/A2-A3
-WOneParmExit:
+OneParmExit_WMGR:
         ; The shared end for 4 bytes of arguments (OneParmExit in Apple's source).
         MOVE.L    (SP)+,(SP)
 WRts1:
@@ -394,18 +394,18 @@ CalcVis.visible:
 ;---------------------------------------------------------------------------------------------------
 SubStructLoop:
         MOVEA.L   WindowList,A3
-SubStructLoop.loop:
+SubStructLoop.CVLoop:
         CMPA.L    A2,A3
         BEQ.S     WRts1                         ; this window, or the end of the list: an RTS
         TST.B     wVisible(A3)
-        BEQ.S     SubStructLoop.next            ; a hidden window covers no part
+        BEQ.S     SubStructLoop.SkipDiffRgn     ; a hidden window covers no part
         MOVE.L    D4,-(SP)
         MOVE.L    structRgn(A3),-(SP)
         MOVE.L    D4,-(SP)
         _DiffRgn
-SubStructLoop.next:
+SubStructLoop.SkipDiffRgn:
         MOVEA.L   nextWindow(A3),A3
-        BRA.S     SubStructLoop.loop
+        BRA.S     SubStructLoop.CVLoop
 
 ;---------------------------------------------------------------------------------------------------
 ; CalcVisBehind                                                                             $00F4EA
@@ -416,7 +416,7 @@ SubStructLoop.next:
 ;
 ; In:    8(SP).L  startWindow, or 0
 ;        4(SP).L  the changed area, in global coordinates
-; Out:   none. WTwoParmExit removes the arguments.
+; Out:   none. TwoParmExit_WMGR removes the arguments.
 ; Uses:  D0-D2, A0, A1
 ; Doc:   Inside Macintosh, Volume I, The Window Manager
 ;---------------------------------------------------------------------------------------------------
@@ -450,7 +450,7 @@ CalcVisBehind.next:
         BRA.S     CalcVisBehind.window
 CalcVisBehind.exit:
         MOVEA.L   (SP)+,A2
-        BRA.W     WTwoParmExit
+        BRA.W     TwoParmExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; ClipAbove                                                                                 $00F52E
@@ -500,15 +500,15 @@ PaintOne:
         MOVEA.L   $18(SP),A2                    ; the window
         BSR.W     SetWPClip                     ; A3 = WMgrPort, D3 = its clipRgn
         MOVE.L    A2,D0
-        BNE.S     PaintOne.window               ; a window
+        BNE.S     PaintOne.GOPAINTONE           ; a window
         MOVE.L    $14(SP),-(SP)                 ; the changed area
         _SetClip
         BSR.W     PaintDesk                     ; paint the desktop in it
 PaintODone:
         ; TestClip also jumps to this end.
         MOVEM.L   (SP)+,D3-D4/A2-A3
-        BRA.W     WTwoParmExit
-PaintOne.window:
+        BRA.W     TwoParmExit_WMGR
+PaintOne.GOPAINTONE:
         TST.B     wVisible(A2)
         BEQ.S     PaintODone                    ; a hidden window
         ; clipRgn = the changed area in this window, minus the windows in front of it. Stop if it is
@@ -535,7 +535,7 @@ PaintOne.window:
         ; byte.
         ; If a program writes the word 1, the ROM reads 0.
         TST.B     PaintWhite
-        BEQ.S     PaintOne.update               ; do not erase
+        BEQ.S     PaintOne.SkipErase            ; do not erase
         ; Erase with the color of the content. For a color window, use the color port of the Window
         ; Manager: WMgrPort has only the 8 old colors.
         BTST      #isPixMap,portBits+rowBytes(A2) ; bit 7 of this byte = 1: a color window
@@ -557,14 +557,14 @@ PaintOne.port:
         ADDQ.W    #6,SP
         MOVE.L    WMgrPort,-(SP)                ; the rest of the Window Manager uses the old port
         _SetPort
-PaintOne.update:
+PaintOne.SkipErase:
         TST.B     SaveUpdate
-        BEQ.S     PaintOne.exit                 ; no update event
+        BEQ.S     PaintOne.SkipUpdate           ; no update event
         MOVE.L    updateRgn(A2),-(SP)
         MOVE.L    A3,-(SP)
         MOVE.L    updateRgn(A2),-(SP)           ; BeginUpdate uses it
         _UnionRgn
-PaintOne.exit:
+PaintOne.SkipUpdate:
         MOVE.L    A3,-(SP)
         _DisposRgn
         BRA.W     PaintODone
@@ -630,12 +630,12 @@ PaintDesk:
         CLR.L     -(SP)                         ; 0 = remove all windows from the clipRgn
         _ClipAbove
         MOVE.L    DeskHook,D0
-        BEQ.S     PaintDesk.pattern             ; no hook
+        BEQ.S     PaintDesk.NoDeskHook          ; no hook
         MOVEA.L   D0,A0
         MOVEQ     #0,D0                         ; D0 = 0 tells the hook to paint
         JMP       (A0)
         ; The desktop is GrayRgn, which is not a rectangle.
-PaintDesk.pattern:
+PaintDesk.NoDeskHook:
         TST.B     PCDeskPat                     ; bit 7 = 1: the desktop has a color pattern
         BPL.S     PaintDesk.blackWhite          ; black and white
         SUBQ.W    #4,SP                         ; space for the current port
@@ -666,7 +666,7 @@ PaintDesk.done:
 ;
 ; In:    8(SP).L  startWindow, or 0 for the desktop only
 ;        4(SP).L  the changed area, in global coordinates
-; Out:   none. WTwoParmExit removes the arguments. WMgrPort is the current port after the call.
+; Out:   none. TwoParmExit_WMGR removes the arguments. WMgrPort is the current port after the call.
 ; Uses:  D0-D2, A0, A1, and what the window definition functions, the routine in DeskHook,
 ;        ResErrProc and the grafProcs of the port change
 ; Doc:   Inside Macintosh, Volume I, The Window Manager
@@ -709,7 +709,7 @@ PaintBehind.next:
 PaintBehind.exit:
         ST        PaintWhite                    ; on: PaintOne erases
         MOVEM.L   (SP)+,D3-D4/A2-A3
-        BRA.W     WTwoParmExit
+        BRA.W     TwoParmExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetNewRgn                                                                                 $00F6A8
@@ -754,6 +754,7 @@ SaveOld:
         MOVE.L    contRgn(A2),-(SP)
         MOVE.L    D4,-(SP)
         _CopyRgn
+SaveOld.SODone:
         MOVEM.L   D3-D4,OldStructure            ; and OldContent after it
         MOVEM.L   (SP)+,D3-D4/A2
         MOVE.L    (SP)+,(SP)
@@ -779,7 +780,7 @@ DrawNew:
         MOVEA.L   $12(SP),A2                    ; the window
         MOVEM.L   OldStructure,D3-D4            ; D3 = OldStructure, D4 = OldContent
         TST.B     wVisible(A2)
-        BEQ.S     DrawNew.union                 ; a hidden window covers no part
+        BEQ.S     DrawNew.SkipXOR               ; a hidden window covers no part
         MOVE.L    structRgn(A2),-(SP)
         MOVE.L    D3,-(SP)
         MOVE.L    D3,-(SP)
@@ -788,7 +789,7 @@ DrawNew:
         MOVE.L    D4,-(SP)
         MOVE.L    D4,-(SP)
         _XOrRgn
-DrawNew.union:
+DrawNew.SkipXOR:
         MOVE.L    D4,-(SP)                      ; D3 = the full changed area
         MOVE.L    D3,-(SP)
         MOVE.L    D3,-(SP)
@@ -809,7 +810,7 @@ DrawNew.union:
         MOVE.L    D4,-(SP)
         _DisposRgn
         MOVEM.L   (SP)+,D3-D4/A2
-WSixBytExit:
+SixBytExit_WMGR:
         ; The shared end for 6 bytes of arguments (SixBytExit in Apple's source).
         MOVEA.L   (SP)+,A0
         ADDQ.W    #6,SP
@@ -824,7 +825,7 @@ WSixBytExit:
 ;
 ; In:    6(SP).L  the window
 ;        4(SP).B  TRUE = show, FALSE = hide
-; Out:   none. WSixBytExit removes the arguments.
+; Out:   none. SixBytExit_WMGR removes the arguments.
 ; Uses:  D0-D2, A0, and what the window definition functions, the routine in DeskHook, ResErrProc
 ;        and the grafProcs of the port change, but not A1: ShowWindow keeps its return address there
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:1149-1235
@@ -836,7 +837,7 @@ ShowHide:
         MOVE.B    wVisible(A3),D0
         EOR.B     D3,D0
         LSR.W     #1,D0                         ; only bit 0 is important
-        BCC.S     ShowHide.exit                 ; no change
+        BCC.S     ShowHide.SHDone               ; no change
         BSR.S     SetWPort
         MOVE.L    A3,-(SP)
         _SaveOld
@@ -846,9 +847,9 @@ ShowHide:
         ST        -(SP)                         ; with update events
         _DrawNew
         BSR.S     RestorePort
-ShowHide.exit:
+ShowHide.SHDone:
         MOVEM.L   (SP)+,D3-D4/A1/A3
-        BRA.S     WSixBytExit
+        BRA.S     SixBytExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SetWPort                                                                                  $00F774
@@ -1043,10 +1044,10 @@ AllocP2:
         MOVEA.L   A0,A3
         MOVE.L    A0,-(SP)                      ; the argument
         TST.W     D1
-        BNE.S     AllocP2.color
+        BNE.S     AllocP2.AllocCPort
         _OpenPort
         RTS
-AllocP2.color:
+AllocP2.AllocCPort:
         _OpenCPort
         RTS
 
@@ -1122,10 +1123,10 @@ InitWindows.makePorts:
         MOVE.L    D7,-(SP)
         _SetEmptyRgn                            ; start with an empty region
         MOVEA.L   DeviceList,A4                 ; A4 = the first device
-InitWindows.nextDevice:
-        MOVEA.L   (A4),A0
+InitWindows.DoNextDev:
+        MOVEA.L   (A4),A0                       ; A0 = the record of this device
         TST.W     gdFlags(A0)                   ; bit 15 = 1: the device is active
-        BPL.S     InitWindows.skipDevice        ; not active
+        BPL.S     InitWindows.NxtDev            ; not active
         MOVE.L    D6,-(SP)
         MOVE.L    gdRect(A0),-(SP)
         MOVE.L    gdRect+botRight(A0),-(SP)
@@ -1134,11 +1135,11 @@ InitWindows.nextDevice:
         MOVE.L    D7,-(SP)
         MOVE.L    D7,-(SP)
         _UnionRgn
-InitWindows.skipDevice:
+InitWindows.NxtDev:
         MOVEA.L   (A4),A0
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A4
-        BNE.S     InitWindows.nextDevice        ; there is one more device
+        BNE.S     InitWindows.DoNextDev         ; there is one more device
         MOVE.L    D7,-(SP)
         MOVE.L    visRgn(A3),-(SP)
         _CopyRgn
@@ -1192,18 +1193,18 @@ InitWindows.skipDevice:
         MOVE.L    D5,-(SP)                      ; for FillCRgn or FillRgn below
         ; Paint the desktop, in color if it has a color pattern.
         TST.B     PCDeskPat
-        BPL.S     InitWindows.blackWhite        ; black and white
+        BPL.S     InitWindows.UseOldPat         ; black and white
         MOVE.L    WMgrCPort,-(SP)
         _SetPort                                ; a color pattern must have a color port
         MOVE.L    DeskCPat,-(SP)
         _FillCRgn
         MOVE.L    WMgrPort,-(SP)
         _SetPort
-        BRA.S     InitWindows.painted
-InitWindows.blackWhite:
+        BRA.S     InitWindows.DonePat
+InitWindows.UseOldPat:
         PEA       DeskPattern
         _FillRgn
-InitWindows.painted:
+InitWindows.DonePat:
         MOVE.L    D5,-(SP)
         _SetClip                                ; the clip of the two ports is the desktop
         _ShowCursor
@@ -1402,7 +1403,7 @@ NewWindow.codeSet:
         MOVE.L    A3,-(SP)
         MOVE.L    D5,-(SP)
         BSR.W     InsertWindow
-NewWindow.paint:
+NewWindow.PaintNewOne:
         MOVE.L    A3,-(SP)
         MOVE.L    structRgn(A3),-(SP)           ; all of the window is new
         _PaintOne
@@ -1430,7 +1431,7 @@ NewWindow.activate:
 NewWindow.link:
         MOVE.L    WindowList,nextWindow(A3)
         MOVE.L    A3,WindowList
-        BRA.S     NewWindow.paint
+        BRA.S     NewWindow.PaintNewOne
 
 ;---------------------------------------------------------------------------------------------------
 ; CancelActivate                                                                            $00FB54
@@ -1528,13 +1529,13 @@ CloseWindow:
         _DisposRgn
         MOVE.L    A3,-(SP)
         TST.W     portBits+rowBytes(A3)         ; bit 15 = 1: a color port
-        BPL.S     CloseWindow.oldPort           ; a port of the old type
+        BPL.S     CloseWindow.Old               ; a port of the old type
         DC.W      $AA02                         ; _CloseCPort: visRgn, clipRgn and the parts of a color port
-        BRA.S     CloseWindow.portClosed
-CloseWindow.oldPort:
+        BRA.S     CloseWindow.Dunn
+CloseWindow.Old:
         _ClosePort                              ; visRgn and clipRgn
-CloseWindow.portClosed:
-        MOVE.L    windowPic(A3),D0
+CloseWindow.Dunn:
+        MOVE.L    windowPic(A3),D0              ; the port is closed
         BEQ.S     CloseWindow.front             ; no picture
         MOVE.L    D0,-(SP)
         _KillPicture
@@ -1547,9 +1548,9 @@ CloseWindow.front:
         BSR.W     DoActivate                    ; make it active
 CloseWindow.port:
         CMPA.L    D4,A3                         ; was the window the current port?
-        BEQ.S     WStdExitOne                   ; yes: that port is not there
+        BEQ.S     StdExitOne                    ; yes: that port is not there
         BSR.W     RestorePort
-WStdExitOne:
+StdExitOne:
         ; An end for 4 bytes of arguments that BeginUpdate also uses (StdExitOne in Apple's source).
         MOVEM.L   (SP)+,D3-D4/A3
         MOVE.L    (SP)+,(SP)
@@ -1619,25 +1620,25 @@ DisposeWindow:
 ;---------------------------------------------------------------------------------------------------
 ShowWindow:
         MOVEA.L   WindowList,A0
-ShowWindow.next:
-        TST.B     wVisible(A0)
-        BNE.S     ShowWindow.show               ; this window or one in front of it is visible: only show
+ShowWindow.SFLoop:
+        TST.B     wVisible(A0)                  ; the next window
+        BNE.S     ShowWindow.JustShowIt         ; this window or one in front of it is visible: only show
         CMPA.L    4(SP),A0                      ; is it this window?
-        BEQ.S     ShowWindow.select             ; yes: it becomes the front window
+        BEQ.S     ShowWindow.ShowSelect         ; yes: it becomes the front window
         MOVEA.L   nextWindow(A0),A0
         MOVE.L    A0,D0
-        BNE.S     ShowWindow.next
+        BNE.S     ShowWindow.SFLoop
         ; The argument for this routine is in the correct position for ShowHide. ShowHide keeps A1,
         ; and the return address is there.
-ShowWindow.show:
+ShowWindow.JustShowIt:
         MOVEA.L   (SP)+,A1
         MOVE.B    #1,-(SP)                      ; TRUE = show
         _ShowHide
         JMP       (A1)
-ShowWindow.select:
+ShowWindow.ShowSelect:
         MOVE.L    A0,-(SP)
         _SelectWindow
-        BRA.S     ShowWindow.show
+        BRA.S     ShowWindow.JustShowIt
 
 ;---------------------------------------------------------------------------------------------------
 ; HideWindow                                                                                $00FC56
@@ -1659,19 +1660,19 @@ HideWindow:
         _ShowHide
         MOVE.L    (SP)+,D0
         CMP.L     4(SP),D0                      ; was it the front window?
-        BNE.S     HideWindow.exit               ; no
+        BNE.S     HideWindow.DoneHide1          ; no
         BSR.S     MakeDeactive                  ; a deactivate event for it
         SUBQ.W    #4,SP
         _FrontWindow
         MOVE.L    (SP),CurActivate              ; an activate event for the new front window
-        BEQ.S     HideWindow.none               ; no visible window stays
+        BEQ.S     HideWindow.DoneH2             ; no visible window stays
         _SelectWindow                           ; it uses the result of _FrontWindow
-HideWindow.exit:
+HideWindow.DoneHide1:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
-HideWindow.none:
-        ADDQ.W    #4,SP
-        BRA.S     HideWindow.exit
+HideWindow.DoneH2:
+        ADDQ.W    #4,SP                         ; no visible window
+        BRA.S     HideWindow.DoneHide1
 
 ;---------------------------------------------------------------------------------------------------
 ; GetWRefCon                                                                                $00FC80
@@ -1779,7 +1780,7 @@ GetWTitle.copy:
 ;
 ; In:    8(SP).L  the window
 ;        4(SP).L  the new title
-; Out:   none. WTwoParmExit removes the arguments.
+; Out:   none. TwoParmExit_WMGR removes the arguments.
 ; Uses:  D0-D2, A0, A1, and what the window definition functions, the routine in DeskHook,
 ;        ResErrProc and the grafProcs of the port change
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:2134-2214
@@ -1831,8 +1832,8 @@ SetWTitle.exit:
         _DisposRgn
         BSR.W     RestorePort
         MOVEM.L   (SP)+,D3-D5/A2-A3
-WGoTwoParm:
-        BRA.W     WTwoParmExit
+GoTwoParm:
+        BRA.W     TwoParmExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; RemoveContent                                                                             $00FD34
@@ -1872,7 +1873,7 @@ DeltaPoint:
         MOVE.W    $A(SP),D0                     ; horizontal
         SUB.W     6(SP),D0
         MOVE.W    D0,$E(SP)
-        BRA.S     WGoTwoParm                    ; a short branch to the long branch to WTwoParmExit
+        BRA.S     GoTwoParm                     ; a short branch to the long branch to TwoParmExit_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; MoveGuts                                                                                  $00FD5A
@@ -1962,12 +1963,12 @@ MoveWindow:
         MOVE.L    D3,-(SP)
         _OfsetRgn                               ; D5 = the new position of the pixels
         TST.B     $1C(SP)                       ; does the window come to the front?
-        BEQ.S     MoveWindow.copy               ; no: the windows above it stay above it
+        BEQ.S     MoveWindow.NoBTF0             ; no: the windows above it stay above it
         MOVE.L    GrayRgn,-(SP)                 ; yes: the windows above it do not clip the copy
         _SetClip
         ; Step 3: copy the pixels in the screen. D5 is the mask: only the pixels that showed go to
         ; the new position.
-MoveWindow.copy:
+MoveWindow.NoBTF0:
         MOVEA.L   WMgrPort,A0
         PEA       portBits(A0)
         MOVE.L    (SP),-(SP)                    ; the screen is the source and the destination
@@ -2040,10 +2041,10 @@ SmartMove:
         _NewRgn
         MOVE.L    (SP)+,D6                      ; D6 = a work region
         MOVEA.L   DeviceList,A4                 ; A4 = the screen that the pixels come from
-SmartMove.nextSource:
+SmartMove.NxtDev1:
         MOVEA.L   (A4),A0
         TST.W     gdFlags(A0)                   ; is it active?
-        BPL.W     SmartMove.skipSource          ; no
+        BPL.W     SmartMove.SkipDev1            ; no
         MOVE.L    D7,-(SP)
         PEA       gdRect(A0)
         _RectRgn
@@ -2055,14 +2056,14 @@ SmartMove.nextSource:
         MOVE.L    D7,-(SP)
         _EmptyRgn
         TST.B     (SP)+
-        BNE.W     SmartMove.skipSource          ; no part of the window is there
+        BNE.W     SmartMove.SkipDev1            ; no part of the window is there
         MOVEA.L   DeviceList,A3                 ; A3 = the screen that the pixels go to
-SmartMove.nextDest:
+SmartMove.NxtDev2:
         MOVEA.L   (A3),A0
         TST.W     gdFlags(A0)                   ; is it active?
-        BPL.S     SmartMove.skipDest            ; no
+        BPL.S     SmartMove.SkipDev2            ; no
         CMPA.L    A3,A4
-        BEQ.S     SmartMove.skipDest            ; the same screen: the copy is good
+        BEQ.S     SmartMove.SkipDev2            ; the same screen: the copy is good
         ; Compare the seeds of the 2 color tables.
         MOVEA.L   (A4),A1
         MOVEA.L   gdPMap(A1),A1
@@ -2075,7 +2076,7 @@ SmartMove.nextDest:
         MOVEA.L   pmTable(A1),A1
         MOVEA.L   (A1),A1
         CMP.L     ctSeed(A1),D0
-        BEQ.S     SmartMove.skipDest            ; the same colors: the copy is good
+        BEQ.S     SmartMove.SkipDev2            ; the same colors: the copy is good
         ; Different colors. Move the rectangle of the second screen back by the distance. The part
         ; of the window in it goes to the second screen: remove this part.
         LEA       gdRect(A0),A0
@@ -2097,21 +2098,21 @@ SmartMove.nextDest:
         MOVE.L    D6,-(SP)
         _EmptyRgn
         TST.B     (SP)+
-        BNE.S     SmartMove.skipDest            ; no such part
+        BNE.S     SmartMove.SkipDev2            ; no such part
         MOVE.L    D5,-(SP)
         MOVE.L    D6,-(SP)
         MOVE.L    D5,-(SP)
         _DiffRgn                                ; D5 = without this part
-SmartMove.skipDest:
+SmartMove.SkipDev2:
         MOVEA.L   (A3),A0
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A3
-        BNE.S     SmartMove.nextDest            ; one more screen
-SmartMove.skipSource:
+        BNE.S     SmartMove.NxtDev2             ; one more screen
+SmartMove.SkipDev1:
         MOVEA.L   (A4),A0
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A4
-        BNE.W     SmartMove.nextSource          ; one more screen
+        BNE.W     SmartMove.NxtDev1             ; one more screen
         MOVE.L    D6,-(SP)
         _DisposRgn
         MOVE.L    D7,-(SP)
@@ -2282,14 +2283,14 @@ HiliteWindow:
         MOVE.B    wHilited(A3),D0
         EOR.W     D3,D0                         ; bit 0 = 1 if the state changes
         LSR.W     #1,D0                         ; move bit 0 into the carry
-        BCC.S     HiliteWindow.done             ; no change
+        BCC.S     HiliteWindow.SWDone           ; no change
         MOVE.B    D3,wHilited(A3)
         BSR.S     ClipVStruct                   ; clip to the part of the window that shows
         BSR.S     CallDWindow                   ; draw the frame in the new state
-HiliteWindow.done:
+HiliteWindow.SWDone:
         BSR.W     RestorePort
         MOVEM.L   (SP)+,D3-D4/A3-A4
-        BRA.W     WSixBytExit                   ; remove 6 bytes of arguments
+        BRA.W     SixBytExit_WMGR               ; remove 6 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; ClipVStruct                                                                               $00FFFC
@@ -2348,7 +2349,7 @@ ClipGAbove:
 SizeWindow:
         MOVEM.L   D3-D4/A3-A4,-(SP)
         MOVE.L    $16(SP),D3                    ; height and width in one long
-        BEQ.S     SizeWindow.done               ; width and height are 0: no new size
+        BEQ.S     SizeWindow.SizeDone           ; width and height are 0: no new size
         MOVEA.L   $1A(SP),A3
         MOVE.W    $16(SP),D4                    ; D4.W = height, D3.W = width
         LEA       portRect(A3),A4
@@ -2357,13 +2358,13 @@ SizeWindow:
         MOVE.W    D4,(A4)+
         MOVE.W    D3,(A4)+
         TST.B     wVisible(A3)
-        BEQ.S     SizeWindow.done               ; a hidden window: stop
+        BEQ.S     SizeWindow.SizeDone           ; a hidden window: stop
         BSR.W     SetWPort
         MOVE.L    A3,-(SP)
         _SaveOld                                ; keep the previous regions for DrawNew
         MOVE.B    $14(SP),D3                    ; the update flag for SizeGuts
         BSR.S     SizeGuts                      ; calculate, draw, and go back to the port of the caller
-SizeWindow.done:
+SizeWindow.SizeDone:
         MOVEM.L   (SP)+,D3-D4/A3-A4
 TenBytExit:
         ; The end of routines with 10 bytes of arguments.
@@ -2454,7 +2455,7 @@ ZoomWindow.invalidate:
         PEA       portRect(A3)
         _InvalRect
         MOVEM.L   (SP)+,D3-D6/A2-A4
-        BRA.W     WTwoParmExit                  ; remove 8 bytes of arguments
+        BRA.W     TwoParmExit_WMGR              ; remove 8 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; TrackGoAway                                                                               $0100C8
@@ -2505,7 +2506,7 @@ TrackBox:
         CLR.W     (A0)                          ; result = 0
         MOVEQ     #0,D5                         ; D5 = the part that has the mark: none
         BSR.W     ClipVStruct                   ; draw only in the part of the window that shows
-TrackBox.track:
+TrackBox.TrackGALoop:
         MOVEQ     #1,D0                         ; message 1 = hit test
         MOVE.L    -tbMouse(A6),D3               ; the mouse position is the parameter
         BSR.W     CallWindow                    ; D0 = the part below the mouse
@@ -2514,22 +2515,22 @@ TrackBox.track:
         MOVEQ     #0,D0                         ; all other parts are the same as none
 TrackBox.compare:
         CMP.W     D0,D5
-        BEQ.S     TrackBox.wait                 ; no change
+        BEQ.S     TrackBox.NextTrkGA            ; no change
         MOVE.W    D0,D5
         BSR.S     EORSymbol                     ; set or remove the mark
-TrackBox.wait:
+TrackBox.NextTrkGA:
         PEA       -tbMouse(A6)
         _GetMouse
         BSR.W     CallDragHook                  ; call the routine in DragHook
         CLR.W     -(SP)
         _WaitMouseUp
         TST.B     (SP)+
-        BNE.S     TrackBox.track                ; the button is down
+        BNE.S     TrackBox.TrackGALoop          ; the button is down
         TST.W     D5                            ; was the mouse in the box?
-        BEQ.S     TrackBox.done                 ; no
+        BEQ.S     TrackBox.DoneGA               ; no
         ADDQ.B    #1,tbResult(A6)               ; result = 1
         BSR.S     EORSymbol                     ; remove the mark
-TrackBox.done:
+TrackBox.DoneGA:
         BSR.W     RestorePort
         MOVEM.L   (SP)+,D3-D6/A3
         UNLK      A6
@@ -2613,12 +2614,12 @@ SelWin1:
 DoActivate:
         MOVE.L    4(SP),D0
         MOVE.L    D0,CurActivate                ; the Event Manager makes an activate event from this
-        BEQ.S     DoActivate.done               ; no window is there
+        BEQ.S     DoActivate.NoActivate         ; no window is there
 SkipUnHilite:
         MOVE.L    D0,-(SP)
         ST        -(SP)                         ; not 0 = active
         _HiliteWindow
-DoActivate.done:
+DoActivate.NoActivate:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
 
@@ -2659,16 +2660,16 @@ BTF1:
         BSR.W     SetWPort
         LEA       WindowList,A2                 ; A2 = address of the list head
         CMPA.L    (A2),A3
-        BEQ.S     BTF1.inFront                  ; it is the first in the list: stop
+        BEQ.S     BTF1.BTFDone                  ; it is the first in the list: stop
         BSR.W     GetNewRgn
         MOVE.L    (SP)+,D3                      ; D3 = the area that hides the window, empty at the start
         MOVEA.L   (A2),A4                       ; start with the front window
         ; For each window above this one: correct its visRgn, and add its structRgn to D3.
-BTF1.nextAbove:
+BTF1.BTFLoop:
         CMPA.L    A3,A4
-        BEQ.S     BTF1.splice                   ; no more windows above it
+        BEQ.S     BTF1.DoneUnion                ; no more windows above it
         TST.B     wVisible(A4)
-        BEQ.S     BTF1.skip                     ; a hidden window hides nothing
+        BEQ.S     BTF1.NextBTF                  ; a hidden window hides nothing
         MOVEA.L   A4,A0
         BSR.W     WMGR                          ; A0 = the BitMap or the PixMap of the port
         MOVE.L    bounds(A0),D6                 ; top left corner of the bounds
@@ -2690,18 +2691,18 @@ BTF1.nextAbove:
         MOVE.L    D3,-(SP)
         MOVE.L    D3,-(SP)
         _UnionRgn                               ; D3 = D3 + this window
-BTF1.skip:
+BTF1.NextBTF:
         MOVEA.L   nextWindow(A4),A4
         MOVE.L    A4,D0
-        BNE.S     BTF1.nextAbove
+        BNE.S     BTF1.BTFLoop
         ; Remove the window from the list and put it at the head.
-BTF1.splice:
+BTF1.DoneUnion:
         MOVE.L    A3,-(SP)
         BSR.W     DeleteWindow
         MOVE.L    (A2),nextWindow(A3)           ; the previous front window is behind it
         MOVE.L    A3,(A2)                       ; the head of the list
         TST.B     DragFlag
-        BNE.S     BTF1.visible                  ; no paint step
+        BNE.S     BTF1.DontPaint                ; no paint step
         MOVE.L    structRgn(A3),-(SP)
         MOVE.L    D3,-(SP)
         MOVE.L    D3,-(SP)
@@ -2709,13 +2710,13 @@ BTF1.splice:
         MOVE.L    A3,-(SP)
         MOVE.L    D3,-(SP)
         _PaintOne                               ; draw it
-BTF1.visible:
-        MOVE.L    A3,-(SP)
+BTF1.DontPaint:
+        MOVE.L    A3,-(SP)                      ; also if DragFlag is set
         _CalcVis                                ; no window hides it
         MOVE.L    D3,-(SP)
         _DisposRgn
-BTF1.inFront:
-        BSR.W     RestorePort
+BTF1.BTFDone:
+        BSR.W     RestorePort                   ; the window is in front
         MOVEM.L   (SP)+,D3-D6/A2-A4
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
@@ -2764,18 +2765,18 @@ SendBehind:
         SUBQ.W    #4,SP
         _FrontWindow
         CMPA.L    (SP)+,A3
-        BNE.S     SendBehind.move               ; it is not the front window
+        BNE.S     SendBehind.GoSendIt           ; it is not the front window
         ; The active window goes back. Find the next window that shows and make it active.
         MOVEA.L   A3,A0
 SendBehind.nextWindow:
         MOVEA.L   nextWindow(A0),A0
         MOVE.L    A0,D0
-        BEQ.S     SendBehind.move               ; no other window shows
+        BEQ.S     SendBehind.GoSendIt           ; no other window shows
         TST.B     wVisible(A0)
         BEQ.S     SendBehind.nextWindow         ; hidden
         MOVE.L    A0,-(SP)
         _SelectWindow
-SendBehind.move:
+SendBehind.GoSendIt:
         MOVE.L    A3,-(SP)
         BSR.W     DeleteWindow                  ; the window keeps its pointer to the next window
         MOVE.L    structRgn(A3),D3              ; the area that the window leaves
@@ -2790,7 +2791,7 @@ SendBehind.move:
         _PaintBehind                            ; draw the same windows
         BSR.W     RestorePort
         MOVEM.L   (SP)+,D3-D4/A3
-        BRA.W     WTwoParmExit                  ; remove 8 bytes of arguments
+        BRA.W     TwoParmExit_WMGR              ; remove 8 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; BeginUpdate                                                                               $010266
@@ -2831,7 +2832,7 @@ BeginUpdate:
         _OfsetRgn                               ; back to local coordinates
         MOVE.L    updateRgn(A3),-(SP)
         _SetEmptyRgn                            ; the updateRgn is empty: no more events for this area
-        BRA.W     WStdExitOne                   ; the same end as CloseWindow: get D3, D4, A3, and remove 4 bytes
+        BRA.W     StdExitOne                    ; the same end as CloseWindow: get D3, D4, A3, and remove 4 bytes
 
 ;---------------------------------------------------------------------------------------------------
 ; EndUpdate                                                                                 $0102A6
@@ -2915,7 +2916,7 @@ DragWindow:
         SUBQ.W    #2,SP
         _WaitMouseUp                            ; is the button down?
         TST.B     (SP)+
-        BEQ.W     DragWindow.exit               ; no: stop, and do not select the window
+        BEQ.W     DragWindow.ExitDrag           ; no: stop, and do not select the window
         ; Make a copy of the limit rectangle. Its top is a minimum of 4 pixels below the menu bar,
         ; thus the point of the title bar below the mouse cannot go above this line. If the
         ; rectangle contains the main screen below the menu bar, less an edge, DragTheRgn uses
@@ -2928,9 +2929,9 @@ DragWindow:
         ; This is a bug: the compare has no sign. A negative top is larger than D1 here and stays.
         ; If DragTheRgn then uses this rectangle and not GrayRgn, the user can move the title bar
         ; behind the menu bar.
-        BCC.S     DragWindow.limit              ; the caller has a lower limit
+        BCC.S     DragWindow.SkipDrgPin         ; the caller has a lower limit
         MOVE.W    D1,D0
-DragWindow.limit:
+DragWindow.SkipDrgPin:
         LEA       -dwLimit(A6),A1               ; the copy
         MOVE.W    D0,(A1)+
         MOVE.W    (A0)+,(A1)+                   ; left
@@ -2960,9 +2961,9 @@ DragWindow.outline:
         CLR.L     -(SP)                         ; no action routine
         _DragGrayRgn                            ; follow the mouse until the button goes up
         MOVE.L    (SP)+,D5                      ; D5 = vertical and horizontal movement
-        BEQ.S     DragWindow.noMove             ; no movement
+        BEQ.S     DragWindow.DontMove           ; no movement
         CMPI.W    #-$8000,D5                    ; $8000 = the button went up out of the limits
-        BEQ.S     DragWindow.dispose            ; do not move the window
+        BEQ.S     DragWindow.DoneDrag           ; do not move the window
         ; New position = content corner - origin of the port bounds + movement. Horizontal is first,
         ; then vertical.
         MOVE.L    A3,-(SP)
@@ -2980,21 +2981,21 @@ DragWindow.outline:
         TST.B     D6
         SPL       -(SP)                         ; front flag = the Command key is up
         _MoveWindow
-DragWindow.dispose:
+DragWindow.DoneDrag:
         MOVE.L    A4,-(SP)
         _DisposRgn
         BSR.W     RestorePort
-DragWindow.exit:
+DragWindow.ExitDrag:
         MOVEM.L   (SP)+,D3-D6/A3-A4
         UNLK      A6
         BRA.W     TwelveBytExit                 ; remove 12 bytes of arguments
         ; The window did not move. A click in the title bar only selects the window.
-DragWindow.noMove:
+DragWindow.DontMove:
         TST.B     D6
-        BMI.S     DragWindow.dispose            ; Command key: no change
+        BMI.S     DragWindow.DoneDrag           ; Command key: no change
         MOVE.L    A3,-(SP)
         _SelectWindow
-        BRA.S     DragWindow.dispose
+        BRA.S     DragWindow.DoneDrag
 WMgrGray:
         ; The 50 % gray pattern in 2 parts. DragGrayRgn copies the parts into DragPattern.
         DC.L      $AA55AA55
@@ -3025,11 +3026,11 @@ DragGrayRgn:
 ; the outline is in DragPattern. The result is the movement.
 ;
 ; The routine draws in mode notPatXor: the first paint shows the outline and the second paint
-; removes it. For a rectangle, DragFrameRect draws the outline. For a different shape, the routine
+; removes it. For a rectangle, FastPaint draws the outline. For a different shape, the routine
 ; changes the region of the caller into the outline and paints it with PaintRgn. Apple's source
 ; gives the reason: FrameRgn is too slow (WindowMgr.a:3666).
 ;
-; A fault: the routine does not set the size of the pen, and DragFrameRect uses FrameRect. If the
+; A fault: the routine does not set the size of the pen, and FastPaint uses FrameRect. If the
 ; pen of the current port is not 1 by 1, the outline of a rectangle is as thick as that pen.
 ; System 7 sets 1 by 1 (WindowMgrPatches.a:1555-1567).
 ;
@@ -3066,7 +3067,7 @@ DragTheRgn:
         _PenPat
         MOVE.W    #notPatXor,-(SP)
         _PenMode
-        BSR.W     DragFrameRect                 ; is the region a rectangle? Then show its outline
+        BSR.W     FastPaint                     ; is the region a rectangle? Then show its outline
         BEQ.S     DragTheRgn.shown              ; yes: the outline shows
         ; Make the outline: the region minus a copy that is 1 pixel smaller at each edge.
         MOVE.L    A3,-(SP)
@@ -3117,7 +3118,7 @@ DragTheRgn.shown:
         _EqualRect                              ; is this part the full rectangle?
         TST.B     (SP)+                         ; the ADDA does not change the condition codes
         ADDA.W    #$10,SP
-        BEQ.S     DragTheRgn.rects              ; no: use the rectangles of the caller
+        BEQ.S     DragTheRgn.NotEqual           ; no: use the rectangles of the caller
         MOVE.L    GrayRgn,-(SP)                 ; yes: use the desktop of all screens
         MOVE.L    D7,-(SP)
         _CopyRgn
@@ -3127,9 +3128,9 @@ DragTheRgn.shown:
         MOVE.L    D7,-(SP)
         MOVE.L    D6,-(SP)
         _CopyRgn                                ; the two regions are the same
-        BRA.S     DragTheRgn.loop
-DragTheRgn.rects:
-        MOVE.L    D7,-(SP)
+        BRA.S     DragTheRgn.DragLoop
+DragTheRgn.NotEqual:
+        MOVE.L    D7,-(SP)                      ; the two rectangles are not the same
         MOVE.L    drSlopRect(A6),-(SP)
         _RectRgn
         MOVE.L    D6,-(SP)
@@ -3138,7 +3139,7 @@ DragTheRgn.rects:
         ; The loop. First read the mouse. The 6 bytes are the mouse position and the result of
         ; PtInRgn. PtInRgn removes the position from the stack and puts its result in the 2 bytes
         ; that stay.
-DragTheRgn.loop:
+DragTheRgn.DragLoop:
         SUBQ.W    #6,SP
         MOVE.L    SP,-(SP)
         _GetMouse
@@ -3146,26 +3147,26 @@ DragTheRgn.loop:
         MOVE.L    D6,-(SP)
         _PtInRgn
         TST.B     (SP)+
-        BEQ.W     DragOutOfBounds               ; the mouse is out of the limits
+        BEQ.W     OutOfBounds                   ; the mouse is out of the limits
 DragInBounds:
         MOVE.L    D4,D1
         SWAP      D1                            ; D1 = vertical position in the low word
         CMP.L     D4,D3
-        BEQ.S     DragNoMotion                  ; the mouse did not move
+        BEQ.S     NoMotion                      ; the mouse did not move
         MOVE.L    D4,-(SP)                      ; the new position, for the next time
         SUB.W     D3,D4                         ; D4 = horizontal movement
         SWAP      D3
         SUB.W     D3,D1                         ; D1 = vertical movement
         ; The axis argument: set the movement in the other direction to 0.
         MOVE.W    drAxis(A6),D0                 ; axis
-        BEQ.S     DragTheRgn.move               ; 0 = all directions
+        BEQ.S     DragTheRgn.NConstraint        ; 0 = all directions
         SUBQ.W    #1,D0
         BNE.S     DragTheRgn.vertical           ; vertical
         CLR.W     D1                            ; horizontal: no vertical movement
-        BRA.S     DragTheRgn.move
+        BRA.S     DragTheRgn.NConstraint
 DragTheRgn.vertical:
         CLR.W     D4
-DragTheRgn.move:
+DragTheRgn.NConstraint:
         ADD.W     D1,drResult(A6)               ; add to the result, vertical
         ADD.W     D4,drResult+2(A6)             ; horizontal
         MOVE.L    A3,-(SP)                      ; the arguments for OfsetRgn
@@ -3173,20 +3174,20 @@ DragTheRgn.move:
         MOVE.W    D1,-(SP)
         TST.W     D5                            ; does the outline show?
         BEQ.S     DragTheRgn.offset             ; no
-        BSR.W     DragFrameRect                 ; a rectangle: remove it from the previous position
+        BSR.W     FastPaint                     ; a rectangle: remove it from the previous position
         BEQ.S     DragTheRgn.offset             ; done
         MOVE.L    A3,-(SP)
         _PaintRgn                               ; remove it from the previous position
 DragTheRgn.offset:
         _OfsetRgn
-        BSR.W     DragFrameRect                 ; a rectangle: show it in the new position
-        BEQ.S     DragTheRgn.moved              ; done
+        BSR.W     FastPaint                     ; a rectangle: show it in the new position
+        BEQ.S     DragTheRgn.markOutlineVisible ; done
         MOVE.L    A3,-(SP)
         _PaintRgn                               ; show it in the new position
-DragTheRgn.moved:
+DragTheRgn.markOutlineVisible:
         MOVEQ     #-1,D5
         MOVE.L    (SP)+,D3                      ; D3 = last mouse position
-DragNoMotion:
+NoMotion:
         MOVE.L    drAction(A6),D0               ; the action routine
         BSR.W     CallDrg1                      ; call it, if it is there
         BSR.W     CallDragHook                  ; call the routine in DragHook
@@ -3194,27 +3195,27 @@ DragNoMotion:
         ; too quickly (WindowMgr.a:3845).
         MOVE.L    Ticks,D0
         ADDQ.L    #2,D0
-DragTheRgn.wait:
+DragTheRgn.DragDelay:
         CMP.L     Ticks,D0
-        BHI.S     DragTheRgn.wait
+        BHI.S     DragTheRgn.DragDelay
         SUBQ.W    #2,SP
         _WaitMouseUp
         TST.B     (SP)+
-        BNE.S     DragTheRgn.loop               ; the button is down: continue
+        BNE.S     DragTheRgn.DragLoop           ; the button is down: continue
         ; The button is up. Remove the outline and find if the mouse is in slopRect.
         TST.W     D5
-        BEQ.S     DragTheRgn.restorePen         ; the outline does not show
-        BSR.W     DragFrameRect                 ; a rectangle: remove it
-        BEQ.S     DragTheRgn.restorePen         ; done
+        BEQ.S     DragTheRgn.ItsClear           ; the outline does not show
+        BSR.W     FastPaint                     ; a rectangle: remove it
+        BEQ.S     DragTheRgn.ItsClear           ; done
         MOVE.L    A3,-(SP)
         _PaintRgn
-DragTheRgn.restorePen:
+DragTheRgn.ItsClear:
         _SetPenState                            ; the pointer to the pen state is on the stack
         ; The region of the caller must be the outline at the end, as in the SE. For a rectangle
         ; this is not done until now.
         MOVEA.L   (A3),A0
         CMPI.W    #10,(A0)                      ; the size of a region that is a rectangle
-        BNE.S     DragTheRgn.checkEnd           ; not a rectangle: it is the outline
+        BNE.S     DragTheRgn.NoRect             ; not a rectangle: it is the outline
         MOVE.L    A3,-(SP)
         MOVE.L    D6,-(SP)
         _CopyRgn                                ; D6 = a copy. The limits are not necessary after the loop
@@ -3226,7 +3227,7 @@ DragTheRgn.restorePen:
         MOVE.L    A3,-(SP)
         _DiffRgn                                ; the region of the caller is the outline from here
         ; Is the mouse in the area where the outline shows? The use of the stack is as in the loop.
-DragTheRgn.checkEnd:
+DragTheRgn.NoRect:
         SUBQ.W    #6,SP
         MOVE.L    SP,-(SP)
         _GetMouse
@@ -3276,12 +3277,12 @@ CallDragHook:
 ; Apple: Toolbox/WindowMgr/WindowMgr.a:3929-3934, 3941-3982
 ;---------------------------------------------------------------------------------------------------
 CallDrg1:
-        BEQ.S     CallDrg1.done                 ; no routine
+        BEQ.S     CallDrg1.NoDHook              ; no routine
         MOVEA.L   D0,A0
         JSR       (A0)
-CallDrg1.done:
+CallDrg1.NoDHook:
         RTS
-DragOutOfBounds:
+OutOfBounds:
         ; DragTheRgn: the mouse is out of the limits in D6. Out of the area in D7, the outline goes
         ;             away. Between the 2 areas, it stays at the edge.
         SUBQ.W    #2,SP
@@ -3289,36 +3290,36 @@ DragOutOfBounds:
         MOVE.L    D7,-(SP)
         _PtInRgn
         TST.B     (SP)+
-        BNE.S     DragInSlop                    ; between the 2 areas
+        BNE.S     InSlopRect                    ; between the 2 areas
         TST.W     D5
-        BEQ.W     DragNoMotion                  ; the outline does not show
+        BEQ.W     NoMotion                      ; the outline does not show
         MOVEQ     #0,D5                         ; remove it
-DragPaint:
-        BSR.W     DragFrameRect                 ; a rectangle: DragFrameRect paints it
-        BEQ.S     CallDrg1.painted              ; done
+GoPaintRgn:
+        BSR.W     FastPaint                     ; a rectangle: FastPaint paints it
+        BEQ.S     CallDrg1.Fast                 ; done
         MOVE.L    A3,-(SP)
         _PaintRgn
-CallDrg1.painted:
-        BRA.W     DragNoMotion
+CallDrg1.Fast:
+        BRA.W     NoMotion
 
 ;---------------------------------------------------------------------------------------------------
-; DragFrameRect                                                                             $0105A0
+; FastPaint                                                                                 $0105A0
 ;
 ; Draws the outline for DragTheRgn if the region is a rectangle. FrameRect is faster than PaintRgn
 ; with a region that has the form of a frame. The second part of this block is a part of DragTheRgn:
 ; the mouse is between the 2 limits.
 ;
 ; In:    A3.L  the region
-;        A6.L  frame of DragTheRgn, with drLimitRect, for DragInSlop
+;        A6.L  frame of DragTheRgn, with drLimitRect, for InSlopRect
 ; Out:   Z = 1  the region is a rectangle, and the outline is complete
 ;        Z = 0  a different shape: nothing occurred
 ; Uses:  D0-D2, A0, A1
-; Name:  ours. In WindowMgr.a:3984 a different routine, DrawDraggedRgn, has this place
+; Name:  Apple, ControlMgrPatches.a:55 (AfterFrameRectInFastPaint is the address after _FrameRect)
 ;---------------------------------------------------------------------------------------------------
-DragFrameRect:
+FastPaint:
         MOVEA.L   (A3),A0
         CMPI.W    #10,(A0)                      ; the size of a region that is a rectangle
-        BNE.S     DragFrameRect.done            ; a different shape
+        BNE.S     FastPaint.done                ; a different shape
         MOVEA.L   A3,A0
         _HLock
         MOVEA.L   (A3),A0
@@ -3327,14 +3328,14 @@ DragFrameRect:
         MOVEA.L   A3,A0
         _HUnlock                                ; also if the caller had a lock on the region
         MOVEQ     #0,D0                         ; Z = 1
-DragFrameRect.done:
+FastPaint.done:
         RTS
-DragInSlop:
+InSlopRect:
         TST.W     D5
-        BNE.S     DragFrameRect.pin             ; it shows
+        BNE.S     FastPaint.PinBounds           ; it shows
         MOVEQ     #1,D5                         ; show it at its last position
-        BRA.S     DragPaint                     ; show it
-DragFrameRect.pin:
+        BRA.S     GoPaintRgn                    ; show it
+FastPaint.PinBounds:
         SUBQ.W    #4,SP
         MOVE.L    drLimitRect(A6),-(SP)         ; limitRect
         MOVE.L    D4,-(SP)
@@ -3387,12 +3388,12 @@ IValCommon:
         MOVE.L    D4,-(SP)
         MOVE.L    updateRgn(A3),-(SP)           ; the result goes back into updateRgn
         TST.W     D5
-        BNE.S     IValCommon.subtract           ; subtract
+        BNE.S     IValCommon.GoDiffIt           ; subtract
         _UnionRgn
-        BRA.S     IValCommon.toLocal
-IValCommon.subtract:
+        BRA.S     IValCommon.Skip1DiffIt
+IValCommon.GoDiffIt:
         _DiffRgn
-IValCommon.toLocal:
+IValCommon.Skip1DiffIt:
         MOVE.L    D4,-(SP)                      ; back to local coordinates
         MOVE.L    D3,-(SP)
         _OfsetRgn
@@ -3518,7 +3519,7 @@ GrowWindow:
         BSR.W     DeltaPoint
         MOVE.L    (SP)+,D5                      ; D5 = distance from the bottom right corner to the mouse
         ; The loop: read the mouse, and draw the outline again if the mouse moved.
-GrowWindow.loop:
+GrowWindow.GDragLoop:
         MOVE.L    D3,-(SP)                      ; the last position
         BSR.S     GetPinMouse                   ; D3 = new position, in the size limits
         MOVE.L    (SP),D0
@@ -3526,18 +3527,18 @@ GrowWindow.loop:
         MOVE.L    D0,-(SP)
         BSR.W     DeltaPoint
         MOVE.L    (SP)+,D7                      ; D7 = movement
-        BEQ.S     GrowWindow.next               ; no movement
+        BEQ.S     GrowWindow.GDNextLoop         ; no movement
         BSR.S     CallGrow                      ; remove the outline
         ADD.W     D7,right(A4)
         SWAP      D7
         ADD.W     D7,bottom(A4)
         BSR.S     CallGrow                      ; show it at the new size
-GrowWindow.next:
+GrowWindow.GDNextLoop:
         BSR.W     CallDragHook
         CLR.W     -(SP)
         _WaitMouseUp
         TST.B     (SP)+
-        BNE.S     GrowWindow.loop               ; the button is down
+        BNE.S     GrowWindow.GDragLoop          ; the button is down
         BSR.S     CallGrow                      ; remove the outline
         BSR.W     GWCalcSize                    ; D0 = the new size
         CMP.L     D0,D6                         ; the compare uses the damaged value
@@ -3609,9 +3610,9 @@ GetPinMouse:
         PEA       gwKeyMap(A6)
         _GetKeys
         MOVE.B    gwKeyMap+6(A6),D6             ; bit 7 = key $37, the Command key
-        BPL.S     GetPinMouse.limits            ; not down
+        BPL.S     GetPinMouse.NoCmd             ; not down
         MOVE.L    #$7FFE7FFE,gwLimitCopy+botRight(A6) ; 32766 by 32766
-GetPinMouse.limits:
+GetPinMouse.NoCmd:
         MOVE.L    (SP)+,botRight(A4)            ; the corner that the mouse gives
         BSR.S     GWCalcSize                    ; D0 = the size that the mouse gives
         MOVE.L    (SP),botRight(A4)             ; the saved corner again
@@ -3677,63 +3678,63 @@ FindWindow:
         MOVE.L    D3,D1                         ; the position
         JSR       CallMBarProc(PC)
         TST.L     D0
-        BMI.S     FindWindow.windows            ; the MBDF gives a negative number: not in the menu bar
+        BMI.S     FindWindow.NotOnMBar          ; the MBDF gives a negative number: not in the menu bar
         MOVEQ     #inMenuBar,D0
-        BRA.S     FindWindow.toResult
+        BRA.S     FindWindow.GoDoneFW
         ; Examine each window from front to back: first the structRgn, then the hit test of the
         ; WDEF.
-FindWindow.windows:
+FindWindow.NotOnMBar:
         MOVEA.L   WindowList,A3
-FindWindow.next:
+FindWindow.FWLoop:
         MOVE.L    A3,D0
-        BEQ.S     FindWindow.desk               ; no window is there
+        BEQ.S     FindWindow.DoneFW1            ; no window is there
         TST.B     wVisible(A3)
-        BEQ.S     FindWindow.skip               ; the window does not show
+        BEQ.S     FindWindow.NextFW             ; the window does not show
         CLR.W     -(SP)
         MOVE.L    D3,-(SP)
         MOVE.L    structRgn(A3),-(SP)
         _PtInRgn
         TST.B     (SP)+
-        BEQ.S     FindWindow.skip               ; not in this window
+        BEQ.S     FindWindow.NextFW             ; not in this window
         MOVEQ     #1,D0                         ; message 1 = hit test
         BSR.W     CallWindow                    ; D0 = the part number of the WDEF
         TST.W     D0
-        BNE.S     FindWindow.found              ; the WDEF found a part
-FindWindow.skip:
+        BNE.S     FindWindow.FoundWindow        ; the WDEF found a part
+FindWindow.NextFW:
         MOVEA.L   nextWindow(A3),A3
-        BRA.S     FindWindow.next
-FindWindow.found:
+        BRA.S     FindWindow.FWLoop
+FindWindow.FoundWindow:
         MOVEA.L   $10(SP),A0
         MOVE.L    A3,(A0)                       ; give the window to the caller
         TST.W     windowKind(A3)                ; a desk accessory has a negative kind
-        BPL.S     FindWindow.application        ; an application window
+        BPL.S     FindWindow.GoChkDrag          ; an application window
         MOVEQ     #inSysWindow,D0
-FindWindow.toResult:
-        BRA.S     FindWindow.result
+FindWindow.GoDoneFW:
+        BRA.S     FindWindow.DoneFWindow
         ; Change the part number of the WDEF into the part code. From the grow icon up, the code is
         ; larger by 2.
-FindWindow.application:
+FindWindow.GoChkDrag:
         CMPI.W    #wInDrag,D0
-        BLT.S     FindWindow.content            ; the content
-        BGT.S     FindWindow.higher             ; the grow icon, the close box or the zoom box
+        BLT.S     FindWindow.ItsInContent       ; the content
+        BGT.S     FindWindow.itsInGrow          ; the grow icon, the close box or the zoom box
         MOVEQ     #inDrag,D0
-        BRA.S     FindWindow.result
-FindWindow.higher:
+        BRA.S     FindWindow.DoneFWindow
+FindWindow.itsInGrow:
         ADDQ.W    #2,D0
-        BRA.S     FindWindow.result
-FindWindow.content:
+        BRA.S     FindWindow.DoneFWindow
+FindWindow.ItsInContent:
         MOVEQ     #inContent,D0
-FindWindow.result:
+FindWindow.DoneFWindow:
         MOVE.W    D0,$18(SP)
         MOVEM.L   (SP)+,D1/D3/A3
-        BRA.W     WTwoParmExit                  ; remove 8 bytes of arguments
+        BRA.W     TwoParmExit_WMGR              ; remove 8 bytes of arguments
         ; The click is in the desk. If DeskHook has a routine, the desk is the same as a system
         ; window, and SystemClick gets the click.
-FindWindow.desk:
+FindWindow.DoneFW1:
         MOVE.L    DeskHook,D0
-        BEQ.S     FindWindow.result             ; no hook: inDesk = 0
+        BEQ.S     FindWindow.DoneFWindow        ; no hook: inDesk = 0
         MOVEQ     #inSysWindow,D0
-        BRA.S     FindWindow.result
+        BRA.S     FindWindow.DoneFWindow
 
 ;---------------------------------------------------------------------------------------------------
 ; DrawGrowIcon                                                                              $0107EE
@@ -3775,17 +3776,17 @@ DrawGrowIcon:
 ;---------------------------------------------------------------------------------------------------
 SETDESKCPAT:
         MOVE.L    4(SP),D0
-        BEQ.S     SETDESKCPAT.blackWhite        ; no color pattern
+        BEQ.S     SETDESKCPAT.TurnOff           ; no color pattern
         MOVE.L    D0,DeskCPat
         BSET      #7,PCDeskPat
-SETDESKCPAT.draw:
+SETDESKCPAT.DrawIt:
         CLR.L     -(SP)                         ; no window: the desktop
         MOVE.L    GrayRgn,-(SP)
         _PaintOne                               ; paint it in its full area
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDQ.W    #4,SP
         JMP       (A0)
-SETDESKCPAT.blackWhite:
+SETDESKCPAT.TurnOff:
         SUBQ.W    #4,SP
         MOVE.W    #deskPatID,-(SP)              ; 'PAT ' resource 16
         _GetPattern
@@ -3794,7 +3795,7 @@ SETDESKCPAT.blackWhite:
         MOVE.L    (A0)+,DeskPattern
         MOVE.L    (A0),DeskPattern+4
         BCLR      #7,PCDeskPat                  ; no color pattern
-        BRA.S     SETDESKCPAT.draw
+        BRA.S     SETDESKCPAT.DrawIt
 
 ;---------------------------------------------------------------------------------------------------
 ; SetWinColor                                                                               $010846
@@ -3838,23 +3839,23 @@ SetWinColor:
         MOVEA.L   (A0),A0
         MOVE.W    ctSize(A0),D1                 ; the number of the last entry
         MULU.W    #ctEntrySize,D1
-SetWinColor.nextEntry:
+SetWinColor.LegalIndex:
         CMPI.W    #wContentColor,ctTable(A0,D1.W) ; is this the color of the content?
-        BEQ.S     SetWinColor.found             ; yes
+        BEQ.S     SetWinColor.FoundIt           ; yes
         SUBQ.W    #ctEntrySize,D1               ; look at the entry before it
-        BGE.S     SetWinColor.nextEntry
+        BGE.S     SetWinColor.LegalIndex
         MOVEQ     #0,D1                         ; no such entry: use the first one
-SetWinColor.found:
+SetWinColor.FoundIt:
         PEA       ctTable+rgb(A0,D1.W)
         _RGBBackColor
         _SetPort                                ; the port from before
 SetWinColor.paint:
         TST.B     wVisible(A2)
-        BEQ.S     SetWinColorEnd                ; hidden: do not draw it
+        BEQ.S     SetEnd_WMGR                   ; hidden: do not draw it
         MOVE.L    A2,-(SP)
         MOVE.L    structRgn(A2),-(SP)           ; all of the window
         _PaintOne
-        BRA.S     SetWinColorEnd
+        BRA.S     SetEnd_WMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SetCtlColor                                                                               $01089E
@@ -3883,10 +3884,10 @@ SetCtlColor:
         MOVEA.L   $10(SP),A0                    ; the control
         MOVEA.L   (A0),A1
         TST.B     contrlVis(A1)
-        BEQ.S     SetWinColorEnd                ; hidden: do not draw it
+        BEQ.S     SetEnd_WMGR                   ; hidden: do not draw it
         MOVE.L    A0,-(SP)
         _Draw1Control
-SetWinColorEnd:
+SetEnd_WMGR:
         MOVEM.L   (SP)+,A2-A3                   ; the end of the two routines
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDQ.W    #8,SP
@@ -3935,15 +3936,15 @@ SetGuts:
         MOVEA.L   (A0),A0                       ; its data
         MOVEA.L   awCTable(A0),A0               ; the default table
         CMPA.L    sgTable(A6),A0
-        BEQ.S     SetGuts.remove                ; equal: the owner gets no record
+        BEQ.S     SetGuts.DeAlAux               ; equal: the owner gets no record
         CMPI.L    #-1,sgTable(A6)
-        BEQ.S     SetGuts.default
+        BEQ.S     SetGuts.SpecAlloc
         MOVE.L    A0,-(SP)
         MOVEA.L   sgTable(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #-1,ctSize(A0)                ; an empty table?
         MOVEA.L   (SP)+,A0                      ; MOVEA does not change the condition codes
-        BEQ.S     SetGuts.default               ; yes
+        BEQ.S     SetGuts.SpecAlloc             ; yes
         CLR.L     -(SP)                         ; space for the record and the Boolean, as before
         CLR.W     -(SP)
         MOVE.L    sgOwner(A6),-(SP)             ; the window or the control
@@ -3952,25 +3953,25 @@ SetGuts:
         BSR.S     GetAuxGuts
         MOVE.B    (SP)+,D0                      ; 0 = not found
         MOVEA.L   (SP)+,A0                      ; MOVEA does not change the condition codes
-        BEQ.S     SetGuts.new                   ; no record: make one
+        BEQ.S     SetGuts.AllocAux              ; no record: make one
         MOVEA.L   (A0),A0
         MOVE.L    sgTable(A6),awCTable(A0)      ; replace the table
-SetGuts.exit:
+SetGuts.SWCDone:
         UNLK      A6
         RTS
-SetGuts.default:
+SetGuts.SpecAlloc:
         MOVE.L    A0,sgTable(A6)                ; use the default table
         ; Make a new record and put it at the start of the list. No test for a memory error is here.
-SetGuts.new:
-        MOVEQ     #auxWinSize,D0
+SetGuts.AllocAux:
+        MOVEQ     #auxWinSize,D0                ; a new record
         _NewHandleClear
         MOVE.L    A0,(A3)                       ; the new head of the list
         MOVEA.L   (A0),A0
         MOVE.L    A2,(A0)                       ; next = the previous first record
         MOVE.L    sgTable(A6),awCTable(A0)
         MOVE.L    sgOwner(A6),awOwner(A0)
-        BRA.S     SetGuts.exit
-SetGuts.remove:
+        BRA.S     SetGuts.SWCDone
+SetGuts.DeAlAux:
         MOVEA.L   A0,A2                         ; A2 = the default table
         ; Remove the record of this owner from the list. A1 = the position of the handle to the
         ; current record.
@@ -4003,7 +4004,7 @@ SetGuts.dispose:
         MOVEA.L   D1,A0
         _DisposHandle                           ; and of the record
 SetGuts.done:
-        BRA.S     SetGuts.exit
+        BRA.S     SetGuts.SWCDone
 
 ;---------------------------------------------------------------------------------------------------
 ; GetAuxWin                                                                                 $010984

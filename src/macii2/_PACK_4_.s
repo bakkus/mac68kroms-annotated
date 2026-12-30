@@ -137,7 +137,7 @@ FPBEGIN:
 _PACK_4_.noHalts:
         MOVE.W    fpOpWord(A6),D0
         BTST      D1,D0                         ; D1 = 0: an odd code is not arithmetic
-        BNE.W     _PACK_4_.notArith
+        BNE.W     _PACK_4_.NonArith
         FMOVE.L   D1,FPSR                       ; clear the flags. The end adds the old flags again
         ANDI.W    #fpArithMask,D0
         CMPI.B    #FOZ2X,D0
@@ -171,165 +171,165 @@ _PACK_4_.index:
         MOVE.B    D0,D1
         LSR.W     #6,D0                         ; bits 11 to 13 of the operation word go to bits 5 to 7
         OR.B      D0,D1
-_PACK_4_.arithOp:
-        MOVE.W    _PACK_4_.arithTab(PC,D1.W),D1
-        JMP       _PACK_4_.arithOp(PC,D1.W)
+_PACK_4_.ArithOp:
+        MOVE.W    _PACK_4_.ArithTab(PC,D1.W),D1
+        JMP       _PACK_4_.ArithOp(PC,D1.W)
         ; The arithmetic operations, one row for each format. The format is that of the source, for
         ; FOX2Z that of the destination.
-_PACK_4_.arithTab:
-        DC.W      _PACK_4_.addExt-_PACK_4_.arithOp ; format FFEXT, extended: FOADD
-        DC.W      _PACK_4_.subExt-_PACK_4_.arithOp ; FOSUB
-        DC.W      _PACK_4_.mulExt-_PACK_4_.arithOp ; FOMUL
-        DC.W      _PACK_4_.divExt-_PACK_4_.arithOp ; FODIV
-        DC.W      _PACK_4_.cmpExt-_PACK_4_.arithOp ; FOCMP
-        DC.W      _PACK_4_.cpxExt-_PACK_4_.arithOp ; FOCPX
-        DC.W      _PACK_4_.remExt-_PACK_4_.arithOp ; FOREM
-        DC.W      _PACK_4_.copy-_PACK_4_.arithOp ; FOZ2X
-        DC.W      _PACK_4_.copy-_PACK_4_.arithOp ; FOX2Z
-        DC.W      _PACK_4_.sqrt-_PACK_4_.arithOp ; FOSQRT
-        DC.W      _PACK_4_.rint-_PACK_4_.arithOp ; FORTI
-        DC.W      _PACK_4_.trunc-_PACK_4_.arithOp ; FOTTI
-        DC.W      _PACK_4_.scalb-_PACK_4_.arithOp ; FOSCALB
-        DC.W      _PACK_4_.logb-_PACK_4_.arithOp ; FOLOGB
-        DC.W      _PACK_4_.classExt-_PACK_4_.arithOp ; FOCLASS
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.addDbl-_PACK_4_.arithOp ; format FFDBL, double: FOADD
-        DC.W      _PACK_4_.subDbl-_PACK_4_.arithOp ; FOSUB
-        DC.W      _PACK_4_.mulDbl-_PACK_4_.arithOp ; FOMUL
-        DC.W      _PACK_4_.divDbl-_PACK_4_.arithOp ; FODIV
-        DC.W      _PACK_4_.cmpDbl-_PACK_4_.arithOp ; FOCMP
-        DC.W      _PACK_4_.cpxDbl-_PACK_4_.arithOp ; FOCPX
-        DC.W      _PACK_4_.remDbl-_PACK_4_.arithOp ; FOREM
-        DC.W      _PACK_4_.fromDbl-_PACK_4_.arithOp ; FOZ2X
-        DC.W      _PACK_4_.toDbl-_PACK_4_.arithOp ; FOX2Z
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.classDbl-_PACK_4_.arithOp ; FOCLASS
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.addSgl-_PACK_4_.arithOp ; format FFSGL, single: FOADD
-        DC.W      _PACK_4_.subSgl-_PACK_4_.arithOp ; FOSUB
-        DC.W      _PACK_4_.mulSgl-_PACK_4_.arithOp ; FOMUL
-        DC.W      _PACK_4_.divSgl-_PACK_4_.arithOp ; FODIV
-        DC.W      _PACK_4_.cmpSgl-_PACK_4_.arithOp ; FOCMP
-        DC.W      _PACK_4_.cpxSgl-_PACK_4_.arithOp ; FOCPX
-        DC.W      _PACK_4_.remSgl-_PACK_4_.arithOp ; FOREM
-        DC.W      _PACK_4_.fromSgl-_PACK_4_.arithOp ; FOZ2X
-        DC.W      _PACK_4_.toSgl-_PACK_4_.arithOp ; FOX2Z
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.classSgl-_PACK_4_.arithOp ; FOCLASS
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp ; format not used
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.addInt-_PACK_4_.arithOp ; format FFINT, 16-bit integer: FOADD
-        DC.W      _PACK_4_.subInt-_PACK_4_.arithOp ; FOSUB
-        DC.W      _PACK_4_.mulInt-_PACK_4_.arithOp ; FOMUL
-        DC.W      _PACK_4_.divInt-_PACK_4_.arithOp ; FODIV
-        DC.W      _PACK_4_.cmpInt-_PACK_4_.arithOp ; FOCMP
-        DC.W      _PACK_4_.cpxInt-_PACK_4_.arithOp ; FOCPX
-        DC.W      _PACK_4_.remInt-_PACK_4_.arithOp ; FOREM
-        DC.W      _PACK_4_.fromInt-_PACK_4_.arithOp ; FOZ2X
-        DC.W      _PACK_4_.toInt-_PACK_4_.arithOp ; FOX2Z
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.scalb-_PACK_4_.arithOp ; FOSCALB
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.addLong-_PACK_4_.arithOp ; format FFLNG, 32-bit integer: FOADD
-        DC.W      _PACK_4_.subLong-_PACK_4_.arithOp ; FOSUB
-        DC.W      _PACK_4_.mulLong-_PACK_4_.arithOp ; FOMUL
-        DC.W      _PACK_4_.divLong-_PACK_4_.arithOp ; FODIV
-        DC.W      _PACK_4_.cmpLong-_PACK_4_.arithOp ; FOCMP
-        DC.W      _PACK_4_.cpxLong-_PACK_4_.arithOp ; FOCPX
-        DC.W      _PACK_4_.remLong-_PACK_4_.arithOp ; FOREM
-        DC.W      _PACK_4_.fromLong-_PACK_4_.arithOp ; FOZ2X
-        DC.W      _PACK_4_.toLong-_PACK_4_.arithOp ; FOX2Z
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.addComp-_PACK_4_.arithOp ; format FFCOMP, 64-bit integer: FOADD
-        DC.W      _PACK_4_.subComp-_PACK_4_.arithOp ; FOSUB
-        DC.W      _PACK_4_.mulComp-_PACK_4_.arithOp ; FOMUL
-        DC.W      _PACK_4_.divComp-_PACK_4_.arithOp ; FODIV
-        DC.W      _PACK_4_.cmpComp-_PACK_4_.arithOp ; FOCMP
-        DC.W      _PACK_4_.cpxComp-_PACK_4_.arithOp ; FOCPX
-        DC.W      _PACK_4_.remComp-_PACK_4_.arithOp ; FOREM
-        DC.W      _PACK_4_.fromComp-_PACK_4_.arithOp ; FOZ2X
-        DC.W      _PACK_4_.toComp-_PACK_4_.arithOp ; FOX2Z
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.classComp-_PACK_4_.arithOp ; FOCLASS
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp ; format not used
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.arithOp
-_PACK_4_.notArith:
+_PACK_4_.ArithTab:
+        DC.W      _PACK_4_.addExt-_PACK_4_.ArithOp ; format FFEXT, extended: FOADD
+        DC.W      _PACK_4_.subExt-_PACK_4_.ArithOp ; FOSUB
+        DC.W      _PACK_4_.mulExt-_PACK_4_.ArithOp ; FOMUL
+        DC.W      _PACK_4_.divExt-_PACK_4_.ArithOp ; FODIV
+        DC.W      _PACK_4_.cmpExt-_PACK_4_.ArithOp ; FOCMP
+        DC.W      _PACK_4_.cpxExt-_PACK_4_.ArithOp ; FOCPX
+        DC.W      _PACK_4_.remExt-_PACK_4_.ArithOp ; FOREM
+        DC.W      _PACK_4_.CVTE2ext-_PACK_4_.ArithOp ; FOZ2X
+        DC.W      _PACK_4_.CVTE2ext-_PACK_4_.ArithOp ; FOX2Z
+        DC.W      _PACK_4_.SQRText-_PACK_4_.ArithOp ; FOSQRT
+        DC.W      _PACK_4_.RINText-_PACK_4_.ArithOp ; FORTI
+        DC.W      _PACK_4_.TINText-_PACK_4_.ArithOp ; FOTTI
+        DC.W      _PACK_4_.SCALBext-_PACK_4_.ArithOp ; FOSCALB
+        DC.W      _PACK_4_.LOGBexT-_PACK_4_.ArithOp ; FOLOGB
+        DC.W      _PACK_4_.classExt-_PACK_4_.ArithOp ; FOCLASS
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.addDbl-_PACK_4_.ArithOp ; format FFDBL, double: FOADD
+        DC.W      _PACK_4_.subDbl-_PACK_4_.ArithOp ; FOSUB
+        DC.W      _PACK_4_.mulDbl-_PACK_4_.ArithOp ; FOMUL
+        DC.W      _PACK_4_.divDbl-_PACK_4_.ArithOp ; FODIV
+        DC.W      _PACK_4_.cmpDbl-_PACK_4_.ArithOp ; FOCMP
+        DC.W      _PACK_4_.cpxDbl-_PACK_4_.ArithOp ; FOCPX
+        DC.W      _PACK_4_.remDbl-_PACK_4_.ArithOp ; FOREM
+        DC.W      _PACK_4_.CVTdbl2E-_PACK_4_.ArithOp ; FOZ2X
+        DC.W      _PACK_4_.CVTE2dbl-_PACK_4_.ArithOp ; FOX2Z
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.classDbl-_PACK_4_.ArithOp ; FOCLASS
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.addSgl-_PACK_4_.ArithOp ; format FFSGL, single: FOADD
+        DC.W      _PACK_4_.subSgl-_PACK_4_.ArithOp ; FOSUB
+        DC.W      _PACK_4_.mulSgl-_PACK_4_.ArithOp ; FOMUL
+        DC.W      _PACK_4_.divSgl-_PACK_4_.ArithOp ; FODIV
+        DC.W      _PACK_4_.cmpSgl-_PACK_4_.ArithOp ; FOCMP
+        DC.W      _PACK_4_.cpxSgl-_PACK_4_.ArithOp ; FOCPX
+        DC.W      _PACK_4_.remSgl-_PACK_4_.ArithOp ; FOREM
+        DC.W      _PACK_4_.CVTsgl2E-_PACK_4_.ArithOp ; FOZ2X
+        DC.W      _PACK_4_.CVTE2sgl-_PACK_4_.ArithOp ; FOX2Z
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.classSgl-_PACK_4_.ArithOp ; FOCLASS
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp ; format not used
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.addInt-_PACK_4_.ArithOp ; format FFINT, 16-bit integer: FOADD
+        DC.W      _PACK_4_.subInt-_PACK_4_.ArithOp ; FOSUB
+        DC.W      _PACK_4_.mulInt-_PACK_4_.ArithOp ; FOMUL
+        DC.W      _PACK_4_.divInt-_PACK_4_.ArithOp ; FODIV
+        DC.W      _PACK_4_.cmpInt-_PACK_4_.ArithOp ; FOCMP
+        DC.W      _PACK_4_.cpxInt-_PACK_4_.ArithOp ; FOCPX
+        DC.W      _PACK_4_.remInt-_PACK_4_.ArithOp ; FOREM
+        DC.W      _PACK_4_.CVTint2E-_PACK_4_.ArithOp ; FOZ2X
+        DC.W      _PACK_4_.CVTE2int-_PACK_4_.ArithOp ; FOX2Z
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.SCALBext-_PACK_4_.ArithOp ; FOSCALB
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.addLong-_PACK_4_.ArithOp ; format FFLNG, 32-bit integer: FOADD
+        DC.W      _PACK_4_.subLong-_PACK_4_.ArithOp ; FOSUB
+        DC.W      _PACK_4_.mulLong-_PACK_4_.ArithOp ; FOMUL
+        DC.W      _PACK_4_.divLong-_PACK_4_.ArithOp ; FODIV
+        DC.W      _PACK_4_.cmpLong-_PACK_4_.ArithOp ; FOCMP
+        DC.W      _PACK_4_.cpxLong-_PACK_4_.ArithOp ; FOCPX
+        DC.W      _PACK_4_.remLong-_PACK_4_.ArithOp ; FOREM
+        DC.W      _PACK_4_.CVTlong2E-_PACK_4_.ArithOp ; FOZ2X
+        DC.W      _PACK_4_.CVTE2long-_PACK_4_.ArithOp ; FOX2Z
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.addComp-_PACK_4_.ArithOp ; format FFCOMP, 64-bit integer: FOADD
+        DC.W      _PACK_4_.subComp-_PACK_4_.ArithOp ; FOSUB
+        DC.W      _PACK_4_.mulComp-_PACK_4_.ArithOp ; FOMUL
+        DC.W      _PACK_4_.divComp-_PACK_4_.ArithOp ; FODIV
+        DC.W      _PACK_4_.cmpComp-_PACK_4_.ArithOp ; FOCMP
+        DC.W      _PACK_4_.cpxComp-_PACK_4_.ArithOp ; FOCPX
+        DC.W      _PACK_4_.remComp-_PACK_4_.ArithOp ; FOREM
+        DC.W      _PACK_4_.CVTcomp2E-_PACK_4_.ArithOp ; FOZ2X
+        DC.W      _PACK_4_.CVTE2comp-_PACK_4_.ArithOp ; FOX2Z
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.classComp-_PACK_4_.ArithOp ; FOCLASS
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp ; format not used
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.ArithOp
+_PACK_4_.NonArith:
         MOVE.W    D0,D1                         ; NextAfter must have it
         ANDI.W    #fpOpMask,D0
-_PACK_4_.oddOp:
-        MOVE.W    _PACK_4_.oddTab(PC,D0.W),D0
-        JMP       _PACK_4_.oddOp(PC,D0.W)
+_PACK_4_.NAop:
+        MOVE.W    _PACK_4_.NATab(PC,D0.W),D0
+        JMP       _PACK_4_.NAop(PC,D0.W)
         ; The operations with an odd code. The 68881 has no instructions for most of them.
-_PACK_4_.oddTab:
-        DC.W      SetEnv-_PACK_4_.oddOp         ; FOSETENV
-        DC.W      GetEnv-_PACK_4_.oddOp         ; FOGETENV
-        DC.W      SetHv-_PACK_4_.oddOp          ; FOSETHV
-        DC.W      GetHv-_PACK_4_.oddOp          ; FOGETHV
-        DC.W      D2B-_PACK_4_.oddOp            ; FOD2B
-        DC.W      B2D-_PACK_4_.oddOp            ; FOB2D
-        DC.W      Negate-_PACK_4_.oddOp         ; FONEG
-        DC.W      Abs-_PACK_4_.oddOp            ; FOABS
-        DC.W      CopySign-_PACK_4_.oddOp       ; FOCPYSGN
-        DC.W      NextAfter-_PACK_4_.oddOp      ; FONEXT
-        DC.W      SetExp-_PACK_4_.oddOp         ; FOSETXCP
-        DC.W      ProcEnt-_PACK_4_.oddOp        ; FOPROCENTRY
-        DC.W      ProcEx-_PACK_4_.oddOp         ; FOPROCEXIT
-        DC.W      TestExp-_PACK_4_.oddOp        ; FOTESTXCP
-        DC.W      _PACK_4_.badOp-_PACK_4_.oddOp
-        DC.W      _PACK_4_.badOp-_PACK_4_.oddOp
-_PACK_4_.badOp:
+_PACK_4_.NATab:
+        DC.W      SetEnv-_PACK_4_.NAop          ; FOSETENV
+        DC.W      GetEnv-_PACK_4_.NAop          ; FOGETENV
+        DC.W      SetHv-_PACK_4_.NAop           ; FOSETHV
+        DC.W      GetHv-_PACK_4_.NAop           ; FOGETHV
+        DC.W      D2B-_PACK_4_.NAop             ; FOD2B
+        DC.W      B2D-_PACK_4_.NAop             ; FOB2D
+        DC.W      Negate-_PACK_4_.NAop          ; FONEG
+        DC.W      Abs-_PACK_4_.NAop             ; FOABS
+        DC.W      CopySign-_PACK_4_.NAop        ; FOCPYSGN
+        DC.W      NextAfter-_PACK_4_.NAop       ; FONEXT
+        DC.W      SetExp-_PACK_4_.NAop          ; FOSETXCP
+        DC.W      ProcEnt-_PACK_4_.NAop         ; FOPROCENTRY
+        DC.W      ProcEx-_PACK_4_.NAop          ; FOPROCEXIT
+        DC.W      TestExp-_PACK_4_.NAop         ; FOTESTXCP
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.NAop
+        DC.W      _PACK_4_.UnknownOp-_PACK_4_.NAop
+_PACK_4_.UnknownOp:
         MOVEQ     #$51,D0                       ; system error 81: an operation that is not there
         _SysError
         ; FOADD: destination + source.
@@ -440,24 +440,24 @@ _PACK_4_.cmpExt:
         SUBQ.L    #2,A0
         MOVE.L    (A0),-(SP)
         FCMP.X    (SP)+,FP0
-        BRA.S     _PACK_4_.compared
+        BRA.S     _PACK_4_.CompareCtnd
 _PACK_4_.cmpDbl:
         FCMP.D    (A0),FP0
-        BRA.S     _PACK_4_.compared
+        BRA.S     _PACK_4_.CompareCtnd
 _PACK_4_.cmpSgl:
         FCMP.S    (A0),FP0
-        BRA.S     _PACK_4_.compared
+        BRA.S     _PACK_4_.CompareCtnd
 _PACK_4_.cmpInt:
         FCMP.W    (A0),FP0
-        BRA.S     _PACK_4_.compared
+        BRA.S     _PACK_4_.CompareCtnd
 _PACK_4_.cmpLong:
         FCMP.L    (A0),FP0
-        BRA.S     _PACK_4_.compared
+        BRA.S     _PACK_4_.CompareCtnd
 _PACK_4_.cmpComp:
         BSR.W     Comp2X                        ; FP1 = the source
         FCMP.X    FP1,FP0
         ; First test for 'equal': for 2 zeros or infinities the 68881 can set Z and N.
-_PACK_4_.compared:
+_PACK_4_.CompareCtnd:
         FBNE    _PACK_4_.notEqual
         MOVEA.W   #fpEqual,A1
         BRA.W     Exit2Args
@@ -482,23 +482,23 @@ _PACK_4_.cpxExt:
         SUBQ.L    #2,A0
         MOVE.L    (A0),-(SP)
         FCMP.X    (SP)+,FP0
-        FBST    _PACK_4_.compared
+        FBST    _PACK_4_.CompareCtnd
 _PACK_4_.cpxDbl:
         FCMP.D    (A0),FP0
-        FBST    _PACK_4_.compared
+        FBST    _PACK_4_.CompareCtnd
 _PACK_4_.cpxSgl:
         FCMP.S    (A0),FP0
-        FBST    _PACK_4_.compared
+        FBST    _PACK_4_.CompareCtnd
 _PACK_4_.cpxInt:
         FCMP.W    (A0),FP0
-        FBST    _PACK_4_.compared
+        FBST    _PACK_4_.CompareCtnd
 _PACK_4_.cpxLong:
         FCMP.L    (A0),FP0
-        FBST    _PACK_4_.compared
+        FBST    _PACK_4_.CompareCtnd
 _PACK_4_.cpxComp:
         BSR.W     Comp2X                        ; FP1 = the source
         FCMP.X    FP1,FP0
-        FBST    _PACK_4_.compared
+        FBST    _PACK_4_.CompareCtnd
         ; FOREM: the remainder of destination / source. The quotient is the nearest integer.
 _PACK_4_.remExt:
         ADDQ.L    #6,A0
@@ -507,23 +507,23 @@ _PACK_4_.remExt:
         SUBQ.L    #2,A0
         MOVE.L    (A0),-(SP)
         FREM.X    (SP)+,FP0
-        BRA.S     _PACK_4_.quotient
+        BRA.S     _PACK_4_.MoveQuot
 _PACK_4_.remDbl:
         FREM.D    (A0),FP0
-        BRA.S     _PACK_4_.quotient
+        BRA.S     _PACK_4_.MoveQuot
 _PACK_4_.remSgl:
         FREM.S    (A0),FP0
-        BRA.S     _PACK_4_.quotient
+        BRA.S     _PACK_4_.MoveQuot
 _PACK_4_.remInt:
         FREM.W    (A0),FP0
-        BRA.S     _PACK_4_.quotient
+        BRA.S     _PACK_4_.MoveQuot
 _PACK_4_.remLong:
         FREM.L    (A0),FP0
-        BRA.S     _PACK_4_.quotient
+        BRA.S     _PACK_4_.MoveQuot
 _PACK_4_.remComp:
         BSR.W     Comp2X                        ; FP1 = the source
         FREM.X    FP1,FP0
-_PACK_4_.quotient:
+_PACK_4_.MoveQuot:
         FMOVE.L   FPSR,D0                       ; bits 16 to 23 = the sign of the quotient and its low 7 bits
         SWAP      D0
         BCLR      #7,D0                         ; the sign
@@ -534,30 +534,30 @@ _PACK_4_.positive:
         MOVE.L    D0,-fpSavedD0(A6)             ; the caller gets it in D0
         BRA.W     Return2Args
         ; FOZ2X from extended and FOX2Z to extended: a copy.
-_PACK_4_.copy:
+_PACK_4_.CVTE2ext:
         MOVE.L    (A0)+,(A1)+
         MOVE.L    (A0)+,(A1)+
         MOVE.W    (A0),(A1)
         BRA.W     Exit2Args
         ; FOZ2X: other formats to extended.
-_PACK_4_.fromDbl:
+_PACK_4_.CVTdbl2E:
         FMOVE.D   (A0),FP0
         BRA.W     Return2Args
-_PACK_4_.fromSgl:
+_PACK_4_.CVTsgl2E:
         FMOVE.S   (A0),FP0
         BRA.W     Return2Args
-_PACK_4_.fromInt:
+_PACK_4_.CVTint2E:
         FMOVE.W   (A0),FP0
         BRA.W     Return2Args
-_PACK_4_.fromLong:
+_PACK_4_.CVTlong2E:
         FMOVE.L   (A0),FP0
         BRA.W     Return2Args
-_PACK_4_.fromComp:
+_PACK_4_.CVTcomp2E:
         BSR.W     Comp2X                        ; FP1 = the source
         FMOVE.X   FP1,FP0
         BRA.W     Return2Args
         ; FOX2Z: extended to other formats. The store instruction rounds.
-_PACK_4_.toDbl:
+_PACK_4_.CVTE2dbl:
         ADDQ.L    #6,A0                         ; A1 = the destination
         MOVE.L    (A0),-(SP)
         MOVE.L    -(A0),-(SP)
@@ -566,7 +566,7 @@ _PACK_4_.toDbl:
         FMOVE.X   (SP)+,FP0
         FMOVE.D   FP0,(A1)
         BRA.W     Exit2Args
-_PACK_4_.toSgl:
+_PACK_4_.CVTE2sgl:
         ADDQ.L    #6,A0
         MOVE.L    (A0),-(SP)
         MOVE.L    -(A0),-(SP)
@@ -575,7 +575,7 @@ _PACK_4_.toSgl:
         FMOVE.X   (SP)+,FP0
         FMOVE.S   FP0,(A1)
         BRA.W     Exit2Args
-_PACK_4_.toInt:
+_PACK_4_.CVTE2int:
         ADDQ.L    #6,A0
         MOVE.L    (A0),-(SP)
         MOVE.L    -(A0),-(SP)
@@ -593,7 +593,7 @@ _PACK_4_.toInt:
         FMOVE.L   D0,FPSR
 _PACK_4_.intDone:
         BRA.W     Exit2Args
-_PACK_4_.toLong:
+_PACK_4_.CVTE2long:
         ADDQ.L    #6,A0
         MOVE.L    (A0),-(SP)
         MOVE.L    -(A0),-(SP)
@@ -610,7 +610,7 @@ _PACK_4_.toLong:
 _PACK_4_.longDone:
         BRA.W     Exit2Args
         ; The format comp is an integer of 64 bits, which the 68881 does not have.
-_PACK_4_.toComp:
+_PACK_4_.CVTE2comp:
         ADDQ.L    #6,A0
         MOVE.L    (A0),-(SP)
         MOVE.L    -(A0),-(SP)
@@ -618,14 +618,14 @@ _PACK_4_.toComp:
         MOVE.L    (A0),-(SP)
         FMOVE.X   (SP)+,FP0
         FBOR    FromD2B                         ; not a NaN
-        BRA.S     _PACK_4_.compNaN
+        BRA.S     _PACK_4_.NaNInput
 FromD2B:
         ; FP0 to comp, also for D2B. The value of $8000000000000000 is the NaN of this format.
         FINT.X    FP0,FP0                       ; an integer
         FGETEXP.X FP0,FP1                       ; FP1 = the exponent
         FSUB.W    #$3E,FP1                      ; minus 62
         FBOLE   _PACK_4_.fits                   ; less than 2^63
-        BRA.S     _PACK_4_.tooLarge             ; too large, infinity, or a NaN from D2B
+        BRA.S     _PACK_4_.NaNCreated           ; too large, infinity, or a NaN from D2B
 _PACK_4_.fits:
         MOVEA.L   D2,A0                         ; keep D2 in A0
         FMOVE.X   FP0,-(SP)                     ; the 64 bits of the significand
@@ -642,38 +642,38 @@ _PACK_4_.shift:
         DBF       D2,_PACK_4_.shift
         MOVE.L    A0,D2
         FTST.X    FP0
-        FBOGE   _PACK_4_.store
+        FBOGE   _PACK_4_.Deliver
         NEG.L     D0                            ; a negative number: change the sign of the 64 bits
         NEGX.L    D1
-_PACK_4_.store:
+_PACK_4_.Deliver:
         MOVE.L    D1,(A1)+
         MOVE.L    D0,(A1)
         BRA.W     Exit2Args
-_PACK_4_.tooLarge:
+_PACK_4_.NaNCreated:
         FMOVE.L   FPSR,D0                       ; the flag Invalid on, and Inexact off
         BSET      #fpsrInvalid,D0
         BCLR      #fpsrInexact,D0
         FMOVE.L   D0,FPSR
-_PACK_4_.compNaN:
+_PACK_4_.NaNInput:
         MOVEQ     #0,D0
         MOVEQ     #1,D1
         ROR.L     #1,D1                         ; $80000000
-        BRA.S     _PACK_4_.store
+        BRA.S     _PACK_4_.Deliver
         ; FOSQRT, FORTI (round to an integer) and FOTTI (remove the fraction).
-_PACK_4_.sqrt:
+_PACK_4_.SQRText:
         FSQRT.X   FP0,FP0
         BRA.W     Return1Arg
-_PACK_4_.rint:
+_PACK_4_.RINText:
         FINT.X    FP0,FP0
         BRA.W     Return1Arg
-_PACK_4_.trunc:
+_PACK_4_.TINText:
         FINTRZ.X  FP0,FP0
         BRA.W     Return1Arg
         ; FOSCALB: destination * 2^n, where the source is a 16-bit integer n. The code adds n to the
         ;          exponent of the number. The instruction FSCALE does not operate correctly near
         ;          the limits in the first 68881 chips (mask A93N): it gives 0 or infinity too early
         ;          (FP881Arith.a:636-647).
-_PACK_4_.scalb:
+_PACK_4_.SCALBext:
         FBEQ    Return2Args                     ; zero stays
         FBUN    Return2Args                     ; a NaN stays
         MOVEA.L   LKADR2(A6),A0
@@ -683,9 +683,9 @@ _PACK_4_.scalb:
         MOVE.W    (A0),D1                       ; n
         EXT.L     D1
         ADD.L     D1,D0
-        BLE.S     _PACK_4_.small                ; the result is possibly a denormal number, or 0
+        BLE.S     _PACK_4_.SumTooSmall          ; the result is possibly a denormal number, or 0
         CMPI.L    #fpMaxExp,D0
-        BGE.S     _PACK_4_.large                ; possibly an overflow
+        BGE.S     _PACK_4_.SumTooBig            ; possibly an overflow
         ADDQ.L    #6,A1
         MOVE.L    (A1),-(SP)
         MOVE.L    -(A1),-(SP)
@@ -697,7 +697,7 @@ _PACK_4_.scalb:
         ; An overflow: take the largest exponent and multiply by 2. The 68881 then makes
         ; infinity or the largest number, by the rounding, and sets the flags. A number with the
         ; exponent 0 can come here too, and is then correct.
-_PACK_4_.large:
+_PACK_4_.SumTooBig:
         FMOVEM.X  FP0,-(SP)
         MOVE.W    #$7FFE,D0
         BFINS     D0,(SP){1:15}
@@ -707,7 +707,7 @@ _PACK_4_.large:
         ; An underflow. D0 = the new exponent, but not less than -65: all smaller results are the
         ; same. Make the single number 2^D0, give the significand the exponent 0, and multiply. The
         ; 68881 rounds only one time.
-_PACK_4_.small:
+_PACK_4_.SumTooSmall:
         FMOVEM.X  FP0,-(SP)
         CMPI.W    #-$41,D0
         BGE.S     _PACK_4_.limited
@@ -721,7 +721,7 @@ _PACK_4_.limited:
         FMUL.X    (SP)+,FP0
         BRA.W     Return2Args
         ; FOLOGB: the binary exponent of the number.
-_PACK_4_.logb:
+_PACK_4_.LOGBexT:
         FBNE    _PACK_4_.notZero                ; not zero
         FLOG2.X   FP0,FP0                       ; log2(0) = -infinity, with the flag Divide-by-zero
         BRA.W     Return1Arg
@@ -747,36 +747,36 @@ _PACK_4_.classExt:
         MOVE.L    (A0),-(SP)
         FMOVE.X   (SP)+,FP0
         BFEXTU    (A0){1:16},D1                 ; the exponent, and the first bit of the significand
-        BRA.S     _PACK_4_.testClass
+        BRA.S     _PACK_4_.TestIt
 _PACK_4_.classDbl:
         MOVEA.L   LKADR2(A6),A0
         MOVEA.L   LKADR1(A6),A1
         FMOVE.D   (A0),FP0
         BFEXTU    (A0){1:11},D1
-        BRA.S     _PACK_4_.testClass
+        BRA.S     _PACK_4_.TestIt
 _PACK_4_.classSgl:
         MOVEA.L   LKADR2(A6),A0
         MOVEA.L   LKADR1(A6),A1
         FMOVE.S   (A0),FP0
         BFEXTU    (A0){1:8},D1
-        BRA.S     _PACK_4_.testClass
+        BRA.S     _PACK_4_.TestIt
 _PACK_4_.classComp:
         MOVEA.L   LKADR2(A6),A0
         MOVEA.L   LKADR1(A6),A1
         BSR.S     Comp2X
         FMOVE.X   FP1,FP0
         MOVEQ     #-1,D1                        ; an integer is never denormal
-_PACK_4_.testClass:
+_PACK_4_.TestIt:
         FMOVE.L   FPSR,D0
         BTST      #fpsrZero,D0
         BEQ.S     _PACK_4_.notZero2
         MOVEQ     #FCZERO,D1
-        BRA.S     _PACK_4_.sign
+        BRA.S     _PACK_4_.SignCheck
 _PACK_4_.notZero2:
         BTST      #fpsrInf,D0
         BEQ.S     _PACK_4_.notInf
         MOVEQ     #FCINF,D1
-        BRA.S     _PACK_4_.sign
+        BRA.S     _PACK_4_.SignCheck
 _PACK_4_.notInf:
         BTST      #fpsrNaN,D0
         BEQ.S     _PACK_4_.number               ; a number
@@ -787,18 +787,18 @@ _PACK_4_.notInf:
         BTST      #fpsrSNaN,D1
         BEQ.S     _PACK_4_.quiet                ; always
         MOVEQ     #FCSNAN,D1
-        BRA.S     _PACK_4_.sign
+        BRA.S     _PACK_4_.SignCheck
 _PACK_4_.quiet:
         MOVEQ     #FCQNAN,D1
-        BRA.S     _PACK_4_.sign
+        BRA.S     _PACK_4_.SignCheck
 _PACK_4_.number:
         TST.W     D1                            ; the exponent is not 0
         BNE.S     _PACK_4_.normal
         MOVEQ     #FCDENORM,D1
-        BRA.S     _PACK_4_.sign
+        BRA.S     _PACK_4_.SignCheck
 _PACK_4_.normal:
         MOVEQ     #FCNORM,D1
-_PACK_4_.sign:
+_PACK_4_.SignCheck:
         BTST      #fpsrNeg,D0
         BEQ.S     _PACK_4_.storeClass
         NEG.W     D1
@@ -859,40 +859,40 @@ Exit1Arg:
         ; Exit: there is no result to store. Return: FP0 is the result, and A1 its address.
         MOVEQ     #STKREM1,D0
         LEA       LKADR1(A6),A0
-        BRA.S     Comp2X.noResult
+        BRA.S     Comp2X.Exit2
 Exit2Args:
         MOVEQ     #STKREM2,D0
         LEA       LKADR2(A6),A0
-        BRA.S     Comp2X.noResult
+        BRA.S     Comp2X.Exit2
 Exit3Args:
         MOVEQ     #STKREM3,D0
         LEA       LKADR3(A6),A0
-        BRA.S     Comp2X.noResult
+        BRA.S     Comp2X.Exit2
 Return1Arg:
         MOVEQ     #STKREM1,D0
         LEA       LKADR1(A6),A0
-        BRA.S     Comp2X.result
+        BRA.S     Comp2X.Exit
         ; No code comes here. Apple's source has this entry too, for an operation with 3 addresses
         ; and a result in FP0. The only one with 3 addresses is B2D, and it uses Exit3Args.
 Return3Args:
         MOVEQ     #STKREM3,D0
         LEA       LKADR3(A6),A0
-        BRA.S     Comp2X.result
+        BRA.S     Comp2X.Exit
 Return2Args:
         MOVEQ     #STKREM2,D0
         LEA       LKADR2(A6),A0
-Comp2X.result:
+Comp2X.Exit:
         FMOVEM.X  FP0,-(SP)                     ; FMOVEM does not round, and sets no flags
         MOVE.W    (SP)+,(A1)+                   ; the sign and the exponent
         ADDQ.L    #2,SP                         ; not the second word
         MOVE.L    (SP)+,(A1)+
         MOVE.L    (SP)+,(A1)
-Comp2X.noResult:
+Comp2X.Exit2:
         MOVE.W    D0,-fpCount(A6)               ; the number of bytes that go away at the end
         FMOVE.L   FPSR,D0
         BTST      #fpsrOperr,D0
-        BNE.S     Comp2X.operr                  ; the operation had no result
-Comp2X.flags:
+        BNE.S     Comp2X.AppleNaN               ; the operation had no result
+Comp2X.AppleNaNRtn:
         MOVE.W    D0,D1                         ; D1 = the exceptions of this operation
         SWAP      D5                            ; D5 = the initial FPSR
         OR.B      D5,D0                         ; the initial flags again
@@ -903,16 +903,17 @@ ExitProcEx:
         MOVE.W    D5,D0                         ; the high word is 0
         FMOVE.L   D0,FPCR                       ; the modes and halts of the caller
         LSR.W     #8,D0                         ; D0 = the 8 halt bits of the caller
-        BEQ.S     Comp2X.noHalt                 ; none
+        BEQ.S     Comp2X.PastHalter             ; none
         ; Halt check. The flags in D1 are, from bit 7: Invalid, Overflow, Underflow, Divide-by-zero,
         ; Inexact. The permissions in D0 have 3 bits for Invalid, and then the others in the same
         ; sequence. The arithmetic shift by 2 copies bit 7 two times. Thus each flag comes below its
         ; permission.
         ASR.B     #2,D1
         AND.B     D0,D1
-        BEQ.S     Comp2X.noHalt                 ; no exception with a halt
+        BEQ.S     Comp2X.PastHalter             ; no exception with a halt
         ; Make the stack frame for the halt procedure. The last part is a record: the exceptions,
         ; CCR and D0. The procedure can change CCR and D0.
+Comp2X.HaltCode:
         MOVE.L    A0,-(SP)                      ; keep A0
         MOVE.L    -fpSavedD0(A6),-(SP)          ; D0
         MOVE.W    A1,-(SP)                      ; CCR
@@ -932,7 +933,7 @@ ExitProcEx:
         MOVEA.L   (SP)+,A1                      ; the low word is CCR. The high word, the exceptions, has no use
         MOVE.L    (SP)+,-fpSavedD0(A6)
         MOVEA.L   (SP)+,A0
-Comp2X.noHalt:
+Comp2X.PastHalter:
         MOVE.L    fpRet(A6),(A0)                ; the return address goes to the position of the last address
         MOVE.W    A1,D1
         MOVE.W    D1,CCR                        ; only FOCMP and FOCPX put a value for CCR into A1
@@ -943,20 +944,20 @@ Comp2X.noHalt:
         ; OPERR: the result is a new NaN of the 68881. SANE has a code in each NaN that tells which
         ;        operation made it. Write the code of this operation into the result. The other
         ;        operations go on without a change.
-Comp2X.operr:
+Comp2X.AppleNaN:
         MOVE.W    fpOpWord(A6),D1
         ROR.B     #1,D1                         ; an odd code becomes negative
-        BMI.S     Comp2X.flags
+        BMI.S     Comp2X.AppleNaNRtn
         CMPI.B    #FOSQRT/2,D1
-        BGT.S     Comp2X.flags
+        BGT.S     Comp2X.AppleNaNRtn
         EXT.W     D1
-        MOVE.B    Comp2X.nanCodes(PC,D1.W),D1
-        BMI.S     Comp2X.flags                  ; -1: no NaN in this operation
+        MOVE.B    Comp2X.NaNcode(PC,D1.W),D1
+        BMI.S     Comp2X.AppleNaNRtn            ; -1: no NaN in this operation
         CLR.L     (A1)                          ; A1 = the last 4 bytes of the result
         MOVE.L    #$40000000,-(A1)              ; a quiet NaN
         OR.B      D1,1(A1)
-        BRA.W     Comp2X.flags
-Comp2X.nanCodes:
+        BRA.W     Comp2X.AppleNaNRtn
+Comp2X.NaNcode:
         DC.B      NANADD                        ; FOADD: infinity - infinity
         DC.B      NANADD                        ; FOSUB: the same
         DC.B      NANMUL                        ; FOMUL: 0 * infinity
@@ -1016,18 +1017,18 @@ EGet.noInvalid:
         MOVE.W    #$C0,D0
         AND.W     (SP),D0
         ROL.B     #2,D0                         ; the precision, bits 7 and 6
-        OR.B      EGet.precs(PC,D0.W),D1
+        OR.B      EGet.RPrec(PC,D0.W),D1
         MOVEQ     #$30,D0
         AND.W     (SP)+,D0
         LSR.B     #3,D0                         ; the direction bits, times 2
-        OR.W      EGet.rounds(PC,D0.W),D1
+        OR.W      EGet.rDir(PC,D0.W),D1
         RTS
-EGet.precs:
+EGet.RPrec:
         DC.B      $00                           ; extended
         DC.B      $40                           ; single
         DC.B      $20                           ; double
         DC.B      $00                           ; no value of the 68881
-EGet.rounds:
+EGet.rDir:
         DC.W      $0000                         ; to nearest
         DC.W      $6000                         ; to zero
         DC.W      $4000                         ; down
@@ -1079,23 +1080,23 @@ ESet:
         MOVE.B    (SP),D1
         ROL.B     D0,D1                         ; bits 14 and 13: the direction
         AND.B     D0,D1
-        MOVE.B    ESet.roundBits(PC,D1.W),D0
+        MOVE.B    ESet.rrDir(PC,D1.W),D0
         MOVEQ     #$60,D1
         AND.W     (SP)+,D1
         ROL.B     #3,D1                         ; bits 6 and 5: the precision
-        OR.B      ESet.precBits(PC,D1.W),D0
+        OR.B      ESet.RRPrec(PC,D1.W),D0
         MOVE.W    D0,D5
         RTS
         ; The 5 exceptions of SANE to the bits 7 to 3 of FPSR, the opposite of ToSANE.
 ESet.fromSANE:
         DC.B      $00,$80,$20,$A0,$40,$C0,$60,$E0,$10,$90,$30,$B0,$50,$D0,$70,$F0 ; without Inexact
         DC.B      $08,$88,$28,$A8,$48,$C8,$68,$E8,$18,$98,$38,$B8,$58,$D8,$78,$F8 ; with Inexact
-ESet.precBits:
+ESet.RRPrec:
         DC.B      $00                           ; extended
         DC.B      $80                           ; double
         DC.B      $40                           ; single
         DC.B      $00                           ; no value of SANE
-ESet.roundBits:
+ESet.rrDir:
         DC.B      $00                           ; to nearest
         DC.B      $30                           ; up
         DC.B      $20                           ; down
@@ -1128,14 +1129,14 @@ ProcEnt: BSR.W     EGet
         ;            becomes 1 if the flag is on, or 0.
 TestExp: MOVEA.L   LKADR1(A6),A0
         MOVE.W    (A0),D1
-        MOVE.W    ESet.flagBits(PC,D1.W*2),D1   ; the bit for this exception in D5
+        MOVE.W    ESet.IndTab(PC,D1.W*2),D1     ; the bit for this exception in D5
         CLR.W     (A0)
         BTST      D1,D5
         BEQ.S     ESet.flagOff
         ADDQ.B    #1,(A0)
 ESet.flagOff:
         BRA.W     Exit1NoHalt
-ESet.flagBits:
+ESet.IndTab:
         DC.W      7+16                          ; FBINVALID: a flag of FPSR, in the high word of D5
         DC.W      5+16                          ; FBUFLOW
         DC.W      6+16                          ; FBOFLOW
@@ -1174,15 +1175,15 @@ ESet.srcLoaded:
         BTST      #fpsrSNaN,D0
         BEQ.S     ESet.srcNotSNaN
         BSET      #nxSNaN,D1
-        BRA.W     ESet.storeNext
+        BRA.W     ESet.State6
 ESet.srcNotSNaN:
         BTST      #fpsrInf,D0
-        BEQ.S     ESet.loadDst
+        BEQ.S     ESet.State3
         BSET      #$1F,D1                       ; SRC is infinity
         BTST      #fpsrNeg,D0
-        BEQ.S     ESet.loadDst
+        BEQ.S     ESet.State3
         BSET      #nxSrcNeg,D1
-ESet.loadDst:
+ESet.State3:
         MOVEA.L   LKADR1(A6),A1
         TST.W     D1
         BNE.S     ESet.dstDblSgl
@@ -1200,20 +1201,20 @@ ESet.dstDblSgl:
 ESet.dstSgl:
         FMOVE.S   (A1),FP1
 ESet.dstLoaded:
-        FBOR    ESet.compare                    ; DST is not a NaN. A NaN in SRC goes on from here, and becomes the result
+        FBOR    ESet.State4                     ; DST is not a NaN. A NaN in SRC goes on from here, and becomes the result
         FMOVE.X   FP1,FP0                       ; DST is a NaN: it is the result
         BTST      #6,2(A1)                      ; the bit for a quiet NaN, but only in an extended number
-        BNE.S     ESet.storeNext
+        BNE.S     ESet.State6
         BSET      #nxSNaN,D1
-        BRA.S     ESet.storeNext
-ESet.compare:
+        BRA.S     ESet.State6
+ESet.State4:
         FCMP.X    FP0,FP1
-        FBNE    ESet.different
+        FBNE    ESet.State5
         ; The numbers are equal: SRC stays. But D0 still has the FPSR from $029DDC, with the initial
         ; flags of the program. They go into FPSR as if this operation set them. If one of them has
         ; a halt, the halt procedure starts, although nothing occurred here.
-        BRA.W     ESet.setFlags
-ESet.different:
+        BRA.W     ESet.State9
+ESet.State5:
         TST.L     D1
         BGE.S     ESet.finite                   ; SRC is not infinity
         ; From infinity: the largest number of the format, with the sign of SRC.
@@ -1239,7 +1240,7 @@ ESet.maxSign:
         BSET      #7,(A0)
 ESet.noFlags:
         MOVEQ     #0,D0
-        BRA.W     ESet.setFlags
+        BRA.W     ESet.State9
         ; A finite number. FPCR: $20 = round down, $30 = round up.
 ESet.finite:
         FBOGT   ESet.up                         ; DST is more than SRC
@@ -1252,10 +1253,10 @@ ESet.up:
         FMOVE.L   D0,FPCR
         FADD.X    FP2,FP0
 ESet.moved:
-        FBNE    ESet.storeNext
+        FBNE    ESet.State6
         FNEG.X    FP0,FP0                       ; the result is 0: change its sign
         ; Store the result, and look if it became infinity. D0 = the flags for FPSR.
-ESet.storeNext:
+ESet.State6:
         TST.W     D1
         BNE.S     ESet.storeDblSgl
         FMOVE.X   FP0,-(SP)
@@ -1268,41 +1269,41 @@ ESet.storeNext:
         BTST      #nxSNaN,D1
         BEQ.S     ESet.testInf
         MOVE.L    #$80,D0                       ; Invalid
-        BRA.S     ESet.testTiny
+        BRA.S     ESet.State85
 ESet.testInf:
         BTST      #fpsrInf,D0
-        BEQ.S     ESet.noExc
-        BRA.S     ESet.isInf
+        BEQ.S     ESet.State8
+        BRA.S     ESet.State7
 ESet.storeDblSgl:
         BPL.S     ESet.storeSgl
         FMOVE.D   FP0,(A0)
         MOVE.L    (A0),D0
         ADD.L     D0,D0                         ; without the sign
         CMPI.L    #-$200000,D0                  ; infinity, as a double number * 2
-        BNE.S     ESet.noExc
+        BNE.S     ESet.State8
         TST.L     4(A0)
-        BNE.S     ESet.noExc
-        BRA.S     ESet.isInf
+        BNE.S     ESet.State8
+        BRA.S     ESet.State7
 ESet.storeSgl:
         FMOVE.S   FP0,(A0)
         MOVE.L    (A0),D0
         ADD.L     D0,D0
         CMPI.L    #-$1000000,D0                 ; infinity, as a single number * 2
-        BNE.S     ESet.noExc
-ESet.isInf:
+        BNE.S     ESet.State8
+ESet.State7:
         TST.L     D1
-        BMI.S     ESet.noExc                    ; SRC was infinity too: no exception
+        BMI.S     ESet.State8                   ; SRC was infinity too: no exception
         MOVEQ     #$48,D0                       ; Overflow and Inexact
-        BRA.S     ESet.testTiny
-ESet.noExc:
+        BRA.S     ESet.State85
+ESet.State8:
         MOVEQ     #0,D0
         ; If the exponent of the result is 0, the number is denormal or 0: Underflow and Inexact.
-ESet.testTiny:
+ESet.State85:
         TST.W     D1
         BNE.S     ESet.tinyDblSgl
         MOVE.W    #fpMaxExp,D1
         TST.B     2(A0)
-        BMI.S     ESet.setFlags                 ; the first bit is 1: the number is not denormal
+        BMI.S     ESet.State9                   ; the first bit is 1: the number is not denormal
         BRA.S     ESet.testExp
 ESet.tinyDblSgl:
         BPL.S     ESet.tinySgl
@@ -1312,9 +1313,9 @@ ESet.tinySgl:
         MOVE.W    #nxSingleExp,D1               ; the exponent bits of a single number
 ESet.testExp:
         AND.W     (A0),D1
-        BNE.S     ESet.setFlags
+        BNE.S     ESet.State9
         MOVEQ     #$28,D0                       ; Underflow and Inexact
-ESet.setFlags:
+ESet.State9:
         MOVEQ     #0,D1
         MOVE.W    D0,D1
         FMOVE.L   D1,FPSR
@@ -1355,18 +1356,18 @@ CopySign: MOVEA.L   LKADR1(A6),A0
         MOVEA.L   LKADR2(A6),A1
         BCLR      #7,(A0)                       ; the sign of DST
         TST.B     (A1)
-        BPL.S     ESet.signDone                 ; SRC is positive
+        BPL.S     ESet.Exit2NoHalt              ; SRC is positive
         BSET      #7,(A0)
-ESet.signDone:
+ESet.Exit2NoHalt:
         MOVEQ     #STKREM2,D0
         MOVE.L    fpRet(A6),LKADR2(A6)
-        BRA.S     ESet.noHaltEnd
+        BRA.S     ESet.AndOut
 Exit1NoHalt:
         ; The end of the operations with one address that cause no exception: no halt check, and
         ; FPSR stays.
         MOVEQ     #STKREM1,D0
         MOVE.L    fpRet(A6),LKADR1(A6)
-ESet.noHaltEnd:
+ESet.AndOut:
         MOVE.W    D0,-fpCount(A6)
         MOVE.W    D5,D0                         ; ESet and ProcEnt changed D5
         FMOVE.L   D0,FPCR
@@ -1465,7 +1466,7 @@ StoreNaN:
         MOVE.L    D3,(SP)
 GetHexits.codeOK:
         ORI.B     #$40,(SP)                     ; the bit for a quiet NaN
-GetHexits.special:
+GetHexits.DBNFIN:
         MOVE.W    #fpMaxExp,D0
         TST.B     (A0)
         BEQ.S     GetHexits.signOK              ; decSgn: 0 = positive
@@ -1474,55 +1475,55 @@ GetHexits.signOK:
         SWAP      D0
         MOVE.L    D0,-(SP)
         FMOVE.X   (SP)+,FP0                     ; the exponent, a word without a meaning, and the significand
-        BRA.S     GetHexits.restore
+        BRA.S     GetHexits.DBStore
 DBINF:
         MOVEQ     #0,D0                         ; the significand of infinity
         MOVE.L    D0,-(SP)
         MOVE.L    D0,-(SP)
-        BRA.S     GetHexits.special
+        BRA.S     GetHexits.DBNFIN
 DBZER:
         CMPI.B    #'0',D0
-        BNE.S     GetHexits.sigDigs             ; not a zero
+        BNE.S     GetHexits.SigDigs             ; not a zero
 DBZSTO:
         TST.B     (A0)
         BEQ.S     GetHexits.toStore             ; positive: FP0 is +0
         FNEG.X    FP0,FP0
 GetHexits.toStore:
-        BRA.S     GetHexits.restore
+        BRA.S     GetHexits.DBStore
         ; The digits: FP0 = FP0 * 10 + digit, for a maximum of 19 digits.
-GetHexits.nextDigit:
+GetHexits.SigDigTop:
         FMUL.X    FP1,FP0
-GetHexits.sigDigs:
+GetHexits.SigDigs:
         MOVEQ     #$F,D0                        ; the low 4 bits of a character are its digit
         AND.B     (A1)+,D0
         FADD.B    D0,FP0
         SUBQ.B    #1,D1
-        BEQ.S     GetHexits.padCount            ; no more digits
+        BEQ.S     GetHexits.Canon               ; no more digits
         SUBQ.B    #1,D2
-        BNE.S     GetHexits.nextDigit           ; not the 19th digit
+        BNE.S     GetHexits.SigDigTop           ; not the 19th digit
         ; The string has 20 digits. If the last one is not 0, the result is not accurate.
         MOVEQ     #$F,D0
         AND.B     (A1),D0
-        BEQ.S     GetHexits.digitsDone
+        BEQ.S     GetHexits.DoneDig
         BSET      #fpLostBit,D3
-        BRA.S     GetHexits.digitsDone
+        BRA.S     GetHexits.DoneDig
         ; Less than 19 digits and a large exponent: multiply by 10 here, up to 19 digits or down to
         ; the exponent 27. DBCORE has an accurate value for 10^27, but not for larger powers.
-GetHexits.pad:
+GetHexits.CanonTop:
         CMPI.W    #$1B,D3
-        BLE.S     GetHexits.digitsDone
+        BLE.S     GetHexits.DoneDig
         FMUL.X    FP1,FP0
         SUBQ.W    #1,D3
-GetHexits.padCount:
+GetHexits.Canon:
         SUBQ.W    #1,D2
-        BNE.S     GetHexits.pad
-GetHexits.digitsDone:
+        BNE.S     GetHexits.CanonTop
+GetHexits.DoneDig:
         TST.B     (A0)
         BEQ.S     GetHexits.scale
         FNEG.X    FP0,FP0
 GetHexits.scale:
         BSR.S     DBCORE                        ; multiply by 10^D3
-GetHexits.restore:
+GetHexits.DBStore:
         FMOVEM.X  (SP)+,FP2
         MOVEM.L   (SP)+,D2-D3/D5/D7
         MOVEA.L   LKADR1(A6),A1
@@ -1531,25 +1532,25 @@ GetHexits.restore:
         ; byte, and look at one after the other.
         LSR.W     #6,D1
         ADD.B     D1,D1
-        BCS.S     GetHexits.integer             ; bit 13: an integer
+        BCS.S     GetHexits.IntFormat           ; bit 13: an integer
         ADD.B     D1,D1
-        BCS.S     GetHexits.single              ; bit 12: single
+        BCS.S     GetHexits.Sformat             ; bit 12: single
         BPL.W     Return2Args                   ; bit 11 is 0: extended
         FMOVE.D   FP0,(A1)
         BRA.W     Exit2Args
-GetHexits.single:
+GetHexits.Sformat:
         FMOVE.S   FP0,(A1)
         BRA.W     Exit2Args
-GetHexits.integer:
+GetHexits.IntFormat:
         ADD.B     D1,D1
         BCS.W     FromD2B                       ; bit 12: comp
-        BMI.S     GetHexits.long                ; bit 11: a long
+        BMI.S     GetHexits.Lformat             ; bit 11: a long
         ; Here SANE is not complete. FOX2Z changes the result to the smallest integer if the number
         ; does not fit, or if it is a NaN. This code keeps the value of the 68881: 32767 for a large
         ; positive number, and the first bits of a NaN.
         FMOVE.W   FP0,(A1)
         BRA.W     Exit2Args
-GetHexits.long:
+GetHexits.Lformat:
         FMOVE.L   FP0,(A1)
         BRA.W     Exit2Args
 
@@ -1573,7 +1574,7 @@ GetHexits.long:
 ;              looks at bit 7 of its first byte
 ; Out:   FP0   the result
 ; Uses:  D0-D3, D7, A1, FP0-FP2
-; Name:  ours (the name of the same routine in the SE. Apple: DBCore, FP881B2DC.a:325)
+; Name:  Apple, FP881B2DC.a:325
 ; Apple: Toolbox/SANE/FP881B2DC.a:325-469
 ;        Toolbox/SANE/FP881B2DC.a:481-566 (the table)
 ;---------------------------------------------------------------------------------------------------
@@ -1628,17 +1629,17 @@ DBCORE.multiply:
 DBCORE.scaled:
         FMOVE.L   FPSR,D0
         BTST      #9,D0                         ; INEX2: the last operation was not accurate
-        BNE.S     DBCORE.inexact
+        BNE.S     DBCORE.Tweak
         BTST      #fpLostBit,D3
-        BNE.S     DBCORE.inexact
-        BRA.S     DBCORE.exit
-DBCORE.inexact:
+        BNE.S     DBCORE.Tweak
+        BRA.S     DBCORE.DBExit
+DBCORE.Tweak:
         BSET      #fpsrInexact,D0
         FMOVE.L   D0,FPSR
         TST.B     D1                            ; the mode of the caller
-        BEQ.S     DBCORE.nearest                ; to nearest
+        BEQ.S     DBCORE.Jam1LSB                ; to nearest
         CMPI.B    #$10,D1
-        BEQ.S     DBCORE.exit                   ; to zero: no more change
+        BEQ.S     DBCORE.DBExit                 ; to zero: no more change
         ; Up or down: add 2^(exponent - 64), a half of the last bit, in the direction of the sign.
         ;             But the code has the incorrect sign: FNEG operates for a positive number, not
         ;             for a negative one. FPCR still has the rounding toward zero of $02A144. Thus
@@ -1657,19 +1658,19 @@ DBCORE.halfSign:
         FSCALE.X  FP1,FP2
         FADD.X    FP2,FP0
 DBCORE.done:
-        BRA.S     DBCORE.exit
-DBCORE.nearest:
+        BRA.S     DBCORE.DBExit
+DBCORE.Jam1LSB:
         FMOVE.X   FP0,-(SP)                     ; look at the exponent
         MOVE.W    (SP),D0
         ADDQ.W    #1,D0                         ; $7FFF or $FFFF: infinity or a NaN
         ADD.W     D0,D0
         BNE.S     DBCORE.jamLast
         ADDA.W    #$C,SP                        ; the number goes away from the stack
-        BRA.S     DBCORE.exit
+        BRA.S     DBCORE.DBExit
 DBCORE.jamLast:
         BSET      #0,$B(SP)                     ; the last bit of the significand
         FMOVE.X   (SP)+,FP0
-DBCORE.exit:
+DBCORE.DBExit:
         FMOVE.L   D5,FPCR                       ; the modes of the caller again
         RTS
         ; The large powers of 10: the exponent, the error of the value, and the number in the form
@@ -1713,16 +1714,16 @@ POW10:
         NEG.W     D7
 POW10.abs:
         CMPI.W    #15,D7
-        BCS.S     POW10.small                   ; one entry of TAB10S is sufficient
+        BCS.S     POW10.PTQUICK                 ; one entry of TAB10S is sufficient
         CMPI.W    #5000,D7
         BCS.S     POW10.table
         MOVE.W    #$1388,D7
 POW10.table:
         LEA       TAB10E(PC),A1
         ; One entry for each cycle, from the largest one down. A1 = the entry.
-POW10.entry:
+POW10.PTLOOP:
         CMP.W     (A1),D7
-        BCS.S     POW10.nextEntry               ; larger than the power that stays
+        BCS.S     POW10.PTSKIP                  ; larger than the power that stays
         SUB.W     (A1)+,D7                      ; A1 = its error
         TST.W     (A1)
         BEQ.S     POW10.asIs                    ; accurate
@@ -1758,13 +1759,13 @@ POW10.asIs:
 POW10.use:
         BSR.S     PTMUL
         SUBQ.L    #4,A1                         ; A1 = the start of the entry
-POW10.nextEntry:
-        SUBA.W    #16,A1
+POW10.PTSKIP:
+        SUBA.W    #16,A1                        ; to the entry before
         SUBQ.W    #1,D2
-        BNE.S     POW10.entry
+        BNE.S     POW10.PTLOOP
         ; D7 = the power that stays, 0 to 14. Each number of TAB10S has 12 bytes. The routine then
         ; continues into PTMUL.
-POW10.small:
+POW10.PTQUICK:
         LSL.W     #2,D7                         ; times 4
         MOVE.W    D7,D2
         ADD.W     D7,D7                         ; times 8
@@ -1840,21 +1841,21 @@ B2D:    FMOVE.L   #0,FPSR
         BFEXTU    D1{18:3},D0                   ; D1 = the operation word: bits 13 to 11, the format
         ADD.W     D0,D0
         ANDI.W    #fpOpMask,D0                  ; no effect: the 3 bits * 2 fit
-PTMUL.format:
-        MOVE.W    PTMUL.formatTab(PC,D0.W),D0
-        JMP       PTMUL.format(PC,D0.W)
-PTMUL.formatTab:
-        DC.W      PTMUL.ext-PTMUL.format        ; FFEXT
-        DC.W      PTMUL.dbl-PTMUL.format        ; FFDBL
-        DC.W      PTMUL.sgl-PTMUL.format        ; FFSGL
-        DC.W      PTMUL.int-PTMUL.format        ; not used
-        DC.W      PTMUL.int-PTMUL.format        ; FFINT
-        DC.W      PTMUL.long-PTMUL.format       ; FFLNG
-        DC.W      PTMUL.comp-PTMUL.format       ; FFCOMP
-        DC.W      PTMUL.int-PTMUL.format        ; not used
+PTMUL.B2Dop:
+        MOVE.W    PTMUL.B2DTab(PC,D0.W),D0      ; the base of the offsets
+        JMP       PTMUL.B2Dop(PC,D0.W)
+PTMUL.B2DTab:
+        DC.W      PTMUL.B2Dext-PTMUL.B2Dop      ; FFEXT
+        DC.W      PTMUL.B2Ddbl-PTMUL.B2Dop      ; FFDBL
+        DC.W      PTMUL.B2Dsgl-PTMUL.B2Dop      ; FFSGL
+        DC.W      PTMUL.B2Dint-PTMUL.B2Dop      ; not used
+        DC.W      PTMUL.B2Dint-PTMUL.B2Dop      ; FFINT
+        DC.W      PTMUL.B2Dlong-PTMUL.B2Dop     ; FFLNG
+        DC.W      PTMUL.B2Dcomp-PTMUL.B2Dop     ; FFCOMP
+        DC.W      PTMUL.B2Dint-PTMUL.B2Dop      ; not used
         ; Load the number into FP0. The sign goes into the record, the byte at decSgn. A MOVE to the
         ; stack gives the sign.
-PTMUL.ext:
+PTMUL.B2Dext:
         MOVE.L    fpSigLo(A0),-(SP)
         MOVE.L    fpSigHi(A0),-(SP)
         MOVE.L    (A0),-(SP)                    ; the exponent, and 2 bytes that the 68881 ignores
@@ -1862,55 +1863,55 @@ PTMUL.ext:
         MOVE.B    #1,decSgn-decSig(A2)
 PTMUL.extPlus:
         FMOVE.X   (SP)+,FP0
-        BRA.S     PTMUL.loaded
-PTMUL.dbl:
+        BRA.S     PTMUL.B2Dfp
+PTMUL.B2Ddbl:
         MOVE.L    4(A0),-(SP)
         MOVE.L    (A0),-(SP)
         BPL.S     PTMUL.dblPlus
         MOVE.B    #1,decSgn-decSig(A2)
 PTMUL.dblPlus:
         FMOVE.D   (SP)+,FP0
-        BRA.S     PTMUL.loaded
-PTMUL.sgl:
+        BRA.S     PTMUL.B2Dfp
+PTMUL.B2Dsgl:
         MOVE.L    (A0),-(SP)
         BPL.S     PTMUL.sglPlus
         MOVE.B    #1,decSgn-decSig(A2)
 PTMUL.sglPlus:
         FMOVE.S   (SP)+,FP0
-        BRA.S     PTMUL.loaded
-PTMUL.int:
+        BRA.S     PTMUL.B2Dfp
+PTMUL.B2Dint:
         MOVE.W    (A0),-(SP)
         BPL.S     PTMUL.intPlus
         MOVE.B    #1,decSgn-decSig(A2)
 PTMUL.intPlus:
         FMOVE.W   (SP)+,FP0
-        BRA.S     PTMUL.loaded
-PTMUL.long:
+        BRA.S     PTMUL.B2Dfp
+PTMUL.B2Dlong:
         MOVE.L    (A0),-(SP)
         BPL.S     PTMUL.longPlus
         MOVE.B    #1,decSgn-decSig(A2)
 PTMUL.longPlus:
         FMOVE.L   (SP)+,FP0
-        BRA.S     PTMUL.loaded
+        BRA.S     PTMUL.B2Dfp
         ; A comp number. The branch after the call looks at the condition codes of the last MOVE in
         ; Comp2X, because the FMOVE there does not change them. That MOVE has the first long of the
         ; number, with its sign.
-PTMUL.comp:
+PTMUL.B2Dcomp:
         BSR.W     Comp2X
         BPL.S     PTMUL.compPlus
         MOVE.B    #1,decSgn-decSig(A2)
 PTMUL.compPlus:
         FMOVE.X   FP1,FP0
-PTMUL.loaded:
+PTMUL.B2Dfp:
         FMOVE.X   FP0,-(SP)                     ; 12 bytes on the stack up to BDFIN
         FABS.X    FP0,FP0                       ; the sign is in the record
         FMOVE.L   FPSR,D0
         FMOVE.X   FP0,FP3                       ; FP3 = the number, for a second try
         LSL.L     #6,D0                         ; carry = zero, bit 31 = infinity, bit 30 = NaN
         BCS.W     BDFIN                         ; zero: the record is correct
-        BMI.S     B2DInfinity                   ; infinity
+        BMI.S     Inf                           ; infinity
         BTST      #$1E,D0
-        BEQ.S     B2DNumber                     ; a number
+        BEQ.S     BD1                           ; a number
         MOVE.W    #$114E,(A2)+                  ; a string of 17 characters that starts with N
         MOVE.L    4(SP),D6                      ; the high part of the significand
         BSR.S     PutHexits
@@ -1948,16 +1949,16 @@ PutHexits.store:
         SUBQ.W    #1,D0
         BNE.S     PutHexits.digit
         RTS
-B2DInfinity:
+Inf:
         MOVE.W    #$149,(A2)                    ; the string I
         BRA.W     BDFIN
-B2DNumber:
+BD1:
         ; A number that is not 0. D4 = the number of digits before the decimal point, for
         ; FloatDecimal.
         TST.B     (A3)                          ; the style
         BEQ.S     PutHexits.float               ; FloatDecimal
         MOVEQ     #0,D4                         ; FixedDecimal: the scale is only the number of digits
-        BRA.S     PutHexits.tryScale
+        BRA.S     PutHexits.BD3
         ; Find the logarithm to the base 10 without a logarithm instruction. A number is 2^e * (1 +
         ; f). The code uses e + f as its logarithm to the base 2, which has a small error, and
         ; multiplies it by the logarithm of 2.
@@ -1980,7 +1981,7 @@ PutHexits.logOK:
         ADDQ.W    #1,D4
         ; The scale: D3 = digits - D4. The loop comes back here if D4 was too small by 1, or if the
         ; number became 10^digits after the rounding.
-PutHexits.tryScale:
+PutHexits.BD3:
         FMOVE.L   D5,FPCR
         MOVE.L    (A3),D6
         TST.B     (A3)                          ; the style again
@@ -2016,31 +2017,31 @@ PutHexits.limit:
         BSR.W     POW10
         FCMP.X    FP2,FP0
         FBGE    PutHexits.tooLarge
-        BRA.S     PutHexits.inRange             ; it has the correct number of digits, or less
+        BRA.S     PutHexits.BD85                ; it has the correct number of digits, or less
 PutHexits.tooLarge:
         TST.B     (A3)
         BNE.S     PutHexits.overflow            ; FixedDecimal
         ADDQ.W    #1,D4                         ; one digit too many: do it again
         FMOVE.X   FP3,FP0
-        BRA.S     PutHexits.tryScale
+        BRA.S     PutHexits.BD3
 PutHexits.overflow:
         MOVE.W    #$13F,(A2)                    ; the string ?
         BRA.W     BDFIN
         ; FloatDecimal: compare it with 10^(digits - 1). It must not have fewer digits.
-PutHexits.inRange:
+PutHexits.BD85:
         TST.B     (A3)
-        BNE.S     PutHexits.integer
+        BNE.S     PutHexits.BD9
         MOVE.L    D6,D3
         SUBQ.W    #1,D3                         ; digits - 1
         MOVE.L    D5,D7
         BSR.W     POW10
         FCMP.X    FP2,FP0
         FBLT    PutHexits.tooSmall
-        BRA.S     PutHexits.integer
+        BRA.S     PutHexits.BD9
 PutHexits.tooSmall:
         FMOVE.X   FP2,FP0                       ; use that limit
-PutHexits.integer:
-        FINT.X    FP0,FP0
+PutHexits.BD9:
+        FINT.X    FP0,FP0                       ; round to an integer
         FBNE    PutHexits.notZero
         MOVE.W    #$130,(A2)                    ; FixedDecimal can give 0
         BRA.W     BDFIN

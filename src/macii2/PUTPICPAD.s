@@ -22,13 +22,13 @@ PUTPICPAD:
         MOVEA.L   picSave(A0),A0
         MOVEA.L   (A0),A0                       ; the state record of the picture
         CMPI.W    #pictVersion,picVersion(A0)
-        BEQ.S     PUTPICPAD.exit                ; version 1 has no fill bytes
+        BEQ.S     PUTPICPAD.DONE                ; version 1 has no fill bytes
         MOVEA.L   (A0),A0                       ; thePic, a handle
         MOVEA.L   (A0),A0
         MOVE.W    (A0),D0                       ; picSize, the low word of the size
         BTST      #0,D0
-        BEQ.S     PUTPICPAD.exit                ; even
+        BEQ.S     PUTPICPAD.DONE                ; even
         MOVEQ     #0,D0
         JSR       DPutPicByte(PC)
-PUTPICPAD.exit:
+PUTPICPAD.DONE:
         RTS

@@ -21,7 +21,7 @@ StdOval:
         MOVEM.L   D7/A3-A4,-(SP)
         MOVE.B    sovVerb(A6),D7
         JSR       CheckPic(PC)                  ; A3 = port, A4 = QuickDraw globals
-        BLE.S     StdOval.draw                  ; no open picture, or pnVis is less than -1
+        BLE.S     StdOval.NOTPIC                ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; pen and patterns that the verb uses, if they changed
         MOVEQ     #$50,D0                       ; opcodes $50-$54: oval, plus the verb
@@ -29,7 +29,7 @@ StdOval:
         MOVE.B    D0,-(SP)
         MOVE.L    sovRect(A6),-(SP)
         JSR       PutPicRect(PC)
-StdOval.draw:
+StdOval.NOTPIC:
         MOVEA.L   sovRect(A6),A0
         MOVE.W    right(A0),D0
         SUB.W     left(A0),D0
@@ -41,7 +41,7 @@ StdOval.draw:
         TST.B     D7                            ; frame = 0
         BNE.S     StdOval.NOTFR                 ; not frame: solid
         TST.L     rgnSave(A3)
-        BEQ.S     StdOval.hollow                ; no open region
+        BEQ.S     StdOval.NOTRGN                ; no open region
         ; Frame with an open region: add the outline to the region.
         MOVE.L    A0,-(SP)
         MOVE.L    -sovSize(A6),-(SP)            ; width and height together
@@ -49,12 +49,12 @@ StdOval.draw:
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       PutOval(PC)
-StdOval.hollow:
+StdOval.NOTRGN:
         MOVE.B    #1,-(SP)                      ; hollow = true
-        BRA.S     StdOval.args
+        BRA.S     StdOval.DOIT
 StdOval.NOTFR:
         CLR.B     -(SP)                         ; hollow = false
-StdOval.args:
+StdOval.DOIT:
         MOVE.L    -sovSize(A6),-(SP)
         JSR       PushVerb(PC)                  ; mode and pattern for the verb in D7
         CLR.W     -(SP)                         ; startAngle = 0

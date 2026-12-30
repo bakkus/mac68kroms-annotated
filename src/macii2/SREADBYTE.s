@@ -113,9 +113,9 @@ SREADBYTE:
         CLR.B     spResult+3(A0)
         MOVEQ     #sOffsetData,D0
         _SlotManager
-        BNE.S     SREADBYTE.done                ; an error, for example no such entry
+        BNE.S     SREADBYTE.End                 ; an error, for example no such entry
         MOVE.B    spOffsetData+3(A0),spResult+3(A0)
         MOVEQ     #0,D0
-SREADBYTE.done:
+SREADBYTE.End:
         MOVE.L    (SP)+,spSPointer(A0)          ; the list again
         RTS

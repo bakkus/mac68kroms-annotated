@@ -69,10 +69,10 @@ PutOval:
         JSR       PUTPT(PC)
 PutOval.NXTVERT:
         CMP.W     -poSkipTop(A6),D6             ; the next row
-        BLT.S     PutOval.curve                 ; in the top corners
+        BLT.S     PutOval.YESBUMP               ; in the top corners
         CMP.W     -poSkipBot(A6),D6
-        BLT.S     PutOval.next                  ; straight sides: no change
-PutOval.curve:
+        BLT.S     PutOval.RIGHTOK               ; straight sides: no change
+PutOval.YESBUMP:
         MOVEM.L   D6/A1-A3,-(SP)
         LEA       -poOval(A6),A3
         MOVE.W    D6,D0
@@ -80,21 +80,21 @@ PutOval.curve:
         MOVEM.L   (SP)+,D6/A1-A3
         MOVE.W    -poOval+LEFTMOSTEDGE(A6),D5
         CMP.W     -poOldLeft(A6),D5
-        BEQ.S     PutOval.right                 ; the left edge did not move
+        BEQ.S     PutOval.LEFTOK                ; the left edge did not move
         JSR       PUTPT(PC)                     ; the new left edge
         MOVE.W    -poOldLeft(A6),D5             ; and the last one, on the same row
         JSR       PUTPT(PC)
         MOVE.W    -poOval+LEFTMOSTEDGE(A6),-poOldLeft(A6)
-PutOval.right:
+PutOval.LEFTOK:
         MOVE.W    -poOval+RIGHTMOSTEDGE(A6),D5
         CMP.W     -poOldRight(A6),D5
-        BEQ.S     PutOval.next                  ; the right edge did not move
+        BEQ.S     PutOval.RIGHTOK               ; the right edge did not move
         JSR       PUTPT(PC)
         MOVE.W    -poOldRight(A6),D5
         JSR       PUTPT(PC)
         MOVE.W    -poOval+RIGHTMOSTEDGE(A6),-poOldRight(A6)
-PutOval.next:
-        ADDQ.W    #1,D6
+PutOval.RIGHTOK:
+        ADDQ.W    #1,D6                         ; the next row
         CMP.W     -poOval+OVALBOT(A6),D6
         BLT.S     PutOval.NXTVERT
         ; The bottom edge: a point at each end.
@@ -131,7 +131,7 @@ PutOval.next:
 ;---------------------------------------------------------------------------------------------------
 PUTPT:
         CMPA.L    A1,A3
-        BLT.S     PUTPT.space                   ; there is space
+        BLT.S     PUTPT.SIZEOK                  ; there is space
         ; Make the buffer larger. Change the addresses to offsets before the block moves, and back
         ; after that.
         SUBA.L    A2,A3
@@ -148,7 +148,7 @@ PUTPT:
         MOVEA.L   (A2),A2
         ADDA.L    A2,A3
         ADDA.L    A2,A1
-PUTPT.space:
+PUTPT.SIZEOK:
         CMPA.L    A2,A3
         BEQ.S     PUTPT.APPEND                  ; the buffer is empty: there is no last point
         CMP.W     h-4(A3),D5                    ; the same horizontal coordinate?

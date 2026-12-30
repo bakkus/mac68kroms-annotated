@@ -180,8 +180,8 @@ CallRRect:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0              ; for the BEQ: a MOVEA does not change the condition codes
         MOVEA.L   JStdRRect,A0                  ; StdRRect in the trap table
-        BEQ.S     CallRRect.jump                ; grafProcs = NIL: the standard routine
+        BEQ.S     CallRRect.USESTD              ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   rRectProc(A0),A0
-CallRRect.jump:
+CallRRect.USESTD:
         JMP       (A0)                          ; it returns to the caller of the trap

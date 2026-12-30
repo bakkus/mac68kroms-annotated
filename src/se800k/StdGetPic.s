@@ -40,9 +40,9 @@ StdGetPic:
         MOVEA.L   playPic(A0),A0
         MOVEA.L   (A0),A0
         ADDA.L    D0,A0                         ; the first byte to copy
-        BRA.S     StdGetPic.next
+        BRA.S     StdGetPic.START
 StdGetPic.NXTBYTE:
         MOVE.B    (A0)+,(A1)+
-StdGetPic.next:
-        DBF       D1,StdGetPic.NXTBYTE
+StdGetPic.START:
+        DBF       D1,StdGetPic.NXTBYTE          ; count the bytes
         RTS

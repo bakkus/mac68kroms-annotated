@@ -109,8 +109,8 @@ CallOval:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0              ; for the BEQ: a MOVEA does not change the condition codes
         MOVEA.L   JStdOval,A0                   ; StdOval in the trap table
-        BEQ.S     CallOval.jump                 ; grafProcs = NIL: the standard routine
+        BEQ.S     CallOval.USESTD               ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   ovalProc(A0),A0
-CallOval.jump:
+CallOval.USESTD:
         JMP       (A0)                          ; it returns to the caller of the trap

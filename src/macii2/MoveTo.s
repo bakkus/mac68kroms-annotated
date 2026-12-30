@@ -28,7 +28,7 @@ COMMONMOVEEND:
         ; MOVE continues here. Text in a color port has a fraction of the pen position. Set it to
         ; one half, thus the position after the next text goes to the nearest pixel.
         TST.W     portVersion(A1)               ; negative in a color port
-        BPL.S     MoveTo.oldPort
+        BPL.S     MoveTo.skipFract
         MOVE.W    #-$8000,pnLocHFrac(A1)
-MoveTo.oldPort:
+MoveTo.skipFract:
         JMP       (A0)

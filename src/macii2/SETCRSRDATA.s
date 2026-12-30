@@ -7,7 +7,7 @@
 ;---------------------------------------------------------------------------------------------------
 ; SETCRSRDATA                                                                               $01B2F6
 ;
-; Puts the data of a screen into low memory for the cursor routines. ALLOCCRSR and FindCrsrDevice
+; Puts the data of a screen into low memory for the cursor routines. ALLOCCRSR and FindScreen
 ; call it when the cursor gets a new screen or a new depth.
 ;
 ; In:    A1  the record of the device

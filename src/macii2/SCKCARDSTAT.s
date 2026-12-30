@@ -23,13 +23,13 @@ SCKCARDSTAT:
         MOVE.L    A1,(A0)
         MOVEQ     #sReadInfo,D0
         _SlotManager
-        BNE.S     SCKCARDSTAT.bad               ; no such slot
+        BNE.S     SCKCARDSTAT.CardBad           ; no such slot
         TST.W     siInitStatusA(A1)             ; each value that is not 0 is an error
-        BNE.S     SCKCARDSTAT.bad
+        BNE.S     SCKCARDSTAT.CardBad
         MOVEQ     #0,D0
-        BRA.S     SCKCARDSTAT.done
-SCKCARDSTAT.bad:
+        BRA.S     SCKCARDSTAT.Done
+SCKCARDSTAT.CardBad:
         MOVE.L    #smCkStatusErr,D0
-SCKCARDSTAT.done:
+SCKCARDSTAT.Done:
         ADDA.W    #$10,SP
         RTS

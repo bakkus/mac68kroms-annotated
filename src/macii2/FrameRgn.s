@@ -91,7 +91,7 @@ InvertRgn:
 ;---------------------------------------------------------------------------------------------------
 FillRgn:
         MOVEQ     #0,D0                         ; a pattern of 8 bytes
-        BRA.S     FillRgnPat
+        BRA.S     SHARE_FrameRgn
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLCRGN                                                                                  $02374E
@@ -112,7 +112,7 @@ FillRgn:
 ;---------------------------------------------------------------------------------------------------
 FILLCRGN:
         MOVEQ     #1,D0                         ; a PixPat
-FillRgnPat:
+SHARE_FrameRgn:
         MOVEA.L   (SP)+,A0                      ; return address
         MOVEA.L   (SP)+,A1                      ; the pattern
         MOVE.L    A0,-(SP)
@@ -132,8 +132,8 @@ CallRgn:
         ; The address of StdRgn comes from its entry in the trap table. Thus a patch of the _StdRgn
         ; trap also has an effect here.
         MOVEA.L   JStdRgn,A0                    ; does not change the Z flag
-        BEQ.S     FILLCRGN.jump                 ; grafProcs = NIL: the standard routine
+        BEQ.S     FILLCRGN.USESTD               ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   rgnProc(A0),A0
-FILLCRGN.jump:
+FILLCRGN.USESTD:
         JMP       (A0)

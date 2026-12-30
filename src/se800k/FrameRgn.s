@@ -127,8 +127,8 @@ CallRgn:
         ; The address of StdRgn comes from its entry in the trap table. Thus a patch of the _StdRgn
         ; trap also has an effect here.
         MOVEA.L   JStdRgn,A0                    ; does not change the Z flag
-        BEQ.S     CallRgn.jump                  ; grafProcs = NIL: the standard routine
+        BEQ.S     CallRgn.USESTD                ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   rgnProc(A0),A0
-CallRgn.jump:
+CallRgn.USESTD:
         JMP       (A0)

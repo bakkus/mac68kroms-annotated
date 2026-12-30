@@ -22,7 +22,7 @@ EqualRgn:
         MOVEA.L   4(SP),A0                      ; rgnB
         MOVEA.L   8(SP),A1                      ; rgnA
         CMPA.L    A0,A1
-        BEQ.S     EqualRgn.equal                ; the same handle
+        BEQ.S     EqualRgn.TRUE                 ; the same handle
         MOVEA.L   (A0),A0
         MOVEA.L   (A1),A1
         ; The first long that the loop compares contains the 2 sizes. Thus different sizes always
@@ -31,23 +31,23 @@ EqualRgn:
         MOVE.W    D0,D1
         LSR.W     #2,D1                         ; number of longs
         SUBQ.W    #1,D1                         ; for DBNE
-EqualRgn.nextLong:
-        CMPM.L    (A0)+,(A1)+
-        DBNE      D1,EqualRgn.nextLong
-        BNE.S     EqualRgn.notEqual             ; a long is different
+EqualRgn.LOOP:
+        CMPM.L    (A0)+,(A1)+                   ; the next long
+        DBNE      D1,EqualRgn.LOOP
+        BNE.S     EqualRgn.FALSE                ; a long is different
         ANDI.W    #3,D0                         ; number of bytes after the last long
-        BEQ.S     EqualRgn.equal                ; none: all is equal
-EqualRgn.nextByte:
-        CMPM.B    (A0)+,(A1)+
-        BNE.S     EqualRgn.notEqual
+        BEQ.S     EqualRgn.TRUE                 ; none: all is equal
+EqualRgn.LOOP2:
+        CMPM.B    (A0)+,(A1)+                   ; the next byte
+        BNE.S     EqualRgn.FALSE
         SUBQ.W    #1,D0
-        BNE.S     EqualRgn.nextByte
-EqualRgn.equal:
+        BNE.S     EqualRgn.LOOP2
+EqualRgn.TRUE:
         MOVEQ     #1,D0
-        BRA.S     EqualRgn.result
-EqualRgn.notEqual:
+        BRA.S     EqualRgn.DONE
+EqualRgn.FALSE:
         MOVEQ     #0,D0
-EqualRgn.result:
+EqualRgn.DONE:
         MOVE.B    D0,$C(SP)
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP                         ; remove the arguments

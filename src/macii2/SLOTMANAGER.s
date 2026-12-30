@@ -21,11 +21,11 @@
 ;---------------------------------------------------------------------------------------------------
 SLOTMANAGER:
         CMPI.W    #$34,D0                       ; the table has $33 as its last selector: for $34 the test below reads after its end
-        BHI.S     SLOTMANAGER.badSelector
+        BHI.S     SLOTMANAGER.SlotEmpty
         LSL.W     #2,D0
         MOVEA.L   SDMJmpTblPtr,A1
         TST.L     0(A1,D0.W)
-        BEQ.S     SLOTMANAGER.badSelector       ; the selector has no routine
+        BEQ.S     SLOTMANAGER.SlotEmpty         ; the selector has no routine
         JMP       JSlotDispatch.L               ; version 1 of this ROM jumped to the routine from here, and did not change the address mode
 SDMJUMPTABLE:
         ; The offsets of the routines, from the start of this table. 0 = no routine. The names in
@@ -73,7 +73,7 @@ SDMJUMPTABLE:
         DC.W      SFINDSRSRCPTR-SDMJUMPTABLE    ; $30 sFindSRsrcPtr
         DC.W      SDELETESRTREC-SDMJUMPTABLE    ; $31 sDeleteSRTRec
         DC.W      0,0,0                         ; $32 to $34, no routine
-SLOTMANAGER.badSelector:
-        MOVE.W    #smSelOOBErr,D0
+SLOTMANAGER.SlotEmpty:
+        MOVE.W    #smSelOOBErr,D0               ; there is no such selector
         EXT.L     D0
         RTS

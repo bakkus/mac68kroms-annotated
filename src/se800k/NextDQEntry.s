@@ -16,10 +16,10 @@
 ;---------------------------------------------------------------------------------------------------
 NextDQEntry:
         MOVE.L    A2,D0
-        BNE.S     NextDQEntry.next
+        BNE.S     NextDQEntry.NextEntry
         MOVEA.L   DrvQHdr+qHead,A2              ; the first element
         BRA.S     NextDQEntry.exit
-NextDQEntry.next:
+NextDQEntry.NextEntry:
         MOVEA.L   qLink(A2),A2
 NextDQEntry.exit:
         MOVE.L    A2,D0

@@ -8,7 +8,7 @@
         DC.L      $C000008E+blkPad,mpKMAP0
 _KMAP_0_:
         ; Resource 'KMAP' 0: converts the key codes of the hardware to virtual key codes. KbdInstall
-        ; gives it to all the keyboards, and KbdKeyIn reads it. Only 9 codes change. The table has
+        ; gives it to all the keyboards, and KeyIn reads it. Only 9 codes change. The table has
         ; no effect on the other codes. The modifier keys get the codes from $37 to $3E in sequence.
         ; FillRecord makes the modifier byte of an event from the bits of these codes in KeyMap.
         ; Doc: Inside Macintosh: Text, "Key-Map Resource". Apple: OS/Keyboard/Kbd.r:612-624, the

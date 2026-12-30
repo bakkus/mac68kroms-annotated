@@ -27,11 +27,11 @@
 ;     2. StdText divides the text into parts of a maximum of 255 characters. It records each part in
 ;        an open picture, with the attributes that changed after the last text.
 ;     3. StdText gives each part to STDDEVLOOP (STDDEVLOOP.s). If the machine has 2 screens or
-;        more, and the port draws on the screen, the loop calls StdTextRect for the rectangle of the
-;        text. Then it calls StdTextDraw for each active screen that the rectangle touches, with
-;        this screen as TheGDevice. If not, it calls StdTextDraw one time.
-;     4. StdTextDraw calls DrText, which measures the part, draws it and moves the pen. It measures
-;        with the routine of the trap _StdTxMeas, also if grafProcs has a different one.
+;        more, and the port draws on the screen, the loop calls GetRect_StdText for the rectangle of
+;        the text. Then it calls StdDraw_StdText for each active screen that the rectangle touches,
+;        with this screen as TheGDevice. If not, it calls StdDraw_StdText one time.
+;     4. StdDraw_StdText calls DrText, which measures the part, draws it and moves the pen. It
+;        measures with the routine of the trap _StdTxMeas, also if grafProcs has a different one.
 ;
 ; A picture of version 1 cannot have the 2 fields of the color port. For an arithmetic text mode,
 ; such as blend, it gets the nearest old mode.
@@ -60,7 +60,7 @@
 ; stays. It does not apply this scale. TextWidth and MeasureText multiply the width by it, and
 ; GetFontInfo multiplies the measures. In DrText, StretchBits applies it to the pixels.
 ;
-; FAULTS. StdText and StdTextRect have faults.
+; FAULTS. StdText and GetRect_StdText have faults.
 
 ;---------------------------------------------------------------------------------------------------
 ; StdText                                                                                   $019508
@@ -93,24 +93,23 @@
 StdText:
         LINK.W    A6,#-4                        ; 4 bytes that no code uses (TXLOC of Apple)
         MOVEM.L   D5-D7/A3-A4,-(SP)
-StdTextLoop:
-        ; In QuickDraw 1984 this is TXTLOOP (Text.a:59).
+TXTLOOP:
         MOVE.W    dtxCount(A6),D6
-        BLE.W     StdTextDone                   ; no characters
+        BLE.W     GOHOME_StdText                ; no characters
         ; Use at most 255 characters in this part.
         CMPI.W    #$FF,D6
-        BLE.S     StdText.partOK
+        BLE.S     StdText.COUNTOK
         MOVE.W    #$FF,D6
-StdText.partOK:
+StdText.COUNTOK:
         JSR       CheckPic(PC)                  ; also sets A3 = the port and records changes of color, origin and clip region
         SLE       -(SP)                         ; keep the answer: 0 = a picture is open
-        BLE.W     StdText.draw                  ; no picture is open, or pnVis is less than -1
+        BLE.W     StdText.NOTPIC                ; no picture is open, or pnVis is less than -1
         ; A picture is open. Record the attributes that are different from those of the last text.
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    txFont(A3),D7
         CMP.W     picTxFont(A4),D7
-        BEQ.S     StdText.face
+        BEQ.S     StdText.FONTOK
         MOVEQ     #opTxFont,D0
         JSR       DPUTPICOP(PC)
         MOVE.W    D7,-(SP)
@@ -118,10 +117,10 @@ StdText.partOK:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D7,picTxFont(A4)
-StdText.face:
+StdText.FONTOK:
         MOVE.B    txFace(A3),D7
         CMP.B     picTxFace(A4),D7
-        BEQ.S     StdText.mode
+        BEQ.S     StdText.FACEOK
         MOVEQ     #opTxFace,D0
         JSR       DPUTPICOP(PC)
         MOVE.B    D7,D0
@@ -129,19 +128,19 @@ StdText.face:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.B    D7,picTxFace(A4)
-StdText.mode:
+StdText.FACEOK:
         MOVE.W    txMode(A3),D7
         CMP.W     picTxMode(A4),D7
-        BEQ.S     StdText.size
+        BEQ.S     StdText.MODEOK
         CMPI.W    #pictVersion,picVersion(A4)
-        BNE.S     StdText.newMode               ; version 2 has all modes
+        BNE.S     StdText.DOMODE                ; version 2 has all modes
         BTST      #5,D7                         ; bit 5: the arithmetic modes, and hilite (50), which becomes srcXor
-        BEQ.S     StdText.newMode               ; not one of these modes
+        BEQ.S     StdText.DOMODE                ; not one of these modes
         ANDI.W    #7,D7                         ; 0 = blend to 7 = adMin
-        MOVE.B    StdText.oldModes(PC,D7.W),D7  ; the old mode that is the nearest to it
+        MOVE.B    StdText.ARITHMODE(PC,D7.W),D7 ; the old mode that is the nearest to it
         CMP.W     picTxMode(A4),D7
-        BEQ.S     StdText.size
-StdText.newMode:
+        BEQ.S     StdText.MODEOK
+StdText.DOMODE:
         MOVEQ     #opTxMode,D0
         JSR       DPUTPICOP(PC)
         MOVE.W    D7,-(SP)
@@ -149,14 +148,14 @@ StdText.newMode:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D7,picTxMode(A4)
-        BRA.S     StdText.size
-StdText.oldModes:
+        BRA.S     StdText.MODEOK
+StdText.ARITHMODE:
         DC.B srcCopy,srcBic,srcXor,srcOr        ; for blend, addPin, addOver, subPin
         DC.B      srcOr,srcBic,srcXor,srcOr     ; for transparent, adMax, subOver, adMin
-StdText.size:
+StdText.MODEOK:
         MOVE.W    txSize(A3),D7
         CMP.W     picTxSize(A4),D7
-        BEQ.S     StdText.extra
+        BEQ.S     StdText.SIZEOK
         MOVEQ     #opTxSize,D0
         JSR       DPUTPICOP(PC)
         MOVE.W    D7,-(SP)
@@ -164,7 +163,7 @@ StdText.size:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    D7,picTxSize(A4)
-StdText.extra:
+StdText.SIZEOK:
         MOVE.L    spExtra(A3),D7
         CMP.L     picSpExtra(A4),D7
         BEQ.S     StdText.SPOK
@@ -179,10 +178,10 @@ StdText.SPOK:
         MOVE.L    dtxNumer(A6),D7               ; is the scale the same?
         MOVE.L    dtxDenom(A6),D5
         CMP.L     picTxNumer(A4),D7
-        BNE.S     StdText.newRatio
+        BNE.S     StdText.NOTSAME
         CMP.L     picTxDenom(A4),D5
-        BEQ.S     StdText.fraction
-StdText.newRatio:
+        BEQ.S     StdText.NUMEROK
+StdText.NOTSAME:
         MOVEQ     #opTxRatio,D0
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
@@ -194,22 +193,22 @@ StdText.newRatio:
         MOVE.L    D7,picTxNumer(A4)
         MOVE.L    D5,picTxDenom(A4)
         ; The fraction of the pen position and the extra width are only for pictures of version 2.
-StdText.fraction:
+StdText.NUMEROK:
         CMPI.W    #pictVersion,picVersion(A4)
-        BEQ.S     StdText.position
+        BEQ.S     StdText.CHOOSEOP
         MOVE.W    pnLocHFrac(A3),D7
         CMPI.W    #-$8000,D7                    ; one half is the usual value
-        BEQ.S     StdText.chExtra               ; do not record it
+        BEQ.S     StdText.CheckXtra             ; do not record it
         MOVEQ     #opPnLocHFrac,D0
         JSR       DPUTPICOP(PC)
         MOVE.W    D7,-(SP)
         JSR       PutPicWord(PC)
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
-StdText.chExtra:
+StdText.CheckXtra:
         MOVE.W    chExtra(A3),D7
         CMP.W     picChExtra(A4),D7
-        BEQ.S     StdText.position
+        BEQ.S     StdText.CHOOSEOP
         MOVEQ     #opChExtra,D0
         JSR       DPUTPICOP(PC)
         MOVE.W    D7,-(SP)
@@ -219,7 +218,7 @@ StdText.chExtra:
         MOVE.W    D7,picChExtra(A4)
         ; Record the position. There are 4 opcodes: one with the full position, and 3 with the
         ; distance from the last text.
-StdText.position:
+StdText.CHOOSEOP:
         MOVE.L    pnLoc(A3),D5                  ; D5 = the position of this text
         SUB.W     picTxLoc+h(A4),D5             ; - the position of the last text, the 2 words one after the other
         SWAP      D5
@@ -227,36 +226,36 @@ StdText.position:
         SWAP      D5                            ; the vertical distance is in the high word again
         MOVE.L    D5,D0
         ANDI.L    #$FF00FF00,D0                 ; the 2 distances must be from 0 to 255
-        BEQ.S     StdTextShort                  ; they are: use a short opcode
+        BEQ.S     SHORT_StdText                 ; they are: use a short opcode
         MOVEQ     #opLongText,D0
         JSR       DPUTPICOP(PC)
         MOVE.L    pnLoc(A3),-(SP)
         JSR       PutPicLong(PC)
-        BRA.S     StdText.chars
-StdTextShort:
+        BRA.S     StdText.TEXT2
+SHORT_StdText:
         MOVE.L    D5,D0                         ; is the vertical distance 0?
         ANDI.L    #$FF0000,D0
-        BNE.S     StdText.notH
+        BNE.S     StdText.DV
         MOVEQ     #opDHText,D0
         JSR       DPUTPICOP(PC)
-        BRA.S     StdText.oneByte
-StdText.notH:
+        BRA.S     StdText.SHARE2
+StdText.DV:
         TST.B     D5                            ; is the horizontal distance 0?
-        BNE.S     StdText.both
+        BNE.S     StdText.DHDV
         MOVEQ     #opDVText,D0
         JSR       DPUTPICOP(PC)
-        BRA.S     StdText.vert
-StdText.both:
-        MOVEQ     #opDHDVText,D0
+        BRA.S     StdText.SHARE1
+StdText.DHDV:
+        MOVEQ     #opDHDVText,D0                ; both distances
         JSR       DPUTPICOP(PC)
         MOVE.B    D5,D0                         ; the horizontal distance
         JSR       DPutPicByte(PC)
-StdText.vert:
+StdText.SHARE1:
         SWAP      D5                            ; to the vertical distance
-StdText.oneByte:
-        MOVE.B    D5,D0
+StdText.SHARE2:
+        MOVE.B    D5,D0                         ; the horizontal or the vertical distance
         JSR       DPutPicByte(PC)
-StdText.chars:
+StdText.TEXT2:
         MOVE.B    D6,D0                         ; the number of characters
         JSR       DPutPicByte(PC)
         MOVE.L    dtxText(A6),-(SP)
@@ -265,29 +264,29 @@ StdText.chars:
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.L    pnLoc(A3),picTxLoc(A4)
-StdText.draw:
-        PEA       StdTextDraw(PC)               ; draws the text
-        PEA       StdTextRect(PC)               ; gives its rectangle
+StdText.NOTPIC:
+        PEA       StdDraw_StdText(PC)           ; draws the text
+        PEA       GetRect_StdText(PC)           ; gives its rectangle
         JSR       ([$1AA0.W,ZA0,ZA0.W])         ; trap $AB28: STDDEVLOOP
         TST.B     (SP)+                         ; is a picture open?
-        BNE.S     StdText.next                  ; no
+        BNE.S     StdText.NOTAPIC               ; no
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4
         MOVE.W    pnLocHFrac(A3),picLocHFrac(A4) ; this routine does not read it
-StdText.next:
+StdText.NOTAPIC:
         SUB.W     D6,dtxCount(A6)
-        BLE.S     StdTextDone
+        BLE.S     GOHOME_StdText
         MOVEA.L   dtxText(A6),A0
         ADDA.W    D6,A0
         MOVE.L    A0,dtxText(A6)                ; the next part starts here
-        BRA.W     StdTextLoop                   ; more characters
-StdTextDone:
+        BRA.W     TXTLOOP                       ; more characters
+GOHOME_StdText:
         MOVEM.L   (SP)+,D5-D7/A3-A4
         UNLK      A6
         RTD       #$E
 
 ;---------------------------------------------------------------------------------------------------
-; StdTextRect                                                                               $019724
+; GetRect_StdText                                                                           $019724
 ;
 ; Gives the rectangle of a text for STDDEVLOOP. The loop calls it only if the machine has more than
 ; one screen, to find the screens that the text touches.
@@ -300,7 +299,7 @@ StdTextDone:
 ; is too narrow, and a second screen can lose its part of the text. Apple's later source multiplies
 ; by the horizontal scale here (Text.a:889-894).
 ;
-; Name:  ours, GetRect in Text.a:864
+; Name:  Apple, Text.a:864 (GetRect)
 ; In:    4(SP).L  the address for the rectangle
 ;        D6.W  the number of characters
 ;        A3.L  the port
@@ -309,7 +308,7 @@ StdTextDone:
 ; Uses:  D0-D2, A0, A1, and what ResErrProc changes
 ; Apple: QuickDraw/Text.a:864-907
 ;---------------------------------------------------------------------------------------------------
-StdTextRect:
+GetRect_StdText:
         MOVE.L    (SP)+,D0
         MOVEA.L   (SP)+,A1                      ; A1 = the rectangle
         MOVE.L    D0,-(SP)                      ; the return address again
@@ -342,18 +341,18 @@ StdTextRect:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; StdTextDraw                                                                               $019780
+; StdDraw_StdText                                                                           $019780
 ;
 ; Draws one part of a text on the current device, for STDDEVLOOP. DrText also moves the pen.
 ;
-; Name:  ours, StdDraw in Text.a:916
+; Name:  Apple, Text.a:209 (NOTPIC)
 ; In:    D6.W  the number of characters
 ;        A6    the stack frame of StdText
 ; Out:   none
 ; Uses:  A0
 ; Apple: QuickDraw/Text.a:916-921
 ;---------------------------------------------------------------------------------------------------
-StdTextDraw:
+StdDraw_StdText:
         MOVE.W    D6,-(SP)
         MOVE.L    dtxText(A6),-(SP)
         MOVE.L    dtxNumer(A6),-(SP)

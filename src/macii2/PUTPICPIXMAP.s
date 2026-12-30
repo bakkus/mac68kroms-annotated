@@ -28,11 +28,11 @@ PUTPICPIXMAP:
         MOVEA.L   4(SP),A0
         MOVEA.L   (A0),A0
         MOVE.L    pmTable(A0),D0
-        BEQ.S     PUTPICPIXMAP.exit             ; no color table
+        BEQ.S     PUTPICPIXMAP.NOTABLE          ; no color table
         MOVE.L    D0,-(SP)
         JSR       PUTPICTABLE(PC)
-PUTPICPIXMAP.exit:
-        MOVEA.L   4(SP),A0
+PUTPICPIXMAP.NOTABLE:
+        MOVEA.L   4(SP),A0                      ; the table is written, or there is none
         _HUnlock
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS

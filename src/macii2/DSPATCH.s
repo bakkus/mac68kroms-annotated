@@ -88,11 +88,11 @@ DSPATCH:
         MOVE.L    (ToolTable.W,ZA0,D2.W*4),$C(SP) ; the handler goes into the 4 free bytes
         CMPI.W    #$AC00,D1                     ; bit 10: auto-pop?
         MOVEM.L   (SP)+,D1-D2/A2                ; MOVEM does not change the condition codes
-        BCC.S     ATrap68020.autoPop
+        BCC.S     ATrap68020.AutoPop
         RTS                                     ; to the handler
         ; Auto-pop: the caller did a JSR to the trap word. Remove the address after the trap word.
         ; The handler then returns to the caller of the JSR.
-ATrap68020.autoPop:
+ATrap68020.AutoPop:
         MOVE.L    (SP)+,(SP)
         RTS
 
@@ -139,9 +139,9 @@ EMT1010Fetch:
         MOVE.L    (ToolTable.W,ZA0,D2.W*4),$C(SP)
         CMPI.W    #$AC00,D1                     ; bit 10: auto-pop?
         MOVEM.L   (SP)+,D1-D2/A2                ; MOVEM does not change the condition codes
-        BCC.S     EMT1010.autoPop
+        BCC.S     EMT1010.AutoPop
         RTS
-EMT1010.autoPop:
+EMT1010.AutoPop:
         MOVE.L    (SP)+,(SP)                    ; auto-pop: remove one return address, as in ATrap68020
         RTS
 DspatchOS:

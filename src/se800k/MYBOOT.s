@@ -4,7 +4,7 @@
 ;
 ; The start of GNEFilter.s also tells about this file.
 ;
-; FAULTS. BootMe has faults, and LoadBootFile has a fault.
+; FAULTS. BootMe has faults, and LoadBelowBufPtrCommon has a fault.
 
 ;---------------------------------------------------------------------------------------------------
 ; BootMe                                                                                    $00080A
@@ -33,14 +33,14 @@ MYBOOT:
         ;         newer mark is bits 7 and 6 of the version.
         MOVE.B    bbVersion(A6),D1
         CMPI.B    #bbOldExecVers,D1
-        BEQ.S     BootMe.runBootBlocks
+        BEQ.S     BootMe.ExecBB
         ANDI.B    #$C0,D1
         CMPI.B    #$C0,D1
-        BNE.S     BootMe.heapSize
-BootMe.runBootBlocks:
+        BNE.S     BootMe.NoExec
+BootMe.ExecBB:
         JSR       bbEntry(A6)
         ; Step 2: the end of the system heap. Boot blocks of version $14 or less get 96 KB.
-BootMe.heapSize:
+BootMe.NoExec:
         MOVE.L    #$18000,D0
         MOVE.W    bbVersion(A6),D1
         CMPI.W    #bbOldVers,D1
@@ -87,7 +87,7 @@ BootMe.setHeap:
         LEA       MyIOPBA6(A6),A0
         MOVE.W    BootDrive,ioDrvNum(A0)
         _MountVol
-        BNE.W     BootMe.tryAgain               ; eject, and try again
+        BNE.W     BootMe.ReBoot                 ; eject, and try again
         ; The Finder data of the volume contains 2 folder numbers: the folder of the System file,
         ; and the folder of the startup application.
         CLR.L     ioNamePtr(A0)
@@ -108,7 +108,7 @@ BootMe.noFolders:
         ; Step 5: the startup screen. The file is only a bitmap of the screen, 512 by 342 pixels.
         LEA       bbScreenName(A6),A1
         MOVEQ     #1,D3                         ; read the file to $800(A6)
-        BSR.W     LoadBootFile
+        BSR.W     LoadBelowBufPtrCommon
         SNE       D7                            ; D7 = 0 stops the alerts of BootAlert, because they hide the picture
         BNE.S     BootMe.openSystem             ; no such file, or an error
         ; Make a BitMap on the stack, and copy it to the screen.
@@ -135,7 +135,7 @@ BootMe.openSystem:
         LEA       MyIOPBA6(A6),A0
         CLR.L     ioNamePtr(A0)
         _UnmountVol
-        JMP       BootMe.tryAgain(PC)
+        JMP       BootMe.ReBoot(PC)
         ; Keep the table of the system alerts. SysError uses it for each alert.
 BootMe.haveSystem:
         SUBQ.W    #4,SP
@@ -169,7 +169,7 @@ BootMe.takePage2:
 BootMe.debugger:
         SUBI.L    #$400,BufPtr                  ; space for the debugger
         LEA       bbDbg1Name(A6),A1
-        BSR.W     LoadDebugger
+        BSR.W     LoadBelowBufPtr
         BEQ.S     BootMe.haveDebugger
         ADDI.L    #$400,BufPtr                  ; no debugger: give the space back
         BRA.S     BootMe.systemCode
@@ -178,7 +178,7 @@ BootMe.haveDebugger:
         MOVEQ     #dsMacsBugInstalled,D0
         BSR.W     BootAlert
         LEA       bbDbg2Name(A6),A1
-        BSR.W     LoadDebugger
+        BSR.W     LoadBelowBufPtr
         BNE.S     BootMe.systemCode
         JSR       (A1)
         MOVEQ     #dsDisassemblerInstalled,D0
@@ -188,7 +188,7 @@ BootMe.haveDebugger:
 BootMe.systemCode:
         LEA       SysResName,A1
         MOVEQ     #-1,D3                        ; read the file to the system heap
-        BSR.W     LoadBootFile
+        BSR.W     LoadBelowBufPtrCommon
         BNE.S     BootMe.devices
         JSR       (A1)
 BootMe.devices:
@@ -279,20 +279,20 @@ BootMe.noFinder:
         ; from .noFinder, BootDrive is a volume or a folder and not a drive. Then the eject and the
         ; bit in BootMask are not for the startup drive. This occurs only if _SysError and _Debugger
         ; return.
-BootMe.tryAgain:
+BootMe.ReBoot:
         LEA       MyIOPBA6(A6),A0
         MOVE.W    BtDskRfn,ioRefNum(A0)         ; the driver of the startup disk
         MOVE.W    #ejectCode,csCode(A0)
         MOVE.W    BootDrive,D3
         MOVE.W    D3,ioDrvNum(A0)
         _Control
-        BNE.S     BootMe.skipDrive              ; the drive cannot eject
+        BNE.S     BootMe.DisableNextTime        ; the drive cannot eject
         CMPI.W    #-2,BtDskRfn                  ; the HD20 driver: a hard disk that accepts an eject
         BNE.S     BootMe.retry
         ; A hard disk stays in its drive. Remove the drive from BootMask, or the same boot starts
         ; again without end.
-BootMe.skipDrive:
-        MOVE.W    BootMask,D0
+BootMe.DisableNextTime:
+        MOVE.W    BootMask,D0                   ; do not start from this drive again
         BCLR      D3,D0
         MOVE.W    D0,BootMask
 BootMe.retry:
@@ -338,23 +338,23 @@ FindBootFile:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; LoadDebugger                                                                              $000AA0
+; LoadBelowBufPtr                                                                           $000AA0
 ;
 ; Reads a debugger file to the memory directly below BufPtr. It sets D3 and continues in
-; LoadBootFile.
+; LoadBelowBufPtrCommon.
 ;
 ; In:    A1.L  the name
 ;        A6.L  as in BootMe
-; Out:   as LoadBootFile
+; Out:   as LoadBelowBufPtrCommon
 ; Uses:  D0, D2-D4, D6, A0-A2
-; Name:  ours, LoadBelowBufPtr in Boot3.a:2695
+; Name:  Apple, Boot3.a:2695
 ;
 ;---------------------------------------------------------------------------------------------------
-LoadDebugger:
+LoadBelowBufPtr:
         MOVEQ     #0,D3
 
 ;---------------------------------------------------------------------------------------------------
-; LoadBootFile                                                                              $000AA2
+; LoadBelowBufPtrCommon                                                                     $000AA2
 ;
 ; Reads the data fork of a file for the boot. D3 selects the memory for it. If the file contains
 ; code, the routine ignores its first 512 bytes. The cause is the Lisa Workshop, the system that
@@ -371,9 +371,9 @@ LoadDebugger:
 ;              read error gives 0 and sets Z
 ;        A1.L  the address of the data
 ; Uses:  D0, D2, D4, D6, A0-A2
-; Name:  ours. Apple: LoadBelowBufPtrCommon, Boot3.a:2698, only for the memory below BufPtr
+; Name:  Apple, Boot3.a:2698
 ;---------------------------------------------------------------------------------------------------
-LoadBootFile:
+LoadBelowBufPtrCommon:
         LEA       MyIOPBA6(A6),A0
         MOVEQ     #-1,D2                        ; the result, if an error occurs
         ; Fill the parameter block from ioNamePtr up.
@@ -382,22 +382,22 @@ LoadBootFile:
         CLR.L     (A2)+                         ; ioVRefNum and ioRefNum: the default folder
         CLR.B     (A2)+                         ; ioVersNum
         MOVE.B    #fsRdPerm,(A2)+               ; ioPermssn
-        PEA       MyOwnBufA6(A6)               ; the file buffer. With it, Open does not use the heap
+        PEA       MyOwnBufA6(A6)                ; the file buffer. With it, Open does not use the heap
         MOVE.L    (SP)+,(A2)
         _Open
-        BNE.S     LoadBootFile.exit             ; no such file, or an error
+        BNE.S     LoadBelowBufPtrCommon.fail    ; no such file, or an error
         _GetEOF
-        BNE.S     LoadBootFile.close
+        BNE.S     LoadBelowBufPtrCommon.close
         MOVE.L    (A2)+,D4                      ; A2 is at ioLEOF, the same field as the file buffer
         MOVEQ     #2,D6                         ; D6 = 512 with short instructions
         ASL.W     #8,D6
         SUB.L     D6,D4                         ; the length without the first 512 bytes
         TST.W     D3
-        BMI.S     LoadBootFile.toHeap
-        BNE.S     LoadBootFile.toScreenBuffer
+        BMI.S     LoadBelowBufPtrCommon.toHeap
+        BNE.S     LoadBelowBufPtrCommon.toScreenBuffer
         MOVEA.L   BufPtr,A1                     ; A1 = BufPtr - the length
         SUBA.L    D4,A1
-LoadBootFile.read:
+LoadBelowBufPtrCommon.read:
         LEA       MyIOPBA6(A6),A0
         LEA       ioBuffer(A0),A2
         MOVE.L    A1,(A2)+
@@ -406,28 +406,28 @@ LoadBootFile.read:
         MOVE.W    #fsFromStart,(A2)+            ; ioPosMode
         MOVE.L    D6,(A2)                       ; ioPosOffset
         _Read
-        BNE.S     LoadBootFile.close
+        BNE.S     LoadBelowBufPtrCommon.close
         MOVEQ     #0,D2                         ; good
-LoadBootFile.close:
+LoadBelowBufPtrCommon.close:
         LEA       MyIOPBA6(A6),A0
         _Close
-LoadBootFile.exit:
+LoadBelowBufPtrCommon.fail:
         MOVE.W    D2,D0                         ; also sets the flags
         RTS
         ; The startup screen: put the 512 bytes back, and read from 0.
-LoadBootFile.toScreenBuffer:
+LoadBelowBufPtrCommon.toScreenBuffer:
         LEA       MyScrnImA6(A6),A1
         ADD.L     D6,D4
         MOVEQ     #0,D6
-        BRA.S     LoadBootFile.read
+        BRA.S     LoadBelowBufPtrCommon.read
         ; The System file: make a block of the correct length.
-LoadBootFile.toHeap:
+LoadBelowBufPtrCommon.toHeap:
         MOVE.L    D4,D0
         _NewPtrSys
         MOVE.W    D0,D2                         ; 0, or the error. A read error then also gives 0
-        BNE.S     LoadBootFile.close
+        BNE.S     LoadBelowBufPtrCommon.close
         MOVEA.L   A0,A1
-        BRA.S     LoadBootFile.read
+        BRA.S     LoadBelowBufPtrCommon.read
 
 ;---------------------------------------------------------------------------------------------------
 ; SetBootFolder                                                                             $000B12
@@ -439,7 +439,7 @@ LoadBootFile.toHeap:
 ;        A6.L  as in BootMe, with the volume in ioVRefNum of the parameter block
 ; Out:   none
 ; Uses:  D0, A0
-; Name:  ours
+; Name:  ours. FindBlessedFolder of Apple (Boot1.a:294) ends with the same calls
 ;---------------------------------------------------------------------------------------------------
 SetBootFolder:
         TST.L     D0

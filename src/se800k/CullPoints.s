@@ -22,7 +22,7 @@ CullPoints:
         MOVEM.L   D0-D7/A1-A5,-(SP)
         MOVEA.L   cptCount(A6),A0
         MOVE.W    (A0),D0                       ; number of points
-        BLE.W     CullPoints.exit               ; no points
+        BLE.W     CullPoints.GOHOME             ; no points
         MOVEA.L   cptBuf(A6),A1                 ; A1 = source
         MOVEA.L   A1,A3
         EXT.L     D0
@@ -31,18 +31,18 @@ CullPoints:
         SUBQ.W    #4,A3                         ; A3 = last point
         MOVE.L    A1,D5                         ; start of the list
         MOVEA.L   A1,A2                         ; A2 = destination
-        BRA.S     CullPoints.check
+        BRA.S     CullPoints.WHILE1
 CullPoints.DELETE:
         ADDQ.W    #4,A1                         ; the second point of the pair
-        BRA.S     CullPoints.check
-CullPoints.nextPoint:
-        MOVE.L    (A1)+,D0
+        BRA.S     CullPoints.WHILE1
+CullPoints.MORE1:
+        MOVE.L    (A1)+,D0                      ; the next point
         CMP.L     (A1),D0                       ; equal to the next point?
         BEQ.S     CullPoints.DELETE
         MOVE.L    D0,(A2)+                      ; no: keep it
-CullPoints.check:
-        CMPA.L    A3,A1
-        BLT.S     CullPoints.nextPoint
+CullPoints.WHILE1:
+        CMPA.L    A3,A1                         ; is this the last point?
+        BLT.S     CullPoints.MORE1
         BGT.S     CullPoints.done               ; no point remains
         MOVE.L    (A1)+,(A2)+                   ; the last point has no partner: keep it
 CullPoints.done:
@@ -51,7 +51,7 @@ CullPoints.done:
         LSR.W     #2,D0                         ; number of points that remain
         MOVEA.L   cptCount(A6),A0
         MOVE.W    D0,(A0)
-CullPoints.exit:
+CullPoints.GOHOME:
         MOVEM.L   (SP)+,D0-D7/A1-A5
         UNLK      A6
         MOVEA.L   (SP)+,A0

@@ -25,30 +25,30 @@ UnionRect:
         MOVEA.L   8(SP),A1
         MOVE.W    (A0)+,D0                      ; the smaller top
         CMP.W     (A1)+,D0
-        BLE.S     UnionRect.topDone
+        BLE.S     UnionRect.TOPOK
         MOVE.W    -2(A1),D0
-UnionRect.topDone:
+UnionRect.TOPOK:
         SWAP      D0                            ; top in the high word
         MOVE.W    (A0)+,D0                      ; the smaller left side
         CMP.W     (A1)+,D0
-        BLE.S     UnionRect.leftDone
+        BLE.S     UnionRect.LEFTOK
         MOVE.W    -2(A1),D0
-UnionRect.leftDone:
+UnionRect.LEFTOK:
         MOVE.W    (A0)+,D1                      ; the larger bottom
         CMP.W     (A1)+,D1
-        BGE.S     UnionRect.bottomDone
+        BGE.S     UnionRect.BOTOK
         MOVE.W    -2(A1),D1
-UnionRect.bottomDone:
+UnionRect.BOTOK:
         SWAP      D1
         MOVE.W    (A0)+,D1                      ; the larger right side
         CMP.W     (A1)+,D1
-        BGE.S     UnionRect.rightDone
+        BGE.S     UnionRect.RIGHTOK
         MOVE.W    -2(A1),D1
-UnionRect.rightDone:
+UnionRect.RIGHTOK:
         MOVEA.L   4(SP),A0                      ; write the result at the end: it can be one of the sources
         MOVE.L    D0,(A0)+
         MOVE.L    D1,(A0)+
-        BRA.S     RectExit12                    ; remove the arguments and return
+        BRA.S     SHARE_UnionRect               ; remove the arguments and return
 
 ;---------------------------------------------------------------------------------------------------
 ; Pt2Rect
@@ -77,12 +77,12 @@ Pt2Rect.HOK:
         MOVE.W    12+v(SP),D0
         MOVE.W    8+v(SP),D1
         CMP.W     D0,D1
-        BGE.S     Pt2Rect.vertSorted
+        BGE.S     Pt2Rect.VOK
         EXG       D0,D1
-Pt2Rect.vertSorted:
+Pt2Rect.VOK:
         MOVE.W    D0,top(A0)
         MOVE.W    D1,bottom(A0)
-RectExit12:
+SHARE_UnionRect:
         MOVEA.L   (SP)+,A0                      ; UnionRect also ends here
         ADDA.W    #12,SP                        ; remove the arguments
         JMP       (A0)

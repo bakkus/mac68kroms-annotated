@@ -53,8 +53,8 @@
 ; instruction does 1 word. The width selects the entry into the list, thus there is no counter. For
 ; more than 32 words, the code uses the list again. The first and the last word go through a mask.
 ;
-; WHERE TO START. Read RgnBlt first, up to the call of BitBlt. Then read BitBlt up to BltExit, with
-; the loops BltEnd0 and BltMain0. The other loops are almost the same.
+; WHERE TO START. Read RgnBlt first, up to the call of BitBlt. Then read BitBlt up to GOHOME_BitBlt,
+; with the loops END0_BitBlt and MAIN0_BitBlt. The other loops are almost the same.
 ;
 ; FAULTS. BitBlt has a fault.
 
@@ -66,8 +66,8 @@
 ; rectangle. From the source rectangle, the routine uses only the top left corner.
 ;
 ; The first part calculates the addresses, the shift, the masks for the first and the last word, and
-; the loop for the mode. Each loop does one row and jumps back to BltNextSrc or BltNextPat.
-; Only BltWord8 does all rows. These are the registers in the loops:
+; the loop for the mode. Each loop does one row and jumps back to NXTSRC_BitBlt or NXTPAT_BitBlt.
+; Only WORD8_BitBlt does all rows. These are the registers in the loops:
 ;
 ;     A0  2 or -2, the direction in a row          D0  temporary data
 ;     A1  the loop for the mode                    D1  the mask for this word
@@ -103,7 +103,7 @@ BitBlt:
         MOVEA.L   bbDstBits(A6),A5
         MOVE.W    bottom(A3),D0
         SUB.W     top(A3),D0
-        BLE.W     BltExit                       ; no rows
+        BLE.W     GOHOME_BitBlt                 ; no rows
         MOVE.W    D0,-bbHeight(A6)
         ; Assume the usual direction: from top to bottom and from left to right.
         MOVEQ     #2,D3                         ; D3 = 2: to the right
@@ -199,7 +199,7 @@ BitBlt.NOTSRC:
         ANDI.W    #$F,D1                        ; number of pixels before the rectangle in its first word
         MOVE.W    right(A3),D0
         SUB.W     left(A3),D0
-        BLE.W     BltExit                       ; no width
+        BLE.W     GOHOME_BitBlt                 ; no width
         ADD.W     D1,D0
         MOVE.W    D0,D1
         JSR       RightMask(PC)
@@ -227,20 +227,20 @@ BitBlt.DIROK:
         ; Select the loop. There are fast loops for srcCopy without a shift and with 2 words or
         ; more.
         MOVE.W    bbMode(A6),D0
-        BNE.S     BitBlt.table                  ; not srcCopy
+        BNE.S     BitBlt.NOTFAST                ; not srcCopy
         TST.W     D6
-        BNE.S     BitBlt.table                  ; shift
+        BNE.S     BitBlt.NOTFAST                ; shift
         TST.W     -bbWordCnt(A6)
-        BLE.S     BitBlt.table                  ; only one word
-        LEA       BltSetup0(PC),A1
+        BLE.S     BitBlt.NOTFAST                ; only one word
+        LEA       SETUP0_BitBlt(PC),A1
         TST.W     D3
         BPL.S     BitBlt.NEXTROW                ; to the right
-        LEA       BltLeft0(PC),A1
+        LEA       LEFT0_BitBlt(PC),A1
         BRA.S     BitBlt.NEXTROW
         ; The table has one word for each of the modes 0 to 3 and 8 to 11, and 8 more for rows of
         ; one word. D1 = the mode without the invert bit, plus its low 2 bits. This is 2 * the index
         ; in the table.
-BitBlt.table:
+BitBlt.NOTFAST:
         ANDI.W    #$B,D0
         MOVE.W    D0,D1
         ANDI.W    #3,D0
@@ -249,7 +249,7 @@ BitBlt.table:
         BNE.S     BitBlt.DOMAIN                 ; more than one word
         ADDI.W    #$10,D1
 BitBlt.DOMAIN:
-        LEA       BitBlt.modeTable(PC),A1       ; get the loop for the mode
+        LEA       BitBlt.MODETAB(PC),A1         ; get the loop for the mode
         ADDA.W    0(A1,D1.W),A1
         ; The loop for all rows. On the first row, A1 can point to a setup routine. It puts the fast
         ; loop in A1.
@@ -261,44 +261,41 @@ BitBlt.ROWLOOP:
         MOVE.W    -bbWordCnt(A6),D2
 BltDoRow:
         JMP       (A1)
-BltNextSrc:
-        ; In QuickDraw 1984 this is NXTSRC (BitBlt.a:339).
+NXTSRC_BitBlt:
         ADDA.W    -bbSrcBump(A6),A4
         ADDA.W    A3,A5
         DBF       D3,BitBlt.ROWLOOP
-        BRA.S     BltExit
-BltNextPat:
+        BRA.S     GOHOME_BitBlt
+NXTPAT_BitBlt:
         ADDQ.W    #4,D7                         ; the next long of the pattern
         ANDI.W    #$3F,D7                       ; after 16 rows, the pattern starts again
         MOVE.L    -bbExPat(A6,D7.W),D6
         ADDA.W    A3,A5
         DBF       D3,BitBlt.ROWLOOP
-BltExit:
-        ; In QuickDraw 1984 this is GOHOME (BitBlt.a:351).
+GOHOME_BitBlt:
         MOVEM.L   (SP)+,D3-D7/A2-A5
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDA.W    #22,SP                        ; remove the arguments
         JMP       (A0)
-BitBlt.11:
-BitBlt.modeTable:
-        DC.W      BltMain0-BitBlt.modeTable     ; 2 words or more: srcCopy, notSrcCopy
-        DC.W      BltMain1-BitBlt.modeTable     ; srcOr, notSrcOr
-        DC.W      BltMain2-BitBlt.modeTable     ; srcXor, notSrcXor
-        DC.W      BltMain3-BitBlt.modeTable     ; srcBic, notSrcBic
-        DC.W      BltSetup8-BitBlt.modeTable    ; patCopy, notPatCopy
-        DC.W      BltMain9-BitBlt.modeTable     ; patOr, notPatOr
-        DC.W      BltSetup10-BitBlt.modeTable   ; patXor, notPatXor
-        DC.W      BltMain11-BitBlt.modeTable    ; patBic, notPatBic
-        DC.W      BltEnd0-BitBlt.modeTable      ; only one word: srcCopy, notSrcCopy
-        DC.W      BltEnd1-BitBlt.modeTable      ; srcOr, notSrcOr
-        DC.W      BltEnd2-BitBlt.modeTable      ; srcXor, notSrcXor
-        DC.W      BltEnd3-BitBlt.modeTable      ; srcBic, notSrcBic
-        DC.W      BltWord8-BitBlt.modeTable     ; patCopy, notPatCopy
-        DC.W      BltEnd9-BitBlt.modeTable      ; patOr, notPatOr
-        DC.W      BltEnd10-BitBlt.modeTable     ; patXor, notPatXor
-        DC.W      BltEnd11-BitBlt.modeTable     ; patBic, notPatBic
-BltLeft0:
+BitBlt.MODETAB:
+        DC.W      MAIN0_BitBlt-BitBlt.MODETAB   ; 2 words or more: srcCopy, notSrcCopy
+        DC.W      MAIN1_BitBlt-BitBlt.MODETAB   ; srcOr, notSrcOr
+        DC.W      MAIN2_BitBlt-BitBlt.MODETAB   ; srcXor, notSrcXor
+        DC.W      MAIN3_BitBlt-BitBlt.MODETAB   ; srcBic, notSrcBic
+        DC.W      SETUP8_BitBlt-BitBlt.MODETAB  ; patCopy, notPatCopy
+        DC.W      MAIN9_BitBlt-BitBlt.MODETAB   ; patOr, notPatOr
+        DC.W      SETUP10_BitBlt-BitBlt.MODETAB ; patXor, notPatXor
+        DC.W      MAIN11_BitBlt-BitBlt.MODETAB  ; patBic, notPatBic
+        DC.W      END0_BitBlt-BitBlt.MODETAB    ; only one word: srcCopy, notSrcCopy
+        DC.W      END1_BitBlt-BitBlt.MODETAB    ; srcOr, notSrcOr
+        DC.W      END2_BitBlt-BitBlt.MODETAB    ; srcXor, notSrcXor
+        DC.W      END3_BitBlt-BitBlt.MODETAB    ; srcBic, notSrcBic
+        DC.W      WORD8_BitBlt-BitBlt.MODETAB   ; patCopy, notPatCopy
+        DC.W      END9_BitBlt-BitBlt.MODETAB    ; patOr, notPatOr
+        DC.W      END10_BitBlt-BitBlt.MODETAB   ; patXor, notPatXor
+        DC.W      END11_BitBlt-BitBlt.MODETAB   ; patBic, notPatBic
+LEFT0_BitBlt:
         ; srcCopy without a shift, from right to left. The predecrement mode copies 2 longs in each
         ; turn of the loop.
         MOVE.W    (A4),D0                       ; the first word, with its mask
@@ -311,7 +308,7 @@ BltLeft0:
         ADDA.W    A0,A5
         MOVEQ     #-1,D1                        ; no mask for the next words
         SUBQ.W    #1,D2
-        BEQ.S     BltEnd0                       ; only the last word stays
+        BEQ.S     END0_BitBlt                   ; only the last word stays
         SUBA.W    A0,A4                         ; predecrement uses addresses that are 1 word higher
         SUBA.W    A0,A5
         LSR.W     #1,D2                         ; D2 = number of longs, carry = one more word
@@ -329,14 +326,14 @@ BitBlt.LMORE0:
         BEQ.S     BitBlt.LONE0                  ; 1 long stays
         ADDA.W    A0,A4                         ; back to the address of the next word
         ADDA.W    A0,A5
-        BRA.S     BltEnd0                       ; D2 is negative: BltEnd0 stops after one word
-BltSetup0:
+        BRA.S     END0_BitBlt                   ; D2 is negative: END0_BitBlt stops after one word
+SETUP0_BitBlt:
         ; srcCopy without a shift, from left to right. The setup runs only for the first row: it
         ; puts the loop in A1 and the entry for the full words in A2.
-        LEA       BltFast0(PC),A1
+        LEA       FAST0_BitBlt(PC),A1
         LEA       COPYBIG(PC),A2
-        BRA.W     BltSetupLoop
-BltFast0:
+        BRA.W     CALCLP
+FAST0_BitBlt:
         MOVE.W    (A4)+,D0                      ; the first word, with its mask
         AND.W     D1,D0
         NOT.W     D1
@@ -345,14 +342,14 @@ BltFast0:
         MOVE.W    D0,(A5)+
         MOVEQ     #-1,D1
         SUBQ.W    #1,D2
-        BEQ.S     BltEnd0                       ; only the last word stays
+        BEQ.S     END0_BitBlt                   ; only the last word stays
         JSR       (A2)                          ; copies the D2 full words. Only COPYBIG changes D2
         MOVEQ     #-1,D2                        ; thus stop after the last word
-BltEnd0:
+END0_BitBlt:
         ; srcCopy and notSrcCopy, for all shifts. Each turn reads a long from 2 source words and
         ; shifts it. The low word then has the pixels for one destination word.
         AND.W     D5,D1                         ; the last word: also use the last mask
-BltMain0:
+MAIN0_BitBlt:
         MOVE.L    -2(A4),D0
         ADDA.W    A0,A4                         ; left or right
         LSR.L     D6,D0
@@ -365,9 +362,9 @@ BltMain0:
         ADDA.W    A0,A5
         MOVEQ     #-1,D1                        ; no mask for the next word
         SUBQ.W    #1,D2
-        BGT.S     BltMain0                      ; more full words
-        BEQ.S     BltEnd0                       ; now the last word
-        BRA.W     BltNextSrc
+        BGT.S     MAIN0_BitBlt                  ; more full words
+        BEQ.S     END0_BitBlt                   ; now the last word
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; COPYBIG
@@ -376,7 +373,7 @@ BltMain0:
 ; COPY32 copies 32 words with 16 MOVE.L instructions and no loop. COPYBIG calls it for each 32
 ; words. For the words that stay, it jumps into the middle of COPY32.
 ;
-; FILLBIG and XORBIG have the same layout. Thus the calculation at BltSetupLoop is correct for all
+; FILLBIG and XORBIG have the same layout. Thus the calculation at CALCLP is correct for all
 ; 3.
 ;
 ; In:    D2.W  number of words
@@ -454,7 +451,7 @@ COPY32.COPY0:
 ;---------------------------------------------------------------------------------------------------
 ; COPY31
 ;
-; Copies an odd number of words from 1 to 31 for BitBlt. BltSetupLoop calculates the entry.
+; Copies an odd number of words from 1 to 31 for BitBlt. CALCLP calculates the entry.
 ;
 ; After it come the loops of BitBlt for the modes 1 to 3 and the start of mode 8. They are not part
 ; of this routine. The description of BitBlt gives their registers.
@@ -484,10 +481,10 @@ COPY31:
         MOVE.L    (A4)+,(A5)+
         MOVE.W    (A4)+,(A5)+                   ; entry for 1 word
         RTS
-BltEnd1:
+END1_BitBlt:
         ; srcOr and notSrcOr: set the bits of the source in the destination.
         AND.W     D5,D1                         ; the last word: also use the last mask
-BltMain1:
+MAIN1_BitBlt:
         MOVE.L    -2(A4),D0
         ADDA.W    A0,A4
         LSR.L     D6,D0
@@ -497,13 +494,13 @@ BltMain1:
         ADDA.W    A0,A5
         MOVEQ     #-1,D1                        ; no mask for the next word
         SUBQ.W    #1,D2
-        BGT.S     BltMain1                      ; more full words
-        BEQ.S     BltEnd1                       ; now the last word
-        BRA.W     BltNextSrc
-BltEnd2:
+        BGT.S     MAIN1_BitBlt                  ; more full words
+        BEQ.S     END1_BitBlt                   ; now the last word
+        BRA.W     NXTSRC_BitBlt
+END2_BitBlt:
         ; srcXor and notSrcXor: invert the destination where the source is 1.
         AND.W     D5,D1
-BltMain2:
+MAIN2_BitBlt:
         MOVE.L    -2(A4),D0
         ADDA.W    A0,A4
         LSR.L     D6,D0
@@ -513,13 +510,13 @@ BltMain2:
         ADDA.W    A0,A5
         MOVEQ     #-1,D1
         SUBQ.W    #1,D2
-        BGT.S     BltMain2                      ; more full words
-        BEQ.S     BltEnd2                       ; now the last word
-        BRA.W     BltNextSrc
-BltEnd3:
+        BGT.S     MAIN2_BitBlt                  ; more full words
+        BEQ.S     END2_BitBlt                   ; now the last word
+        BRA.W     NXTSRC_BitBlt
+END3_BitBlt:
         ; srcBic and notSrcBic: clear the destination where the source is 1.
         AND.W     D5,D1
-BltMain3:
+MAIN3_BitBlt:
         MOVE.L    -2(A4),D0
         ADDA.W    A0,A4
         LSR.L     D6,D0
@@ -530,10 +527,10 @@ BltMain3:
         ADDA.W    A0,A5
         MOVEQ     #-1,D1
         SUBQ.W    #1,D2
-        BGT.S     BltMain3                      ; more full words
-        BEQ.S     BltEnd3                       ; now the last word
-        BRA.W     BltNextSrc
-BltWord8:
+        BGT.S     MAIN3_BitBlt                  ; more full words
+        BEQ.S     END3_BitBlt                   ; now the last word
+        BRA.W     NXTSRC_BitBlt
+WORD8_BitBlt:
         ; patCopy in only one word, for example a vertical line. This loop does all rows and goes
         ; directly to the exit.
         AND.W     D5,D1                         ; one mask from the first and the last mask
@@ -550,13 +547,12 @@ COPY31.WORD8A:
         ANDI.W    #$3F,D7
         MOVE.W    -bbExPat(A6,D7.W),D6
         DBF       D3,COPY31.WORD8A
-        BRA.W     BltExit
-BltSetup8:
+        BRA.W     GOHOME_BitBlt
+SETUP8_BitBlt:
         ; patCopy in 2 words or more. The setup runs only for the first row.
-        LEA       BltFast8(PC),A1
+        LEA       FAST8_BitBlt(PC),A1
         LEA       FILLBIG(PC),A2
-BltSetupLoop:
-        ; In QuickDraw 1984 this is CALCLP (BitBlt.a:604).
+CALCLP:
         ; Select how to do the full words, for copy, fill and invert. D2 = number of words after the
         ; first. The last of these has a mask, thus there are D2 - 1 full words.
         ; More than 32: A2 stays at COPYBIG, FILLBIG or XORBIG. If not: A2 = the entry for D2 - 1
@@ -571,7 +567,7 @@ COPY31.entry:
         SUBA.W    D2,A2                         ; go back 1 byte of code for each word
 BltFirstRow:
         JMP       (A1)                          ; do the first row
-BltFast8:
+FAST8_BitBlt:
         MOVE.W    D6,D0                         ; the first word, with its mask
         AND.W     D1,D0
         NOT.W     D1
@@ -588,7 +584,7 @@ COPY31.END8:
         AND.W     (A5),D1
         OR.W      D1,D6
         MOVE.W    D6,(A5)+
-        BRA.W     BltNextPat
+        BRA.W     NXTPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLBIG
@@ -668,7 +664,7 @@ BltFill2:
 ;---------------------------------------------------------------------------------------------------
 ; FILL31
 ;
-; Fills an odd number of words from 1 to 31 with the pattern. BltSetupLoop calculates the entry.
+; Fills an odd number of words from 1 to 31 with the pattern. CALCLP calculates the entry.
 ;
 ; After it come the loops of BitBlt for the modes 9 and 10. They are not part of this routine.
 ;
@@ -697,39 +693,39 @@ FILL31:
         MOVE.L    D6,(A5)+
         MOVE.W    D6,(A5)+                      ; entry for 1 word
         RTS
-BltEnd9:
+END9_BitBlt:
         ; patOr and notPatOr: set the bits of the pattern in the destination. PatExpand inverted the
         ; pattern before, if necessary.
         AND.W     D5,D1                         ; the last word: also use the last mask
-BltMain9:
+MAIN9_BitBlt:
         MOVE.W    D6,D0
         AND.W     D1,D0
         OR.W      D0,(A5)+
         MOVEQ     #-1,D1                        ; no mask for the next word
         SUBQ.W    #1,D2
-        BGT.S     BltMain9                      ; more full words
-        BEQ.S     BltEnd9                       ; now the last word
-        BRA.W     BltNextPat
-BltSetup10:
+        BGT.S     MAIN9_BitBlt                  ; more full words
+        BEQ.S     END9_BitBlt                   ; now the last word
+        BRA.W     NXTPAT_BitBlt
+SETUP10_BitBlt:
         ; patXor and notPatXor: invert the destination where the pattern is 1. The setup runs only
         ; for the first row.
-        LEA       BltFast10(PC),A1
+        LEA       FAST10_BitBlt(PC),A1
         LEA       XORBIG(PC),A2
-        BRA.W     BltSetupLoop
-BltFast10:
+        BRA.W     CALCLP
+FAST10_BitBlt:
         MOVE.W    D6,D0                         ; the first word, with its mask
         AND.W     D1,D0
         EOR.W     D0,(A5)+
         MOVEQ     #-1,D1
         SUBQ.W    #1,D2
-        BEQ.S     BltEnd10                      ; only the last word stays
+        BEQ.S     END10_BitBlt                  ; only the last word stays
         JSR       (A2)                          ; inverts the full words
         MOVEQ     #-1,D2
-BltEnd10:
+END10_BitBlt:
         AND.W     D5,D1                         ; the last word, with its mask
         AND.W     D1,D6
         EOR.W     D6,(A5)+
-        BRA.W     BltNextPat
+        BRA.W     NXTPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; XORBIG
@@ -809,7 +805,7 @@ BltXor2:
 ;---------------------------------------------------------------------------------------------------
 ; XOR31
 ;
-; Inverts an odd number of words from 1 to 31 where the pattern is 1. BltSetupLoop calculates the
+; Inverts an odd number of words from 1 to 31 where the pattern is 1. CALCLP calculates the
 ; entry.
 ;
 ; After it come the loop of BitBlt for mode 11 and a copyright text. They are not part of this
@@ -840,17 +836,17 @@ XOR31:
         EOR.L     D6,(A5)+
         EOR.W     D6,(A5)+                      ; entry for 1 word
         RTS
-BltEnd11:
+END11_BitBlt:
         ; patBic and notPatBic: clear the destination where the pattern is 1.
         AND.W     D5,D1                         ; the last word: also use the last mask
-BltMain11:
+MAIN11_BitBlt:
         MOVE.W    D6,D0
         AND.W     D1,D0
         NOT.W     D0
         AND.W     D0,(A5)+
         MOVEQ     #-1,D1                        ; no mask for the next word
         SUBQ.W    #1,D2
-        BGT.S     BltMain11                     ; more full words
-        BEQ.S     BltEnd11                      ; now the last word
-        BRA.W     BltNextPat
+        BGT.S     MAIN11_BitBlt                 ; more full words
+        BEQ.S     END11_BitBlt                  ; now the last word
+        BRA.W     NXTPAT_BitBlt
         DC.B      '(c) Apple Computer Inc., 1983-1985' ; no code uses it

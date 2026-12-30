@@ -35,7 +35,7 @@ PUTPMDATA:
         MOVE.W    pmRowBytes(A2),D5
         ANDI.W    #$1FFF,D5                     ; D5 = rowBytes, without the flag bits
         CMP.W     D6,D5
-        BLT.S     PUTPMDATA.smallNext
+        BLT.S     PUTPMDATA.START2
         ; Make SP a multiple of 4. The buffer has 2 * rowBytes, because a packed row can be longer
         ; than the row.
         MOVE.L    SP,D1
@@ -46,8 +46,8 @@ PUTPMDATA.aligned:
         SUBA.W    D5,SP
         SUBA.W    D5,SP
         MOVE.L    SP,-pmdBuffer(A6)
-        BRA.S     PUTPMDATA.next
-PUTPMDATA.row:
+        BRA.S     PUTPMDATA.START1
+PUTPMDATA.MORE1:
         MOVE.L    A3,-pmdSrcPtr(A6)
         MOVEA.L   -pmdBuffer(A6),A0
         MOVE.L    A0,-pmdDstPtr(A6)
@@ -71,16 +71,16 @@ PUTPMDATA.data:
         MOVE.W    D6,-(SP)
         JSR       PutPicData(PC)
         ADDA.W    D4,A3                         ; the next row
-PUTPMDATA.next:
-        DBF       D7,PUTPMDATA.row
+PUTPMDATA.START1:
+        DBF       D7,PUTPMDATA.MORE1
         BRA.S     PUTPMDATA.done
-PUTPMDATA.smallRow:
+PUTPMDATA.MORE2:
         MOVE.L    A3,-(SP)                      ; less than 8 bytes: no packing and no count
         MOVE.W    D5,-(SP)
         JSR       PutPicData(PC)
         ADDA.W    D4,A3
-PUTPMDATA.smallNext:
-        DBF       D7,PUTPMDATA.smallRow
+PUTPMDATA.START2:
+        DBF       D7,PUTPMDATA.MORE2
 PUTPMDATA.done:
         MOVEA.L   -pmdSaveSP(A6),SP             ; removes the buffer
         MOVEM.L   (SP)+,D4-D7/A2-A3

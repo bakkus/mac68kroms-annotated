@@ -24,22 +24,21 @@ ADDSEARCH:
         CLR.W     QDErr
         MOVE.L    (SP)+,D2                      ; return address
         MOVE.L    (SP)+,D1                      ; the routine
-        BEQ.S     ADDSEARCH.exit                ; NIL
+        BEQ.S     ADDSEARCH.AllDone             ; NIL
         MOVEQ     #8,D0                         ; size of an element
         _NewHandle
-        BNE.S     AddProcNoMem
+        BNE.S     ProcMemFailure
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A1
         MOVE.L    gdSearchProc(A1),D0           ; the element that was first
         MOVE.L    A0,gdSearchProc(A1)
         MOVEA.L   (A0),A0
         MOVE.L    D1,srchproc(A0)
         MOVE.L    D0,nxtSrch(A0)
-ADDSEARCH.exit:
+ADDSEARCH.AllDone:
         JMP       (ZA0,D2.L)
-AddProcNoMem:
-        ; In Apple's source this is ProcMemFailure (ColorMgr.a:2237).
+ProcMemFailure:
         MOVE.W    #cNoMemErr,QDErr
-        BRA.S     ADDSEARCH.exit
+        BRA.S     ADDSEARCH.AllDone
 
 ;---------------------------------------------------------------------------------------------------
 ; ADDCOMP                                                                                   $025C4C
@@ -58,15 +57,15 @@ ADDCOMP:
         CLR.W     QDErr
         MOVE.L    (SP)+,D2                      ; return address
         MOVE.L    (SP)+,D1                      ; the routine
-        BEQ.S     ADDCOMP.exit                  ; NIL
+        BEQ.S     ADDCOMP.AllDunn               ; NIL
         MOVEQ     #8,D0                         ; size of an element
         _NewHandle
-        BNE.S     AddProcNoMem
+        BNE.S     ProcMemFailure
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A1
         MOVE.L    gdCompProc(A1),D0             ; the element that was first
         MOVE.L    A0,gdCompProc(A1)
         MOVEA.L   (A0),A0
         MOVE.L    D1,compProc(A0)
         MOVE.L    D0,nxtComp(A0)
-ADDCOMP.exit:
+ADDCOMP.AllDunn:
         JMP       (ZA0,D2.L)

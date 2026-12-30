@@ -31,7 +31,7 @@ PatExpand:
         MOVEA.L   GrafGlobals(A5),A4
         MOVEQ     #7,D0
         AND.W     patAlign(A4),D0
-        BEQ.S     PatExpand.rowsOK              ; no vertical offset
+        BEQ.S     PatExpand.VERTOK              ; no vertical offset
         ; Move the pattern up: put 2 copies in sequence, and start at the offset.
         MOVE.L    (A0),-pexCopies(A6)
         MOVE.L    (A0)+,8-pexCopies(A6)
@@ -39,7 +39,7 @@ PatExpand:
         MOVE.L    (A0),12-pexCopies(A6)
         LEA       -pexCopies(A6),A0
         ADDA.W    D0,A0                         ; start in copy 1, the 8 rows can go into copy 2
-PatExpand.rowsOK:
+PatExpand.VERTOK:
         ADD.W     patAlign+h(A4),D2
         MOVEQ     #7,D1                         ; the counter for 8 rows, and the mask for modulo 8
         AND.W     D1,D2
@@ -69,10 +69,10 @@ PatExpand.DLOOP:
         ROL.B     D2,D0
         MOVE.B    D0,-(SP)
         LSR.B     #4,D0                         ; the left 4 pixels
-        MOVE.B    PatExpand.doubleTab(PC,D0.W),(A1)+ ; become 8 pixels
+        MOVE.B    PatExpand.STRETCH(PC,D0.W),(A1)+ ; become 8 pixels
         MOVEQ     #$F,D0
         AND.B     (SP)+,D0                      ; the right 4 pixels
-        MOVE.B    PatExpand.doubleTab(PC,D0.W),(A1)+
+        MOVE.B    PatExpand.STRETCH(PC,D0.W),(A1)+
         MOVE.W    -2(A1),(A1)+
         MOVE.L    -4(A1),(A1)+                  ; the next row is the same
         DBF       D1,PatExpand.DLOOP
@@ -86,10 +86,10 @@ PatExpand.THINLP:
         ROL.B     D2,D0
         MOVE.B    D0,-(SP)
         LSR.B     #4,D0
-        MOVE.B    PatExpand.thinTab(PC,D0.W),(A1)+
+        MOVE.B    PatExpand.THINSTR(PC,D0.W),(A1)+
         MOVEQ     #$F,D0
         AND.B     (SP)+,D0
-        MOVE.B    PatExpand.thinTab(PC,D0.W),(A1)+
+        MOVE.B    PatExpand.THINSTR(PC,D0.W),(A1)+
         MOVE.W    -2(A1),(A1)+
         CLR.L     (A1)+                         ; the next row is white
         DBF       D1,PatExpand.THINLP
@@ -97,9 +97,9 @@ PatExpand.done:
         MOVEA.L   (SP)+,A4
         UNLK      A6
         RTS
-PatExpand.doubleTab:
         ; 4 pixels become 8: each bit 2 times
+PatExpand.STRETCH:
         DC.B      $00,$03,$0C,$0F,$30,$33,$3C,$3F,$C0,$C3,$CC,$CF,$F0,$F3,$FC,$FF
-PatExpand.thinTab:
         ; 4 pixels become 8: each bit with a 0 before it
+PatExpand.THINSTR:
         DC.B      $00,$01,$04,$05,$10,$11,$14,$15,$40,$41,$44,$45,$50,$51,$54,$55

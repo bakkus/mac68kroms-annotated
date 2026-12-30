@@ -77,16 +77,16 @@ LOADER:
         MOVEM.L   D0-D2/A0-A1,-(SP)             ; the program does not know that a trap comes before its routine
         MOVE.W    $18(SP),D0                    ; the segment: after 20 bytes of registers and the return address
         BSR.S     LoadCode
-        BEQ.S     LoadSeg.noSegment             ; there is no such segment, or it did not load
+        BEQ.S     LoadSeg.SegError              ; there is no such segment, or it did not load
         _HGetState
         BTST      #lock,D0
-        BNE.S     LoadSeg.locked                ; locked: it must not move
+        BNE.S     LoadSeg.NoMoveHHi             ; locked: it must not move
         TST.B     SegHiEnable                   ; 0 = do not use _MoveHHi
         BEQ.S     LoadSeg.lock
         _MoveHHi                                ; move it to the top of the heap, where it does not divide the free space
 LoadSeg.lock:
         _HLock
-LoadSeg.locked:
+LoadSeg.NoMoveHHi:
         MOVE.L    (A0),D0
         _StripAddress
         ; A CODE resource starts with 2 words: the position of its first entry in the jump table,
@@ -96,24 +96,24 @@ LoadSeg.locked:
         ADDA.W    CurJTOffset,A1
         ADDA.W    (A0),A1                       ; A1 = the first entry of this segment
         CMPI.W    #$4EF9,jtCode(A1)             ; is there a JMP in it?
-        BEQ.S     LoadSeg.goToEntry             ; yes: change nothing
+        BEQ.S     LoadSeg.GoLaunch              ; yes: change nothing
         MOVE.W    SegJTEntries(A0),D0
-        BEQ.S     LoadSeg.goToEntry             ; no entries
+        BEQ.S     LoadSeg.GoLaunch              ; no entries
         MOVE.W    $18(SP),D1
         MOVEQ     #0,D2
         ; Change each entry from "load the segment" to "jump to the routine".
-LoadSeg.patchEntry:
+LoadSeg.PatchJTLoop:
         MOVE.W    (A1)+,D2                      ; D2 = offset of the routine
         MOVE.W    D1,-jtCode(A1)                ; the segment number goes there for UnloadSeg
         MOVE.W    #$4EF9,(A1)+                  ; a JMP with a long address
         PEA       SegHdrSize(A0,D2.L)           ; the code starts after the 2 words
         MOVE.L    (SP)+,(A1)+
         SUBQ.W    #1,D0
-        BNE.S     LoadSeg.patchEntry
+        BNE.S     LoadSeg.PatchJTLoop
         ; Go back 6 bytes, from the end of the entry to its JMP. The new return address goes 2 bytes
         ; higher on the stack and replaces the segment number. Thus the ADDQ removes the parameter,
         ; and the RTS jumps to the entry.
-LoadSeg.goToEntry:
+LoadSeg.GoLaunch:
         MOVEA.L   $14(SP),A1
         SUBQ.L    #6,A1
         MOVE.L    A1,$16(SP)
@@ -124,7 +124,7 @@ LoadSeg.goToEntry:
         _Debugger                               ; yes
 LoadSeg.run:
         RTS
-LoadSeg.noSegment:
+LoadSeg.SegError:
         MOVEQ     #dsLoadErr,D0
         _SysError
         _Debugger
@@ -165,7 +165,7 @@ LoadCode:
 UnloadSeg:
         MOVEA.L   4(SP),A0
         CMPI.W    #$4EF9,(A0)                   ; is there a JMP at the address?
-        BNE.S     UnloadSeg.exit                ; no: the segment is not loaded, or the address is not in the jump table
+        BNE.S     UnloadSeg.DoneUnload          ; no: the segment is not loaded, or the address is not in the jump table
         MOVE.W    -jtCode(A0),D0                ; the segment number is the word before the JMP
         BSR.S     LoadCode                      ; no check for an error. Without the resource, the next steps use the address in the long word at 0
         _HUnlock                                ; the code can move from here on
@@ -174,8 +174,8 @@ UnloadSeg:
         ADDA.W    CurJTOffset,A1
         ADDA.W    (A0),A1                       ; A1 = the first entry of the segment
         MOVE.W    SegJTEntries(A0),D0
-        BEQ.S     UnloadSeg.exit                ; no entries
-UnloadSeg.unpatchEntry:
+        BEQ.S     UnloadSeg.DoneUnload          ; no entries
+UnloadSeg.UnpatchLoop:
         MOVE.W    (A1),D1                       ; the segment
         MOVE.L    jtRoutine(A1),D2              ; the address of the routine
         SUB.L     A0,D2
@@ -185,8 +185,8 @@ UnloadSeg.unpatchEntry:
         MOVE.W    D1,(A1)+
         MOVE.W    #$A9F0,(A1)+                  ; _LoadSeg, as a number
         SUBQ.W    #1,D0
-        BNE.S     UnloadSeg.unpatchEntry
-UnloadSeg.exit:
+        BNE.S     UnloadSeg.UnpatchLoop
+UnloadSeg.DoneUnload:
         MOVE.L    (SP)+,(SP)                    ; the return address replaces the parameter
         RTS
 
@@ -225,17 +225,17 @@ AppZoneAddr.exit:
 ;---------------------------------------------------------------------------------------------------
 FlushApplVBLs:
         MOVEA.L   VBLQueue+2,A1                 ; qHead, the first task
-FlushApplVBLs.next:
+FlushApplVBLs.fAVLoop:
         MOVE.L    A1,D0
-        BEQ.S     FlushApplVBLs.exit            ; end of the queue
+        BEQ.S     FlushApplVBLs.fAVDone         ; end of the queue
         MOVEA.L   A1,A0
         MOVEA.L   (A0),A1                       ; get the next one before the removal
         MOVE.L    vblAddr(A0),D0                ; the code of the task
         BSR.S     AppZoneAddr
-        BNE.S     FlushApplVBLs.next            ; not in the memory of the program: keep it
+        BNE.S     FlushApplVBLs.fAVLoop         ; not in the memory of the program: keep it
         _VRemove
-        BRA.S     FlushApplVBLs.next
-FlushApplVBLs.exit:
+        BRA.S     FlushApplVBLs.fAVLoop
+FlushApplVBLs.fAVDone:
         RTS
 SoundPage2:
         ; This is a part of LAUNCH. The program uses the alternate sound buffer, thus its stack must
@@ -289,19 +289,19 @@ LAUNCH:
         MOVE.W    #-1,csCode(SP)                ; goodBye = -1
         MOVEA.L   UTableBase,A1
         MOVE.W    UnitNtryCnt,D1
-LAUNCH.nextDriver:
+LAUNCH.GoodByeLoop:
         MOVE.L    (A1)+,D0                      ; the handle of a device control entry (DCE)
-        BEQ.S     LAUNCH.noGoodBye              ; no driver for this unit
+        BEQ.S     LAUNCH.NextGoodBye            ; no driver for this unit
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0                       ; no check for an empty handle. InstallRDrivers has one
         BTST      #dNeedGoodBye,dCtlFlags(A0)
-        BEQ.S     LAUNCH.noGoodBye              ; the driver does not want the call
+        BEQ.S     LAUNCH.NextGoodBye            ; the driver does not want the call
         MOVE.W    dCtlRefNum(A0),ioRefNum(SP)
         MOVEA.L   SP,A0
         _Control
-LAUNCH.noGoodBye:
+LAUNCH.NextGoodBye:
         SUBQ.W    #1,D1
-        BNE.S     LAUNCH.nextDriver
+        BNE.S     LAUNCH.GoodByeLoop
         ADDA.W    #ioQElSize,SP
         MOVEM.L   (SP)+,D0-D1/A0-A1
 LaunchCom:
@@ -314,25 +314,25 @@ LaunchCom:
         _BlockMove
         MOVEQ     #0,D3                         ; D3 = the Finder flags, 0 if there are none
         CMPI.W    #'LC',(A3)+
-        BNE.S     LAUNCH.close                  ; the short form
+        BNE.S     LAUNCH.closeOld               ; the short form
         ADDQ.W    #4,A3                         ; the length
         MOVE.W    (A3)+,D3
-LAUNCH.close:
+LAUNCH.closeOld:
         MOVE.W    CurApRefNum,D0
-        BLE.S     LAUNCH.newStack               ; no program is open
+        BLE.S     LAUNCH.SkipClose              ; no program is open
         MOVE.W    D0,-(SP)
         _CloseResFile
         CLR.W     CurApRefNum                   ; 0 = none
         ; Step 3: an empty stack. The program before ends here.
-LAUNCH.newStack:
+LAUNCH.SkipClose:
         MOVEA.L   BufPtr,SP                     ; directly below the screen, or below memory that the system keeps
         CLR.L     StkLowPt                      ; 0 = the check for a crash of heap and stack is off
         TST.W     LaunchFlag
-        BEQ.S     LAUNCH.openFile               ; _Chain: keep the heap
+        BEQ.S     LAUNCH.OpenApp                ; _Chain: keep the heap
         ; Step 4: make a new application heap. The scrap (clipboard) is in the heap, thus keep a
         ;         copy of it on the stack.
         MOVE.L    ScrapHandle,D0
-        BLE.S     LAUNCH.clearHooks             ; the scrap is not in memory
+        BLE.S     LAUNCH.GoInitAZone            ; the scrap is not in memory
         MOVEA.L   D0,A0
         _GetHandleSize
         ADDQ.L    #1,D0                         ; make the size even, because it is for the stack
@@ -343,8 +343,8 @@ LAUNCH.newStack:
         MOVE.L    D0,-(SP)                      ; the size, for after the new heap
         _BlockMove
         ; The hooks and procedures here can point into the heap of the program before.
-LAUNCH.clearHooks:
-        CLR.L     DragHook
+LAUNCH.GoInitAZone:
+        CLR.L     DragHook                      ; clear the hooks
         CLR.L     DeskHook
         LEA       CloseOrnHook,A0
         CLR.L     (A0)+                         ; CloseOrnHook
@@ -357,7 +357,7 @@ LAUNCH.clearHooks:
         _InitApplZone                           ; the new, empty heap
         CLR.W     CurApRefNum
         TST.L     ScrapHandle                   ; is there a copy of the scrap on the stack?
-        BLE.S     LAUNCH.drivers
+        BLE.S     LAUNCH.SkipScrap
         MOVE.L    (SP)+,D1                      ; D1 = its size
         MOVE.L    D1,D0
         _NewHandle                              ; no check for an error. Without space, the copy goes to the address in the long word at 0
@@ -367,11 +367,11 @@ LAUNCH.clearHooks:
         MOVEA.L   SP,A0                         ; from the stack
         _BlockMove
         ADDA.L    D1,SP                         ; remove the copy
-LAUNCH.drivers:
+LAUNCH.SkipScrap:
         _RDrvrInstall                           ; InstallRDrivers: correct the DCEs of the drivers
         ; Step 5: open the file of the new program. RMGRPerm gives the permission to the Resource
         ;         Manager, because _OpenResFile has no parameter for it.
-LAUNCH.openFile:
+LAUNCH.OpenApp:
         SUBQ.W    #2,SP
         PEA       CurApName
         MOVEQ     #0,D0                         ; 0 = the usual permission
@@ -393,15 +393,15 @@ LAUNCH.setPerm:
         ; Step 7: if the program uses an alternate buffer for the sound or the screen, its stack
         ;         must start below that buffer.
         TST.W     CurPageOption
-        BEQ.S     LAUNCH.setA5                  ; no
+        BEQ.S     LAUNCH.SetA5                  ; no
         BPL.W     SoundPage2                    ; only the sound buffer
         MOVE.L    MemTop,D0                     ; the screen buffer also: it is $D900 bytes below the end of the memory
         SUBI.L    #$D900,D0
 SetNewStack:
         CMP.L     SP,D0
-        BGE.S     LAUNCH.setA5                  ; the stack is below the buffer
+        BGE.S     LAUNCH.SetA5                  ; the stack is below the buffer
         MOVEA.L   D0,SP
-LAUNCH.setA5:
+LAUNCH.SetA5:
         MOVEA.L   JSegStack,A3                  ; a vector: a patch can change the stack before the program gets it
         JMP       (A3)
 
@@ -550,20 +550,20 @@ InstallRDrivers:
         MOVEA.L   UTableBase,A3
         MOVE.W    UnitNtryCnt,D3
         MOVEQ     #-1,D4                        ; the reference number of the first unit
-InstallRDrivers.nextUnit:
+InstallRDrivers.IRDLoop:
         MOVE.L    (A3)+,D0
-        BEQ.S     InstallRDrivers.skip          ; no DCE
+        BEQ.S     InstallRDrivers.NextIRD       ; no DCE
         MOVEA.L   D0,A1
         MOVE.L    (A1),D0
-        BEQ.S     InstallRDrivers.skip          ; the DCE is not in memory
+        BEQ.S     InstallRDrivers.NextIRD       ; the DCE is not in memory
         MOVEA.L   D0,A1
         BTST      #dRAMBased,dCtlFlags+1(A1)
-        BEQ.S     InstallRDrivers.skip          ; dCtlDriver is a pointer, as for a driver in the ROM: no change
+        BEQ.S     InstallRDrivers.NextIRD       ; dCtlDriver is a pointer, as for a driver in the ROM: no change
         MOVE.L    (A1),D0                       ; dCtlDriver: for a driver in RAM this is a handle
-        BEQ.S     InstallRDrivers.skip          ; no driver
+        BEQ.S     InstallRDrivers.NextIRD       ; no driver
         MOVE.L    dCtlStorage(A1),D1            ; D1 = the storage of the driver
         BSR.W     AppZoneAddr
-        BNE.S     InstallRDrivers.window        ; the driver is in the system heap
+        BNE.S     InstallRDrivers.DoSysZDriver  ; the driver is in the system heap
         ; The driver was in the application heap. Clear the DCE, and write only the 2 fields that a
         ; new driver in this unit must have.
         MOVEQ     #$31,D0
@@ -573,7 +573,7 @@ InstallRDrivers.clearDCE:
         DBF       D0,InstallRDrivers.clearDCE
         BSET      #dRAMBased,dCtlFlags+1(A1)
         MOVE.W    D4,dCtlRefNum(A1)
-InstallRDrivers.window:
+InstallRDrivers.DoSysZDriver:
         CLR.L     dCtlWindow(A1)
         MOVE.L    D1,D0
         BSR.W     AppZoneAddr
@@ -581,10 +581,10 @@ InstallRDrivers.window:
         MOVEQ     #0,D1
 InstallRDrivers.storage:
         MOVE.L    D1,dCtlStorage(A1)
-InstallRDrivers.skip:
+InstallRDrivers.NextIRD:
         SUBQ.W    #1,D4                         ; the next reference number
         SUBQ.W    #1,D3
-        BNE.S     InstallRDrivers.nextUnit
+        BNE.S     InstallRDrivers.IRDLoop
         MOVEM.L   (SP)+,D0-D4/A0-A3
         RTS
 SGLDREND:

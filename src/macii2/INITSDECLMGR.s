@@ -45,7 +45,7 @@ INITSDECLMGR:
 ;                     condition codes agree with it
 ;        siCPUByteLanes, siTopOfROM   if D0 is 0: the 4 bits, and the low byte of A5
 ; Uses:  D0, D1, D7, A1
-; Name:  ours, later GetByteLane in SlotMgrInit.a:795
+; Name:  ours. GetByteLane of Apple (SlotMgrInit.a:795) has other code
 ; Apple: OS/SlotMgr/SlotMgrInit.a:776-828 (GetByteLane), in different code
 ;---------------------------------------------------------------------------------------------------
 CkByteLane:
@@ -105,7 +105,7 @@ CkByteLaneExit:
 ; Out:   D0.W         0, or the error: smFormatErr, smRevisionErr, smNoDir (no list), or smResrvErr
 ;                     (a field is not 0). The condition codes agree with it
 ; Uses:  D0, D1
-; Name:  ours, later VerifyFormat in SlotMgrInit.a:842
+; Name:  ours. VerifyFormat of Apple (SlotMgrInit.a:842) has other code
 ; Apple: OS/SlotMgr/SlotMgrInit.a:830-869 (VerifyFormat), in different code
 ; Doc:   Inside Macintosh V-450
 ;---------------------------------------------------------------------------------------------------
@@ -156,7 +156,7 @@ CkFormatBlock.done:
 ; Out:   D0.W         0, or smCRCFail. After a bus error: smUnExBusErr. The condition codes agree
 ;                     with it
 ; Uses:  D0, D1, D7, A1
-; Name:  ours, later VerifyCRC in SlotMgrInit.a:895
+; Name:  ours. VerifyCRC of Apple (SlotMgrInit.a:895) has other code
 ; Apple: OS/SlotMgr/SlotMgrInit.a:871-957 (VerifyCRC), in different code
 ; Doc:   Designing Cards and Drivers, page 8-7
 ;---------------------------------------------------------------------------------------------------
@@ -211,17 +211,17 @@ CkDeclCRC:
         MOVE.L    A1,smBusErrExit(A2)
         MOVE.L    BusErrVct,(A2)
         MOVE.L    smBusErrProc(A2),BusErrVct
-CkDeclCRC.nextByte:
+CkDeclCRC.Loop:
         ROL.L     #1,D6
         CMPA.L    crcFirst(A6),A5
-        BCS.S     CkDeclCRC.add
+        BCS.S     CkDeclCRC.Continue
         CMPA.L    crcLast(A6),A5
-        BLS.S     CkDeclCRC.step                ; a byte of fhCRC: only the rotation
-CkDeclCRC.add:
+        BLS.S     CkDeclCRC.EndLoop             ; a byte of fhCRC: only the rotation
+CkDeclCRC.Continue:
         MOVE.W    D3,D7                         ; the tries for this byte
         MOVE.B    (A5),D1                       ; a read of the card
         ADD.L     D1,D6
-CkDeclCRC.step:
+CkDeclCRC.EndLoop:
         MOVE.B    D5,D1                         ; the distance to the next byte
         ADDA.W    D1,A5
 CkDeclCRC.nextStep:
@@ -229,7 +229,7 @@ CkDeclCRC.nextStep:
         TST.B     D5
         BEQ.S     CkDeclCRC.nextStep            ; 0: unused part of the register
         SUBQ.L    #1,D4
-        BNE.S     CkDeclCRC.nextByte
+        BNE.S     CkDeclCRC.Loop
         MOVE.L    (A2),BusErrVct                ; the vector of the system again
         MOVEQ     #0,D0
         CMP.L     fhCRC(A4),D6
@@ -310,11 +310,11 @@ CkSlot:
         ; Look for the ByteLanes value in the last 4 bytes, one for each byte lane. The test pattern
         ; of the format block shows that it is the correct place.
         MOVEQ     #3,D2                         ; D2 = the byte lane
-CkDeclCRCBusErr.nextLane:
+CkDeclCRCBusErr.Loop:
         BSR.W     CkByteLane
         BEQ.S     CkDeclCRCBusErr.readFormat
         CMPI.W    #smEmptySlot,D0
-        BNE.S     CkDeclCRCBusErr.wrongLane
+        BNE.S     CkDeclCRCBusErr.EndLoop
         MOVE.W    D0,siInitStatusA(A3)
         BRA.W     CkSlotNext
 CkDeclCRCBusErr.readFormat:
@@ -322,12 +322,12 @@ CkDeclCRCBusErr.readFormat:
         MOVE.L    A4,(A0)                       ; the buffer
         MOVEQ     #sReadFHeader,D0
         _SlotManager
-        BNE.S     CkDeclCRCBusErr.wrongLane
+        BNE.S     CkDeclCRCBusErr.EndLoop
         CMPI.L    #testPattern,fhTstPat(A4)
         BEQ.S     CkDeclCRCBusErr.found
-CkDeclCRCBusErr.wrongLane:
-        SUBQ.L    #1,A5
-        DBF       D2,CkDeclCRCBusErr.nextLane
+CkDeclCRCBusErr.EndLoop:
+        SUBQ.L    #1,A5                         ; an incorrect lane: the address before it
+        DBF       D2,CkDeclCRCBusErr.Loop
         MOVE.W    #smBLFieldBad,siInitStatusA(A3)
         BRA.W     CkSlotNext
 CkDeclCRCBusErr.found:
@@ -337,11 +337,11 @@ CkDeclCRCBusErr.found:
         BRA.W     CkSlotNext
 CkDeclCRCBusErr.formatOK:
         BSR.W     CkDeclCRC
-        BEQ.S     CkDeclCRCBusErr.goodROM
+        BEQ.S     CkDeclCRCBusErr.GoodRom
         MOVE.W    #smCRCFail,siInitStatusA(A3)
         BRA.W     CkSlotNext
         ; The offset of the directory counts from its own field, the first of the format block.
-CkDeclCRCBusErr.goodROM:
+CkDeclCRCBusErr.GoodRom:
         MOVE.L    #-$13,spOffsetData(A0)        ; from the last byte of the ROM to the first of the format block
         MOVE.L    A5,spSPointer(A0)
         MOVE.B    siCPUByteLanes(A3),spByteLanes(A0)

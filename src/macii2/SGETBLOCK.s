@@ -27,20 +27,20 @@ SGETBLOCK:
         BSET      #fCkReserved,spFlags(A0)      ; the first byte of the size must be 0
         MOVEQ     #sReadPBSize,D0
         _SlotManager
-        BNE.S     SGETBLOCK.done
+        BNE.S     SGETBLOCK.Done
         CMPI.L    #4,spSize(A0)
-        BHI.S     SGETBLOCK.hasData
+        BHI.S     SGETBLOCK.Alloc
         MOVE.L    #smNilsBlockErr,D0            ; only the size, or less
-        BRA.S     SGETBLOCK.done
-SGETBLOCK.hasData:
+        BRA.S     SGETBLOCK.Done
+SGETBLOCK.Alloc:
         SUBQ.L    #4,spSize(A0)                 ; without the size itself
         BCLR      #fClear,spFlags(A0)           ; no zeros
         BCLR      #fSys,spFlags(A0)             ; in the current heap
         MOVEQ     #sNewPtr,D0                   ; spResult = the block
         _SlotManager
-        BNE.S     SGETBLOCK.done
+        BNE.S     SGETBLOCK.Done
         MOVEQ     #sReadStruct,D0               ; copy the data. An error does not dispose of the block
         _SlotManager
-SGETBLOCK.done:
+SGETBLOCK.Done:
         MOVE.L    (SP)+,spSPointer(A0)          ; the list again
         RTS

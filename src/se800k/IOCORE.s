@@ -85,18 +85,18 @@ FetchStash:
         MOVE.L    ioNumDone(A3),D1
         MOVEA.L   ioBuffer(A3),A2
         BCLR      #$F,D0                        ; which one? The byte for Stash is in the low part
-        BNE.S     Fetch.stash                   ; Stash
+        BNE.S     Fetch.StashOne                ; Stash
         MOVE.B    0(A2,D1.L),D0
-        BRA.S     Fetch.count
-Fetch.stash:
+        BRA.S     Fetch.FinishFS
+Fetch.StashOne:
         MOVE.B    D0,0(A2,D1.L)
-Fetch.count:
+Fetch.FinishFS:
         ADDQ.L    #1,D1
         MOVE.L    D1,ioNumDone(A3)
         CMP.L     ioByteCount(A3),D1
-        BLT.S     Fetch.done                    ; more bytes to do
+        BLT.S     Fetch.FSDone                  ; more bytes to do
         BSET      #$F,D0                        ; this was the last byte
-Fetch.done:
+Fetch.FSDone:
         EXT.L     D0                            ; bit 15 goes into N
         MOVEM.L   (SP)+,D1/A2-A3
         RTS
@@ -187,7 +187,7 @@ DeActDrvr:
         BCLR      #drvrActive,dCtlFlags+1(A1)
 DeActImed:
         BTST      #dNeedLock,dCtlFlags(A1)
-        BNE.S     DeActDrvr.done                ; it must stay locked
+        BNE.S     DeActDrvr.IORTS7              ; it must stay locked
         MOVEA.L   (A1),A0                       ; dCtlDriver: the handle, or the address of a driver in ROM
         BCLR      #lock,(A0)                    ; the lock bit is in the high byte of the master pointer
         ; Find the handle of the DCE from its address. The long before a block on the heap is the
@@ -195,7 +195,7 @@ DeActImed:
         MOVEA.L   SysZone,A0
         ADDA.L    handle-blkData(A1),A0
         BCLR      #lock,(A0)
-DeActDrvr.done:
+DeActDrvr.IORTS7:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -333,7 +333,7 @@ GoDriver.driver:
         MOVE.L    A2,-(SP)
         _LoadResource
         MOVE.W    ResErr,D0
-        BNE.S     GoDriver.loadError            ; the driver is lost
+        BNE.S     GoDriver.GoError              ; the driver is lost
 GoDriver.inRAM:
         EXG       A0,A2                         ; _HLock must have the handle in A0
         _HLock
@@ -347,10 +347,10 @@ GoDriver.call:
         MOVE.W    0(A2,D1.W),D1                 ; the offset of the routine
         MOVEQ     #0,D0
         JSR       0(A2,D1.W)
-        BRA.S     GoDriver.done
-GoDriver.loadError:
+        BRA.S     GoDriver.RegExit
+GoDriver.GoError:
         MOVE.W    D0,ioResult(A0)
-GoDriver.done:
+GoDriver.RegExit:
         EXT.L     D0                            ; condition codes for the caller
         MOVEM.L   (SP)+,D3-D7/A1-A6
         RTS
@@ -433,42 +433,42 @@ OPEN:
         MOVEQ     #0,D1
         MOVE.B    (A0)+,D1                      ; D1 = the length, A0 = the first character
         CMPI.B    #$40,D2                       ; $40 = a desk accessory
-        BEQ.W     OPEN.driver
+        BEQ.W     OPEN.NonSlotDrvr
         CMPI.B    #'.',(A0)
         BNE.S     ToFSOpen                      ; no period: a file
         ; Step 1. Compare the name with the name of each installed driver.
-OPEN.driver:
+OPEN.NonSlotDrvr:
         MOVEA.L   UTableBase,A3
         MOVE.W    UnitNtryCnt,D2
         MOVEQ     #-1,D4                        ; the reference number of unit 0
-OPEN.nextUnit:
-        MOVE.L    (A3)+,D0
-        BEQ.S     OPEN.noMatch                  ; nothing in this unit
+OPEN.CkInstLoop:
+        MOVE.L    (A3)+,D0                      ; the next entry of the unit table
+        BEQ.S     OPEN.NextEntry                ; nothing in this unit
         MOVEA.L   D0,A2                         ; A2 = the handle of the DCE
         MOVE.L    (A2),D0
-        BEQ.S     OPEN.noMatch                  ; the DCE is purged
+        BEQ.S     OPEN.NextEntry                ; the DCE is purged
         MOVEA.L   D0,A1
         BTST      #dRAMBased,dCtlFlags+1(A1)    ; the MOVEA below does not change the condition codes
         MOVEA.L   (A1),A1                       ; dCtlDriver
         BEQ.S     OPEN.header                   ; in ROM: A1 is a pointer
         MOVE.L    A1,D0
-        BEQ.S     OPEN.noMatch                  ; no driver
+        BEQ.S     OPEN.NextEntry                ; no driver
         MOVEA.L   (A1),A1
 OPEN.header:
         MOVE.L    A1,D0
-        BEQ.S     OPEN.noMatch                  ; the driver is purged
+        BEQ.S     OPEN.NextEntry                ; the driver is purged
         LEA       drvrName(A1),A1
         MOVE.L    D1,D0
         SWAP      D0                            ; _CmpString must have the 2 lengths in D0, this one in the high word
         MOVE.B    (A1)+,D0
         CMP.B     D0,D1
-        BNE.S     OPEN.noMatch                  ; the lengths are different
+        BNE.S     OPEN.NextEntry                ; the lengths are different
         _CmpString
-        BEQ.W     OPEN.lock                     ; the same name: D4 = the reference number, A2 = the handle of the DCE
-OPEN.noMatch:
+        BEQ.W     OPEN.DrvrLock                 ; the same name: D4 = the reference number, A2 = the handle of the DCE
+OPEN.NextEntry:
         SUBQ.W    #1,D4
         SUBQ.W    #1,D2
-        BGT.S     OPEN.nextUnit
+        BGT.S     OPEN.CkInstLoop
         ; Step 2. Get the driver from a resource file or from the ROM.
         SUBQ.W    #4,SP                         ; space for the result
         MOVE.L    #'DRVR',-(SP)
@@ -477,14 +477,14 @@ OPEN.noMatch:
         MOVE.W    #$FFFF,RomMapInsert           ; MapTrue: look also in the resources in ROM, for the next call only
         _GetNamedResource
         MOVE.L    (SP)+,D3                      ; D3 = the handle of the driver
-        BNE.S     OPEN.found
+        BNE.S     OPEN.gotDrvr
         MOVE.W    ResErr,D0
         BEQ.W     ToFSOpen                      ; no such driver: let the File Manager try
         CMPI.W    #-$C0,D0                      ; resNotFound
         BEQ.W     ToFSOpen
         BRA.W     OpenEnd                       ; a different error, for example no memory
         ; Step 3. The resource ID is the unit number. Make a DCE for this unit, if it has none.
-OPEN.found:
+OPEN.gotDrvr:
         CLR.W     -(SP)                         ; space for the ID
         MOVE.L    SP,D0
         MOVE.L    D3,-(SP)                      ; the resource
@@ -498,7 +498,7 @@ OPEN.found:
         MOVE.W    D4,D0
         BSR.W     MpUnitNum
         BMI.W     OpenEnd                       ; a bad number
-        BNE.S     OPEN.haveDCE                  ; the unit has a DCE: use it
+        BNE.S     OPEN.DInstalled               ; the unit has a DCE: use it
         MOVE.W    D4,D0
         MOVEA.L   D3,A0                         ; A0 = the driver header
         MOVEA.L   (A0),A0
@@ -511,11 +511,11 @@ OPEN.noLock:
 OPEN.installed:
         BNE.W     OpenEnd
         ; Step 4. Put the driver in the DCE.
-OPEN.haveDCE:
+OPEN.DInstalled:
         MOVE.W    D4,D2
         BSR.W     MapUnit
         BSET      #dOpened,dCtlFlags+1(A1)      ; is there an open driver in this unit?
-        BNE.W     OPEN.lock                     ; yes: use that one, without a comparison of the names
+        BNE.W     OPEN.DrvrLock                 ; yes: use that one, without a comparison of the names
         MOVEQ     #1<<dRAMBased,D0              ; assume that the driver is in RAM
         MOVE.L    D3,(A1)                       ; dCtlDriver = the handle
         MOVEA.L   D3,A0
@@ -534,7 +534,7 @@ OPEN.copyHeader:
         MOVE.L    (A0)+,dCtlDelay(A1)           ; drvrDelay and drvrEMask
         MOVE.W    (A0)+,dCtlMenu(A1)            ; drvrMenu
         ; Step 5. Lock the driver and the DCE, if the driver asks for it.
-OPEN.lock:
+OPEN.DrvrLock:
         MOVEA.L   (A2),A1
         BTST      #dNeedLock,dCtlFlags(A1)
         BEQ.S     OPEN.FoundUnit
@@ -633,9 +633,9 @@ OpenOK:
 ;---------------------------------------------------------------------------------------------------
 CLOSE:
         MOVE.W    ioRefNum(A0),D2
-        BMI.S     CLOSE.driver                  ; negative: a driver
+        BMI.S     CLOSE.IOClose                 ; negative: a driver
         JMP       FILECLOSE(PC)
-CLOSE.driver:
+CLOSE.IOClose:
         MOVEM.L   D3-D5/A2-A4,-(SP)
         MOVE.L    A0,D5
         BSR.W     MapUnit
@@ -669,9 +669,9 @@ CLOSE.wait:
 ;---------------------------------------------------------------------------------------------------
 Read:
         MOVE.W    ioRefNum(A0),D2
-        BMI.S     Read.driver                   ; negative: a driver
+        BMI.S     Read.IORead                   ; negative: a driver
         JMP       FileRead(PC)
-Read.driver:
+Read.IORead:
         MOVEM.L   D3-D5/A2-A4,-(SP)
         MOVEQ     #-$13,D0                      ; readErr, if the driver cannot read
         MOVEQ     #dReadEnable,D4
@@ -689,10 +689,10 @@ Read.RWCSInit:
         MOVE.W    #ioQType,qType(A0)
         BTST      D4,dCtlFlags(A1)              ; does the driver have this function?
         MOVEM.L   (SP)+,D3-D5/A2-A4             ; MOVEM does not change the condition codes
-        BEQ.S     Read.done                     ; no
+        BEQ.S     Read.RWCSDone                 ; no
         MOVEQ     #-$1C,D0                      ; notOpenErr
         BTST      #dOpened,dCtlFlags+1(A1)
-        BEQ.S     Read.done
+        BEQ.S     Read.RWCSDone
         BTST      #noQueueBit,D1                ; immediate: ignore the queue
         BNE.W     DoImedIO
         BTST      #asyncTrpBit,D1               ; asynchronous: do not wait
@@ -707,7 +707,7 @@ Read.wait:
         MOVE.W    ioResult(A0),D0
         BGT.S     Read.wait                     ; 1: in progress
         EXT.L     D0
-Read.done:
+Read.RWCSDone:
         MOVE.W    D0,ioResult(A0)
         RTS
 
@@ -724,9 +724,9 @@ Read.done:
 ;---------------------------------------------------------------------------------------------------
 WRITE:
         MOVE.W    ioRefNum(A0),D2
-        BMI.S     WRITE.driver                  ; negative: a driver
+        BMI.S     WRITE.IOWrite                 ; negative: a driver
         JMP       FILEWRITE(PC)
-WRITE.driver:
+WRITE.IOWrite:
         MOVEM.L   D3-D5/A2-A4,-(SP)
         MOVEQ     #-$14,D0                      ; writErr, if the driver cannot write
         MOVEQ     #dWritEnable,D4
@@ -771,11 +771,11 @@ Status:
         MOVE.W    ioRefNum(A0),D2
         MOVE.L    A0,D5
         CMPI.W    #1,csCode(A0)
-        BEQ.S     Status.getDCE
+        BEQ.S     Status.RetDCEHandle
         MOVEQ     #-$12,D0                      ; statusErr, if the driver has no status routine
         MOVEQ     #dStatEnable,D4
         BRA.W     IORWCS
-Status.getDCE:
+Status.RetDCEHandle:
         BSR.W     MapUnit
         MOVE.L    A2,csParam(A0)
         BRA.W     OpenOK
@@ -807,24 +807,24 @@ KillIO:
         MOVEQ     #-$11,D0                      ; controlErr
         MOVEQ     #dCtlEnable,D4
         BTST      D4,dCtlFlags(A1)
-        BEQ.S     KillIO.done
+        BEQ.S     KillIO.KillFailed
         MOVEQ     #-$1C,D0                      ; notOpenErr
         BTST      #dOpened,dCtlFlags+1(A1)
-        BEQ.S     KillIO.done
+        BEQ.S     KillIO.KillFailed
         BSR.W     GoDriver
-        BNE.S     KillIO.done                   ; the driver refuses: the queue does not change
-KillIO.nextRequest:
+        BNE.S     KillIO.KillFailed             ; the driver refuses: the queue does not change
+KillIO.KillLoop:
         TST.L     dCtlQHead(A1)
-        BEQ.S     KillIO.empty
+        BEQ.S     KillIO.DoneKillIO
         MOVEQ     #-$1B,D0                      ; abortErr
         MOVE.W    #$2300,D1                     ; interrupts stay off in the completion routines
         BSR.W     PostCompletion
-        BRA.S     KillIO.nextRequest
-KillIO.empty:
+        BRA.S     KillIO.KillLoop
+KillIO.DoneKillIO:
         BSR.W     DeActDrvr
         MOVEQ     #noErr,D0
-KillIO.done:
-        MOVE.W    (SP)+,SR
+KillIO.KillFailed:
+        MOVE.W    (SP)+,SR                      ; also without an error
         BRA.W     OpenEnd
 
 ;---------------------------------------------------------------------------------------------------
@@ -847,7 +847,7 @@ DrvrInstall:
         MOVE.L    D0,D3
         BSR.S     MpUnitNum
         BMI.S     DInstRTS                      ; a bad number
-        BNE.S     DrvrInstall.clear             ; the unit has a DCE: clear it and use it again
+        BNE.S     DrvrInstall.ClearDCE          ; the unit has a DCE: clear it and use it again
         BTST      #asyncTrpBit,D1               ; bit 10 means LOCK for this trap
         BEQ.S     DrvrInstall.allocate
         MOVEQ     #$32,D0                       ; the size of a DCE. Later systems have a larger one
@@ -856,7 +856,7 @@ DrvrInstall.allocate:
         MOVEQ     #$32,D0
         DC.W      $A522                         ; _NewHandle ,SYS
         BNE.S     DInstRTS
-DrvrInstall.clear:
+DrvrInstall.ClearDCE:
         MOVEQ     #$31,D0                       ; 50 bytes
         MOVEA.L   (A0),A1
 DrvrInstall.clearByte:
@@ -924,7 +924,7 @@ DrvrRemove:
         MOVEA.L   D0,A2                         ; A2 = the handle of the DCE
         MOVEA.L   (A2),A1
         BTST      #dOpened,dCtlFlags+1(A1)
-        BNE.S     DrvrRemove.isOpen             ; the driver is open: error
+        BNE.S     DrvrRemove.RemovErr           ; the driver is open: error
         BTST      #dRAMBased,dCtlFlags+1(A1)
         BEQ.S     DrvrRemove.freeDCE            ; the driver is in ROM
         MOVE.L    (A1),-(SP)                    ; dCtlDriver
@@ -934,7 +934,7 @@ DrvrRemove.freeDCE:
         DC.W      $A423                         ; _DisposHandle ,SYS
         CLR.L     (A3)
         BRA.S     DInstOKExit
-DrvrRemove.isOpen:
+DrvrRemove.RemovErr:
         MOVEQ     #-$19,D0                      ; dRemovErr
         BRA.S     DInstRTS
 

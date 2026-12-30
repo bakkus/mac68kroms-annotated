@@ -20,25 +20,23 @@
 ;---------------------------------------------------------------------------------------------------
 PROTECTENTRY:
         MOVEQ     #protectBit,D2
-        BSR.S     SetTableBit
-PROTECTENTRY.exit:
+        BSR.S     CTCommon
+PROTECTENTRY.OneQuit:
         RTD       #4
-TableBitProtErr:
-        ; In Apple's source this is ProtErr (ColorMgr.a:2118).
-        ; SetTableBit comes here after an error. The return address of SetTableBit is on the stack.
+ProtErr:
+        ; CTCommon comes here after an error. The return address of CTCommon is on the stack.
         ; The code removes it and returns from PROTECTENTRY or RESERVEENTRY, which have the same
         ; arguments.
         MOVE.W    #cProtectErr,QDErr
-        BRA.S     PROTECTENTRY.leave
-TableBitRangeErr:
-        ; In Apple's source this is RangeErr (ColorMgr.a:2122).
+        BRA.S     PROTECTENTRY.RErrQ
+RangeErr_PROTECTENTRY:
         MOVE.W    #cRangeErr,QDErr
-PROTECTENTRY.leave:
-        ADDQ.W    #4,SP
-        BRA.S     PROTECTENTRY.exit
+PROTECTENTRY.RErrQ:
+        ADDQ.W    #4,SP                         ; leave with an error
+        BRA.S     PROTECTENTRY.OneQuit
 
 ;---------------------------------------------------------------------------------------------------
-; SetTableBit                                                                               $025BAC
+; CTCommon                                                                                  $025BAC
 ;
 ; Sets or clears a bit of an entry in the color table of TheGDevice, for PROTECTENTRY and
 ; RESERVEENTRY.
@@ -50,26 +48,26 @@ PROTECTENTRY.leave:
 ;        D0.W  the index
 ;        After an error it does not return to its caller, but to the caller of that routine
 ; Uses:  D0, A0
-; Name:  ours (CTCommon of Apple)
+; Name:  Apple, ColorMgr.a:2137
 ; Apple: QuickDraw/ColorMgr.a:2137-2153
 ;---------------------------------------------------------------------------------------------------
-SetTableBit:
+CTCommon:
         CLR.W     QDErr
         MOVEA.L   ([TheGDevice.W,ZA0,ZA0.W]),A0
         MOVEA.L   ([gdPMap.W,A0,ZA0.W]),A0
         MOVEA.L   ([pmTable.W,A0,ZA0.W]),A0
         MOVE.W    $A(SP),D0                     ; index
         CMP.W     ctSize(A0),D0
-        BGT.S     TableBitRangeErr              ; the index is too large
+        BGT.S     RangeErr_PROTECTENTRY         ; the index is too large
         TST.B     8(SP)
-        BEQ.S     SetTableBit.clear             ; clear the bit
+        BEQ.S     CTCommon.clear                ; clear the bit
         BTST      D2,ctTable(A0,D0.W*8)
-        BNE.S     TableBitProtErr               ; it is 1 already: an error
+        BNE.S     ProtErr                       ; it is 1 already: an error
         BSET      D2,ctTable(A0,D0.W*8)
-        BRA.S     SetTableBit.exit
-SetTableBit.clear:
+        BRA.S     CTCommon.exit
+CTCommon.clear:
         BCLR      D2,ctTable(A0,D0.W*8)
-SetTableBit.exit:
+CTCommon.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -91,7 +89,7 @@ SetTableBit.exit:
 ;---------------------------------------------------------------------------------------------------
 RESERVEENTRY:
         MOVEQ     #reserveBit,D2
-        BSR.S     SetTableBit
+        BSR.S     CTCommon
         TST.B     4(SP)
         BEQ.S     RESERVEENTRY.newSeed          ; clear: the owner stays
         MOVE.W    ctTable(A0,D0.W*8),D1         ; D1 has no use

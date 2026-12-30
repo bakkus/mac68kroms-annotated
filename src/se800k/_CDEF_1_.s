@@ -43,7 +43,7 @@
 ; _CDEF_1_                                                                                  $037D5A
 ;
 ; The start of resource 'CDEF' 1, the definition of scroll bars. The Control Manager calls it with a
-; message (see ScrollBarDef).
+; message (see CDEF1).
 ;
 ; In:    $E(SP).W  variant, $A(SP).L  control, 8(SP).W  message, 4(SP).L  parameter
 ; Out:   $10(SP).L  result
@@ -51,14 +51,14 @@
 ;        change, but not D3-D6 and A1-A4
 ;---------------------------------------------------------------------------------------------------
 _CDEF_1_:
-        BRA.S     ScrollBarDef
+        BRA.S     CDEF1
         DC.W      0                             ; flags
         DC.B      'CDEF'                        ; the type of this resource
         DC.W      1                             ; its ID
         DC.W      2                             ; its version
 
 ;---------------------------------------------------------------------------------------------------
-; ScrollBarDef                                                                              $037D66
+; CDEF1                                                                                     $037D66
 ;
 ; Does one message of the Control Manager for a scroll bar. Variant 1 draws only the arrows and the
 ; frame, without the gray area and the indicator. Apple's notes say that it is for Microsoft
@@ -66,7 +66,7 @@ _CDEF_1_:
 ; contrlData. CalcIBox calculates it again to draw, for the hit test and for the message for its
 ; region. MoveSBar and ThumbSBar use the region as it is.
 ;
-; Name:  ours, CDEF1 in ScrollBarCDEF.a:165
+; Name:  Apple, ScrollBarCDEF.a:165
 ; In:    $E(SP).W  variant: 0 or 1
 ;        $A(SP).L  control handle
 ;        8(SP).W  message, 0 to 8. There is no test: for 9 the routine takes an address from the
@@ -78,7 +78,7 @@ _CDEF_1_:
 ; Apple: Toolbox/ControlMgr/ScrollBarCDEF.a:299-370. That version has a test of the message
 ; Doc:   Spinside, The Control Manager, "The Draw Routine" and the sections after it
 ;---------------------------------------------------------------------------------------------------
-ScrollBarDef:
+CDEF1:
         LINK.W    A6,#IndicatorRect
         MOVEM.L   D3-D6/A1-A4,-(SP)
         PEA       SavePen(A6)
@@ -93,7 +93,7 @@ ScrollBarDef:
         CLR.L     (A0)                          ; the result
         MOVEA.L   (A3),A0                       ; A0 = the control record
         ADD.W     D0,D0
-        LEA       ScrollBarDef.handlers(PC),A1
+        LEA       CDEF1.GoScrollBar(PC),A1
         ADDA.W    0(A1,D0.W),A1
         JSR       (A1)
         PEA       SavePen(A6)
@@ -103,16 +103,16 @@ ScrollBarDef:
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDA.W    #$C,SP                        ; remove the 12 bytes of arguments
         JMP       (A0)
-ScrollBarDef.handlers:
-        DC.W      DrawSBar-ScrollBarDef.handlers ; drawCtlMsg
-        DC.W      HitSBar-ScrollBarDef.handlers ; hitCtlMsg
-        DC.W      CalcSBar-ScrollBarDef.handlers ; calcCtlMsg
-        DC.W      InitSBar-ScrollBarDef.handlers ; newCtlMsg
-        DC.W      DispSBar-ScrollBarDef.handlers ; dispCtlMsg
-        DC.W      MoveSBar-ScrollBarDef.handlers ; posCtlMsg
-        DC.W      ThumbSBar-ScrollBarDef.handlers ; thumbCtlMsg
-        DC.W      StubSBar-ScrollBarDef.handlers ; dragCtlMsg: the result 0 lets the Control Manager drag the indicator
-        DC.W      StubSBar-ScrollBarDef.handlers ; trackCtlMsg: nothing
+CDEF1.GoScrollBar:
+        DC.W      DrawSBar-CDEF1.GoScrollBar    ; drawCtlMsg
+        DC.W      HitSBar-CDEF1.GoScrollBar     ; hitCtlMsg
+        DC.W      CalcSBar-CDEF1.GoScrollBar    ; calcCtlMsg
+        DC.W      InitSBar-CDEF1.GoScrollBar    ; newCtlMsg
+        DC.W      DispSBar-CDEF1.GoScrollBar    ; dispCtlMsg
+        DC.W      MoveSBar-CDEF1.GoScrollBar    ; posCtlMsg
+        DC.W      ThumbSBar-CDEF1.GoScrollBar   ; thumbCtlMsg
+        DC.W      StubSBar-CDEF1.GoScrollBar    ; dragCtlMsg: the result 0 lets the Control Manager drag the indicator
+        DC.W      StubSBar-CDEF1.GoScrollBar    ; trackCtlMsg: nothing
 DownRightArrows:
         ; The images of the arrow boxes, 16 by 16 points: 4 arrows, each also highlighted. The two
         ; labels share the table: the second label points $40 bytes after the first. From each
@@ -296,10 +296,10 @@ DrawSBar.all:
         MOVEQ     #inUpButton,D1
         MOVEM.W   D0/D2,-(SP)
         BSR.S     ShouldIDraw
-        BNE.S     DrawSBar.second               ; do not draw this part
+        BNE.S     DrawSBar.SkipUp               ; do not draw this part
         BSR.W     DrawArrowBox
         ; The second arrow: a square at the bottom or at the right.
-DrawSBar.second:
+DrawSBar.SkipUp:
         BSR.W     GetTCtlRect
         MOVEM.W   (SP)+,D0/D2
         MOVE.W    bottom(A1,D0.W),D1
@@ -308,10 +308,10 @@ DrawSBar.second:
         LEA       DownRightArrows(PC),A1
         MOVEQ     #inDownButton,D1
         BSR.S     ShouldIDraw
-        BNE.S     DrawSBar.body                 ; do not draw this part
+        BNE.S     DrawSBar.SkipDown             ; do not draw this part
         BSR.W     DrawArrowBox
         ; The area between the arrows: light gray, or white if the bar is not active.
-DrawSBar.body:
+DrawSBar.SkipDown:
         CMPI.W    #1,D6
         BEQ.W     FrameCtl                      ; variant 1: only the frame
         MOVE.W    #inThumb,D1
@@ -391,12 +391,12 @@ IsDisabled:
         MOVEA.L   (A3),A0
         MOVE.B    contrlHilite(A0),D0
         ADDQ.B    #1,D0
-        BEQ.S     IsDisabled.exit               ; 255
+        BEQ.S     IsDisabled.doneChecking       ; 255
         ADDQ.B    #1,D0
-        BEQ.S     IsDisabled.exit               ; 254
+        BEQ.S     IsDisabled.doneChecking       ; 254
         MOVE.W    contrlMin(A0),D0
         CMP.W     contrlMax(A0),D0
-IsDisabled.exit:
+IsDisabled.doneChecking:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -482,16 +482,16 @@ DrawArrowBox.direction:
         ADDA.W    #$80,A1                       ; the images of a vertical bar
 DrawArrowBox.plot:
         CLR.W     D0                            ; D0 = srcCopy
-        BSR.S     PlotArrow
+        BSR.S     PlotSymbol_CDEF1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PlotArrow                                                                                 $037FD0
+; PlotSymbol_CDEF1                                                                          $037FD0
 ;
 ; Copies an image of 16 by 16 points to the current port. _CopyBits changes the size of the image if
 ; the box has another size.
 ;
-; Name:  ours, PlotSymbol in ScrollBarCDEF.a:1678
+; Name:  Apple, ScrollBarCDEF.a:1678 (PlotSymbol)
 ; In:    A1.L  image
 ;        D0.W  transfer mode
 ;        TempRect  destination
@@ -499,7 +499,7 @@ DrawArrowBox.plot:
 ; Out:   none
 ; Uses:  D0, D1, A0, A1, and what the grafProcs of the port change. It changes IconBitmap.
 ;---------------------------------------------------------------------------------------------------
-PlotArrow:
+PlotSymbol_CDEF1:
         ; Make a BitMap record for the image in low memory.
         LEA       IconBitmap,A0
         MOVE.L    A1,(A0)+                      ; baseAddr
@@ -556,13 +556,13 @@ CalcIBox:
         MULU.W    D2,D1
         MOVE.W    contrlMax(A0),D2
         SUB.W     contrlMin(A0),D2
-        BEQ.S     CalcIBox.nospace              ; minimum = maximum: put the indicator at the start
+        BEQ.S     CalcIBox.Scale0               ; minimum = maximum: put the indicator at the start
         DIVU.W    D2,D1
         BSR.W     RoundOff
         ADD.W     D3,D1                         ; after the first arrow
         ; D1 = the distance from the start of the bar. Set the two sides in the long direction, and
         ; then move the other two sides in by 1.
-CalcIBox.setrect:
+CalcIBox.UpdateIRect:
         LEA       IndicatorRect(A6),A1
         ADD.W     top(A1,D0.W),D1
         MOVE.W    D1,top(A1,D0.W)
@@ -576,9 +576,9 @@ CalcIBox.setrect:
         _RectRgn
         MOVE.W    (SP)+,D3
         RTS
-CalcIBox.nospace:
+CalcIBox.Scale0:
         MOVE.W    D3,D1
-        BRA.S     CalcIBox.setrect
+        BRA.S     CalcIBox.UpdateIRect
 
 ;---------------------------------------------------------------------------------------------------
 ; GetTCtlRect                                                                               $03806E
@@ -655,20 +655,20 @@ HitSBar.inrect:
         CMP.W     D2,D1
         BGT.S     HitSBar.notup                 ; after the first arrow
         MOVEQ     #inUpButton,D0
-        BRA.S     HitSBar.result
+        BRA.S     HitSBar.UpdateResult
 HitSBar.notup:
         MOVE.W    bottom(A4,D0.W),D1
         SUB.W     D3,D1
         CMP.W     D2,D1
-        BGT.S     HitSBar.middle                ; before the second arrow
+        BGT.S     HitSBar.CheckInd              ; before the second arrow
         MOVEQ     #inDownButton,D0
-HitSBar.result:
+HitSBar.UpdateResult:
         MOVE.W    D0,cdResult+2(A6)
         RTS
 HitSBar.state254:
         MOVE.W    #$FE,D0
-        BRA.S     HitSBar.result
-HitSBar.middle:
+        BRA.S     HitSBar.UpdateResult
+HitSBar.CheckInd:
         CMPI.W    #1,D6
         BEQ.S     NoSBarHit                     ; variant 1: there is no indicator and no page area
         BSR.W     CalcIBox                      ; the region of the indicator, from the value
@@ -679,11 +679,11 @@ HitSBar.middle:
         MOVE.L    contrlData(A0),-(SP)
         _PtInRgn
         TST.B     (SP)+
-        BEQ.S     HitSBar.page                  ; not in the indicator
+        BEQ.S     HitSBar.CheckPage             ; not in the indicator
         MOVE.W    #inThumb,D0
-        BRA.S     HitSBar.result
+        BRA.S     HitSBar.UpdateResult
         ; In a page area. Compare the point with the middle of the indicator.
-HitSBar.page:
+HitSBar.CheckPage:
         BSR.S     NormalizePt
         MOVEA.L   (A3),A0
         MOVEA.L   contrlData(A0),A0
@@ -694,12 +694,12 @@ HitSBar.page:
         LSR.W     #1,D1
         ADD.W     top(A0,D0.W),D1               ; D1 = the middle
         CMP.W     D1,D3
-        BLT.S     HitSBar.pageup                ; before the indicator
+        BLT.S     HitSBar.PageItUp              ; before the indicator
         MOVEQ     #inPageDown,D0
-        BRA.S     HitSBar.result
-HitSBar.pageup:
+        BRA.S     HitSBar.UpdateResult
+HitSBar.PageItUp:
         MOVEQ     #inPageUp,D0
-        BRA.S     HitSBar.result
+        BRA.S     HitSBar.UpdateResult
 
 ;---------------------------------------------------------------------------------------------------
 ; NormalizePt                                                                               $038118
@@ -741,12 +741,12 @@ NormalizePt.exit:
 ;---------------------------------------------------------------------------------------------------
 CalcSBar:
         TST.L     D3
-        BMI.S     CalcSBar.indicator            ; the indicator
+        BMI.S     CalcSBar.GetIndRgn            ; the indicator
         MOVE.L    D3,-(SP)
         PEA       contrlRect(A0)
         _RectRgn
         RTS
-CalcSBar.indicator:
+CalcSBar.GetIndRgn:
         BSR.W     CalcIBox
         MOVEA.L   (A3),A0
         MOVE.L    contrlData(A0),-(SP)          ; the source
@@ -885,15 +885,15 @@ RoundOff:
         LSR.W     #1,D0
         SWAP      D1                            ; the remainder
         CMP.W     D0,D1
-        BLE.S     RoundOff.down                 ; do not round up
+        BLE.S     RoundOff.TruncateIt           ; do not round up
         SWAP      D1
         ADDQ.W    #1,D1
-RoundOff.exit:
+RoundOff.RoundDone:
         MOVE.W    (SP)+,D0
         RTS
-RoundOff.down:
+RoundOff.TruncateIt:
         SWAP      D1
-        BRA.S     RoundOff.exit
+        BRA.S     RoundOff.RoundDone
 
 ;---------------------------------------------------------------------------------------------------
 ; ThumbSBar                                                                                 $0381DA

@@ -90,7 +90,7 @@ InvertPoly:
 ;---------------------------------------------------------------------------------------------------
 FillPoly:
         MOVEQ     #0,D0                         ; a pattern of 8 bytes
-        BRA.S     FillPolyShare
+        BRA.S     SHARE_FramePoly
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLCPOLY                                                                                 $02143C
@@ -98,7 +98,7 @@ FillPoly:
 ; Fills a polygon with a color pattern of the caller. The pattern goes into the port, because the
 ; standard routines have no argument for it. Then the code goes on into CallPoly.
 ;
-; FillPolyShare is the part that this routine and FillPoly have in common. FillPoly gives it the
+; SHARE_FramePoly is the part that this routine and FillPoly have in common. FillPoly gives it the
 ; address of 8 bytes in place of a PixPat.
 ;
 ; PROCEDURE FillCPoly(poly: PolyHandle; pat: PixPatHandle)
@@ -113,7 +113,7 @@ FillPoly:
 ;---------------------------------------------------------------------------------------------------
 FILLCPOLY:
         MOVEQ     #1,D0                         ; the pattern is a PixPat
-FillPolyShare:
+SHARE_FramePoly:
         ; In: D0.W = 1 for a PixPat, 0 for the address of 8 bytes.
         MOVEA.L   (SP)+,A0                      ; return address
         MOVEA.L   (SP)+,A1                      ; the pattern
@@ -135,8 +135,8 @@ CallPoly:
         ; The address of StdPoly comes from its place in the trap table. Thus a patch of the
         ; _StdPoly trap also has an effect here.
         MOVEA.L   JStdPoly,A0                   ; does not change the Z flag
-        BEQ.S     FILLCPOLY.jump                ; grafProcs = NIL: the standard routine
+        BEQ.S     FILLCPOLY.USESTD              ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   polyProc(A0),A0
-FILLCPOLY.jump:
+FILLCPOLY.USESTD:
         JMP       (A0)

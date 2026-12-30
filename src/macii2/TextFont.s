@@ -17,7 +17,7 @@
 ;---------------------------------------------------------------------------------------------------
 TextFont:
         MOVEQ     #txFont,D0
-        BRA.S     TextToPort
+        BRA.S     SHARE_TextFont
 
 ;---------------------------------------------------------------------------------------------------
 ; TextMode                                                                                  $0197EC
@@ -31,7 +31,7 @@ TextFont:
 ;---------------------------------------------------------------------------------------------------
 TextMode:
         MOVEQ     #txMode,D0
-        BRA.S     TextToPort
+        BRA.S     SHARE_TextFont
 
 ;---------------------------------------------------------------------------------------------------
 ; TextSize                                                                                  $0197F0
@@ -47,10 +47,10 @@ TextMode:
 TextSize:
         MOVEA.L   ([A5,ZA0.W]),A0               ; the current port
         TST.W     portVersion(A0)               ; negative in a color port
-        BPL.S     TextSizePort                  ; an old port has no chExtra
+        BPL.S     doOld_TextFont                ; an old port has no chExtra
         CLR.W     chExtra(A0)
-TextSizePort:
+doOld_TextFont:
         MOVEQ     #txSize,D0
-TextToPort:
+SHARE_TextFont:
         ; TextFont and TextMode come here. D0 is the offset of the field in the port.
         JMP       PortWord(PC)

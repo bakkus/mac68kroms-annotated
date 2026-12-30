@@ -118,7 +118,7 @@ StdBits:
         LINK.W    A6,#-bdlMaskRect
         MOVEM.L   D3-D7/A2-A4,-(SP)
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.W     StdBits.draw                  ; no open picture, or pnVis is less than -1
+        BLE.W     StdBits.NOTPIC                ; no open picture, or pnVis is less than -1
         MOVEQ     #8,D6                         ; size of a Rect, also the smallest row for PackBits
         MOVEA.L   stbSrcBits(A6),A1
         TST.W     rowBytes(A1)
@@ -138,7 +138,7 @@ StdBits:
         MOVE.L    baseAddr(A0),D0
         CLR.L     -bdlTempBits(A6)              ; no copy yet
         CMP.L     -bdlSrcPix(A6),D0
-        BNE.W     StdBits.trim                  ; the source is in memory
+        BNE.W     StdBits.NOTSCRN               ; the source is in memory
         ; The source is the screen. Find the deepest screen under srcRect.
         MOVEA.L   stbSrcRect(A6),A0
         LEA       -bdlSrcRect(A6),A1
@@ -157,7 +157,7 @@ StdBits:
         PEA       -bdlSrcRect(A6)
         JSR       ([$169C.W,ZA0,ZA0.W])         ; _GetMaxDevice
         MOVE.L    (SP)+,D0
-        BEQ.W     StdBits.recorded              ; srcRect is on no screen: do not record
+        BEQ.W     StdBits.BITSOK                ; srcRect is on no screen: do not record
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0
         MOVEA.L   gdPMap(A0),A0
@@ -178,34 +178,34 @@ StdBits.copyMap:
         EXT.L     D5
         MOVEQ     #0,D3                         ; 1 bit for each pixel
         TST.B     D7
-        BNE.S     StdBits.depthOk               ; a BitMap
+        BNE.S     StdBits.ITSBITS               ; a BitMap
         MOVEA.L   picSave(A3),A0
         MOVEA.L   (A0),A0
         CMPI.W    #pictVersion,picVersion(A0)
         SEQ       D7                            ; a picture of version 1: 1 bit for each pixel too
-        BEQ.S     StdBits.depthOk
+        BEQ.S     StdBits.ITSBITS
         LEA       SHFTTBL(PC),A0
         MOVE.W    pixelSize-bdlTempPix(A6),D2
         MOVE.B    0(A0,D2.W),D3                 ; D3 = depth of the copy as a shift
-StdBits.depthOk:
+StdBits.ITSBITS:
         LSL.L     D3,D5                         ; width in bits
         MOVEQ     #$F,D2                        ; up to a full word
         ADD.L     D2,D5
         ASR.L     #4,D5
-        BLE.W     StdBits.recorded              ; no width: do not record
+        BLE.W     StdBits.BITSOK                ; no width: do not record
         ADD.W     D5,D5                         ; bytes in a row
         MOVE.W    D5,rowBytes-bdlTempPix(A6)
         MOVE.W    D5,D4
         TST.B     D7
-        BNE.S     StdBits.flagOk                ; a BitMap
+        BNE.S     StdBits.NOFLAG                ; a BitMap
         ORI.W     #$8000,rowBytes-bdlTempPix(A6) ; bit 15: a PixMap
-StdBits.flagOk:
+StdBits.NOFLAG:
         SWAP      D1                            ; the tops and bottoms
         SWAP      D0
         SUB.W     D1,D0                         ; height
         MULU.W    D5,D0
         _NewHandle
-        BNE.W     StdBits.recorded              ; no memory: do not record
+        BNE.W     StdBits.BITSOK                ; no memory: do not record
         MOVE.L    A0,-bdlTempBits(A6)
         _HLock
         MOVEA.L   (A0),A0
@@ -240,7 +240,7 @@ StdBits.newSource:
         DBF       D0,StdBits.newSource
         ; Make the PixMap smaller, to the part of the source in srcRect. A3 = address of its first
         ; byte, D4 = rowBytes of the source.
-StdBits.trim:
+StdBits.NOTSCRN:
         LEA       -bdlSrcPix(A6),A1
         MOVEA.L   baseAddr(A1),A3
         MOVE.W    rowBytes(A1),D4
@@ -289,26 +289,26 @@ StdBits.rightOk:
         MOVEQ     #$F,D0
         ADD.L     D0,D5
         ASR.L     #4,D5
-        BLE.W     StdBits.recorded              ; no width: do not record
+        BLE.W     StdBits.BITSOK                ; no width: do not record
         ADD.W     D5,D5
         MOVE.W    D5,rowBytes(A1)
         ORI.W     #$8000,rowBytes(A1)           ; a PixMap
         MOVE.W    #opBitsRect,-(SP)
         TST.L     stbMaskRgn(A6)
-        BEQ.S     StdBits.noMask                ; no region
+        BEQ.S     StdBits.NOTRGN                ; no region
         ADDQ.W    #1,(SP)                       ; opcode with a region
-StdBits.noMask:
+StdBits.NOTRGN:
         CMP.W     D6,D5                         ; rows of less than 8 bytes?
-        BLT.S     StdBits.putOpcode             ; yes: do not pack
+        BLT.S     StdBits.OPOK                  ; yes: do not pack
         ADDQ.W    #8,(SP)                       ; opcode for packed rows
-StdBits.putOpcode:
+StdBits.OPOK:
         JSR       PUTPICOP(PC)
         MOVEQ     #$2E,D0                       ; bytes of a PixMap after its address
         TST.B     D7
-        BEQ.S     StdBits.mapSize               ; a PixMap
+        BEQ.S     StdBits.DOPM                  ; a PixMap
         ANDI.W    #$1FFF,rowBytes-bdlSrcPix(A6) ; a BitMap: no flags
         MOVEQ     #$A,D0                        ; bytes of a BitMap after its address
-StdBits.mapSize:
+StdBits.DOPM:
         PEA       rowBytes-bdlSrcPix(A6)
         MOVE.W    D0,-(SP)
         JSR       PutPicData(PC)
@@ -326,25 +326,25 @@ StdBits.noTable:
         MOVE.W    stbMode(A6),-(SP)
         JSR       PutPicWord(PC)                ; mode
         TST.L     stbMaskRgn(A6)
-        BEQ.S     StdBits.putRows               ; no region
+        BEQ.S     StdBits.NOMASK                ; no region
         MOVE.L    stbMaskRgn(A6),-(SP)
         JSR       PutPicRgn(PC)                 ; the data of the region
-StdBits.putRows:
+StdBits.NOMASK:
         LEA       -bdlSrcPix(A6),A0
         MOVE.L    A0,-(SP)
         MOVE.L    A3,-(SP)                      ; first byte
         MOVE.W    D4,-(SP)                      ; rowBytes of the source
         JSR       PUTPMDATA(PC)                 ; the rows
         MOVE.L    -bdlTempBits(A6),D0
-        BEQ.S     StdBits.recorded              ; no copy
+        BEQ.S     StdBits.BITSOK                ; no copy
         MOVEA.L   D0,A0
         _DisposHandle
-StdBits.recorded:
+StdBits.BITSOK:
         MOVEA.L   (A4),A3                       ; A3 = the port again
         ; Draw the bits in the port.
-StdBits.draw:
+StdBits.NOTPIC:
         TST.W     pnVis(A3)
-        BLT.S     StdBits.exit                  ; the pen is hidden
+        BLT.S     StdBits.GOHOME                ; the pen is hidden
         LEA       portBits(A3),A0
         MOVE.L    A0,-bdlDstBits(A6)
         MOVE.L    visRgn(A3),-bdlRgnA(A6)
@@ -352,7 +352,7 @@ StdBits.draw:
         CLR.L     -bdlMaskBits(A6)              ; no mask
         CLR.L     -bdlMaskRect(A6)
         BSR.S     DEVLOOP
-StdBits.exit:
+StdBits.GOHOME:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         RTD       #$12
@@ -392,7 +392,7 @@ DEVLOOP:
         MOVEA.L   DeviceList,A0                 ; first device
         MOVEA.L   (A0),A0
         MOVE.L    gdNextGD(A0),D0
-        BNE.S     DEVLOOP.manyScreens           ; 2 or more screens
+        BNE.S     DEVLOOP.MANYVIDI              ; 2 or more screens
         ; One screen: StretchBits with the arguments as they are.
         MOVE.L    stbSrcBits(A6),-(SP)
         MOVE.L    -bdlMaskBits(A6),-(SP)
@@ -406,16 +406,16 @@ DEVLOOP:
         MOVE.L    -bdlRgnA(A6),-(SP)
         MOVE.L    -bdlRgnB(A6),-(SP)
         MOVE.L    stbMaskRgn(A6),-(SP)          ; third clip region
-        BNE.S     DEVLOOP.oneScreen             ; the caller gave a region
+        BNE.S     DEVLOOP.MASKOK1               ; the caller gave a region
         MOVEA.L   (A5),A0
         MOVE.L    wideOpen(A0),(SP)             ; NIL: no limit
-DEVLOOP.oneScreen:
+DEVLOOP.MASKOK1:
         CLR.W     -(SP)                         ; the source is no color font
         JSR       ([$1A9C.W,ZA0,ZA0.W])         ; trap $AB27: StretchBits
         RTS
         ; Two lists for the case that a bitmap is not the screen. Each has one entry, for the main
         ; screen.
-DEVLOOP.manyScreens:
+DEVLOOP.MANYVIDI:
         MOVE.L    SP,-bdlSaveSP(A6)
         LEA       -bdlDstDef(A6),A1
         MOVE.L    A1,-bdlDstList(A6)
@@ -447,7 +447,7 @@ DEVLOOP.manyScreens:
         MOVEQ     #6,D2                         ; order 6: from the top left, good for all other cases
         MOVE.B    D6,D5
         AND.B     D7,D5
-        BEQ.S     DEVLOOP.haveOrder             ; not both the screen: no overlap
+        BEQ.S     DEVLOOP.DIROK                 ; not both the screen: no overlap
         ; Both are the screen. D2 = 0 for a move down and to the right, plus 2 for a move to the
         ; left, plus 4 for a move up.
         MOVEQ     #0,D2
@@ -456,21 +456,21 @@ DEVLOOP.manyScreens:
         MOVE.L    ([stbDstRect.W,A6,ZA0.W]),D1  ; top and left of dstRect
         SUB.W     bounds+left(A1),D1
         CMP.W     D1,D0
-        BLE.S     DEVLOOP.vertical              ; to the right, or no move
+        BLE.S     DEVLOOP.TORT                  ; to the right, or no move
         ADDQ.W    #2,D2
-DEVLOOP.vertical:
+DEVLOOP.TORT:
         SWAP      D0                            ; the tops
         SWAP      D1
         SUB.W     bounds(A0),D0
         SUB.W     bounds(A1),D1
         CMP.W     D1,D0
-        BLE.S     DEVLOOP.haveOrder             ; down, or no move
+        BLE.S     DEVLOOP.DIROK                 ; down, or no move
         ADDQ.W    #4,D2
-DEVLOOP.haveOrder:
-        LEA       DEVLOOP.orders(PC),A4
+DEVLOOP.DIROK:
+        LEA       DEVLOOP.CMPTBL(PC),A4         ; D2 selects the order
         ADDA.W    0(A4,D2.W),A4                 ; A4 = the routine that compares 2 screens
         TST.B     D6
-        BEQ.W     DEVLOOP.destination           ; the source is not the screen: keep the list with one entry
+        BEQ.W     DEVLOOP.CHKDST                ; the source is not the screen: keep the list with one entry
         ; srcRect in global coordinates. PINIT corrects a coordinate with an overflow.
         MOVEA.L   stbSrcRect(A6),A1
         LEA       -bdlGlobSrc(A6),A0
@@ -500,61 +500,61 @@ DEVLOOP.srcRight:
 DEVLOOP.srcDevices:
         MOVEA.L   DeviceList,A2
         CLR.W     -(SP)                         ; end of the records
-DEVLOOP.srcDevice:
-        MOVEA.L   (A2),A0
+DEVLOOP.DONEXT1:
+        MOVEA.L   (A2),A0                       ; A0 = the record of this device
         TST.W     gdFlags(A0)                   ; bit 15: active
-        BPL.S     DEVLOOP.srcNext
+        BPL.S     DEVLOOP.NXTDEV1
         CLR.B     -(SP)                         ; space for the result
         PEA       -bdlGlobSrc(A6)
         PEA       gdRect(A0)
         PEA       -bdlSect(A6)
         JSR       ([$10A8.W,ZA0,ZA0.W])         ; _SectRect
         TST.B     (SP)+
-        BEQ.S     DEVLOOP.srcNext               ; not on this screen
+        BEQ.S     DEVLOOP.NXTDEV1               ; not on this screen
         LEA       -bdlSect(A6),A0
         MOVE.L    botRight(A0),-(SP)
         MOVE.L    (A0),-(SP)
         MOVE.L    A2,-(SP)                      ; the device
         MOVE.W    #1,-(SP)                      ; flag
-DEVLOOP.srcNext:
-        MOVEA.L   (A2),A0
+DEVLOOP.NXTDEV1:
+        MOVEA.L   (A2),A0                       ; the next device
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A2
-        BNE.S     DEVLOOP.srcDevice
+        BNE.S     DEVLOOP.DONEXT1
         ; Sort: find the best record that is not used, and push its address. This occurs until no
         ;       record remains. The best is pushed first, thus it is the last in the list.
         MOVEA.L   SP,A2                         ; the first record
         CLR.L     -(SP)                         ; end of the list
         MOVEQ     #0,D1                         ; NIL
-DEVLOOP.srcPass:
-        MOVEA.L   A2,A0
+DEVLOOP.NXTLOOP:
+        MOVEA.L   A2,A0                         ; the next pass
         MOVEA.L   D1,A1                         ; A1 = the best record of this pass, none yet
-DEVLOOP.srcRecord:
+DEVLOOP.NXTRECT:
         TST.W     (A0)                          ; the flag
-        BMI.S     DEVLOOP.srcSkip               ; used
-        BEQ.S     DEVLOOP.srcPassEnd            ; end of the records
+        BMI.S     DEVLOOP.DONEXT                ; used
+        BEQ.S     DEVLOOP.LASTRECT              ; end of the records
         CMP.L     A1,D1
-        BEQ.S     DEVLOOP.srcBest               ; the first one in this pass
+        BEQ.S     DEVLOOP.NORECT                ; the first one in this pass
         JSR       (A4)                          ; compare: Z = the record in A1 stays the best
-        BEQ.S     DEVLOOP.srcSkip
-DEVLOOP.srcBest:
-        MOVEA.L   A0,A1
-DEVLOOP.srcSkip:
-        ADDA.W    #bdrSize,A0
-        BRA.S     DEVLOOP.srcRecord
-DEVLOOP.srcPassEnd:
-        CMP.L     A1,D1
-        BEQ.S     DEVLOOP.srcSorted             ; no record remains
+        BEQ.S     DEVLOOP.DONEXT
+DEVLOOP.NORECT:
+        MOVEA.L   A0,A1                         ; the best one until now
+DEVLOOP.DONEXT:
+        ADDA.W    #bdrSize,A0                   ; the next record
+        BRA.S     DEVLOOP.NXTRECT
+DEVLOOP.LASTRECT:
+        CMP.L     A1,D1                         ; the end of this pass
+        BEQ.S     DEVLOOP.ENDLOOP               ; no record remains
         ST        (A1)                          ; used
         MOVE.L    A1,-(SP)
-        BRA.S     DEVLOOP.srcPass
-DEVLOOP.srcSorted:
-        MOVE.L    SP,-bdlSrcList(A6)
+        BRA.S     DEVLOOP.NXTLOOP
+DEVLOOP.ENDLOOP:
+        MOVE.L    SP,-bdlSrcList(A6)            ; the list of the source is complete
         ; The same for the destination. Its list has the devices themselves, because the rectangles
         ; are not necessary later.
-DEVLOOP.destination:
+DEVLOOP.CHKDST:
         TST.B     D7
-        BEQ.W     DEVLOOP.draw                  ; the destination is not the screen
+        BEQ.W     DEVLOOP.DRAWLOOP              ; the destination is not the screen
         MOVEA.L   stbDstRect(A6),A1
         LEA       -bdlGlobDst(A6),A0
         MOVE.L    (A1)+,(A0)
@@ -581,57 +581,57 @@ DEVLOOP.dstRight:
 DEVLOOP.dstDevices:
         MOVEA.L   DeviceList,A2
         CLR.W     -(SP)                         ; end of the records
-DEVLOOP.dstDevice:
-        MOVEA.L   (A2),A0
+DEVLOOP.DONEXT2:
+        MOVEA.L   (A2),A0                       ; A0 = the record of this device
         TST.W     gdFlags(A0)                   ; bit 15: active
-        BPL.S     DEVLOOP.dstNext
+        BPL.S     DEVLOOP.NXTDEV2
         CLR.B     -(SP)                         ; space for the result
         PEA       -bdlGlobDst(A6)
         PEA       gdRect(A0)
         PEA       -bdlSect(A6)
         JSR       ([$10A8.W,ZA0,ZA0.W])         ; _SectRect
         TST.B     (SP)+
-        BEQ.S     DEVLOOP.dstNext               ; not on this screen
+        BEQ.S     DEVLOOP.NXTDEV2               ; not on this screen
         LEA       -bdlSect(A6),A0
         MOVE.L    botRight(A0),-(SP)
         MOVE.L    (A0),-(SP)
         MOVE.L    A2,-(SP)                      ; the device
         MOVE.W    #1,-(SP)                      ; flag
-DEVLOOP.dstNext:
-        MOVEA.L   (A2),A0
+DEVLOOP.NXTDEV2:
+        MOVEA.L   (A2),A0                       ; the next device
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A2
-        BNE.S     DEVLOOP.dstDevice
+        BNE.S     DEVLOOP.DONEXT2
         MOVEA.L   SP,A2                         ; the first record
         CLR.L     -(SP)                         ; end of the list
         MOVEQ     #0,D1
-DEVLOOP.dstPass:
-        MOVEA.L   A2,A0
+DEVLOOP.NXTLUP2:
+        MOVEA.L   A2,A0                         ; the next pass
         MOVEA.L   D1,A1
-DEVLOOP.dstRecord:
+DEVLOOP.NXTRCT2:
         TST.W     (A0)                          ; the flag
-        BMI.S     DEVLOOP.dstSkip               ; used
-        BEQ.S     DEVLOOP.dstPassEnd            ; end of the records
+        BMI.S     DEVLOOP.DONXT2                ; used
+        BEQ.S     DEVLOOP.LSTRCT2               ; end of the records
         CMP.L     A1,D1
-        BEQ.S     DEVLOOP.dstBest               ; the first one in this pass
+        BEQ.S     DEVLOOP.NORCT2                ; the first one in this pass
         JSR       (A4)                          ; compare: Z = the record in A1 stays the best
-        BEQ.S     DEVLOOP.dstSkip
-DEVLOOP.dstBest:
-        MOVEA.L   A0,A1
-DEVLOOP.dstSkip:
-        ADDA.W    #bdrSize,A0
-        BRA.S     DEVLOOP.dstRecord
-DEVLOOP.dstPassEnd:
-        CMP.L     A1,D1
-        BEQ.S     DEVLOOP.dstSorted             ; no record remains
+        BEQ.S     DEVLOOP.DONXT2
+DEVLOOP.NORCT2:
+        MOVEA.L   A0,A1                         ; the best one until now
+DEVLOOP.DONXT2:
+        ADDA.W    #bdrSize,A0                   ; the next record
+        BRA.S     DEVLOOP.NXTRCT2
+DEVLOOP.LSTRCT2:
+        CMP.L     A1,D1                         ; the end of this pass
+        BEQ.S     DEVLOOP.ENDLUP2               ; no record remains
         ST        (A1)                          ; used
         MOVE.L    bdrDevice(A1),-(SP)
-        BRA.S     DEVLOOP.dstPass
-DEVLOOP.dstSorted:
-        MOVE.L    SP,-bdlDstList(A6)
+        BRA.S     DEVLOOP.NXTLUP2
+DEVLOOP.ENDLUP2:
+        MOVE.L    SP,-bdlDstList(A6)            ; the list of the destination is complete
         ; Keep all that the loop changes: the 2 devices, the 2 pixel values of the port, and
         ; HiliteMode.
-DEVLOOP.draw:
+DEVLOOP.DRAWLOOP:
         MOVE.L    TheGDevice,-(SP)
         MOVE.L    SrcDevice,-(SP)
         MOVEA.L   TheGDevice,A0
@@ -671,28 +671,28 @@ DEVLOOP.draw:
         SUB.W     D1,D7
         MOVEA.L   -bdlSrcList(A6),A2
         ; The loop for the source screens, and in it the loop for the destination screens.
-DEVLOOP.nextSource:
+DEVLOOP.NXTSRC:
         MOVEA.L   -bdlDstList(A6),A4
         MOVE.L    (A2)+,D0                      ; the next record
         MOVEA.L   D0,A0
         BEQ.W     DEVLOOP.done                  ; end of the list
         MOVE.L    bdrDevice(A0),SrcDevice
-DEVLOOP.nextDest:
+DEVLOOP.NXTDST:
         MOVE.L    (A4)+,D1
-        BEQ.S     DEVLOOP.nextSource            ; end of the list: next source screen
+        BEQ.S     DEVLOOP.NXTSRC                ; end of the list: next source screen
         MOVE.L    D1,TheGDevice
         TST.B     D6                            ; is the source the screen?
-        BEQ.W     DEVLOOP.setColors             ; no: the full rectangle
+        BEQ.W     DEVLOOP.CLIPOK                ; no: the full rectangle
         ; Make srcRect smaller, to the part on this screen, and dstRect by the same distances.
         MOVEA.L   -4(A2),A0                     ; the record of this source screen
         ADDQ.W    #bdrRect,A0
         MOVE.L    (A0)+,D0                      ; top and left
         MOVE.L    (A0)+,D1                      ; bottom and right
         CMP.L     -bdlGlobSrc(A6),D0
-        BNE.S     DEVLOOP.cut
+        BNE.S     DEVLOOP.DOTRIM
         CMP.L     botRight-bdlGlobSrc(A6),D1
-        BEQ.S     DEVLOOP.setColors             ; all of srcRect is on this screen
-DEVLOOP.cut:
+        BEQ.S     DEVLOOP.CLIPOK                ; all of srcRect is on this screen
+DEVLOOP.DOTRIM:
         MOVEA.L   stbDstRect(A6),A0             ; start again with the full rectangles
         LEA       -bdlDstRect(A6),A1
         MOVE.L    (A0)+,(A1)+
@@ -723,7 +723,7 @@ DEVLOOP.cutBottom:
         ADD.W     D1,bottom-bdlDstRect(A6)
 DEVLOOP.cutDone:
         TST.L     D7
-        BEQ.S     DEVLOOP.setColors             ; the same size: dstRect is correct
+        BEQ.S     DEVLOOP.CLIPOK                ; the same size: dstRect is correct
         ; The copy changes the size. Then dstRect is the new srcRect, mapped from srcRect to
         ; dstRect.
         LEA       -bdlSrcRect(A6),A0
@@ -735,10 +735,10 @@ DEVLOOP.cutDone:
         MOVE.L    stbDstRect(A6),-(SP)
         JSR       ([$11E8.W,ZA0,ZA0.W])         ; _MapRect
         ; StretchBits changes HiliteMode, thus restore it for each copy.
-DEVLOOP.setColors:
+DEVLOOP.CLIPOK:
         MOVE.B    -bdlHilite(A6),HiliteMode
         TST.W     portBits+rowBytes(A3)
-        BPL.S     DEVLOOP.stretch               ; an old port has no pixel values
+        BPL.S     DEVLOOP.DOIT                  ; an old port has no pixel values
         MOVEA.L   TheGDevice,A0
         MOVEA.L   (A0),A0
         MOVEA.L   gdPMap(A0),A0
@@ -747,7 +747,7 @@ DEVLOOP.setColors:
         MOVEA.L   (A0),A0
         MOVE.L    ctSeed(A0),D0
         CMP.L     -bdlSeed(A6),D0
-        BEQ.S     DEVLOOP.stretch               ; the same colors as before
+        BEQ.S     DEVLOOP.DOIT                  ; the same colors as before
         ; Another color table: calculate the 2 pixel values of the port for this screen.
         MOVE.L    D0,-bdlSeed(A6)
         SUBQ.W    #6,SP                         ; space for an RGBColor
@@ -760,8 +760,8 @@ DEVLOOP.setColors:
         MOVE.L    SP,-(SP)
         JSR       ([$1654.W,ZA0,ZA0.W])         ; _RGBBackColor
         ADDQ.W    #6,SP
-DEVLOOP.stretch:
-        MOVE.L    stbSrcBits(A6),-(SP)
+DEVLOOP.DOIT:
+        MOVE.L    stbSrcBits(A6),-(SP)          ; the colors are correct: copy
         MOVE.L    -bdlMaskBits(A6),-(SP)
         MOVE.L    -bdlDstBits(A6),-(SP)
         PEA       -bdlSrcRect(A6)
@@ -773,13 +773,13 @@ DEVLOOP.stretch:
         MOVE.L    -bdlRgnA(A6),-(SP)
         MOVE.L    -bdlRgnB(A6),-(SP)
         MOVE.L    stbMaskRgn(A6),-(SP)
-        BNE.S     DEVLOOP.haveMask              ; the caller gave a region
+        BNE.S     DEVLOOP.MASKOK                ; the caller gave a region
         MOVEA.L   (A5),A0
         MOVE.L    wideOpen(A0),(SP)             ; NIL: no limit
-DEVLOOP.haveMask:
+DEVLOOP.MASKOK:
         CLR.W     -(SP)                         ; the source is no color font
         JSR       ([$1A9C.W,ZA0,ZA0.W])         ; trap $AB27: StretchBits
-        BRA.W     DEVLOOP.nextDest
+        BRA.W     DEVLOOP.NXTDST
 DEVLOOP.done:
         MOVE.L    (SP)+,SrcDevice
         MOVE.L    (SP)+,TheGDevice
@@ -790,49 +790,49 @@ DEVLOOP.done:
         RTS
         ; The routines that compare the screens in 2 records. A0 = the new record, A1 = the best
         ; until now. Out: D0 and the Z flag, 0 = the record in A1 stays.
-DEVLOOP.orders:
-        DC.W     DEVLOOP.upLeft-DEVLOOP.orders  ; 0: a move down and to the right
-        DC.W      DEVLOOP.upRight-DEVLOOP.orders ; 2: down and to the left
-        DC.W      DEVLOOP.downLeft-DEVLOOP.orders ; 4: up and to the right
-        DC.W      DEVLOOP.downRight-DEVLOOP.orders ; 6: up and to the left
+DEVLOOP.CMPTBL:
+        DC.W     DEVLOOP.upLeft-DEVLOOP.CMPTBL  ; 0: a move down and to the right
+        DC.W      DEVLOOP.upRight-DEVLOOP.CMPTBL ; 2: down and to the left
+        DC.W      DEVLOOP.DNLEFT-DEVLOOP.CMPTBL ; 4: up and to the right
+        DC.W      DEVLOOP.DNRIGHT-DEVLOOP.CMPTBL ; 6: up and to the left
         ; Is A0 above A1 or to the left of it?
 DEVLOOP.upLeft:
         MOVE.W   bdrRect+bottom(A0),D0
         CMP.W     bdrRect+top(A1),D0
-        BLE.S     DEVLOOP.better
+        BLE.S     DEVLOOP.XTRUE
         MOVE.W    bdrRect+right(A0),D0
         CMP.W     bdrRect+left(A1),D0
-        BLE.S     DEVLOOP.better
-DEVLOOP.notBetter:
+        BLE.S     DEVLOOP.XTRUE
+DEVLOOP.XFALSE:
         MOVEQ #0,D0
         RTS
-DEVLOOP.better:
+DEVLOOP.XTRUE:
         MOVEQ    #1,D0
         RTS
         ; Is A0 below A1 or to the left of it?
-DEVLOOP.downLeft:
+DEVLOOP.DNLEFT:
         MOVE.W bdrRect+top(A0),D0
         CMP.W     bdrRect+bottom(A1),D0
-        BGE.S     DEVLOOP.better
+        BGE.S     DEVLOOP.XTRUE
         MOVE.W    bdrRect+right(A0),D0
         CMP.W     bdrRect+left(A1),D0
-        BLE.S     DEVLOOP.better
-        BRA.S     DEVLOOP.notBetter
+        BLE.S     DEVLOOP.XTRUE
+        BRA.S     DEVLOOP.XFALSE
         ; Is A0 above A1 or to the right of it?
 DEVLOOP.upRight:
         MOVE.W  bdrRect+bottom(A0),D0
         CMP.W     bdrRect+top(A1),D0
-        BLE.S     DEVLOOP.better
+        BLE.S     DEVLOOP.XTRUE
         MOVE.W    bdrRect+left(A0),D0
         CMP.W     bdrRect+right(A1),D0
-        BGE.S     DEVLOOP.better
-        BRA.S     DEVLOOP.notBetter
+        BGE.S     DEVLOOP.XTRUE
+        BRA.S     DEVLOOP.XFALSE
         ; Is A0 below A1 or to the right of it?
-DEVLOOP.downRight:
+DEVLOOP.DNRIGHT:
         MOVE.W bdrRect+top(A0),D0
         CMP.W     bdrRect+bottom(A1),D0
-        BGE.S     DEVLOOP.better
+        BGE.S     DEVLOOP.XTRUE
         MOVE.W    bdrRect+left(A0),D0
         CMP.W     bdrRect+right(A1),D0
-        BGE.S     DEVLOOP.better
-        BRA.S     DEVLOOP.notBetter
+        BGE.S     DEVLOOP.XTRUE
+        BRA.S     DEVLOOP.XFALSE

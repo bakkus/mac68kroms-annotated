@@ -24,7 +24,7 @@ StdRgn:
         MOVEM.L   D6-D7/A2-A4,-(SP)
         MOVE.B    stgVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.S     StdRgn.draw                   ; no open picture, or pnVis is less than -1
+        BLE.S     StdRgn.NOTPIC                 ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; the pen and the patterns, if they changed
         MOVE.W    #$80,D0                       ; picture opcodes $80 to $84, one for each verb
@@ -34,25 +34,25 @@ StdRgn:
         JSR       PutPicRgn(PC)                 ; the data of the region
         ; Push the region, the mode and the pattern. They are the arguments of FrRgn or of DrawRgn
         ; below.
-StdRgn.draw:
+StdRgn.NOTPIC:
         MOVE.L    stgRgn(A6),-(SP)
         JSR       PushVerb(PC)
         TST.B     D7
-        BNE.S     StdRgn.fill                   ; not frame
+        BNE.S     StdRgn.NOTFR                  ; not frame
         ; Frame. If a region is open, add the points of this region to its buffer.
         TST.L     rgnSave(A3)
-        BEQ.S     StdRgn.frame                  ; no region is open
+        BEQ.S     StdRgn.NOTRGN                 ; no region is open
         MOVE.L    stgRgn(A6),-(SP)
         MOVE.L    rgnBuf(A4),-(SP)
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       PutRgn(PC)
-StdRgn.frame:
+StdRgn.NOTRGN:
         JSR       FrRgn(PC)
-        BRA.S     StdRgn.exit
-StdRgn.fill:
+        BRA.S     StdRgn.GOHOME
+StdRgn.NOTFR:
         JSR       DrawRgn(PC)
-StdRgn.exit:
+StdRgn.GOHOME:
         MOVEM.L   (SP)+,D6-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

@@ -26,23 +26,23 @@ SREADPBSIZE:
         MOVE.B    spSlot(A0),-(SP)
         MOVEQ     #sPtrToSlot,D0
         _SlotManager
-        BNE.W     ReadPBSizeExit
+        BNE.W     Done_SREADPBSIZE
         MOVEQ     #sFindSInfoRecPtr,D0
         _SlotManager
-        BNE.W     ReadPBSizeExit
+        BNE.W     Done_SREADPBSIZE
         MOVEA.L   (A0),A2
         MOVE.W    siTOConst(A2),D5              ; D5 = how many times to try a read
         MOVEA.L   SInfoPtr,A2                   ; A2 = the record with the bus error vector
         MOVEQ     #sFindStruct,D0               ; spSPointer = the data
         _SlotManager
-        BNE.W     ReadPBSizeExit
+        BNE.W     Done_SREADPBSIZE
         MOVEQ     #0,D4
         MOVEA.L   spSPointer(A0),A1
         MOVEQ     #3,D3                         ; 4 bytes
         BSET      #fConsecBytes,spFlags(A0)
         MOVEQ     #sCalcStep,D0
         _SlotManager
-        BNE.S     ReadPBSizeExit
+        BNE.S     Done_SREADPBSIZE
         MOVE.L    (A0),D1
         MOVEQ     #0,D2
         LEA       ReadPBSizeBusErr(PC),A3
@@ -64,21 +64,21 @@ SREADPBSIZE.nextStep:
         MOVE.L    D4,spSize(A0)
         MOVE.L    A1,spSPointer(A0)
         BTST      #fCkReserved,spFlags(A0)
-        BEQ.S     ReadPBSizeExit                ; no test. D0 is 0, from sCalcStep or SBUSERRPROC
+        BEQ.S     Done_SREADPBSIZE              ; no test. D0 is 0, from sCalcStep or SBUSERRPROC
         MOVE.L    #-$1000000,D2
         AND.L     spSize(A0),D2
         BEQ.S     SREADPBSIZE.good
         MOVE.L    #smReservedErr,D0
-        BRA.S     ReadPBSizeExit
+        BRA.S     Done_SREADPBSIZE
 SREADPBSIZE.good:
         MOVEQ     #0,D0
-        BRA.S     ReadPBSizeExit
+        BRA.S     Done_SREADPBSIZE
 
 ;---------------------------------------------------------------------------------------------------
 ; ReadPBSizeBusErr                                                                          $00479C
 ;
-; SREADPBSIZE continues here when all tries of a read failed. The entry ReadPBSizeExit is its normal
-; end.
+; SREADPBSIZE continues here when all tries of a read failed. The entry Done_SREADPBSIZE is its
+; normal end.
 ;
 ; In:    A2           the record at SInfoPtr
 ;        D0           smUnExBusErr, from SBUSERRPROC
@@ -88,7 +88,7 @@ SREADPBSIZE.good:
 ;---------------------------------------------------------------------------------------------------
 ReadPBSizeBusErr:
         MOVE.L    (A2),BusErrVct                ; the vector of the system again
-ReadPBSizeExit:
+Done_SREADPBSIZE:
         MOVE.B    (SP)+,spSlot(A0)
         MOVEM.L   (SP)+,D3-D5/D7/A2-A3
         RTS

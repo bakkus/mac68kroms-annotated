@@ -41,7 +41,7 @@ PutRgn:
         ;          points over the memory after the buffer. A region of 16384 bytes is sufficient
         ;          for this. A later version calculates with long words (QuickDraw/PutRgn.a:51-64).
         CMP.W     (A1),D7
-        BLE.S     PutRgn.spaceOk                ; there is space
+        BLE.S     PutRgn.NOGROW                 ; there is space
         ADDI.W    #$100,D7                      ; 256 bytes more than necessary
         MOVE.W    D7,(A1)                       ; new size
         MOVE.L    A4,-(SP)
@@ -49,7 +49,7 @@ PutRgn:
         JSR       SetHSize(PC)
         MOVEA.L   (A3),A0                       ; SetHSize can move the region
         MOVEA.L   prgIndex(A6),A2
-PutRgn.spaceOk:
+PutRgn.NOGROW:
         MOVEA.L   (A4),A1
         ADDA.W    (A2),A1                       ; address for the first new point
         CMPI.W    #rgnData,(A0)                 ; rgnSize
@@ -68,7 +68,7 @@ PutRgn.spaceOk:
         ; Not a rectangle: put the v of the row in front of each h.
 PutRgn.notRect:
         LEA       rgnData(A0),A0
-PutRgn.nextRow:
+PutRgn.NXTVERT:
         MOVE.L    (A0)+,D7                      ; v and the first h
 PutRgn.NXTHOR:
         MOVE.L    D7,(A1)+                      ; left point
@@ -78,7 +78,7 @@ PutRgn.NXTHOR:
         CMPI.W    #$7FFF,D7                     ; end mark of the row
         BNE.S     PutRgn.NXTHOR
         CMPI.W    #$7FFF,(A0)                   ; end mark of the region
-        BNE.S     PutRgn.nextRow
+        BNE.S     PutRgn.NXTVERT
 PutRgn.done:
         SUBA.L    (A4),A1                       ; number of bytes in use
         MOVE.W    A1,(A2)

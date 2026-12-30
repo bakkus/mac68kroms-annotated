@@ -70,16 +70,16 @@ RgnBlt:
         ; Is one rectangle sufficient? Regions A and C must be rectangles. Region B, usually the
         ; visible region, must be one only in this area.
         CMPI.W    #rgnData,(A1)                 ; size 10: a rectangle
-        BNE.S     RgnBlt.useMask
+        BNE.S     RgnBlt.NOTRECT
         CMPI.W    #rgnData,(A3)
-        BNE.S     RgnBlt.useMask
+        BNE.S     RgnBlt.NOTRECT
         CMPI.W    #rgnData,(A2)
         BEQ.S     RgnBlt.OKRECT
         MOVE.L    rbRgnB(A6),-(SP)
         PEA       -rbMinRect(A6)
         JSR       TrimRect(PC)
         BLT.W     DONE_RgnBlt                   ; LT: no part shows
-        BGT.S     RgnBlt.useMask                ; GT: not a rectangle
+        BGT.S     RgnBlt.NOTRECT                ; GT: not a rectangle
         ; One rectangle. Move the top left corner of the source as much as the clip moved the corner
         ; of the destination. BitBlt uses only this corner, thus the bottom and right side stay
         ; without a value.
@@ -105,7 +105,7 @@ RgnBlt.OKRECT:
         BRA.W     DONE_RgnBlt
         ; The area is not a rectangle. Make a mask for one row on the stack, all bits 0. It starts
         ; at a word boundary of the bitmap.
-RgnBlt.useMask:
+RgnBlt.NOTRECT:
         MOVE.W    left-rbMinRect(A6),D1
         SUB.W     bounds+left(A4),D1
         ANDI.W    #$FFF0,D1
@@ -115,9 +115,9 @@ RgnBlt.useMask:
         SUB.W     D1,D0
         LSR.W     #5,D0                         ; 32 pixels for each long
         MOVE.W    D0,-rbBufSize(A6)
-RgnBlt.clearMask:
+RgnBlt.CLRMASK:
         CLR.L     -(SP)
-        DBF       D0,RgnBlt.clearMask
+        DBF       D0,RgnBlt.CLRMASK
         MOVE.L    SP,-rbMaskBuf(A6)
         ; Prepare a state record for each region. First give all 3 the values for a rectangle: no
         ; row with a change.
@@ -135,19 +135,19 @@ RgnBlt.clearMask:
         MOVEA.L   rbRgnA(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)
-        BEQ.S     RgnBlt.regionB
+        BEQ.S     RgnBlt.ARECT
         ADDQ.W    #2,D5
         LEA       -rbStateA(A6),A1
         BSR.S     INITONE_RgnBlt
-RgnBlt.regionB:
+RgnBlt.ARECT:
         MOVEA.L   rbRgnB(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)
-        BEQ.S     RgnBlt.regionC
+        BEQ.S     RgnBlt.BRECT
         ADDQ.W    #4,D5
         LEA       -rbStateB(A6),A1
         BSR.S     INITONE_RgnBlt
-RgnBlt.regionC:
+RgnBlt.BRECT:
         MOVEA.L   rbRgnC(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)
@@ -185,20 +185,20 @@ CRECT_RgnBlt:
         MOVE.L    -rbMaskBuf(A6),D7
         MOVE.W    D5,-rbRectFlag(A6)            ; D5: 2 for A, plus 4 for B, plus 8 for C
         CMPI.W    #2,D5                         ; only rgnA?
-        BNE.S     INITONE_RgnBlt.notA
+        BNE.S     INITONE_RgnBlt.AOK
         MOVE.L    D7,-rbStateA+scanBuf(A6)
-        BRA.S     INITONE_RgnBlt.down
-INITONE_RgnBlt.notA:
+        BRA.S     INITONE_RgnBlt.COK
+INITONE_RgnBlt.AOK:
         CMPI.W    #4,D5                         ; only rgnB?
-        BNE.S     INITONE_RgnBlt.notB
+        BNE.S     INITONE_RgnBlt.BOK
         MOVE.L    D7,-rbStateB+scanBuf(A6)
-        BRA.S     INITONE_RgnBlt.down
-INITONE_RgnBlt.notB:
+        BRA.S     INITONE_RgnBlt.COK
+INITONE_RgnBlt.BOK:
         CMPI.W    #8,D5                         ; only rgnC?
-        BNE.S     INITONE_RgnBlt.down           ; 2 or 3 regions: each has its buffer
+        BNE.S     INITONE_RgnBlt.COK            ; 2 or 3 regions: each has its buffer
         MOVE.L    D7,-rbStateC+scanBuf(A6)
         ; Prepare for the usual direction: down, and from left to right.
-INITONE_RgnBlt.down:
+INITONE_RgnBlt.COK:
         MOVE.W    -rbMinRect+top(A6),-rbFirstV(A6)
         MOVE.W    -rbMinRect+bottom(A6),-rbLastV(A6)
         MOVE.L    #$40001,-rbHBump(A6)          ; rbHBump = 4 bytes and rbVBump = 1 row
@@ -211,16 +211,16 @@ INITONE_RgnBlt.down:
         MOVE.W    rbMode(A6),D2
         BMI.W     DONE_RgnBlt                   ; a negative mode does not draw through a mask. BitBlt has no such test
         BCLR      #2,D2
-        BEQ.S     INITONE_RgnBlt.mode
+        BEQ.S     INITONE_RgnBlt.SETMODE
         NOT.L     D7                            ; invert all bits
         ; Find the loop for the mode. D2 is 0-3 here (source) or 8-11 (pattern). D2 plus its 2 low
         ; bits gives 0, 2, 4, 6, 8, 10, 12, 14, which is the index into a table of words.
-INITONE_RgnBlt.mode:
+INITONE_RgnBlt.SETMODE:
         ANDI.W    #$F,D2                        ; other bits of the mode have no effect
         MOVEQ     #3,D0
         AND.W     D2,D0
         ADD.W     D0,D2
-        LEA       RgnBltModes(PC),A0
+        LEA       MODETAB_RgnBlt(PC),A0
         ADDA.W    0(A0,D2.W),A0
         MOVE.L    A0,-rbModeCase(A6)
         BTST      #3,D2                         ; from a pattern?
@@ -237,7 +237,7 @@ INITONE_RgnBlt.mode:
         AND.W     -rbMinRect+top(A6),D7         ; row of the pattern = vertical coordinate modulo 16
         LSL.W     #2,D7                         ; 4 bytes for each row
         MOVE.L    -rbExPat(A6,D7.W),D6          ; D6 = pattern of the first row
-        BRA.W     INITONE_RgnBlt.dest
+        BRA.W     INITONE_RgnBlt.GETDST
         ; Source: if source and destination are in the same bitmap, they can overlap, for example
         ;         when a window scrolls. Find a direction that reads each long word before it writes
         ;         there.
@@ -250,24 +250,24 @@ INITONE_RgnBlt.USESRC:
         MOVE.L    D0,-rbSrcRow(A6)
         MOVE.L    (A3),D0
         CMP.L     (A4),D0                       ; the same baseAddr?
-        BNE.S     INITONE_RgnBlt.shift          ; no: no overlap
+        BNE.S     INITONE_RgnBlt.SRCOK          ; no: no overlap
         MOVE.W    (A1),D0
         SUB.W     bounds+top(A4),D0             ; top of the destination, counted from the first row of the bitmap
         MOVE.W    (A2),D1
         SUB.W     bounds+top(A3),D1             ; the same for the source
         SUB.W     D1,D0
-        BLT.S     INITONE_RgnBlt.shift          ; the copy moves up: down is the correct direction
-        BGT.S     INITONE_RgnBlt.upward         ; the copy moves down
+        BLT.S     INITONE_RgnBlt.SRCOK          ; the copy moves up: down is the correct direction
+        BGT.S     INITONE_RgnBlt.UPSIDE         ; the copy moves down
         MOVE.W    left(A1),D0
         SUB.W     bounds+left(A4),D0
         MOVE.W    left(A2),D1
         SUB.W     bounds+left(A3),D1
         SUB.W     D1,D0
-        BLE.S     INITONE_RgnBlt.shift          ; the copy moves left or not at all: correct
+        BLE.S     INITONE_RgnBlt.SRCOK          ; the copy moves left or not at all: correct
         NEG.W     -rbHBump(A6)                  ; the copy moves right: start each row at its right end
-        BRA.S     INITONE_RgnBlt.shift
+        BRA.S     INITONE_RgnBlt.SRCOK
         ; The copy moves down: start with the bottom row and go up.
-INITONE_RgnBlt.upward:
+INITONE_RgnBlt.UPSIDE:
         NEG.W     -rbVBump(A6)
         NEG.L     -rbSrcRow(A6)
         NEG.L     -rbDstRow(A6)
@@ -276,7 +276,7 @@ INITONE_RgnBlt.upward:
         MOVE.W    -rbMinRect+top(A6),-rbLastV(A6)
         SUBQ.W    #1,-rbLastV(A6)
         ; D6 = how many pixels the source bits must shift to the right in their word.
-INITONE_RgnBlt.shift:
+INITONE_RgnBlt.SRCOK:
         MOVE.W    left(A1),D6
         SUB.W     bounds+left(A4),D6
         MOVE.W    left(A2),D1
@@ -302,7 +302,7 @@ INITONE_RgnBlt.shift:
         MOVE.L    A0,-rbSrcAddr(A6)
         ; Calculate the address of the first destination long word. It starts at a full word, the
         ; same as the mask.
-INITONE_RgnBlt.dest:
+INITONE_RgnBlt.GETDST:
         MOVE.W    -rbFirstV(A6),D0
         SUB.W     bounds+top(A4),D0
         MULU.W    rowBytes(A4),D0
@@ -315,7 +315,7 @@ INITONE_RgnBlt.dest:
         ADDA.W    D0,A0
         MOVE.L    A0,-rbDstAddr(A6)
         TST.W     -rbHBump(A6)
-        BPL.S     INITONE_RgnBlt.start          ; from left to right
+        BPL.S     INITONE_RgnBlt.HBUMPOK        ; from left to right
         ; From right to left: each pointer starts at the last long word of its row.
         MOVE.W    -rbBufSize(A6),D0
         ASL.W     #2,D0
@@ -323,11 +323,11 @@ INITONE_RgnBlt.dest:
         ADD.L     D0,-rbDstAddr(A6)
         ADD.L     D0,-rbSrcAddr(A6)
         ADD.L     D0,-rbMaskAddr(A6)
-INITONE_RgnBlt.start:
-        MOVE.W    -rbFirstV(A6),-rbVert(A6)
+INITONE_RgnBlt.HBUMPOK:
+        MOVE.W    -rbFirstV(A6),-rbVert(A6)     ; start with the first row
         ; Draw one row: get the mask for it, load the pointers, and jump to the loop of the mode.
         ; The loop goes back to NEXTSRC_RgnBlt or NEXTPAT_RgnBlt.
-INITONE_RgnBlt.row:
+INITONE_RgnBlt.NXTMASK:
         JSR       SEEKMASK_RgnBlt(PC)
         MOVEA.L   -rbSrcAddr(A6),A3
         MOVEA.L   -rbDstAddr(A6),A5             ; A5 is not the globals until DONE_RgnBlt
@@ -353,7 +353,7 @@ INITONE_RgnBlt.BUMPV:
         ADD.W     -rbVBump(A6),D0               ; up or down
         MOVE.W    D0,-rbVert(A6)
         CMP.W     -rbLastV(A6),D0
-        BNE.S     INITONE_RgnBlt.row            ; more rows
+        BNE.S     INITONE_RgnBlt.NXTMASK        ; more rows
 DONE_RgnBlt:
         ; All rows are complete, or BitBlt did the work, or the mode does not draw, or no
         ; part of the second region is in rbMinRect.
@@ -386,32 +386,32 @@ GOHOME_RgnBlt:
 SEEKMASK_RgnBlt:
         MOVE.W    -rbVert(A6),D0                ; D0 = row for SeekRgn
         MOVE.W    -rbRectFlag(A6),D1            ; an even number, thus directly the index
-        MOVE.W    SEEKMASK_RgnBlt.cases(PC,D1.W),D1
+        MOVE.W    SEEKMASK_RgnBlt.RECTJMP(PC,D1.W),D1
 SeekMaskJump_RgnBlt:
-        JMP       SEEKMASK_RgnBlt.cases(PC,D1.W)
-SEEKMASK_RgnBlt.cases:
-        DC.W      SeekOK_RgnBlt-SEEKMASK_RgnBlt.cases ; 0  all are rectangles: not used, RgnBlt calls BitBlt then
-        DC.W      SeekA_RgnBlt-SEEKMASK_RgnBlt.cases ; 2  only rgnA
-        DC.W      SeekB_RgnBlt-SEEKMASK_RgnBlt.cases ; 4  only rgnB
-        DC.W      SeekAB_RgnBlt-SEEKMASK_RgnBlt.cases ; 6  rgnA and rgnB
-        DC.W      SeekC_RgnBlt-SEEKMASK_RgnBlt.cases ; 8  only rgnC
-        DC.W      SeekAC_RgnBlt-SEEKMASK_RgnBlt.cases ; 10  rgnA and rgnC
-        DC.W      SeekBC_RgnBlt-SEEKMASK_RgnBlt.cases ; 12  rgnB and rgnC
-        DC.W      SeekABC_RgnBlt-SEEKMASK_RgnBlt.cases ; 14  all 3
-SeekA_RgnBlt:
+        JMP       SEEKMASK_RgnBlt.RECTJMP(PC,D1.W)
+SEEKMASK_RgnBlt.RECTJMP:
+        DC.W      SeekOK_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 0  all are rectangles: not used, RgnBlt calls BitBlt then
+        DC.W      A_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 2  only rgnA
+        DC.W      B_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 4  only rgnB
+        DC.W      AB_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 6  rgnA and rgnB
+        DC.W      C_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 8  only rgnC
+        DC.W      AC_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 10  rgnA and rgnC
+        DC.W      BC_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 12  rgnB and rgnC
+        DC.W      ABC_RgnBlt-SEEKMASK_RgnBlt.RECTJMP ; 14  all 3
+A_RgnBlt:
         LEA       -rbStateA(A6),A1
         BRA.S     SEEKMASK_RgnBlt.JMPSEEK
-SeekB_RgnBlt:
+B_RgnBlt:
         LEA       -rbStateB(A6),A1
         BRA.S     SEEKMASK_RgnBlt.JMPSEEK
-SeekC_RgnBlt:
+C_RgnBlt:
         LEA       -rbStateC(A6),A1
         ; One region: SeekRgn writes into the mask. CRECT_RgnBlt put this address there, thus the
         ;             MOVE is not necessary.
 SEEKMASK_RgnBlt.JMPSEEK:
         MOVE.L    -rbMaskBuf(A6),scanBuf(A1)
         JMP       SeekRgn(PC)                   ; its RTS returns to RgnBlt
-SeekAB_RgnBlt:
+AB_RgnBlt:
         LEA       -rbStateA(A6),A1
         JSR       SeekRgn(PC)
         MOVE.W    D1,-(SP)                      ; D1 = 1 if the region changed
@@ -422,7 +422,7 @@ SeekAB_RgnBlt:
         MOVEA.L   -rbStateA+scanBuf(A6),A0
         MOVEA.L   -rbStateB+scanBuf(A6),A1
         BRA.S     SEEKMASK_RgnBlt.CPY2BUF
-SeekAC_RgnBlt:
+AC_RgnBlt:
         LEA       -rbStateA(A6),A1
         JSR       SeekRgn(PC)
         MOVE.W    D1,-(SP)
@@ -433,7 +433,7 @@ SeekAC_RgnBlt:
         MOVEA.L   -rbStateA+scanBuf(A6),A0
         MOVEA.L   -rbStateC+scanBuf(A6),A1
         BRA.S     SEEKMASK_RgnBlt.CPY2BUF
-SeekBC_RgnBlt:
+BC_RgnBlt:
         LEA       -rbStateB(A6),A1
         JSR       SeekRgn(PC)
         MOVE.W    D1,-(SP)
@@ -454,7 +454,7 @@ SEEKMASK_RgnBlt.BCLOOP:
         DBF       D1,SEEKMASK_RgnBlt.BCLOOP
 SeekOK_RgnBlt:
         RTS
-SeekABC_RgnBlt:
+ABC_RgnBlt:
         LEA       -rbStateA(A6),A1
         JSR       SeekRgn(PC)
         MOVE.W    D1,-(SP)                      ; collect the 3 results in one word
@@ -479,19 +479,19 @@ SEEKMASK_RgnBlt.ABCLOOP:
         DBF       D1,SEEKMASK_RgnBlt.ABCLOOP
 SEEKMASK_RgnBlt.ABCDONE:
         RTS
-RgnBltModes:
+MODETAB_RgnBlt:
         ; The loops of RgnBlt for one row. The index is the mode without bit 2 (bit 2 only inverts),
         ; as RgnBlt changes it. In each loop: A3 = source, A4 = mask, A5 = destination, D2 = number
         ; of long words minus 1. For a source, D6 = shift, and D7 = 0 or all ones to invert. For a
         ; pattern, D6 = 32 pixels of the pattern.
-        DC.W      MASK0_RgnBlt-RgnBltModes      ; srcCopy, notSrcCopy
-        DC.W      MASK1_RgnBlt-RgnBltModes      ; srcOr, notSrcOr
-        DC.W      MASK2_RgnBlt-RgnBltModes      ; srcXor, notSrcXor
-        DC.W      MASK3_RgnBlt-RgnBltModes      ; srcBic, notSrcBic
-        DC.W      MASK8_RgnBlt-RgnBltModes      ; patCopy, notPatCopy
-        DC.W      MASK9_RgnBlt-RgnBltModes      ; patOr, notPatOr
-        DC.W      MASK10_RgnBlt-RgnBltModes     ; patXor, notPatXor
-        DC.W      MASK11_RgnBlt-RgnBltModes     ; patBic, notPatBic
+        DC.W      MASK0_RgnBlt-MODETAB_RgnBlt   ; srcCopy, notSrcCopy
+        DC.W      MASK1_RgnBlt-MODETAB_RgnBlt   ; srcOr, notSrcOr
+        DC.W      MASK2_RgnBlt-MODETAB_RgnBlt   ; srcXor, notSrcXor
+        DC.W      MASK3_RgnBlt-MODETAB_RgnBlt   ; srcBic, notSrcBic
+        DC.W      MASK8_RgnBlt-MODETAB_RgnBlt   ; patCopy, notPatCopy
+        DC.W      MASK9_RgnBlt-MODETAB_RgnBlt   ; patOr, notPatOr
+        DC.W      MASK10_RgnBlt-MODETAB_RgnBlt  ; patXor, notPatXor
+        DC.W      MASK11_RgnBlt-MODETAB_RgnBlt  ; patBic, notPatBic
 MASK0_RgnBlt:
         ; srcCopy: the source where the mask is 1, the initial destination where it is 0. 2 long
         ; reads, one word apart, give 48 source bits.

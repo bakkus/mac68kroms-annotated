@@ -57,12 +57,12 @@ PLOTCICON:
         JSR       ([$1A08.W,ZA0,ZA0.W])         ; trap $AB02: BITSTOPIX
         LEA       iconBMap(A3),A1
         TST.W     rowBytes(A1)
-        BEQ.S     PLOTCICON.color               ; 0: the icon has no black and white image
+        BEQ.S     PLOTCICON.noOneBit            ; 0: the icon has no black and white image
         CMPI.W    #2,pciDstPix+pixelSize(A6)
-        BLE.S     PLOTCICON.draw                ; 1 or 2 bits: black and white
-PLOTCICON.color:
+        BLE.S     PLOTCICON.OneBit              ; 1 or 2 bits: black and white
+PLOTCICON.noOneBit:
         MOVEA.L   A3,A1                         ; iconPMap
-PLOTCICON.draw:
+PLOTCICON.OneBit:
         MOVE.L    A1,-(SP)                      ; srcBits
         PEA       iconMask(A3)                  ; maskBits
         PEA       pciDstPix(A6)                 ; dstBits

@@ -53,10 +53,10 @@
 ;
 ; FROM A KEY TO AN EVENT. These steps occur at interrupt level.
 ;
-;     1. KbdDrvr gets 2 key codes. KbdKeyIn changes each to a virtual key code with a 'KMAP', and
+;     1. KbdDrvr gets 2 key codes. KeyIn changes each to a virtual key code with a 'KMAP', and
 ;        records the key in KeyMap.
 ;     2. KeyTrans finds the character in a 'KCHR'. It also processes the dead keys.
-;     3. KbdPostIt calls _PostEvent. For a key that goes down, it also keeps the message in
+;     3. PostIt calls _PostEvent. For a key that goes down, it also keeps the message in
 ;        HiKeyLast. OSEventAvail in Events.s makes the autoKey events from it.
 ;
 ; FROM THE MOUSE TO THE CURSOR. MouseDrvr adds a movement to MTemp and sets CrsrNew. At the next
@@ -66,8 +66,8 @@
 ; WHERE TO START. Read FDBShiftInt first, with ADBStartPoll, ADBNextByte and ADBOp. Then read the
 ; scan from ADBReInitCore. The 2 drivers and KeyTrans do not use the states.
 ;
-; FAULTS. FDBShiftInt, ADBNextByte, ADBEnqueue, MouseDrvr, KbdKeyIn, KbdListen, ADBReinit,
-; KbdInstall, KbdPostIt and CountADBs have faults. ADBStartPoll has a fault too.
+; FAULTS. FDBShiftInt, ADBNextByte, ADBEnqueue, MouseDrvr, KeyIn, KbdListen, ADBReinit,
+; KbdInstall, PostIt and CountADBs have faults. ADBStartPoll has a fault too.
 
 ;---------------------------------------------------------------------------------------------------
 ; InitADB                                                                                   $003306
@@ -157,7 +157,7 @@ ADBPollAddr:
         ; starts at 0.
         LEA       ADBPollDone(PC),A0            ; next: look at the data that comes back
         MOVE.B    initAddr(A3),D0               ; which device is at this address?
-        BSR.W     ADBTalkR3
+        BSR.W     TalkR3
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -167,6 +167,9 @@ ADBPollAddr:
 ; an entry in the device table. After address 15 the routine starts to look for devices that have
 ; the same address. To find them, it moves each device to a free address.
 ;
+; If a device answers at address 0, its entry has address 0. For CountADBs and FindFDBInfo, this is
+; the end of the entries. DefaultDev then replaces this entry with the entry of a keyboard.
+;
 ; In:    A3.L  the ADB variables. initAddr is the address, fDBByte1 is the handler ID of the device
 ; Uses:  D0-D2, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:852-917
@@ -174,7 +177,7 @@ ADBPollAddr:
 ;---------------------------------------------------------------------------------------------------
 ADBPollDone:
         BTST      #auTimeout,fDBAuFlag(A3)
-        BNE.S     ADBPollDone.nextAddr          ; no device at this address
+        BNE.S     ADBPollDone.NoDevice          ; no device at this address
         MOVEQ     #0,D1
         MOVE.B    devTOffset(A3),D1             ; D1 = the next free entry of the device table
         MOVE.B    fDBByte1(A3),D0               ; the handler ID: which type of device
@@ -197,23 +200,22 @@ ADBPollDone.counted:
         MOVE.W    hasDev(A3),D2
         BSET      D0,D2                         ; note that this address has a device
         MOVE.W    D2,hasDev(A3)
-ADBPollDone.nextAddr:
+ADBPollDone.NoDevice:
         MOVE.B    initAddr(A3),D0
         ADDQ.W    #1,D0
         MOVE.B    D0,initAddr(A3)
         CMPI.B    #numFDBAdr,D0
         BNE.S     ADBPollAddr                   ; go to the next address
         MOVE.W    hasDev(A3),D0
-        BEQ.S     ADBPollDone.done              ; no devices at all
+        BEQ.S     ADBPollDone.ChgExit           ; no devices at all
         MOVE.W    D0,devMap(A3)
         ; If 2 keyboards are at address 2, the scan finds only one of them. Move the device away,
         ; and then examine its first address again.
         ; The routine makes 50 cycles. Technical Note HW 01 gives the cause: 2 devices can send the
         ; same random number, and then they do not see the collision.
-ADBPollDone.pass:
+ADBPollDone.movLoop:
         ST        initAddr(A3)                  ; the next step adds 1: address 0
-ADBMoveNext:
-        ; In Apple's source this is ChgNext (ADBMgr.a:906).
+ChgNext:
         ADDQ.B    #1,initAddr(A3)
         BSR.W     GNextAddr                     ; D0 = the next address that has a device
         BPL.S     ADBPollDone.move
@@ -221,19 +223,19 @@ ADBMoveNext:
         ADDQ.W    #1,D0
         MOVE.B    D0,fDBMvCnt(A3)
         CMPI.B    #moveTime,D0
-        BNE.S     ADBPollDone.pass
-        BRA.S     ADBPollDone.done              ; 50 cycles are sufficient
+        BNE.S     ADBPollDone.movLoop
+        BRA.S     ADBPollDone.ChgExit           ; 50 cycles are sufficient
 ADBPollDone.move:
         BSR.W     GEmptyAddr                    ; D0 = a free address
-        BMI.S     ADBPollDone.done              ; none free: stop
-        LEA       ADBMoveAsk(PC),A0             ; next: examine the initial address again
+        BMI.S     ADBPollDone.ChgExit           ; none free: stop
+        LEA       MovAddr(PC),A0                ; next: examine the initial address again
         MOVE.B    D0,newAddr(A3)
         MOVE.B    D0,D1                         ; D1 = the new address
         MOVE.B    initAddr(A3),D0               ; D0 = the initial address
-        BSR.W     ADBListenR3                   ; tell the device to move
+        BSR.W     ListenR3                      ; tell the device to move
         RTS
         ; The scan is complete. Start the poll of the mouse, and let ADBReInitCore continue.
-ADBPollDone.done:
+ADBPollDone.ChgExit:
         MOVE.B    #(mouseAddr<<4)+talkCmd,fDBCmd(A3)
         LEA       MouseDrvr(PC),A0              ; no effect: the next call writes adbComp again
         MOVE.L    A0,adbComp(A3)
@@ -242,7 +244,7 @@ ADBPollDone.done:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; ADBMoveAsk                                                                                $003468
+; MovAddr                                                                                   $003468
 ;
 ; The completion routine for the command that moves a device to a new address. It sends Talk
 ; register 3 to the initial address, to find if there is one more device.
@@ -250,15 +252,15 @@ ADBPollDone.done:
 ; In:    A3.L  the ADB variables. initAddr is the initial address
 ; Uses:  D0, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:924-925
-; Name:  ours. Apple: MovAddr, ADBMgr.a:919
+; Name:  Apple, ADBMgr.a:919
 ;---------------------------------------------------------------------------------------------------
-ADBMoveAsk:
-        LEA       ADBMoveOldDone(PC),A0         ; next: look at the data that comes back
+MovAddr:
+        LEA       MovBack(PC),A0                ; next: look at the data that comes back
         MOVE.B    initAddr(A3),D0
-        BRA.W     ADBTalkR3
+        BRA.W     TalkR3
 
 ;---------------------------------------------------------------------------------------------------
-; ADBMoveOldDone                                                                            $003474
+; MovBack                                                                                   $003474
 ;
 ; The completion routine for the Talk register 3 to the initial address, after a device moved away
 ; from it. If data came back, 2 devices had this address. Then the device that moved stays at its
@@ -267,22 +269,22 @@ ADBMoveAsk:
 ; In:    A3.L  the ADB variables. initAddr is the initial address, newAddr the new one
 ; Uses:  D0-D3, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:931-941
-; Name:  ours. Apple: MovBack, ADBMgr.a:927
+; Name:  Apple, ADBMgr.a:927
 ;---------------------------------------------------------------------------------------------------
-ADBMoveOldDone:
+MovBack:
         BTST      #auTimeout,fDBAuFlag(A3)
-        BNE.S     ADBMoveOldDone.alone          ; no data: only one device had this address
-        BSR.S     ADBCopyEntry                  ; D1 = the initial entry
+        BNE.S     MovBack.alone                 ; no data: only one device had this address
+        BSR.S     CopyEntry                     ; D1 = the initial entry
         MOVE.B    fDBByte1(A3),fDBDevTy(A3,D1.W) ; this entry gets the type of the device that stayed
-        BRA.S     ADBMoveNext                   ; continue with the next device
-ADBMoveOldDone.alone:
-        LEA       ADBMoveAskNew(PC),A0          ; next: make sure that the new address is empty
+        BRA.S     ChgNext                       ; continue with the next device
+MovBack.alone:
+        LEA       CKNewAdr(PC),A0               ; next: make sure that the new address is empty
         MOVE.B    initAddr(A3),D1               ; D1 = the initial address: go back to it
         MOVE.B    newAddr(A3),D0                ; D0 = the current address of the device
-        BRA.W     ADBListenR3
+        BRA.W     ListenR3
 
 ;---------------------------------------------------------------------------------------------------
-; ADBMoveAskNew                                                                             $003496
+; CKNewAdr                                                                                  $003496
 ;
 ; The completion routine for the command that moves a device back to its initial address. It sends
 ; Talk register 3 to the new address, to find if a device stayed there.
@@ -290,15 +292,15 @@ ADBMoveOldDone.alone:
 ; In:    A3.L  the ADB variables. newAddr is the new address
 ; Uses:  D0, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:947-948
-; Name:  ours. Apple: CKNewAdr, ADBMgr.a:943
+; Name:  Apple, ADBMgr.a:943
 ;---------------------------------------------------------------------------------------------------
-ADBMoveAskNew:
-        LEA       ADBMoveNewDone(PC),A0         ; next: look at the data that comes back
+CKNewAdr:
+        LEA       AddEntry(PC),A0               ; next: look at the data that comes back
         MOVE.B    newAddr(A3),D0
-        BRA.S     ADBTalkR3
+        BRA.S     TalkR3
 
 ;---------------------------------------------------------------------------------------------------
-; ADBMoveNewDone                                                                            $0034A0
+; AddEntry                                                                                  $0034A0
 ;
 ; The completion routine for the Talk register 3 to the new address, after the device got the
 ; command to go back. If data came back, a device stayed there. It gets an entry in the device
@@ -307,18 +309,18 @@ ADBMoveAskNew:
 ; In:    A3.L  the ADB variables. newAddr is the new address
 ; Uses:  D0-D3, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:955-962
-; Name:  ours. Apple: AddEntry, ADBMgr.a:950
+; Name:  Apple, ADBMgr.a:950
 ;---------------------------------------------------------------------------------------------------
-ADBMoveNewDone:
+AddEntry:
         BTST      #auTimeout,fDBAuFlag(A3)
-        BNE.S     ADBMoveNewDone.next           ; no data: the new address is free again
-        BSR.S     ADBCopyEntry                  ; D2 = the end of the new entry
+        BNE.S     AddEntry.ExitEntry            ; no data: the new address is free again
+        BSR.S     CopyEntry                     ; D2 = the end of the new entry
         MOVE.B    fDBByte1(A3),fDBDevTy-fRecSize(A3,D2.W) ; the new entry gets the type of the device there
-ADBMoveNewDone.next:
-        BRA.W     ADBMoveNext                   ; continue with the next device
+AddEntry.ExitEntry:
+        BRA.W     ChgNext                       ; continue with the next device
 
 ;---------------------------------------------------------------------------------------------------
-; ADBCopyEntry                                                                              $0034B4
+; CopyEntry                                                                                 $0034B4
 ;
 ; Makes a new entry in the device table for the device at the address in newAddr. The new entry is a
 ; copy of the entry of the initial address. Thus fDBOAddr and the driver stay the same.
@@ -328,9 +330,9 @@ ADBMoveNewDone.next:
 ;        D2.W  offset of the byte after the new entry
 ; Uses:  D0-D3
 ; Apple: OS/ADBMgr/ADBMgr.a:975-1001, CopyEntry
-; Name:  ours, CopyEntry in ADBMgr.a:975
+; Name:  Apple, ADBMgr.a:975
 ;---------------------------------------------------------------------------------------------------
-ADBCopyEntry:
+CopyEntry:
         MOVEQ     #0,D0
         MOVEQ     #0,D1
         MOVE.B    newAddr(A3),D0
@@ -339,12 +341,12 @@ ADBCopyEntry:
         MOVE.W    D1,devMap(A3)
         MOVEQ     #0,D1
         MOVE.B    initAddr(A3),D0
-ADBCopyEntry.find:
+CopyEntry.find:
         CMP.B     fDBAddr(A3,D1.W),D0           ; look for the entry of the initial address
-        BEQ.S     ADBCopyEntry.found
+        BEQ.S     CopyEntry.found
         ADDI.W    #fRecSize,D1                  ; no check for the end: the entry is always there
-        BRA.S     ADBCopyEntry.find
-ADBCopyEntry.found:
+        BRA.S     CopyEntry.find
+CopyEntry.found:
         MOVEQ     #0,D2
         MOVE.B    devTOffset(A3),D2             ; D2 = the first free entry
         MOVE.L    fDBDevTy(A3,D1.W),D3          ; the type, the 2 addresses and a byte that has no use
@@ -358,7 +360,7 @@ ADBCopyEntry.found:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; ADBTalkR3                                                                                 $003500
+; TalkR3                                                                                    $003500
 ;
 ; Sends Talk register 3 to a device. The device sends 2 bytes back, and byte 1 is its handler ID.
 ; Only the start-up scan uses this routine. It returns immediately. The interrupt handler calls the
@@ -369,9 +371,9 @@ ADBCopyEntry.found:
 ;        A3.L  the ADB variables
 ; Uses:  D0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1027-1029, TalkR3
-; Name:  ours, TalkR3 in ADBMgr.a:1027
+; Name:  Apple, ADBMgr.a:1027
 ;---------------------------------------------------------------------------------------------------
-ADBTalkR3:
+TalkR3:
         MOVE.L    A0,adbComp(A3)
         LSL.B     #4,D0                         ; the address is in the high 4 bits of a command
         ORI.B     #talkCmd+3,D0
@@ -383,7 +385,7 @@ ADBTalkR3:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; ADBListenR3                                                                               $003524
+; ListenR3                                                                                  $003524
 ;
 ; Tells a device to move to a different address. The routine sends Listen register 3 with the new
 ; address and the handler ID $FE. For $FE, a device moves only if it did not find a collision when
@@ -396,9 +398,9 @@ ADBTalkR3:
 ; Uses:  D0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1042-1056, ListenR3
 ; Doc:   Inside Macintosh: Devices (1994), page 5-13, table 5-4
-; Name:  ours, ListenR3 in ADBMgr.a:1042
+; Name:  Apple, ADBMgr.a:1042
 ;---------------------------------------------------------------------------------------------------
-ADBListenR3:
+ListenR3:
         MOVE.L    A0,adbComp(A3)
         MOVE.B    D1,fDBPBuff(A3)               ; byte 0: the new address
         MOVE.B    #$FE,fDBByte1(A3)             ; byte 1: move only if you did not find a collision
@@ -486,7 +488,8 @@ FDBTask:
 ; next step. The 2 state bits of VIA port B control the ADB processor. State 0: send a command.
 ; States 1 and 2: move a data byte. State 3: poll the same device until it has data, or for 0.42 s.
 ; The input FDBInt is active when it is 0, and it has a different function in each state. Apple's
-; later code for the same processor is OS/IoPrimitives/ADBPrimitives.a:211-452.
+; later code for the same processor is OS/IoPrimitives/ADBPrimitives.a:211-452. A later patch
+; for the SE and the Mac II replaces this routine (OS/ADBMgr/ADBMgrPatch.a:836).
 ;
 ; Examples of the commands on the bus, with a keyboard at address 2 and a mouse at address 3:
 ;
@@ -895,7 +898,7 @@ ADBRunOp.done:
 ; Out:   the completion routine gets: D0.B the command, A0 the buffer, A1 the routine, A2 its data
 ;        area
 ; Uses:  none, and what the ADB completion routine changes, but not D0 and A0-A3
-; Name:  ours
+; Name:  ours. RequestDone of Apple (ADBMgr.a:547) has other code
 ;---------------------------------------------------------------------------------------------------
 ADBCallDone:
         MOVEM.L   D0/A0-A3,-(SP)
@@ -1156,7 +1159,7 @@ MouseDrvr:
 MouseDrvr.compare:
         MOVE.B    MBState,D1
         EOR.B     D2,D1                         ; bit 7 is 1 if the button changed
-        BPL.S     MouseDrvr.vertical            ; no change
+        BPL.S     MouseDrvr.ButtonDone          ; no change
         ; When the button moves, its contact can open and close many times. Thus the driver ignores
         ; a change in the same tick as the last change.
         ; But if the button went up in that tick, the system does not know it until the next data
@@ -1165,7 +1168,7 @@ MouseDrvr.compare:
         MOVE.L    Ticks,D1
         SUB.L     MBTicks,D1
         CMPI.L    #1,D1
-        BLT.S     MouseDrvr.vertical            ; the last change was in this tick
+        BLT.S     MouseDrvr.ButtonDone          ; the last change was in this tick
         ADD.L     D1,RndSeed                    ; the time between clicks is a good random number
         MOVE.L    Ticks,MBTicks
         ANDI.B    #$80,D2
@@ -1173,32 +1176,32 @@ MouseDrvr.compare:
         MOVEA.L   D0,A0                         ; the event number
         MOVEQ     #0,D0                         ; the message of a mouse event is 0
         _PostEvent
-MouseDrvr.vertical:
+MouseDrvr.ButtonDone:
         MOVEQ     #$7F,D0
         AND.B     fDBPBuff(A3),D0
         ADD.B     D0,D0                         ; move the sign from bit 6 to bit 7
         ASR.B     #1,D0
         EXT.W     D0
-        BEQ.S     MouseDrvr.horizontal          ; no movement
+        BEQ.S     MouseDrvr.virtDone            ; no movement
         ADD.W     D0,MTemp
         MOVE.B    CrsrCouple,CrsrNew            ; tell the cursor task that the mouse moved
-MouseDrvr.horizontal:
+MouseDrvr.virtDone:
         MOVEQ     #$7F,D0
         AND.B     fDBByte1(A3),D0
         ADD.B     D0,D0                         ; the same for the sign
         ASR.B     #1,D0
         EXT.W     D0
-        BEQ.S     MouseDrvr.done                ; no movement
+        BEQ.S     MouseDrvr.horizDone           ; no movement
         ADD.W     D0,MTemp+2
         MOVE.B    CrsrCouple,CrsrNew
-MouseDrvr.done:
+MouseDrvr.horizDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
 ; KbdDrvr                                                                                   $003AC0
 ;
 ; The driver of a keyboard. ADBCallDone calls it when a keyboard sent data: 2 key codes of one byte
-; each. The routine processes each code with KbdKeyIn.
+; each. The routine processes each code with KeyIn.
 ;
 ; In:    D0.B  the ADB command that is complete. Its high 4 bits are the address
 ;        A0.L  the buffer: a length byte, then the 2 key codes
@@ -1225,11 +1228,11 @@ KbdDrvr:
         SWAP      D3
         MOVE.B    1(A1),D0                      ; key code 1
         MOVE.B    2(A1),-(SP)                   ; key code 2
-        BSR.S     KbdKeyIn                      ; process key code 1
-        MOVE.B    (SP)+,D0                      ; continue with key code 2 in KbdKeyIn
+        BSR.S     KeyIn                         ; process key code 1
+        MOVE.B    (SP)+,D0                      ; continue with key code 2 in KeyIn
 
 ;---------------------------------------------------------------------------------------------------
-; KbdKeyIn                                                                                  $003AEC
+; KeyIn                                                                                     $003AEC
 ;
 ; Processes one key code from a keyboard. It converts the hardware code to a virtual key code with
 ; the KMAP, and records the key in the key maps. Then KeyTrans gives the characters, and the routine
@@ -1241,9 +1244,9 @@ KbdDrvr:
 ; Out:   KeyMap, KbdType and KeyLast are for this keyboard
 ; Uses:  D0-D3, A0, A1
 ; Apple: OS/ADBMgr/ADBMgr.a:1300-1372, KeyIn
-; Name:  ours, KeyIn in ADBMgr.a:1300
+; Name:  Apple, ADBMgr.a:1300
 ;---------------------------------------------------------------------------------------------------
-KbdKeyIn:
+KeyIn:
         CMPI.B    #$FF,D0
         BEQ.W     KbdDone                       ; no key
         CLR.L     HiKeyLast                     ; stop the autoKey events of the last key
@@ -1251,35 +1254,35 @@ KbdKeyIn:
         AND.B     D0,D1                         ; D1 = the code without the up/down bit
         MOVEA.L   (A2),A1                       ; the KMAP
         MOVE.B    KMstart(A1,D1.W),D3           ; D3 = the virtual key code
-        BPL.S     KbdNoExcept                   ; bit 7 is 0: a usual key
+        BPL.S     NoExcept                      ; bit 7 is 0: a usual key
         ; The KMAP has an exception for this key. Its entries are: the key code with the up/down
         ; bit, an ADB command, and a Pascal string for the command. An exception can set a light of
         ; the keyboard to on. The KMAP in this ROM has no exceptions.
         BCLR      #7,D3
         LEA       KMnumEx(A1),A0
         MOVE.W    (A0)+,D2
-        BEQ.S     KbdNoExcept                   ; the list is empty
+        BEQ.S     NoExcept                      ; the list is empty
         SUBQ.W    #1,D2
-KbdKeyIn.findEx:
+KeyIn.ExLoop:
         CMP.B     (A0)+,D0
-        BEQ.W     KbdFoundEx                    ; this is the entry
+        BEQ.W     FoundEx                       ; this is the entry
         MOVE.B    1(A0),D1                      ; the length of the string
         LEA       2(A0,D1.W),A0                 ; the next entry
-        DBF       D2,KbdKeyIn.findEx
-KbdNoExcept:
+        DBF       D2,KeyIn.ExLoop
+NoExcept:
         MOVEQ     #0,D2
         MOVE.B    D3,D2
         LSR.W     #3,D2                         ; D2 = the byte that has the bit of this key
         TST.B     D0
-        BMI.S     KbdKeyIn.up                   ; the key went up
+        BMI.S     KeyIn.KeyUp                   ; the key went up
         BSET      D3,KeyBits(A2,D2.W)
-        BRA.S     KbdKeyIn.mapped
-KbdKeyIn.up:
+        BRA.S     KeyIn.Hammer
+KeyIn.KeyUp:
         BCLR      D3,KeyBits(A2,D2.W)
         BSET      #7,D3                         ; the event must have the up/down bit
         ; There is one KeyMap in low memory. With 2 keyboards, it shows the keys of the keyboard
         ; that sent data last.
-KbdKeyIn.mapped:
+KeyIn.Hammer:
         MOVEM.L   KeyBits(A2),D0-D2/A0
         MOVEM.L   D0-D2/A0,KeyMap
         MOVE.L    D3,D0
@@ -1302,14 +1305,14 @@ KbdKeyIn.mapped:
         PEA       DeadKey(A2)
         _KeyTrans
         MOVE.W    (SP)+,D0                      ; character 1: the accent of a dead key that has no pair
-        BEQ.S     KbdKeyIn.char2                ; none
-        BSR.S     KbdPostIt
-KbdKeyIn.char2:
+        BEQ.S     KeyIn.NextWord                ; none
+        BSR.S     PostIt
+KeyIn.NextWord:
         MOVE.W    (SP)+,D0                      ; character 2
-        BEQ.S     KbdDone                       ; none. If there is one, continue in KbdPostIt
+        BEQ.S     KbdDone                       ; none. If there is one, continue in PostIt
 
 ;---------------------------------------------------------------------------------------------------
-; KbdPostIt                                                                                 $003B76
+; PostIt                                                                                    $003B76
 ;
 ; Puts a key-down or key-up event in the event queue. For a key-down event it also keeps the message
 ; and the time. OSEventAvail uses them to make the autoKey events.
@@ -1321,15 +1324,15 @@ KbdKeyIn.char2:
 ;        code, low byte of the character
 ; Uses:  D0, D1, A0
 ; Apple: OS/ADBMgr/ADBMgr.a:1389-1412, PostIt, and 1416-1490, FoundEx
-; Name:  ours, PostIt in ADBMgr.a:1389
+; Name:  Apple, ADBMgr.a:1389
 ;---------------------------------------------------------------------------------------------------
-KbdPostIt:
+PostIt:
         ROR.W     #8,D0                         ; make the message: move the 2 bytes of the character apart
         SWAP      D0
         MOVE.W    D3,D0
         ROL.L     #8,D0                         ; each byte is in its correct position
         TST.B     D3
-        BMI.S     KbdPostIt.keyUp               ; key up
+        BMI.S     PostIt.PostKeyUp              ; key up
         MOVE.L    Ticks,D1
         MOVE.L    D1,KeyTime                    ; the time when the key went down
         MOVE.L    D1,KeyRepTime                 ; the time of the last auto-key event
@@ -1338,15 +1341,15 @@ KbdPostIt:
         _PostEvent
 KbdDone:
         RTS
-KbdPostIt.keyUp:
+PostIt.PostKeyUp:
         MOVEA.W   #keyUpEvt,A0
         BCLR      #15,D0                        ; the message has no up/down bit
         _PostEvent
         RTS
-KbdFoundEx:
-        ; KbdKeyIn comes here for a key with an exception. A0 is at the ADB command of the entry.
+FoundEx:
+        ; KeyIn comes here for a key with an exception. A0 is at the ADB command of the entry.
         MOVE.B    (A0)+,D1                      ; D1 = the command, without an address
-        BPL.S     KbdPostIt.sendCmd             ; bit 7 is 0: use the key as it is
+        BPL.S     PostIt.notXORKey              ; bit 7 is 0: use the key as it is
         ; If bit 7 is 1, the code must change the state of the key, and must not use the state in
         ; the data. But the code has an error. For a key that is up, SEQ makes $FF, and $FF is also
         ; the value for key up. Thus the state stays the same. Apple's 1994 source has the same
@@ -1356,60 +1359,60 @@ KbdFoundEx:
         LSR.W     #3,D2
         BTST      D3,KeyBits(A2,D2.W)
         SEQ       D0                            ; D0 = $FF if the key is up
-KbdPostIt.sendCmd:
+PostIt.notXORKey:
         MOVEQ     #$F,D2
         AND.B     D1,D2
         BEQ.S     KbdDone                       ; command 0 (Reset): ignore the key
         TST.B     KNoADBOp(A2)
-        BNE.W     KbdNoExcept                   ; no commands to this keyboard: process the key
+        BNE.W     NoExcept                      ; no commands to this keyboard: process the key
         ; Make an ADBOpBlock on the stack: buffer, completion routine, data area. A Talk command
         ; reads a register, and KbdListen then changes bits in it and writes it back.
         MOVEM.L   D0/A1,-(SP)
         MOVE.L    A0,-(SP)                      ; opDataAreaPtr: the string, a mask of the bits
         CMPI.B    #talkCmd,D2
-        BGE.S     KbdPostIt.talk                ; it is a Talk command
+        BGE.S     PostIt.kbdTalk                ; it is a Talk command
         PEA       KbdBufFree(PC)                ; Listen: opServiceRtPtr only makes the buffer free
-        BRA.S     KbdPostIt.findBuf
-KbdPostIt.talk:
+        BRA.S     PostIt.kbdBufAlloc
+PostIt.kbdTalk:
         PEA       KbdListen(PC)
-KbdPostIt.findBuf:
+PostIt.kbdBufAlloc:
         LEA       KNumBufs(A2),A1
         MOVE.B    (A1)+,D1
-        BEQ.S     KbdPostIt.popBlock            ; no buffers
+        BEQ.S     PostIt.kNoBufAvail            ; no buffers
         SUBQ.W    #1,D1
-KbdPostIt.nextBuf:
+PostIt.kBufLoop:
         TST.B     (A1)+
-        BEQ.S     KbdPostIt.gotBuf              ; this buffer is free
+        BEQ.S     PostIt.kGotABuf               ; this buffer is free
         LEA       KBufLen-1(A1),A1
-        DBF       D1,KbdPostIt.nextBuf
-        BRA.S     KbdPostIt.popBlock            ; all buffers are busy: process the key without the command
-KbdPostIt.gotBuf:
+        DBF       D1,PostIt.kBufLoop
+        BRA.S     PostIt.kNoBufAvail            ; all buffers are busy: process the key without the command
+PostIt.kGotABuf:
         MOVE.B    D0,kbufBusy-kbufString(A1)    ; bit 7 tells KbdListen that the key is up
         BSET      #1,kbufBusy-kbufString(A1)    ; the byte must not be 0
         MOVE.L    A1,-(SP)                      ; dataBuffPtr
         MOVE.B    (A0),D1                       ; the length of the string
         CMPI.B    #8,D1
-        BLS.S     KbdPostIt.copy                ; not more than the buffer can contain
+        BLS.S     PostIt.kStrCopyLoop           ; not more than the buffer can contain
         MOVEQ     #8,D1
-KbdPostIt.copy:
+PostIt.kStrCopyLoop:
         MOVE.B    (A0)+,(A1)+                   ; the length byte and the data
-        DBF       D1,KbdPostIt.copy
+        DBF       D1,PostIt.kStrCopyLoop
         MOVE.W    D3,D0
         CLR.B     D0                            ; the address of the keyboard, from D3
         LSR.W     #4,D0                         ; the address is in the high 4 bits of a command
         OR.B      D2,D0
         MOVEA.L   SP,A0
         _ADBOp
-        BNE.S     KbdPostIt.failed              ; the queue is full
+        BNE.S     PostIt.kOpFailed              ; the queue is full
         ADDQ.L    #4,SP                         ; remove dataBuffPtr
-KbdPostIt.popBlock:
+PostIt.kNoBufAvail:
         ADDQ.L    #8,SP                         ; remove the other 2 pointers
         MOVEM.L   (SP)+,D0/A1
-        BRA.W     KbdNoExcept                   ; process the key as usual
-KbdPostIt.failed:
+        BRA.W     NoExcept                      ; process the key as usual
+PostIt.kOpFailed:
         MOVEA.L   (SP)+,A1
         CLR.B     kbufBusy-kbufString(A1)       ; the buffer is free again
-        BRA.S     KbdPostIt.popBlock
+        BRA.S     PostIt.kNoBufAvail
 
 ;---------------------------------------------------------------------------------------------------
 ; KbdListen                                                                                 $003C30
@@ -1434,35 +1437,35 @@ KbdListen:
         MOVE.B    (A1)+,D1
         MOVE.B    (A2)+,D2
         CMP.B     D2,D1                         ; use the smaller length
-        BLS.S     KbdListen.lengthOK
+        BLS.S     KbdListen.notSmall
         MOVE.B    D2,D1
-KbdListen.lengthOK:
+KbdListen.notSmall:
         TST.B     kbufBusy-kbufString(A0)
-        BPL.S     KbdListen.clearNext           ; key down: clear the bits
-        BRA.S     KbdListen.setNext             ; key up: set the bits
+        BPL.S     KbdListen.endClrLoop          ; key down: clear the bits
+        BRA.S     KbdListen.endSetLoop          ; key up: set the bits
 KbdListen.setLoop:
         MOVE.B    (A2)+,D2
         OR.B      D2,(A1)+
-KbdListen.setNext:
+KbdListen.endSetLoop:
         DBF       D1,KbdListen.setLoop
-        BRA.S     KbdListen.send
-KbdListen.clearLoop:
+        BRA.S     KbdListen.kLoopDone
+KbdListen.clrLoop:
         MOVE.B    (A2)+,D2
         NOT.B     D2
         AND.B     D2,(A1)+
-KbdListen.clearNext:
-        DBF       D1,KbdListen.clearLoop
-KbdListen.send:
+KbdListen.endClrLoop:
+        DBF       D1,KbdListen.clrLoop
+KbdListen.kLoopDone:
         CLR.L     -(SP)                         ; no data area
         PEA       KbdBufFree(PC)                ; after the command, the buffer is free
         MOVE.L    A0,-(SP)                      ; the same buffer
         MOVEA.L   SP,A0
         BCLR      #2,D0                         ; change Talk to Listen, for the same register
         _ADBOp
-        BNE.S     KbdListen.pop                 ; an error: the buffer stays busy. The branch must be a BEQ
+        BNE.S     KbdListen.kLSuccess           ; an error: the buffer stays busy. The branch must be a BEQ
         MOVEA.L   (SP),A0
         CLR.B     kbufBusy-kbufString(A0)       ; this makes the buffer free before its data is out
-KbdListen.pop:
+KbdListen.kLSuccess:
         LEA       $C(SP),SP                     ; remove the ADBOpBlock
         RTS
 
@@ -1525,15 +1528,15 @@ ADBReinit.clear:
 InitADBDrvr:
         _CountADBs
         MOVE.W    D0,D3                         ; D3 = the number of devices
-        BEQ.S     InitADBDrvr.done              ; none
+        BEQ.S     InitADBDrvr.DoneSrv           ; none
         MOVEQ     #1,D4                         ; D4 = the index, from 1
         LINK.W    A6,#-$C                       ; at -$C(A6) an ADBDataBlock, 10 bytes, and at -2(A6) the address
-InitADBDrvr.device:
-        LEA       -iadBlock(A6),A0
+InitADBDrvr.FSrvLoop:
+        LEA       -iadBlock(A6),A0              ; the next device
         MOVE.W    D4,D0
         _GetIndADB                              ; D0 = the current address
         MOVE.B    D0,-iadAddr(A6)
-        BMI.S     InitADBDrvr.next              ; not a correct index
+        BMI.S     InitADBDrvr.NextRec           ; not a correct index
         SUBQ.L    #4,SP
         MOVE.L    #'ADBS',-(SP)
         CLR.W     -(SP)
@@ -1542,7 +1545,7 @@ InitADBDrvr.device:
         MOVE.L    (SP),D1
         BNE.S     InitADBDrvr.found
         ADDQ.W    #4,SP                         ; no resource for this device
-        BRA.S     InitADBDrvr.next
+        BRA.S     InitADBDrvr.NextRec
 InitADBDrvr.found:
         _DetachResource                         ; the handle is on the stack. The code must stay in memory
         MOVEA.L   D1,A0
@@ -1552,20 +1555,20 @@ InitADBDrvr.found:
         MOVE.B    -iadAddr(A6),D0               ; D0 = the current address
         MOVE.B    -iadBlock(A6),D1              ; D1 = the type (the handler ID)
         JSR       (A0)                          ; start the driver
-InitADBDrvr.next:
+InitADBDrvr.NextRec:
         ADDQ.W    #1,D4
         CMP.W     D4,D3
-        BGE.S     InitADBDrvr.device
+        BGE.S     InitADBDrvr.FSrvLoop
         UNLK      A6
-InitADBDrvr.done:
+InitADBDrvr.DoneSrv:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
 ; CountADBs                                                                                 $003CF2
 ;
 ; The trap _CountADBs. It gives the number of devices in the device table. The loop can examine 17
-; entries, but the table has 16. With 16 devices, the result is correct only if a byte of the
-; command queue is 0.
+; entries, but the table has 16. With 16 devices, one at each address, the result is correct only if
+; a byte of the command queue is 0.
 ;
 ; In:    none
 ; Out:   D0.W  the number of devices
@@ -1577,12 +1580,12 @@ CountADBs:
         MOVEQ     #numFDBAdr,D1
         MOVE.W    D1,D0
         MOVEA.L   ADBBase,A1
-        BRA.S     CountADBs.test
-CountADBs.next:
+        BRA.S     CountADBs.FirstCount
+CountADBs.CountADBLoop:
         ADDA.W    #fRecSize,A1
-CountADBs.test:
+CountADBs.FirstCount:
         TST.B     fDBAddr(A1)                   ; address 0: the end of the entries
-        DBEQ      D1,CountADBs.next
+        DBEQ      D1,CountADBs.CountADBLoop
         SUB.W     D1,D0                         ; 16 minus the number of free entries
         RTS
 
@@ -1609,8 +1612,7 @@ GetIndADB:
         LEA       -fRecSize(A1,D0.L),A1         ; the index starts at 1
         MOVEQ     #0,D0
         MOVE.B    fDBAddr(A1),D0
-ADBLoadInfo:
-        ; In Apple's source this is LoadBuf (ADBMgr.a:237).
+LoadBuf:
         MOVE.B    (A1),(A0)+                    ; devType
         MOVE.B    fDBOAddr(A1),(A0)+            ; origADBAddr
         MOVE.L    fDBCRA(A1),(A0)+              ; dbServiceRtPtr
@@ -1631,7 +1633,7 @@ ADBLoadInfo:
 ;---------------------------------------------------------------------------------------------------
 GetADBInfo:
         BSR.S     FindFDBInfo
-        BEQ.S     ADBLoadInfo                   ; found: fill the block
+        BEQ.S     LoadBuf                       ; found: fill the block
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1669,18 +1671,18 @@ SetADBInfo.DoneSet:
 FindFDBInfo:
         MOVEQ     #numFDBAdr,D1
         MOVEA.L   ADBBase,A1
-        BRA.S     FindFDBInfo.test
-FindFDBInfo.next:
+        BRA.S     FindFDBInfo.FirstFind
+FindFDBInfo.FindFDBLoop:
         ADDA.W    #fRecSize,A1
-FindFDBInfo.test:
+FindFDBInfo.FirstFind:
         CMP.B     fDBAddr(A1),D0
-        BEQ.S     FindFDBInfo.found
+        BEQ.S     FindFDBInfo.DoneFind
         TST.B     fDBAddr(A1)                   ; address 0: the end of the entries
-        DBEQ      D1,FindFDBInfo.next
+        DBEQ      D1,FindFDBInfo.FindFDBLoop
 ADBNotFound:
         MOVEQ     #-1,D0
         RTS
-FindFDBInfo.found:
+FindFDBInfo.DoneFind:
         MOVEQ     #0,D0
         RTS
 
@@ -1698,23 +1700,23 @@ FindFDBInfo.found:
 DefaultDev:
         MOVEQ     #kbdAddr,D0
         BSR.S     FindFDBInfo
-        TST.B     D0
-        BEQ.S     DefaultDev.mouse              ; there is a keyboard
+        TST.B     D0                            ; not necessary: FindFDBInfo sets the condition codes too
+        BEQ.S     DefaultDev.ChkMouse           ; there is a keyboard
         MOVE.B    #1,(A1)                       ; A1 = the first free entry. Type 1: the standard keyboard
         MOVE.B    #kbdAddr,fDBOAddr(A1)
         MOVE.B    #kbdAddr,fDBAddr(A1)
         LEA       KbdDrvr(PC),A0
         MOVE.L    A0,fDBCRA(A1)
-DefaultDev.mouse:
+DefaultDev.ChkMouse:
         MOVEQ     #mouseAddr,D0
         BSR.S     FindFDBInfo
-        BEQ.S     DefaultDev.done               ; there is a mouse
+        BEQ.S     DefaultDev.DefExit            ; there is a mouse
         MOVE.B    #1,(A1)
         MOVE.B    #mouseAddr,fDBOAddr(A1)
         MOVE.B    #mouseAddr,fDBAddr(A1)
         LEA       MouseDrvr(PC),A0
         MOVE.L    A0,fDBCRA(A1)
-DefaultDev.done:
+DefaultDev.DefExit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1735,10 +1737,10 @@ DefaultDev.done:
 KbdInstall:
         MOVEQ     #numFDBAdr,D1                 ; DBF gives 17 cycles. Entry 17 is the empty command queue
         MOVEA.L   ADBBase,A1
-        BRA.S     KbdInstall.test
-KbdInstall.next:
+        BRA.S     KbdInstall.FirstInstall
+KbdInstall.InstallLoop:
         ADDA.W    #fRecSize,A1
-KbdInstall.test:
+KbdInstall.FirstInstall:
         MOVEQ     #kbdAddr,D0
         CMP.B     fDBOAddr(A1),D0               ; the first address: thus also a keyboard that moved
         BNE.S     KbdInstall.notKbd             ; not a keyboard
@@ -1768,7 +1770,7 @@ KbdInstall.test:
         MOVE.B    (A1),KbdType
         MOVE.B    fDBAddr(A1),KeyLast
 KbdInstall.notKbd:
-        DBF       D1,KbdInstall.next
+        DBF       D1,KbdInstall.InstallLoop
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1819,78 +1821,78 @@ KeyTrans:
         OR.B      D1,D2
         ADDA.W    #ktTables,A1
         MOVE.B    0(A1,D2.W),D0                 ; D0 = the character
-        BEQ.S     KeyTrans.maybeDead            ; 0: a dead key, or a key without a character
+        BEQ.S     KeyTrans.mightBeDead          ; 0: a dead key, or a key without a character
         TST.L     D1
-        BMI.S     KeyTrans.exit                 ; key up: a dead key state does not change
+        BMI.S     KeyTrans.exitTrans            ; key up: a dead key state does not change
         MOVE.L    (A0),D3
-        BEQ.S     KeyTrans.exit                 ; no dead key before: the character is complete
+        BEQ.S     KeyTrans.exitTrans            ; no dead key before: the character is complete
         ; The key before was a dead key. Look for a pair that starts with this character.
         CLR.L     (A0)                          ; use the dead key only one time
         LEA       0(A1,D3.L),A2                 ; A2 = its list of pairs
         MOVE.W    (A2)+,D2
-        BEQ.S     KeyTrans.noPair               ; no pairs
+        BEQ.S     KeyTrans.noComp               ; no pairs
         SUBQ.W    #1,D2
-KeyTrans.pair:
+KeyTrans.compLoop:
         CMP.B     (A2)+,D0
-        BEQ.S     KeyTrans.gotPair
+        BEQ.S     KeyTrans.gotComp
         ADDQ.L    #1,A2
-        DBF       D2,KeyTrans.pair
-KeyTrans.noPair:
+        DBF       D2,KeyTrans.compLoop
+KeyTrans.noComp:
         SWAP      D0                            ; the high word is the accent, and the character follows it
         MOVE.W    (A2),D0
         SWAP      D0
-        BRA.S     KeyTrans.exit
-KeyTrans.gotPair:
+        BRA.S     KeyTrans.exitTrans
+KeyTrans.gotComp:
         MOVE.B    (A2),D0                       ; the character with the accent
-        BRA.S     KeyTrans.exit
+        BRA.S     KeyTrans.exitTrans
         ; The table has 0 for this key. Look in the list of dead keys, which is after the last
         ; table.
-KeyTrans.maybeDead:
+KeyTrans.mightBeDead:
         MOVE.W    ktCount-ktTables(A1),D3       ; the number of tables
         LSL.W     #7,D3                         ; 128 bytes for each table
         LEA       0(A1,D3.W),A2
         MOVE.W    (A2)+,D2
-        BEQ.S     KeyTrans.exit                 ; no dead keys: the result is 0
+        BEQ.S     KeyTrans.exitTrans            ; no dead keys: the result is 0
         SUBQ.W    #1,D2
 KeyTrans.deadLoop:
         CMP.W     (A2)+,D1                      ; the same table and key?
-        BEQ.S     KeyTrans.isDead               ; yes
+        BEQ.S     KeyTrans.gotDead              ; yes
         MOVE.W    (A2)+,D3
         LSL.W     #1,D3
         LEA       2(A2,D3.W),A2                 ; go to the subsequent entry: after the pairs and the last word
         DBF       D2,KeyTrans.deadLoop
-KeyTrans.exit:
+KeyTrans.exitTrans:
         MOVEM.L   (SP)+,D3/A2
         MOVE.L    D0,4(SP)                      ; the result
         RTS
-KeyTrans.isDead:
+KeyTrans.gotDead:
         TST.L     D1
-        BMI.S     KeyTrans.deadUp               ; key up
+        BMI.S     KeyTrans.upDead               ; key up
         MOVE.L    (A0),D3
-        BEQ.S     KeyTrans.newState             ; no dead key before this one
+        BEQ.S     KeyTrans.saveState            ; no dead key before this one
         ; There are 2 dead keys, one after the other. The first gives its accent as a character.
         MOVEQ     #0,D2
         MOVE.W    0(A1,D3.L),D2                 ; the number of its pairs
         LSL.W     #1,D2                         ; 2 bytes for each pair
         ADD.L     D2,D3
         MOVE.W    2(A1,D3.L),D0                 ; the word after the pairs: the accent
-KeyTrans.newState:
+KeyTrans.saveState:
         TST.W     (A2)
         BEQ.S     KeyTrans.noPairs              ; no pairs
         MOVE.L    A2,D2
         SUB.L     A1,D2
         MOVE.L    D2,(A0)                       ; keep the offset of the pairs for the next key
-        BRA.S     KeyTrans.exit
+        BRA.S     KeyTrans.exitTrans
 KeyTrans.noPairs:
         CLR.L     (A0)                          ; no pairs: this key gives its word immediately
         SWAP      D0                            ; the accent before it goes first
         MOVE.W    2(A2),D0
-        BRA.S     KeyTrans.exit
-KeyTrans.deadUp:
+        BRA.S     KeyTrans.exitTrans
+KeyTrans.upDead:
         MOVE.W    (A2)+,D3                      ; a key-up event for a dead key has its accent
         LSL.W     #1,D3
         MOVE.W    0(A2,D3.W),D0
-        BRA.S     KeyTrans.exit
+        BRA.S     KeyTrans.exitTrans
 
 ;---------------------------------------------------------------------------------------------------
 ; RSetKMap                                                                                  $003ED4

@@ -23,7 +23,7 @@ DrawRect:
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A1
         TST.W     pnVis(A1)
-        BLT.S     DrawRect.exit                 ; HidePen is active
+        BLT.S     DrawRect.GOHOME               ; HidePen is active
         PEA       portBits(A1)                  ; source bitmap = destination bitmap: a pattern has no source
         MOVE.L    (SP),-(SP)
         MOVE.L    drtRect(A6),-(SP)             ; source rectangle = destination rectangle
@@ -34,7 +34,7 @@ DrawRect:
         MOVE.L    visRgn(A1),-(SP)
         MOVE.L    wideOpen(A0),-(SP)            ; no limit from the third region
         JSR       RgnBlt(PC)
-DrawRect.exit:
+DrawRect.GOHOME:
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDA.W    #10,SP                        ; remove the arguments

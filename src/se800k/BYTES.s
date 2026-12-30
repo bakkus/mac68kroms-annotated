@@ -18,7 +18,7 @@
 ; end. The result is also -1 if len1 is larger than the block. The search does a test at each byte.
 ; Thus, in a table, it can find a pattern that starts in one entry and ends in the next one. XMunger
 ; does the same in a block with free bytes at its end. No code in the ROM uses XMunger. Read
-; MungeGuts, which finds the pattern, and then MungeTryDelete, which moves the bytes.
+; MungeGuts, which finds the pattern, and then tryDelete, which moves the bytes.
 ;
 ; COPIES OF HANDLES. The 5 routines are different only in their source and destination:
 ;
@@ -156,19 +156,19 @@ MungeGuts:
         MOVEA.L   mungP1(A6),A3                 ; A3 = pattern
         MOVEA.L   mungP2(A6),A4                 ; A4 = new bytes
         MOVE.L    mungP1Len(A6),D3              ; D3 = length of the pattern
-        BEQ.W     mungeInsert                   ; length 0: only put bytes in
-        BPL.S     MungeGuts.checkLength         ; a usual length
-MungeGuts.toEnd:
+        BEQ.W     doInsert                      ; length 0: only put bytes in
+        BPL.S     MungeGuts.notInfinite         ; a usual length
+MungeGuts.fixL1:
         MOVE.L    D5,D3                         ; length = all bytes from the offset to the end
         SUB.L     D2,D3
-MungeGuts.checkLength:
+MungeGuts.notInfinite:
         MOVE.L    D5,D0
         SUB.L     D3,D0
         BLT.S     MungeGuts.notFound            ; pattern longer than the data: not found
         SUB.L     D2,D0
-        BLT.S     MungeGuts.toEnd               ; pattern goes after the end: make it shorter
+        BLT.S     MungeGuts.fixL1               ; pattern goes after the end: make it shorter
         MOVE.L    A3,D0
-        BEQ.S     mungeDelete                   ; no pattern: replace the range at the offset
+        BEQ.S     doDelete                      ; no pattern: replace the range at the offset
         ; D6 = first address to examine, D7 = last address where the pattern fits. There is no trap
         ; in the loop, thus the block does not move.
         MOVE.L    (A2),D6
@@ -176,26 +176,26 @@ MungeGuts.checkLength:
         SUB.L     D3,D7
         ADD.L     D6,D7
         ADD.L     D2,D6
-MungeGuts.nextPlace:
-        MOVE.L    D3,D1
+MungeGuts.outer:
+        MOVE.L    D3,D1                         ; the next position
         SUBQ.L    #1,D1                         ; DBF counts to -1
         MOVEA.L   D6,A0
         MOVEA.L   A3,A1
-MungeGuts.nextByte:
-        CMP.L     D6,D7
+MungeGuts.inner:
+        CMP.L     D6,D7                         ; the next byte
         BCS.S     MungeGuts.notFound            ; after the last place: not found
         CMPM.B    (A0)+,(A1)+
-        BNE.S     MungeGuts.differ              ; not equal: try the next address
-        DBF       D1,MungeGuts.nextByte
+        BNE.S     MungeGuts.tryNext             ; not equal: try the next address
+        DBF       D1,MungeGuts.inner
         MOVE.L    D6,D2                         ; found: D2 = its offset in the block
         SUB.L     (A2),D2
-        BRA.S     MungeTryDelete
-MungeGuts.differ:
+        BRA.S     tryDelete
+MungeGuts.tryNext:
         ADDQ.L    #1,D6
-        BRA.S     MungeGuts.nextPlace
+        BRA.S     MungeGuts.outer
 MungeGuts.notFound:
         MOVEQ     #-1,D2
-        BRA.S     mungeGoHome
+        BRA.S     go2Home
 
 ;---------------------------------------------------------------------------------------------------
 ; bm
@@ -214,16 +214,16 @@ MungeGuts.notFound:
 ;---------------------------------------------------------------------------------------------------
 bm:
         CMPA.L    A0,A1
-        BEQ.S     mungeZeroErr                  ; same address: no work
+        BEQ.S     zeroErr                       ; same address: no work
         SUBQ.L    #1,D0
         BLE.S     bm.small                      ; 1 byte or less
         ADDQ.L    #1,D0                         ; the full count again
         _BlockMove
         RTS
 bm.small:
-        BLT.S     mungeZeroErr                  ; 0 or less: no work
+        BLT.S     zeroErr                       ; 0 or less: no work
         MOVE.B    (A0),(A1)
-mungeZeroErr:
+zeroErr:
         MOVEQ     #0,D0
         RTS
 
@@ -253,7 +253,7 @@ shs:
         BGT.S     shs.setSize                   ; more free bytes than permitted: make it smaller
 shs.keep:
         ADDQ.W    #4,SP
-        BRA.S     mungeZeroErr                  ; no error
+        BRA.S     zeroErr                       ; no error
 shs.setSize:
         MOVE.L    (SP)+,D0
         ADD.L     -mungSloppy(A6),D0            ; free bytes for the next calls
@@ -261,7 +261,7 @@ shs.setSize:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; MungeTryDelete
+; tryDelete
 ;
 ; Changes the block when MungeGuts has the offset. Part 1 removes a range. Part 2 adds bytes. Part 3
 ; replaces a range with bytes of a different length. The order of the steps keeps the data safe. A
@@ -275,19 +275,19 @@ shs.setSize:
 ;        D5.L  number of bytes in use
 ;        A2.L  the handle
 ;        A4.L  address of the new bytes, 0: change no data. A range without pattern address
-;        comes in at mungeDelete, after this test
+;        comes in at doDelete, after this test
 ;        A6    the frame of Munger or XMunger
 ; Out:   D2.L  the offset after the new bytes
 ; Uses:  D0, D1, D2, D4, D5, A0, A1
-; Name:  Apple, Munger.a:306 (tryDelete)
+; Name:  Apple, Munger.a:306
 ; Apple: Toolbox/Munger/Munger.a:306-401
 ;---------------------------------------------------------------------------------------------------
-MungeTryDelete:
+tryDelete:
         MOVE.L    A4,D0
-        BEQ.S     mungeGoHome                   ; only a search: go home
-mungeDelete:
+        BEQ.S     go2Home                       ; only a search: go home
+doDelete:
         MOVE.L    mungP2Len(A6),D4              ; D4 = length of the new bytes
-        BNE.S     MungeTryDelete.replace        ; replace the range
+        BNE.S     tryDelete.doReplace           ; replace the range
         ; Remove the range: move the bytes after it down, then make the block smaller.
         MOVE.L    D5,D0
         SUB.L     D3,D0
@@ -301,17 +301,17 @@ mungeDelete:
         MOVEA.L   A2,A0
         MOVE.L    D5,D0
         BSR.S     shs                           ; its result does not go to the caller
-mungeGoHome:
-        BRA.S     MungeTryDelete.goHome
-mungeInsert:
+go2Home:
+        BRA.S     tryDelete.goHome
+doInsert:
         ; Insert: make the block larger, then move the bytes after the offset up.
         MOVE.L    mungP2Len(A6),D4
-        BEQ.S     MungeTryDelete.goHome         ; no new bytes
+        BEQ.S     tryDelete.goHome              ; no new bytes
         MOVE.L    D5,D0
         ADD.L     D4,D0
         MOVEA.L   A2,A0
         BSR.S     shs
-        BNE.S     MungeTryDelete.goHome         ; an error, for example no memory
+        BNE.S     tryDelete.goHome              ; an error, for example no memory
         MOVEA.L   (A2),A1                       ; read the address again: the block can be at a new position
         ADDA.L    D2,A1
         MOVEA.L   A1,A0
@@ -320,32 +320,32 @@ mungeInsert:
         SUB.L     D2,D0                         ; number of bytes after the offset
         BSR.S     bm
         ; Copy the new bytes into the space. A replacement also comes here.
-MungeTryDelete.putNew:
+tryDelete.finishUp:
         MOVEA.L   (A2),A1
         ADDA.L    D2,A1
         MOVEA.L   A4,A0
         MOVE.L    D4,D0
         BSR.W     bm
         ADD.L     D4,D2                         ; result: the offset after the new bytes
-MungeTryDelete.goHome:
+tryDelete.goHome:
         RTS
         ; Replace a range by a longer or shorter one. D1 = change of the length.
-MungeTryDelete.replace:
+tryDelete.doReplace:
         MOVE.L    D4,D1
         SUB.L     D3,D1
-        BEQ.S     MungeTryDelete.putNew         ; same length: only copy
-        BGT.S     MungeTryDelete.resize         ; longer: get the memory first
+        BEQ.S     tryDelete.finishUp            ; same length: only copy
+        BGT.S     tryDelete.resize              ; longer: get the memory first
         BSR.S     MoveTail                      ; shorter: move the tail down first
-MungeTryDelete.resize:
+tryDelete.resize:
         MOVEA.L   A2,A0
         MOVE.L    D5,D0
         ADD.L     D1,D0
         BSR.W     shs
-        BNE.S     MungeTryDelete.goHome         ; an error, for example no memory
+        BNE.S     tryDelete.goHome              ; an error, for example no memory
         TST.L     D1
-        BMI.S     MungeTryDelete.putNew         ; shorter: the tail is already in its position
+        BMI.S     tryDelete.finishUp            ; shorter: the tail is already in its position
         BSR.S     MoveTail                      ; longer: now there is space for the tail
-        BRA.S     MungeTryDelete.putNew
+        BRA.S     tryDelete.finishUp
 
 ;---------------------------------------------------------------------------------------------------
 ; MoveTail
@@ -465,7 +465,7 @@ PtrToHand:
 ; Apple: Toolbox/Munger/Munger.a:477-479
 ;---------------------------------------------------------------------------------------------------
 cloneCommon:
-        BNE.S     cloneNoRoom                   ; an error of the memory call
+        BNE.S     noRoom                        ; an error of the memory call
         MOVEQ     #0,D2                         ; offset 0: the start of the block
 
 ;---------------------------------------------------------------------------------------------------
@@ -491,7 +491,7 @@ clone2Common:
         MOVE.L    D1,D0
         _BlockMove
         MOVEA.L   (SP)+,A0
-cloneNoRoom:
+noRoom:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -552,7 +552,7 @@ PtrAndHand:
         MOVE.L    D0,D2                         ; D2 = initial length = offset of the copy
         ADD.L     D1,D0
         _SetHandleSize
-        BNE.S     cloneNoRoom                   ; an error: no memory, or a purged handle
+        BNE.S     noRoom                        ; an error: no memory, or a purged handle
         BRA.S     clone2Common
 
 ;---------------------------------------------------------------------------------------------------
@@ -597,37 +597,37 @@ MethodDispatch:
         MOVE.W    (A0)+,D1                      ; D1 = number of implementations - 1
         CMP.W     (A0),D0                       ; A0 = the cache entry
         BNE.S     MethodDispatch.search         ; a different class from the last call
-MethodDispatch.jumpMethod:
+MethodDispatch.jmpMeth:
         MOVE.W    mtOffset(A0),D0
         BCLR      #0,D0                         ; bit 0 selects the base
-        BNE.S     MethodDispatch.relative
+        BNE.S     MethodDispatch.A0Rel
         JMP       0(A5,D0.W)                    ; relative to A5: the jump table
-MethodDispatch.relative:
+MethodDispatch.A0Rel:
         JMP       mtOffset(A0,D0.W)             ; relative to the offset word
         ; Not in the cache. Examine the entries until one has the class number, or a lower one.
 MethodDispatch.search:
         MOVE.W    D0,(A0)                       ; the cache gets the class here, its method after that
         MOVE.L    A0,D2                         ; D2 = address of the cache entry
-MethodDispatch.nextEntry:
-        ADDQ.L    #4,A0
+MethodDispatch.loopa:
+        ADDQ.L    #4,A0                         ; the next entry
         CMP.W     (A0),D0
-        DBCC      D1,MethodDispatch.nextEntry   ; DBCC stops when the class is not lower than the entry
+        DBCC      D1,MethodDispatch.loopa       ; DBCC stops when the class is not lower than the entry
         BEQ.S     MethodDispatch.found          ; the class has its own method
         MOVEA.L   MASuperTab,A1
         MOVEA.L   (A1),A1
-        BRA.S     MethodDispatch.superclass
+        BRA.S     MethodDispatch.doSuper
         ; Continue the search with the superclass. At the end of the table D1 is -1, and the DBCC
         ; then goes on after the end of the table. The tables of the programs that use this
         ; routine have a class number of 0 there, and it stops this loop.
-MethodDispatch.nextSuper:
+MethodDispatch.loopb:
         ADDQ.L    #4,A0
-MethodDispatch.compareSuper:
-        CMP.W     (A0),D0
-        DBCC      D1,MethodDispatch.nextSuper
+MethodDispatch.loop2:
+        CMP.W     (A0),D0                       ; compare the class number
+        DBCC      D1,MethodDispatch.loopb
         BEQ.S     MethodDispatch.found
-MethodDispatch.superclass:
+MethodDispatch.doSuper:
         MOVE.W    0(A1,D0.W),D0                 ; D0 = superclass. The class number is the byte offset
-        BNE.S     MethodDispatch.compareSuper   ; 0: no more superclasses
+        BNE.S     MethodDispatch.loop2          ; 0: no more superclasses
         ; No class has the method. Clear the cache entry and go to the error routine.
         MOVEA.L   D2,A1
         CLR.L     (A1)
@@ -636,7 +636,7 @@ MethodDispatch.superclass:
 MethodDispatch.found:
         MOVEA.L   D2,A1
         MOVE.W    mtOffset(A0),mtOffset(A1)     ; the cache gets the method
-        BRA.S     MethodDispatch.jumpMethod
+        BRA.S     MethodDispatch.jmpMeth
 
 ;---------------------------------------------------------------------------------------------------
 ; LongMul
@@ -670,7 +670,7 @@ LongMul.store:
         MOVE.L    D0,(A0)+
         MOVE.L    D4,(A0)
         MOVE.W    #$C,fxmRemove(A6)             ; number of argument bytes to remove
-        BRA.W     fixExit
+        BRA.W     CustomExit
 
 ;---------------------------------------------------------------------------------------------------
 ; FracMul
@@ -779,10 +779,10 @@ FixMul.middle:
         ; Bit 31 of D4 is the first bit after the result. If it is 1, add 1 to the result.
 FixMul.round:
         TST.L     D4
-        BPL.S     fixPutSign
+        BPL.S     reSign
         ADDQ.L    #1,D0
         BCS.S     fixOver                       ; overflow from the addition
-fixPutSign:
+reSign:
         ; Put the sign back. Bit 31 of the size must be 0.
         TST.L     D0
         BMI.S     fixOver                       ; too large
@@ -791,16 +791,16 @@ fixPutSign:
         NEG.L     D0
 twoParmExit:
         ; The exit for routines with 2 arguments. They all write the number of argument bytes into
-        ; the argument at 8(A6), and fixExit reads it there.
+        ; the argument at 8(A6), and CustomExit reads it there.
         MOVE.W    #8,fxmRemove(A6)              ; number of argument bytes to remove
         MOVE.L    D0,fxmResult2(A6)             ; the function result is above the 2 arguments
-        BRA.S     fixExit
+        BRA.S     CustomExit
 
 ;---------------------------------------------------------------------------------------------------
 ; OneParmExit
 ;
 ; The exit for the functions with 4 bytes of arguments: 1 long, or the 2 words of FixRatio. The last
-; part, fixExit, is the end of all routines that start with StdEntry.
+; part, CustomExit, is the end of all routines that start with StdEntry.
 ;
 ; In:    D0.L  the function result
 ;        A6    the frame from StdEntry
@@ -811,7 +811,7 @@ twoParmExit:
 OneParmExit:
         MOVE.W    #4,fxmRemove(A6)              ; number of argument bytes to remove
         MOVE.L    D0,fxmResult1(A6)             ; the function result is above the argument
-fixExit:
+CustomExit:
         MOVEM.L   (SP)+,D0-D6/A1                ; the registers from StdEntry
         UNLK      A6
         MOVEA.L   (SP)+,A0                      ; return address
@@ -917,7 +917,7 @@ fixOver:
 FracDiv:
         BSR.S     StdEntry
         MOVEQ     #$1F,D3                       ; bits: 1 integer, 30 fraction, 1 more, less 1 for DBF
-        BRA.S     divCommon
+        BRA.S     comDiv
 
 ;---------------------------------------------------------------------------------------------------
 ; FixDiv
@@ -937,8 +937,7 @@ FracDiv:
 FixDiv:
         BSR.S     StdEntry
         MOVEQ     #$11,D3                       ; bits: 1 integer, 16 fraction, 1 more, less 1 for DBF
-divCommon:
-        ; In Apple's source this is comDiv (Munger.a:934).
+comDiv:
         BSR.S     fixArgs                       ; D1 = y, D2 = x, D6 = sign
         MOVEQ     #0,D0                         ; D0 = quotient
         TST.L     D1
@@ -963,28 +962,28 @@ FixDiv.testX:
         TST.W     D3
         BLE.S     twoParmExit                   ; no bit, or only the bit after the result: 0
         CMPI.W    #$20,D3
-        BLT.S     FixDiv.compare                ; 32 bits or less: they fit in D0
+        BLT.S     FixDiv.L23                    ; 32 bits or less: they fit in D0
         BGT.S     fixOver                       ; more than 33 bits: overflow
         ; There are 33 bits. They fit only if the first bit is 0, that is, if x is less than y.
         CMP.L     D1,D2
-        BCS.S     FixDiv.count                  ; first bit is 0: start with the next bit
+        BCS.S     FixDiv.L27                    ; first bit is 0: start with the next bit
         BRA.S     fixOver
-FixDiv.nextBit:
-        ADD.L     D0,D0
+FixDiv.L21:
+        ADD.L     D0,D0                         ; the next bit of the quotient
         ADD.L     D2,D2
-        BCS.S     FixDiv.one                    ; a 1 bit went out: x is larger than y
-FixDiv.compare:
-        CMP.L     D1,D2
-        BCS.S     FixDiv.count                  ; quotient bit 0
-FixDiv.one:
+        BCS.S     FixDiv.L25                    ; a 1 bit went out: x is larger than y
+FixDiv.L23:
+        CMP.L     D1,D2                         ; compare with y
+        BCS.S     FixDiv.L27                    ; quotient bit 0
+FixDiv.L25:
         SUB.L     D1,D2                         ; quotient bit 1
         ADDQ.W    #1,D0
-FixDiv.count:
-        DBF       D3,FixDiv.nextBit
+FixDiv.L27:
+        DBF       D3,FixDiv.L21                 ; count the bits
         LSR.L     #1,D0                         ; the last bit tells if the result gets 1 more
-        BCC.W     fixPutSign
+        BCC.W     reSign
         ADDQ.L    #1,D0                         ; add 1 to the result
-        BRA.W     fixPutSign
+        BRA.W     reSign
 
 ;---------------------------------------------------------------------------------------------------
 ; FracSqrt
@@ -1010,7 +1009,7 @@ FracSqrt:
         MOVEQ     #$1F,D4                       ; 32 bits: the root and 1 last bit
         ; Try to subtract. If there is no borrow, the next root bit is 1. If there is one, put the
         ; number back.
-FracSqrt.nextBit:
+FracSqrt.frSqrtLoop:
         SUB.L     D1,D3
         SUBX.L    D0,D2
         BCC.S     FracSqrt.rootBit              ; it fits
@@ -1025,7 +1024,7 @@ FracSqrt.rootBit:
         ADDX.L    D2,D2
         ADD.L     D3,D3
         ADDX.L    D2,D2
-        DBF       D4,FracSqrt.nextBit
+        DBF       D4,FracSqrt.frSqrtLoop
         LSR.L     #1,D0                         ; the last bit tells if the result gets 1 more
         BCC.W     OneParmExit
         ADDQ.L    #1,D0                         ; add 1 to the result
@@ -1052,13 +1051,13 @@ FixRatio:
         BSR.W     StdEntry
         MOVEM.W   fxmLast(A6),D1-D2             ; D1 = denom, D2 = numer, as longs
         CMP.W     D1,D2
-        BEQ.S     FixRatio.one
+        BEQ.S     FixRatio.FixRatEasy
         BSR.W     fixArg1                       ; make them positive, D6 = sign
         TST.L     D1
         BNE.S     FixRatio.divide
         MOVEQ     #-1,D0                        ; division by 0: $7FFFFFFF
         LSR.L     #1,D0
-        BRA.S     FixRatio.putSign
+        BRA.S     FixRatio.chkSign
 FixRatio.divide:
         DIVS.W    D1,D2                         ; integer part
         MOVE.W    D2,D0
@@ -1066,13 +1065,13 @@ FixRatio.divide:
         CLR.W     D2                            ; D2 = the remainder * 65536
         DIVU.W    D1,D2                         ; fraction part
         MOVE.W    D2,D0
-FixRatio.putSign:
+FixRatio.chkSign:
         TST.B     D6
         BEQ.S     FixRatio.exit
         NEG.L     D0
 FixRatio.exit:
         BRA.W     OneParmExit                   ; 4 bytes of arguments, as 1 long
-FixRatio.one:
+FixRatio.FixRatEasy:
         MOVEQ     #1,D0                         ; D0 = $10000, the Fixed number 1
         SWAP      D0
         BRA.W     OneParmExit
@@ -1092,7 +1091,7 @@ FixRatio.one:
 ;---------------------------------------------------------------------------------------------------
 LoWord:
         MOVE.W    6(SP),8(SP)
-        BRA.S     wordExit
+        BRA.S     StripRet
 
 ;---------------------------------------------------------------------------------------------------
 ; HiWord
@@ -1108,7 +1107,7 @@ LoWord:
 ;---------------------------------------------------------------------------------------------------
 HiWord:
         MOVE.W    4(SP),8(SP)
-wordExit:
+StripRet:
         MOVE.L    (SP)+,(SP)                    ; the return address replaces x
         RTS
 
@@ -1131,14 +1130,14 @@ FixRound:
         MOVEQ     #1,D1
         ROR.W     #1,D1                         ; D1 = $8000, that is 0.5
         MOVE.L    (SP)+,D0
-        BPL.S     FixRound.add
+        BPL.S     FixRound.positive
         NOT.W     D1                            ; negative: $7FFF
-FixRound.add:
+FixRound.positive:
         ADD.L     D1,D0
-        BVC.S     FixRound.store
+        BVC.S     FixRound.notTooBig
         MOVEQ     #-2,D0                        ; too large: $7FFFFFFF
         ROR.L     #1,D0
-FixRound.store:
+FixRound.notTooBig:
         SWAP      D0                            ; the high word is the integer
         MOVE.W    D0,(SP)
         JMP       (A0)
@@ -1159,7 +1158,7 @@ FixRound.store:
 FracCos:
         BSR.W     StdEntry
         MOVEQ     #2,D6                         ; 2 octants
-        BRA.S     sinCosCommon
+        BRA.S     FSin2
 
 ;---------------------------------------------------------------------------------------------------
 ; FracSin
@@ -1182,8 +1181,7 @@ FracCos:
 FracSin:
         BSR.W     StdEntry
         MOVEQ     #0,D6                         ; D6 = the octant
-sinCosCommon:
-        ; In Apple's source this is FSin2 (Munger.a:1242).
+FSin2:
         MOVE.L    fxmLast(A6),D3
         BPL.S     FracSin.reduce
         TST.L     D6                            ; a negative angle
@@ -1217,15 +1215,15 @@ FracSin.scale:
         ; 6 of $66 are the octants that use the cosine.
         MOVE.B    #$66,-(SP)
         BTST      D6,(SP)+
-        BNE.S     FracSin.cosine                ; cosine
-        LEA       FracSin.sinTable(PC),A2
+        BNE.S     FracSin.PolyCos               ; cosine
+        LEA       FracSin.sn0(PC),A2
         MOVEQ     #4,D4                         ; index of the last constant but one
-        BRA.S     FracSin.polynomial
-FracSin.cosine:
-        LEA       FracSin.cosTable(PC),A2
+        BRA.S     FracSin.PolyLoop
+FracSin.PolyCos:
+        LEA       FracSin.cs0(PC),A2
         MOVEQ     #8,D4
         ; The polynomial, from the last constant to the first.
-FracSin.polynomial:
+FracSin.PolyLoop:
         MOVE.L    4(A2,D4.W),-(SP)              ; the last constant
 FracSin.nextTerm:
         MOVE.L    D5,-(SP)                      ; times u
@@ -1236,10 +1234,10 @@ FracSin.nextTerm:
         BPL.S     FracSin.nextTerm
         MOVE.B    #$66,-(SP)
         BTST      D6,(SP)+
-        BNE.S     FracSin.sign                  ; cosine: complete
+        BNE.S     FracSin.NotSine               ; cosine: complete
         MOVE.L    D3,-(SP)                      ; sine: times x/2
         JSR       FracMul(PC)
-FracSin.sign:
+FracSin.NotSine:
         MOVE.L    (SP)+,D0                      ; D0 = the result
         MOVEA.L   (SP)+,A2
         MOVE.B    #$F0,-(SP)                    ; octants 4-7 are negative
@@ -1249,12 +1247,12 @@ FracSin.sign:
 FracSin.exit:
         BRA.W     OneParmExit
 FracSin.9:
-FracSin.sinTable:
+FracSin.sn0:
         DC.L    $7FFFD609                       ; s0, near 2
         DC.L    $AAB3314D                       ; s1, near -4/3
         DC.L    $10A208E5                       ; s2, near 4/15
 FracSin.10:
-FracSin.cosTable:
+FracSin.cs0:
         DC.L    $40000000                       ; c0 = 1
         DC.L    $800011A7                       ; c1, near -2
         DC.L    $2AA7F29A                       ; c2, near 2/3
@@ -1303,22 +1301,22 @@ FixATan2.compare:
         MOVE.L    A2,-(SP)
         SUBA.W    #$20,SP
         CMP.L     D3,D0
-        BLE.S     FixATan2.smallY               ; y is not larger
+        BLE.S     FixATan2.bigger               ; y is not larger
         ADDQ.W    #4,D6
         MOVE.L    D3,-(SP)                      ; larger y: the ratio is x / y
-        BEQ.S     FixATan2.zero                 ; x is 0: the angle of the ratio is 0
+        BEQ.S     FixATan2.NoPoly               ; x is 0: the angle of the ratio is 0
         MOVE.L    D0,-(SP)
-        BRA.S     FixATan2.divide
-FixATan2.zero:
+        BRA.S     FixATan2.GetATanArg
+FixATan2.NoPoly:
         MOVE.L    D3,D0
-FixATan2.noRatio:
+FixATan2.NoPoly2:
         ADDA.W    #$24,SP                       ; remove the space and the argument
-        BRA.S     FixATan2.quadrant
-FixATan2.smallY:
+        BRA.S     FixATan2.bypass
+FixATan2.bigger:
         MOVE.L    D0,-(SP)                      ; the ratio is y / x
-        BEQ.S     FixATan2.noRatio              ; y is 0: the angle of the ratio is 0
+        BEQ.S     FixATan2.NoPoly2              ; y is 0: the angle of the ratio is 0
         MOVE.L    D3,-(SP)
-FixATan2.divide:
+FixATan2.GetATanArg:
         BSR.W     FracDiv
         MOVE.L    (SP),D3                       ; D3 = the ratio t
         MOVE.L    (SP),-(SP)                    ; the result is argument 1, its copy is argument 2
@@ -1341,9 +1339,9 @@ FixATan2.nextTerm:
         MOVE.L    (SP)+,D0                      ; the angle as a Fract
         MOVEQ     #$E,D2
         LSR.L     D2,D0                         ; from a Fract to a Fixed number
-        BCC.S     FixATan2.quadrant
+        BCC.S     FixATan2.bypass
         ADDQ.L    #1,D0                         ; add 1 to the result
-FixATan2.quadrant:
+FixATan2.bypass:
         MOVEA.L   (SP)+,A2
         MOVE.L    #$19220,D5                    ; pi/2 as a Fixed number
         BTST      #2,D6
@@ -1386,7 +1384,7 @@ FixATan2.atanTable:
 ;---------------------------------------------------------------------------------------------------
 Fix2X:
         MOVE.W    #$400E,D1                     ; exponent of 2^15, the value of bit 31
-        BRA.S     toExtended
+        BRA.S     ComE
 
 ;---------------------------------------------------------------------------------------------------
 ; Frac2X
@@ -1403,23 +1401,23 @@ Fix2X:
 ;---------------------------------------------------------------------------------------------------
 Frac2X:
         MOVE.W    #$4000,D1                     ; exponent of 2^1, the value of bit 31
-toExtended:
+ComE:
         MOVEA.L   (SP)+,A0
         MOVE.L    (SP)+,D0
         BNE.S     Frac2X.notZero
         MOVEQ     #0,D1                         ; 0: exponent 0 and fraction 0
-        BRA.S     Frac2X.store
+        BRA.S     Frac2X.fin
 Frac2X.notZero:
-        BPL.S     Frac2X.shift
+        BPL.S     Frac2X.shftgn
         ADDI.W    #-$8000,D1                    ; set the sign bit
         NEG.L     D0
-        BMI.S     Frac2X.store                  ; $80000000: bit 31 is already 1
+        BMI.S     Frac2X.fin                    ; $80000000: bit 31 is already 1
         ; Shift to the left until bit 31 is 1, as an Extended number must have it.
-Frac2X.shift:
+Frac2X.shftgn:
         SUBQ.W    #1,D1
         LSL.L     #1,D0
-        BPL.S     Frac2X.shift
-Frac2X.store:
+        BPL.S     Frac2X.shftgn
+Frac2X.fin:
         MOVEA.L   (SP),A1                       ; the address stays on the stack
         MOVE.W    D1,(A1)
         MOVE.L    D0,fpSigHi(A1)
@@ -1440,7 +1438,7 @@ Frac2X.store:
 ;---------------------------------------------------------------------------------------------------
 X2Fix:
         MOVE.W    #$400E,D1                     ; exponent of 2^15, the value of bit 31
-        BRA.S     fromExtended
+        BRA.S     X2F_BYTES
 
 ;---------------------------------------------------------------------------------------------------
 ; X2Frac
@@ -1457,12 +1455,12 @@ X2Fix:
 ;---------------------------------------------------------------------------------------------------
 X2Frac:
         MOVE.W    #$4000,D1                     ; exponent of 2^1, the value of bit 31
-fromExtended:
+X2F_BYTES:
         MOVEM.L   (SP)+,A0-A1                   ; A0 = return address, A1 = the number
         MOVE.W    (A1),D0
         BCLR      #$F,D0                        ; the exponent without the sign
         SUB.W     D0,D1                         ; D1 = number of bits to shift to the right
-        BLT.S     X2Frac.tooLarge               ; too large
+        BLT.S     X2Frac.MaxIt                  ; too large
         MOVE.L    fpSigHi(A1),D0                ; the high 32 bits of the fraction
         TST.W     D1
         BNE.S     X2Frac.shifted
@@ -1472,36 +1470,36 @@ fromExtended:
 X2Frac.shifted:
         CMPI.W    #$20,D1
         BLT.S     X2Frac.shift
-        BNE.S     X2Frac.zero                   ; more than 32: the result is 0
+        BNE.S     X2Frac.ZeroIt                 ; more than 32: the result is 0
         MOVEQ     #0,D0                         ; 32: bit 31 tells if the result gets 1 more
         TST.W     fpSigHi(A1)
 X2Frac.testHalf:
-        BMI.S     X2Frac.roundUp
-        BRA.S     X2Frac.putSign
+        BMI.S     X2Frac.RndUp
+        BRA.S     X2Frac.rtnX2F
 X2Frac.shift:
         LSR.L     D1,D0                         ; C = the last bit that goes out
-        BCC.S     X2Frac.putSign
-X2Frac.roundUp:
+        BCC.S     X2Frac.rtnX2F
+X2Frac.RndUp:
         ADDQ.L    #1,D0
-        BCS.S     X2Frac.tooLarge
-X2Frac.putSign:
-        TST.W     (A1)
-        BMI.S     X2Frac.negate
+        BCS.S     X2Frac.MaxIt
+X2Frac.rtnX2F:
+        TST.W     (A1)                          ; set the sign of the result
+        BMI.S     X2Frac.NegRslt
         TST.L     D0
-        BMI.S     X2Frac.tooLarge               ; positive with bit 31 set: too large
-fixResult:
+        BMI.S     X2Frac.MaxIt                  ; positive with bit 31 set: too large
+FinX2F:
         MOVE.L    D0,(SP)
         JMP       (A0)
-X2Frac.zero:
+X2Frac.ZeroIt:
         MOVEQ     #0,D0
-X2Frac.negate:
+X2Frac.NegRslt:
         NEG.L     D0
         ; A correct negative result is 0 or less. $80000000 sets N and V, and BLE does not take it.
         ; It goes to the overflow code, which gives $80000000 again.
-        BLE.S     fixResult
-X2Frac.tooLarge:
+        BLE.S     FinX2F
+X2Frac.MaxIt:
         TST.W     (A1)
-fixLargest:
+MaxE2:
         ; The largest value. The N flag has the sign. The code rotates 1 to $80000000, or $FFFFFFFE
         ; to $7FFFFFFF.
         BPL.S     X2Frac.positive
@@ -1512,7 +1510,7 @@ X2Frac.positive:
         SUBQ.L    #2,D0
 X2Frac.rotate:
         ROR.L     #1,D0
-        BRA.S     fixResult
+        BRA.S     FinX2F
 
 ;---------------------------------------------------------------------------------------------------
 ; Fix2Long
@@ -1528,7 +1526,7 @@ X2Frac.rotate:
 ;---------------------------------------------------------------------------------------------------
 Fix2Long:
         MOVEQ     #$10,D1                       ; 16 fraction bits go away
-        BRA.S     shiftRight
+        BRA.S     ComFF
 
 ;---------------------------------------------------------------------------------------------------
 ; Frac2Fix
@@ -1544,7 +1542,7 @@ Fix2Long:
 ;---------------------------------------------------------------------------------------------------
 Frac2Fix:
         MOVEQ     #$E,D1                        ; 30 fraction bits become 16
-shiftRight:
+ComFF:
         MOVEA.L   (SP)+,A0
         MOVE.L    (SP)+,D0
         BPL.S     Frac2Fix.positive
@@ -1554,12 +1552,12 @@ shiftRight:
         ADDQ.L    #1,D0
 Frac2Fix.negate:
         NEG.L     D0
-        BRA.S     fixResult
+        BRA.S     FinX2F
 Frac2Fix.positive:
         LSR.L     D1,D0
-        BCC.S     fixResult
+        BCC.S     FinX2F
         ADDQ.L    #1,D0
-        BRA.S     fixResult
+        BRA.S     FinX2F
 
 ;---------------------------------------------------------------------------------------------------
 ; Long2Fix
@@ -1575,7 +1573,7 @@ Frac2Fix.positive:
 ;---------------------------------------------------------------------------------------------------
 Long2Fix:
         MOVEQ     #$10,D1                       ; 16 fraction bits
-        BRA.S     shiftLeft
+        BRA.S     ComLF
 
 ;---------------------------------------------------------------------------------------------------
 ; Fix2Frac
@@ -1592,11 +1590,11 @@ Long2Fix:
 ;---------------------------------------------------------------------------------------------------
 Fix2Frac:
         MOVEQ     #$E,D1                        ; 16 fraction bits become 30
-shiftLeft:
+ComLF:
         MOVEA.L   (SP)+,A0
         MOVE.L    (SP)+,(SP)                    ; x moves to the position of the result
         MOVE.L    (SP),D0
         ASL.L     D1,D0
-        BVC.S     fixResult                     ; no overflow
+        BVC.S     FinX2F                        ; no overflow
         MOVE.L    (SP),D1                       ; N = the sign of x
-        BRA.S     fixLargest
+        BRA.S     MaxE2

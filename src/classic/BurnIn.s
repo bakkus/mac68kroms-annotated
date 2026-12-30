@@ -31,8 +31,8 @@
 ; failure. At the end the code goes to the Test Manager in MEMTEST.s. A test computer on
 ; the serial port can then read the results.
 ;
-; FAULTS. SCCLoopChannel reads the length of its first delay from the RAM. SCCTestRegister writes
-; only 0 to register 15. SWIMModeErr can replace the error code of the test before it.
+; FAULTS. scclp reads the length of its first delay from the RAM. regLoop writes
+; only 0 to register 15. StatusRegErr can replace the error code of the test before it.
 
 ;---------------------------------------------------------------------------------------------------
 ; BurnIn                                                                                    $03E9F6
@@ -195,7 +195,7 @@ BurnIn.message:
         MOVE.W    #tmSecond,D4                  ; the counter for 1 second, in the high word
         SWAP      D4
         LEA       BurnIn.timerOn(PC),A6
-        JMP       TMStartTimer.L
+        JMP       StartTimer_MEMTEST.L
 BurnIn.timerOn:
         JMP       TMRestart.L
         ; A subroutine: makes the frame. It reads $D9 to $CC from the parameter RAM, from the last
@@ -271,7 +271,7 @@ BINoTest:
 ;              StartUpROMTest (exclusive OR)
 ;        btTestID, btResult
 ; Uses:  D0-D6, A0-A2
-; Name:  ours, BIRomTest in USTPram.a:1133
+; Name:  ours. BIRomTest of Apple (USTPram.a:1133) has other code
 ;---------------------------------------------------------------------------------------------------
 BIROM:
         MOVEQ     #0,D6
@@ -309,7 +309,7 @@ BIROM.store:
 ; Out:   D6.L  0, or the error code: a mask of the bad data lines
 ;        btTestID, btResult
 ; Uses:  D0-D6, A0-A4
-; Name:  ours, BIRamTest in USTPram.a:1179
+; Name:  ours. BIRamTest of Apple (USTPram.a:1179) has other code
 ;---------------------------------------------------------------------------------------------------
 BIRAM:
         MOVEQ     #0,D6
@@ -539,33 +539,33 @@ SCCResetA:
         MOVEA.L   #SCCRBase,A1
         ADDQ.W    #aCtl,A0
         ADDQ.W    #aCtl,A1
-        LEA       SCCResetTbl(PC),A2
-        BSR.S     SCCWriteTbl
+        LEA       ResetTbl_NonCrit(PC),A2
+        BSR.S     writescc_NonCrit
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SCCRestore                                                                                $03ED8A
+; Restore_NonCrit                                                                           $03ED8A
 ;
 ; Resets the SCC and sets the 2 channels to the state for the interrupts of the carrier lines.
 ;
 ; Out:   A0.L  the address to write to the control register of channel B
 ;        A1.L  the address to read it
 ; Uses:  D0, D2, A0-A2
-; Name:  ours. Apple: USTNonCritTsts.a:640 (Restore)
+; Name:  Apple, USTNonCritTsts.a:640 (Restore)
 ; Apple: OS/StartMgr/USTNonCritTsts.a:640-650
 ;---------------------------------------------------------------------------------------------------
-SCCRestore:
+Restore_NonCrit:
         BSR.S     SCCResetA
-        LEA       SCCDefaultTbl(PC),A2
-        BSR.S     SCCWriteTbl
+        LEA       DefaultTbl_NonCrit(PC),A2
+        BSR.S     writescc_NonCrit
         SUBQ.W    #aCtl,A0                      ; channel B
         SUBQ.W    #aCtl,A1
-        LEA       SCCDefaultTbl(PC),A2
-        BSR.S     SCCWriteTbl
+        LEA       DefaultTbl_NonCrit(PC),A2
+        BSR.S     writescc_NonCrit
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SCCWriteTbl                                                                               $03ED9E
+; writescc_NonCrit                                                                          $03ED9E
 ;
 ; Writes the bytes of a table to a control register of the SCC. The table has pairs: the number of a
 ; register and its value. A read of the register first makes sure that the next byte is a number and
@@ -576,20 +576,20 @@ SCCRestore:
 ;        A2.L  the table. Its first word is the number of bytes - 1
 ; Out:   A2.L  the end of the table
 ; Uses:  D0, D2, A2
-; Name:  ours. Apple: USTNonCritTsts.a:659 (writescc)
+; Name:  Apple, USTNonCritTsts.a:659 (writescc)
 ; Apple: OS/StartMgr/USTNonCritTsts.a:659-665
 ;---------------------------------------------------------------------------------------------------
-SCCWriteTbl:
+writescc_NonCrit:
         MOVE.W    (A2)+,D0
         MOVE.B    (A1),D2
-SCCWriteTbl.byte:
+writescc_NonCrit.loop:
         MOVE.W    (SP),(SP)                     ; the SCC must have time between 2 bytes
         MOVE.B    (A2)+,(A0)
-        DBF       D0,SCCWriteTbl.byte
+        DBF       D0,writescc_NonCrit.loop
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SCCLoopChannel                                                                            $03EDAC
+; scclp                                                                                     $03EDAC
 ;
 ; Sends the 255 bytes from $FE to 0 through one channel of the SCC. The chip is in loopback mode: it
 ; receives the bytes that it sends.
@@ -606,62 +606,62 @@ SCCWriteTbl.byte:
 ;              4 = an incorrect byte
 ;              5 = a parity, overrun or framing error
 ; Uses:  D0-D3, D6
-; Name:  ours. Apple: USTNonCritTsts.a:679 (scclp)
+; Name:  Apple, USTNonCritTsts.a:679
 ; Apple: OS/StartMgr/USTNonCritTsts.a:679-732 (later, with 8 bytes)
 ;---------------------------------------------------------------------------------------------------
-SCCLoopChannel:
+scclp:
         MOVE.W    $1A00,D0                      ; a fault: must be #$1A00
-SCCLoopChannel.wait:
-        DBF       D0,SCCLoopChannel.wait
+scclp.wait:
+        DBF       D0,scclp.wait
         TST.B     sccData(A1)                   ; a byte that came before
         MOVE.W    #$FE,D1
-SCCLoopChannel.nextByte:
+scclp.scclp1:
         MOVEQ     #-1,D3                        ; time limit
         MOVEQ     #0,D6
         MOVE.B    #$30,(A0)                     ; command: clear the error bits
         MOVE.B    (SP),(SP)                     ; a delay
-SCCLoopChannel.waitEmpty:
+scclp.waitE:
         BTST      #2,(A1)                       ; the transmit buffer is empty?
-        BNE.S     SCCLoopChannel.send
-        DBF       D3,SCCLoopChannel.waitEmpty
+        BNE.S     scclp.sccout
+        DBF       D3,scclp.waitE
         MOVEQ     #1,D6
-        BRA.S     SCCLoopChannel.done
-SCCLoopChannel.send:
+        BRA.S     scclp.scclxit
+scclp.sccout:
         MOVE.B    D1,sccData(A0)
         MOVEQ     #-1,D3
-SCCLoopChannel.waitSent:
+scclp.waitT:
         MOVE.B    #1,(A0)                       ; read register 1
         MOVE.W    (SP),(SP)
         BTST      #0,(A1)                       ; bit 0: all bits are out
-        BNE.S     SCCLoopChannel.sent
-        DBF       D3,SCCLoopChannel.waitSent
+        BNE.S     scclp.chkrda
+        DBF       D3,scclp.waitT
         MOVEQ     #2,D6
-        BRA.S     SCCLoopChannel.done
-SCCLoopChannel.sent:
-        MOVE.W    #-1,D3
-SCCLoopChannel.waitIn:
+        BRA.S     scclp.scclxit
+scclp.chkrda:
+        MOVE.W    #-1,D3                        ; the byte went out
+scclp.waitR:
         BTST      #0,(A1)                       ; a byte came in?
-        BNE.S     SCCLoopChannel.came
-        DBF       D3,SCCLoopChannel.waitIn
+        BNE.S     scclp.sccin
+        DBF       D3,scclp.waitR
         MOVEQ     #3,D6
-        BRA.S     SCCLoopChannel.done
-SCCLoopChannel.came:
+        BRA.S     scclp.scclxit
+scclp.sccin:
         MOVE.B    sccData(A1),D2
         CMP.B     D1,D2
-        BEQ.S     SCCLoopChannel.same
+        BEQ.S     scclp.check
         MOVEQ     #4,D6
-        BRA.S     SCCLoopChannel.done
-SCCLoopChannel.same:
+        BRA.S     scclp.scclxit
+scclp.check:
         MOVE.B    #1,(A0)                       ; read register 1
         MOVE.W    (SP),(SP)
         MOVE.B    (A1),D2
         ANDI.B    #$70,D2                       ; framing, overrun and parity
-        BEQ.S     SCCLoopChannel.good
+        BEQ.S     scclp.next
         MOVEQ     #5,D6
-        BRA.S     SCCLoopChannel.done
-SCCLoopChannel.good:
-        DBF       D1,SCCLoopChannel.nextByte
-SCCLoopChannel.done:
+        BRA.S     scclp.scclxit
+scclp.next:
+        DBF       D1,scclp.scclp1               ; the next byte
+scclp.scclxit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -670,7 +670,7 @@ SCCLoopChannel.done:
 ; Subtest 3 of BISCC: the loopback test of channel A and then channel B.
 ;
 ; In:    A6 is the return address.
-; Out:   D6.L is 0 or the error code of SCCLoopChannel, plus $10 for channel B.
+; Out:   D6.L is 0 or the error code of scclp, plus $10 for channel B.
 ; Uses:  D0-D3, D6, A0-A2
 ; Apple: OS/StartMgr/USTNonCritTsts.a:754-805 (SCCLoopTest).
 ;---------------------------------------------------------------------------------------------------
@@ -678,30 +678,30 @@ SCCLoopTest:
         MOVE.W    SR,-(SP)
         MOVE.W    #$2700,SR                     ; interrupts off
         BSR.W     SCCResetA
-        LEA       SCCMainTbl(PC),A2
-        BSR.W     SCCWriteTbl                   ; the clock, 8 bits, and 9600 baud
-        LEA       SCCLoopTbl(PC),A2
-        BSR.W     SCCWriteTbl                   ; loopback mode
-        BSR.W     SCCLoopChannel
+        LEA       MainTbl_NonCrit(PC),A2
+        BSR.W     writescc_NonCrit              ; the clock, 8 bits, and 9600 baud
+        LEA       LoopTbl_NonCrit(PC),A2
+        BSR.W     writescc_NonCrit              ; loopback mode
+        BSR.W     scclp
 SCCLoopTest.loopDone:
-        BNE.S     SCCLoopTest.loopExit          ; an error in channel A
+        BNE.S     SCCLoopTest.ExitTest          ; an error in channel A
         BSR.W     SCCResetA
         SUBQ.W    #aCtl,A1                      ; channel B
         SUBQ.W    #aCtl,A0
-        LEA       SCCMainTbl(PC),A2
-        BSR.W     SCCWriteTbl
-        LEA       SCCLoopTbl(PC),A2
-        BSR.W     SCCWriteTbl
-        BSR.W     SCCLoopChannel
-        BEQ.S     SCCLoopTest.loopExit          ; no error
+        LEA       MainTbl_NonCrit(PC),A2
+        BSR.W     writescc_NonCrit
+        LEA       LoopTbl_NonCrit(PC),A2
+        BSR.W     writescc_NonCrit
+        BSR.W     scclp
+        BEQ.S     SCCLoopTest.ExitTest          ; no error
         ADDI.W    #$10,D6
-SCCLoopTest.loopExit:
-        BSR.W     SCCRestore
+SCCLoopTest.ExitTest:
+        BSR.W     Restore_NonCrit
         MOVE.W    (SP)+,SR
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; SCCTestRegister                                                                           $03EE6E
+; regLoop                                                                                   $03EE6E
 ;
 ; Writes 256 values to a register of the SCC and reads each one back.
 ;
@@ -714,10 +714,10 @@ SCCLoopTest.loopExit:
 ;        D3.B  the bits that the test can write and read
 ; Out:   D6.L, Z  0 = no error, 1 = error
 ; Uses:  D0, D1, D4-D6
-; Name:  ours. Apple: USTNonCritTsts.a:831 (regLoop)
+; Name:  Apple, USTNonCritTsts.a:831
 ; Apple: OS/StartMgr/USTNonCritTsts.a:831-883 (later, with a different error code)
 ;---------------------------------------------------------------------------------------------------
-SCCTestRegister:
+regLoop:
         MOVEQ     #0,D6
         MOVE.W    #$FF,D1
         CLR.W     D4
@@ -727,7 +727,7 @@ SCCTestRegister:
         MOVE.W    (SP),(SP)
         MOVE.B    (A1),D5                       ; keep the old value
         MOVE.W    (SP),(SP)
-SCCTestRegister.nextValue:
+regLoop.Loop:
         MOVE.B    D2,(A0)                       ; the register number, for the write
         MOVE.W    (SP),(SP)
         AND.B     D3,D4
@@ -738,14 +738,14 @@ SCCTestRegister.nextValue:
         MOVE.B    (A1),D0
         AND.B     D3,D0
         CMP.B     D4,D0
-        BNE.S     SCCTestRegister.bad
+        BNE.S     regLoop.Fail
         ADDQ.W    #1,D4
-        DBF       D1,SCCTestRegister.nextValue
-        BRA.S     SCCTestRegister.restore
-SCCTestRegister.bad:
-        MOVEQ     #1,D6
-SCCTestRegister.restore:
-        MOVE.B    D2,(A0)
+        DBF       D1,regLoop.Loop
+        BRA.S     regLoop.Pass
+regLoop.Fail:
+        MOVEQ     #1,D6                         ; the value is not the same
+regLoop.Pass:
+        MOVE.B    D2,(A0)                       ; the register number, for the write
         MOVE.W    (SP),(SP)
         MOVE.B    D5,(A0)                       ; the old value
         TST.W     D6
@@ -764,31 +764,31 @@ SCCTestRegister.restore:
 ;---------------------------------------------------------------------------------------------------
 SCCRegTest:
         BSR.W     SCCResetA
-        LEA       SCCRegsA(PC),A2
-SCCRegTest.registerA:
+        LEA       regtests(PC),A2
+SCCRegTest.loopA:
         MOVE.B    (A2),D2                       ; the register number
-        BMI.S     SCCRegTest.channelB           ; the end of the table
+        BMI.S     SCCRegTest.chB                ; the end of the table
         MOVE.B    1(A2),D3                      ; the mask
         ADDQ.W    #2,A2
-        BSR.S     SCCTestRegister
-        BNE.S     SCCRegTest.registersExit
-        BRA.S     SCCRegTest.registerA
-SCCRegTest.channelB:
-        LEA       SCCRegsB(PC),A2
+        BSR.S     regLoop
+        BNE.S     SCCRegTest.regAXit
+        BRA.S     SCCRegTest.loopA
+SCCRegTest.chB:
+        LEA       bregtests(PC),A2
         SUBQ.W    #aCtl,A0
         SUBQ.W    #aCtl,A1
-SCCRegTest.registerB:
-        MOVE.B    (A2),D2
+SCCRegTest.loopB:
+        MOVE.B    (A2),D2                       ; the next register of channel B
         BPL.S     SCCRegTest.testB
-        BRA.S     SCCRegTest.registersExit
+        BRA.S     SCCRegTest.regAXit
 SCCRegTest.testB:
         MOVE.B    1(A2),D3
         ADDQ.W    #2,A2
-        BSR.S     SCCTestRegister
-        BNE.S     SCCRegTest.registersExit
-        BRA.S     SCCRegTest.registerB
-SCCRegTest.registersExit:
-        BSR.W     SCCRestore
+        BSR.S     regLoop
+        BNE.S     SCCRegTest.regAXit
+        BRA.S     SCCRegTest.loopB
+SCCRegTest.regAXit:
+        BSR.W     Restore_NonCrit               ; also from channel B
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
@@ -809,11 +809,11 @@ SCCTimerTest:
         MOVE.W    #$2700,SR
         MOVEA.W   #AutoInt2,A3                  ; the interrupt vector of the SCC
         MOVE.L    (A3),-(SP)
-        LEA       SCCTimerInt(PC),A0
+        LEA       LocalSCCInt(PC),A0
         MOVE.L    A0,(A3)
         BSR.W     SCCResetA
-        LEA       SCCTimerTbl(PC),A2
-        BSR.W     SCCWriteTbl
+        LEA       TimerTbl_NonCrit(PC),A2
+        BSR.W     writescc_NonCrit
         MOVEQ     #1,D6
         MOVEQ     #-1,D1                        ; the number of interrupts - 1
         MOVE.L    #$50000,D0                    ; time limit for the 2 interrupts
@@ -823,25 +823,25 @@ SCCTimerTest.waitFirst:
         BEQ.S     SCCTimerTest.waitSecond
         SUBQ.L    #1,D0
         BNE.S     SCCTimerTest.waitFirst
-        BRA.S     SCCTimerTest.timerExit
+        BRA.S     SCCTimerTest.intexit
 SCCTimerTest.waitSecond:
         TST.W     D1
-        BNE.S     SCCTimerTest.twoCame
+        BNE.S     SCCTimerTest.intdone
         SUBQ.L    #1,D0
         BNE.S     SCCTimerTest.waitSecond
         MOVEQ     #2,D6
-        BRA.S     SCCTimerTest.timerExit
-SCCTimerTest.twoCame:
+        BRA.S     SCCTimerTest.intexit
+SCCTimerTest.intdone:
         MOVE.W    #$2700,SR                     ; interrupts off
         SUB.L     D2,D3                         ; the number of loops between the 2 interrupts
         MOVEQ     #3,D6
         CMPI.L    #$10000,D3
-        BGT.S     SCCTimerTest.timerExit
+        BGT.S     SCCTimerTest.intexit
         MOVEQ     #4,D6
         CMPI.L    #$100,D3
-        BLT.S     SCCTimerTest.timerExit
+        BLT.S     SCCTimerTest.intexit
         MOVEQ     #0,D6
-SCCTimerTest.timerExit:
+SCCTimerTest.intexit:
         BSR.W     SCCResetA
         MOVE.W    #$2700,SR
         MOVEA.W   #AutoInt2,A3
@@ -850,7 +850,7 @@ SCCTimerTest.timerExit:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; SCCTimerInt                                                                               $03EF54
+; LocalSCCInt                                                                               $03EF54
 ;
 ; The interrupt handler of SCCTimerTest. It counts the interrupts, and keeps the loop counter for
 ; the first and the last one.
@@ -861,18 +861,18 @@ SCCTimerTest.timerExit:
 ;        D3.L  the loop counter at the first interrupt
 ;        D2.L  the loop counter at this one
 ; Uses:  D1-D3, A0
-; Name:  ours. Apple: USTNonCritTsts.a:1144 (LocalSCCInt)
+; Name:  Apple, USTNonCritTsts.a:1144
 ; Apple: OS/StartMgr/USTNonCritTsts.a:1144-1153
 ;---------------------------------------------------------------------------------------------------
-SCCTimerInt:
+LocalSCCInt:
         MOVEA.L   #SCCWBase,A0
         MOVE.B    #$10,aCtl(A0)                 ; command: reset the interrupts of channel A
         MOVE.B    #$10,(A0)                     ; the same for channel B
         MOVE.L    D0,D2
         TST.W     D1
-        BPL.S     SCCTimerInt.notFirst
+        BPL.S     LocalSCCInt.notFirst
         MOVE.L    D2,D3                         ; the first interrupt
-SCCTimerInt.notFirst:
+LocalSCCInt.notFirst:
         ADDQ.W    #1,D1
         MOVE.L    A0,-(SP)
         LEA       VBase,A0
@@ -880,10 +880,10 @@ SCCTimerInt.notFirst:
         TST.B     vIFR(A0)
         MOVEA.L   (SP)+,A0
         RTE
-SCCMainTbl:
-        ; The tables for SCCWriteTbl: the number of bytes - 1, and then the pairs of register and
-        ; value.
-        DC.W      SCCResetTbl-SCCMainTbl-3
+MainTbl_NonCrit:
+        ; The tables for writescc_NonCrit: the number of bytes - 1, and then the pairs of register
+        ; and value.
+        DC.W      ResetTbl_NonCrit-MainTbl_NonCrit-3
         DC.B      9,0                           ; no interrupts
         DC.B      4,$4C                         ; clock * 16, 2 stop bits, no parity
         DC.B      11,$50                        ; the baud rate generator gives the clock
@@ -893,21 +893,21 @@ SCCMainTbl:
         DC.B      14,1                          ; the baud rate generator on
         DC.B      3,$C1                         ; receive 8 bits
         DC.B      5,$6A                         ; send 8 bits
-SCCResetTbl:
-        DC.W      SCCDefaultTbl-SCCResetTbl-3
+ResetTbl_NonCrit:
+        DC.W      DefaultTbl_NonCrit-ResetTbl_NonCrit-3
         DC.B      9,$C0                         ; reset of the full chip
-SCCDefaultTbl:
-        DC.W      SCCLoopTbl-SCCDefaultTbl-3
+DefaultTbl_NonCrit:
+        DC.W      LoopTbl_NonCrit-DefaultTbl_NonCrit-3
         DC.B      15,8                          ; interrupt for a change of the carrier line
         DC.B      1,1                           ; interrupts of the lines on
         DC.B      0,$10                         ; reset the interrupts of the lines
         DC.B      9,8                           ; interrupts of the chip on
-SCCLoopTbl:
-        DC.W      SCCTimerTbl-SCCLoopTbl-3
+LoopTbl_NonCrit:
+        DC.W      TimerTbl_NonCrit-LoopTbl_NonCrit-3
         DC.B      14,$11                        ; the baud rate generator on, loopback mode
         DC.B      5,$68                         ; send 8 bits, without the signal RTS
-SCCTimerTbl:
-        DC.W      SCCRegsA-SCCTimerTbl-3
+TimerTbl_NonCrit:
+        DC.W      regtests-TimerTbl_NonCrit-3
         DC.B      9,10                          ; interrupts of the chip on, without a vector
         DC.B      12,$FF                        ; the counter starts at $FFFF
         DC.B      13,$FF                        ; its high byte
@@ -915,14 +915,14 @@ SCCTimerTbl:
         DC.B      15,2                          ; interrupt at the count 0
         DC.B      0,$10                         ; reset the interrupts of the lines
         DC.B      1,1                           ; interrupts of the lines on
-SCCRegsA:
+regtests:
         ; For SCCRegTest: the register, and the bits to test. This is channel A.
         DC.B      2,$FF                         ; interrupt vector
         DC.B      12,$FF                        ; baud rate, low byte
         DC.B      13,$FF                        ; the high byte
         DC.B      15,$FA                        ; interrupts of the lines: bits 0 and 2 are always 0
         DC.B      -1,-1                         ; the end of the list
-SCCRegsB:
+bregtests:
         ; Channel B. A read of its register 2 also gives the state of the interrupts, thus the mask
         ; is 0.
         DC.B      2,0
@@ -935,7 +935,7 @@ SCCRegsB:
 ; VIATest                                                                                   $03EFCE
 ;
 ; Test 4 of the burn-in: timer 1, timer 2 and the vertical retrace interrupt of the VIA. The test
-; starts the 2 timers and waits for 10 vertical retraces, 150 to 166 ms. VIATestInt counts the
+; starts the 2 timers and waits for 10 vertical retraces, 150 to 166 ms. LocalVIA1Int counts the
 ; interrupts. In part 1, timer 1 starts again after each period, and there must be 128 to 207 of its
 ; interrupts. In part 2 it gives only one interrupt. Timer 2 gives one interrupt in each part. The
 ; test returns with the interrupt mask at level 3, not at 7.
@@ -957,7 +957,7 @@ SCCRegsB:
 VIATest:
         MOVEA.W   #AutoInt1,A2                  ; the interrupt vector of the VIA
         MOVE.L    (A2),-(SP)
-        LEA       VIATestInt(PC),A0
+        LEA       LocalVIA1Int(PC),A0
         MOVE.L    A0,(A2)
         MOVEQ     #0,D6                         ; no error
         MOVEA.L   #VBase,A0
@@ -983,37 +983,37 @@ VIATest.counted1:
         MOVE.W    #$2700,SR
         MOVEQ     #1,D6
         TST.W     D3
-        BEQ.W     VIATest.viaExit
+        BEQ.W     VIATest.Int1Exit
         MOVEQ     #2,D6                         ; step 2
         CMPI.W    #10,D3
-        BNE.W     VIATest.viaExit
+        BNE.W     VIATest.Int1Exit
         MOVEQ     #3,D6                         ; step 3
         TST.W     D4
-        BEQ.W     VIATest.viaExit
+        BEQ.W     VIATest.Int1Exit
         MOVEQ     #4,D6                         ; step 4
         CMPI.W    #128,D4
-        BMI.W     VIATest.viaExit
+        BMI.W     VIATest.Int1Exit
         MOVEQ     #5,D6                         ; step 5
         CMPI.W    #208,D4
-        BPL.W     VIATest.viaExit
+        BPL.W     VIATest.Int1Exit
         MOVEQ     #6,D6                         ; step 6
         TST.W     D5
-        BEQ.W     VIATest.viaExit
+        BEQ.W     VIATest.Int1Exit
         MOVEQ     #7,D6                         ; step 7
         CMPI.W    #1,D5
-        BNE.W     VIATest.viaExit
+        BNE.W     VIATest.Int1Exit
         MOVEQ     #8,D6                         ; step 8
         MOVEQ     #-1,D0
 VIATest.running1:
         TST.B     vT1C(A0)                      ; the low byte must not stay 0
         DBNE      D0,VIATest.running1
-        BEQ.W     VIATest.viaExit
+        BEQ.W     VIATest.Int1Exit
         MOVEQ     #9,D6                         ; step 9
         MOVEQ     #-1,D0
 VIATest.running2:
         TST.B     vT2C(A0)
         DBNE      D0,VIATest.running2
-        BEQ.S     VIATest.viaExit
+        BEQ.S     VIATest.Int1Exit
         ; Part 2: timer 1 gives only one interrupt.
         ANDI.B    #$1F,vACR(A0)
         MOVE.B    #(1<<ifT1)+(1<<ifT2)+(1<<ifCA1),vIFR(A0)
@@ -1036,27 +1036,27 @@ VIATest.counted2:
         MOVE.W    #$2700,SR
         MOVEQ     #$A,D6                        ; step 10
         TST.W     D3
-        BEQ.S     VIATest.viaExit
+        BEQ.S     VIATest.Int1Exit
         MOVEQ     #$B,D6                        ; step 11
         TST.W     D4
-        BEQ.S     VIATest.viaExit
+        BEQ.S     VIATest.Int1Exit
         MOVEQ     #$C,D6                        ; step 12
         CMPI.W    #1,D4
-        BNE.S     VIATest.viaExit
+        BNE.S     VIATest.Int1Exit
         MOVEQ     #$D,D6                        ; step 13
         TST.W     D5
-        BEQ.S     VIATest.viaExit
+        BEQ.S     VIATest.Int1Exit
         MOVEQ     #$E,D6                        ; step 14
         CMPI.W    #1,D5
-        BNE.S     VIATest.viaExit
+        BNE.S     VIATest.Int1Exit
         MOVEQ     #$F,D6                        ; step 15
         MOVEQ     #-1,D0
 VIATest.running3:
         TST.B     vT2C(A0)
         DBNE      D0,VIATest.running3
-        BEQ.S     VIATest.viaExit
+        BEQ.S     VIATest.Int1Exit
         CLR.W     D6                            ; no error
-VIATest.viaExit:
+VIATest.Int1Exit:
         MOVE.W    #$2700,SR
         MOVEA.L   #VBase,A0
         MOVE.B    #(1<<ifT1)+(1<<ifT2),vIER(A0) ; the interrupts of the timers off
@@ -1066,7 +1066,7 @@ VIATest.viaExit:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
-; VIATestInt                                                                                $03F124
+; LocalVIA1Int                                                                              $03F124
 ;
 ; The interrupt handler of VIATest. It clears the interrupts and counts them. One call can count
 ; more than one.
@@ -1075,25 +1075,25 @@ VIATest.viaExit:
 ;        D4.W  one more after timer 1
 ;        D5.W  one more after timer 2
 ; Uses:  D2-D5, A0
-; Name:  ours. Apple: USTNonCritTsts.a:1396 (LocalVIA1Int)
+; Name:  Apple, USTNonCritTsts.a:1396
 ; Apple: OS/StartMgr/USTNonCritTsts.a:1396-1424
 ;---------------------------------------------------------------------------------------------------
-VIATestInt:
+LocalVIA1Int:
         MOVEA.L   #VBase,A0
         MOVE.B    vIFR(A0),D2
         MOVE.B    D2,vIFR(A0)                   ; a 1 clears the interrupt
         BTST      #ifCA1,D2
-        BEQ.S     VIATestInt.timer1
+        BEQ.S     LocalVIA1Int.timer1
         ADDQ.W    #1,D3
-VIATestInt.timer1:
+LocalVIA1Int.timer1:
         BTST      #ifT1,D2
-        BEQ.S     VIATestInt.timer2
+        BEQ.S     LocalVIA1Int.timer2
         ADDQ.W    #1,D4
-VIATestInt.timer2:
+LocalVIA1Int.timer2:
         BTST      #ifT2,D2
-        BEQ.S     VIATestInt.return
+        BEQ.S     LocalVIA1Int.exit
         ADDQ.W    #1,D5
-VIATestInt.return:
+LocalVIA1Int.exit:
         RTE
 
 ;---------------------------------------------------------------------------------------------------
@@ -1125,12 +1125,12 @@ TestSCSI:
         MOVE.B    #$80,sICR(A1)
         MOVE.B    sICR(A0),D1
         CMPI.B    #$80,D1
-        BNE.W     TestSCSI.scsiExit
+        BNE.W     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 2
         MOVE.B    sCSR(A0),D1
         ANDI.B    #$80,D1
         CMPI.B    #$80,D1
-        BNE.W     TestSCSI.scsiExit
+        BNE.W     TestSCSI.TestExit
         CLR.B     sICR(A1)                      ; clear RST
         ADDQ.W    #1,D6                         ; step 3
         MOVE.L    A0,-(SP)
@@ -1141,44 +1141,44 @@ TestSCSI:
         MOVE.B    #$10,sICR(A1)                 ; set ACK
         MOVE.B    sICR(A0),D1
         CMPI.B    #$10,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 4
         MOVE.B    sBSR(A0),D1
         ANDI.B    #1,D1
         CMPI.B    #1,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 5
         MOVE.B    #8,sICR(A1)                   ; set BSY
         MOVE.B    sICR(A0),D1
         CMPI.B    #8,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 6
         MOVE.B    sCSR(A0),D1
         ANDI.B    #$40,D1
         CMPI.B    #$40,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 7
         MOVE.B    #4,sICR(A1)                   ; set SEL
         MOVE.B    sICR(A0),D1
         CMPI.B    #4,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 8
         MOVE.B    sCSR(A0),D1
         ANDI.B    #2,D1
         CMPI.B    #2,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 9
         MOVE.B    #2,sICR(A1)                   ; set ATN
         MOVE.B    sICR(A0),D1
         CMPI.B    #2,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         ADDQ.W    #1,D6                         ; step 10
         MOVE.B    sBSR(A0),D1
         ANDI.B    #2,D1
         CMPI.B    #2,D1
-        BNE.S     TestSCSI.scsiExit
+        BNE.S     TestSCSI.TestExit
         MOVEQ     #0,D6                         ; no error. The line ATN stays set
-TestSCSI.scsiExit:
+TestSCSI.TestExit:
         JMP       (A6)
 
 ;---------------------------------------------------------------------------------------------------
@@ -1299,30 +1299,30 @@ TestSWIM:
         MOVEQ     #$F5-256,D0
         MOVE.B    D0,wPhase(A0)
         CMP.B     rPhase(A0),D0
-        BNE.W     TestSWIM.noSWIM
+        BNE.W     TestSWIM.NoSWIMChip
         MOVEQ     #$F6-256,D0
         MOVE.B    D0,wPhase(A0)
         CMP.B     rPhase(A0),D0
-        BNE.W     TestSWIM.noSWIM
+        BNE.W     TestSWIM.NoSWIMChip
         MOVEQ     #$F7-256,D0
         MOVE.B    D0,wPhase(A0)
         CMP.B     rPhase(A0),D0
-        BNE.W     TestSWIM.noSWIM
-        BRA.W     TestSWIM.isSWIM
-TestSWIM.noSWIM:
+        BNE.W     TestSWIM.NoSWIMChip
+        BRA.W     TestSWIM.ISMModeTest
+TestSWIM.NoSWIMChip:
         MOVEQ     #-2,D6
-        BRA.W     SWIMTestExit
+        BRA.W     NoSWIM
         ; The phase register: all 16 values.
-TestSWIM.isSWIM:
+TestSWIM.ISMModeTest:
         MOVEQ     #0,D6                         ; no error
-        LEA       SWIMPhaseData(PC),A1
+        LEA       phasedata(PC),A1
         MOVE.W    #16-1,D1
-TestSWIM.phase:
+TestSWIM.phaseloop:
         MOVE.B    0(A1,D1.W),wPhase(A0)
         MOVE.B    rPhase(A0),D0
         CMP.B     0(A1,D1.W),D0
-        BNE.W     SWIMPhaseErr
-        DBF       D1,TestSWIM.phase
+        BNE.W     PhaseErr
+        DBF       D1,TestSWIM.phaseloop
         ; The parameter bytes. One address gives all 16 of them: a counter in the chip goes to the
         ; next byte after each access.
         LINK.W    A4,#-$10                      ; space for the old bytes
@@ -1330,79 +1330,79 @@ TestSWIM.phase:
         CLR.B     wSetup(A0)
         MOVE.B    #swCountReset,wZeroes(A0)
         MOVE.W    #16-1,D1
-TestSWIM.keep:
+TestSWIM.savepRAM:
         MOVE.B    (A2),(A2)                     ; a delay
         MOVE.B    rParams(A0),0(SP,D1.W)
-        DBF       D1,TestSWIM.keep
+        DBF       D1,TestSWIM.savepRAM
         ; The counter: write 16 different bytes, 5 times, and read them.
-        LEA       SWIMParamData(PC),A1
+        LEA       registerdata(PC),A1
         MOVE.W    #4,D2                         ; 5 times
-TestSWIM.fill:
+TestSWIM.tryagain:
         MOVE.B    #swCountReset,wZeroes(A0)
         MOVE.W    #16-1,D1
         MOVEQ     #0,D0
-TestSWIM.fillByte:
+TestSWIM.pRAMLoop1:
         MOVE.B    (A2),(A2)
         MOVE.B    0(A1,D1.W),wParams(A0)
-        DBF       D1,TestSWIM.fillByte
-        DBF       D2,TestSWIM.fill
-        LEA       SWIMParamGood(PC),A1
+        DBF       D1,TestSWIM.pRAMLoop1
+        DBF       D2,TestSWIM.tryagain
+        LEA       expecteddata(PC),A1
         MOVE.B    #swCountReset,wZeroes(A0)
         MOVEQ     #0,D0
         MOVEQ     #0,D2
         MOVE.W    #16-1,D1
         MOVE.B    (A2),(A2)
-TestSWIM.compare:
-        MOVE.B    (A2),(A2)
+TestSWIM.pRAMLoop2:
+        MOVE.B    (A2),(A2)                     ; compare the 16 bytes
         MOVE.B    rParams(A0),D0
         CMP.B     0(A1,D1.W),D0
-        BNE.W     SWIMCountErr
-        DBNE      D1,TestSWIM.compare           ; the same as DBF, because Z is 1 here
+        BNE.W     pRegCntErr
+        DBNE      D1,TestSWIM.pRAMLoop2         ; the same as DBF, because Z is 1 here
         ; The data lines: write one value with one 1 bit to all 16 bytes, for each of the 8 bits.
         MOVEQ     #0,D0
         MOVEQ     #8-1,D2
         MOVEQ     #1,D3                         ; bit 0
-TestSWIM.dataBit:
-        MOVE.B    #swCountReset,wZeroes(A0)
+TestSWIM.pRAMDataTest:
+        MOVE.B    #swCountReset,wZeroes(A0)     ; the next data bit
         MOVE.W    #16-1,D1
-TestSWIM.dataWrite:
-        MOVE.B    (A2),(A2)
+TestSWIM.pRAMLoop3:
+        MOVE.B    (A2),(A2)                     ; write the next byte
         MOVE.B    D3,wParams(A0)
-        DBF       D1,TestSWIM.dataWrite
+        DBF       D1,TestSWIM.pRAMLoop3
         MOVE.B    #swCountReset,wZeroes(A0)
         MOVE.W    #16-1,D1
-TestSWIM.dataRead:
-        MOVE.B    (A2),(A2)
+TestSWIM.pRAMLoop4:
+        MOVE.B    (A2),(A2)                     ; read the next byte
         MOVE.B    rParams(A0),D0
         CMP.B     D3,D0
-        BNE.W     SWIMDataErr
-        DBF       D1,TestSWIM.dataRead
+        BNE.W     pRAMDataErr
+        DBF       D1,TestSWIM.pRAMLoop4
         ROL.W     #1,D3
-        DBF       D2,TestSWIM.dataBit
+        DBF       D2,TestSWIM.pRAMDataTest
         ; The same with all 256 values.
         MOVEQ     #0,D0
         MOVE.L    #$FF,D2
-TestSWIM.value:
-        MOVE.B    #swCountReset,wZeroes(A0)
+TestSWIM.ISMpRAMTest:
+        MOVE.B    #swCountReset,wZeroes(A0)     ; the next value
         MOVE.W    #16-1,D1
-TestSWIM.valueWrite:
-        MOVE.B    (A2),(A2)
+TestSWIM.pRAMLoop5:
+        MOVE.B    (A2),(A2)                     ; write the next byte
         MOVE.B    D2,wParams(A0)
-        DBF       D1,TestSWIM.valueWrite
+        DBF       D1,TestSWIM.pRAMLoop5
         MOVE.B    #swCountReset,wZeroes(A0)
         MOVE.W    #16-1,D1
-TestSWIM.valueRead:
-        MOVE.B    (A2),(A2)
+TestSWIM.pRAMLoop6:
+        MOVE.B    (A2),(A2)                     ; read the next byte
         MOVE.B    rParams(A0),D0
         CMP.B     D2,D0
-        BNE.W     SWIMParamErr
-        DBF       D1,TestSWIM.valueRead
-        DBF       D2,TestSWIM.value
-        LEA       SWIMSetupTest(PC),A5          ; continue there after the restore
-        JMP       SWIMPutParams(PC)
+        BNE.W     ISMpRAMErr
+        DBF       D1,TestSWIM.pRAMLoop6
+        DBF       D2,TestSWIM.ISMpRAMTest
+        LEA       SetupRegTest(PC),A5           ; continue there after the restore
+        JMP       RestorePRAM(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; SWIMSetupTest                                                                             $03F42E
+; SetupRegTest                                                                              $03F42E
 ;
 ; A part of TestSWIM: tests each bit of the setup register, and then each bit of the mode register.
 ; The mode register has one address to set bits and one to clear bits. Bit 6 must stay 1, because it
@@ -1412,89 +1412,89 @@ TestSWIM.valueRead:
 ; Out:   D3.B  the old mode register
 ;        D6.L  an error code, or no change
 ; Uses:  D0-D3, D6
-; Name:  ours. Apple: USTNonCritTsts.a:2586 (SetupRegTest)
+; Name:  Apple, USTNonCritTsts.a:2586
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2586-2629, 2634-2645, 2664-2707
 ;---------------------------------------------------------------------------------------------------
-SWIMSetupTest:
+SetupRegTest:
         MOVE.B    rSetup(A0),D3
         MOVE.W    #8-1,D1
         MOVEQ     #1,D2                         ; bit 0
-SWIMSetupTest.setupBit:
+SetupRegTest.SetupLoop:
         MOVE.B    D2,wSetup(A0)
         MOVE.B    rSetup(A0),D0
         CMP.B     D2,D0
-        BNE.W     SWIMSetupErr
+        BNE.W     SetupErr
         ROL.W     #1,D2
-        DBF       D1,SWIMSetupTest.setupBit
+        DBF       D1,SetupRegTest.SetupLoop
         MOVE.B    D3,wSetup(A0)                 ; the old value
         MOVE.B    rStatus(A0),D3                ; the old mode
         MOVE.W    #7,D1                         ; bit 7 first
         MOVE.B    #swKeepISM,wZeroes(A0)
         MOVE.B    rStatus(A0),D0
         ANDI.B    #swKeepISM,D0
-        BNE.W     SWIMZeroErr                   ; a bit is not 0
-SWIMSetupTest.modeBit:
+        BNE.W     WrZeroErr                     ; a bit is not 0
+SetupRegTest.NextBitLoop:
         MOVEQ     #0,D2
         BSET      D1,D2
         MOVE.B    D2,wOnes(A0)
         MOVE.B    rStatus(A0),D0
         BTST      D1,D0
-        BEQ.W     SWIMOneErr                    ; the bit is not 1
+        BEQ.W     ModeBitErr                    ; the bit is not 1
         CMPI.B    #6,D1                         ; do not clear bit 6
-        BEQ.S     SWIMSetupTest.nextMode
+        BEQ.S     SetupRegTest.SkipBit6
         MOVE.B    D2,wZeroes(A0)
         MOVE.B    rStatus(A0),D0
         ANDI.B    #swKeepISM,D0
-        BNE.W     SWIMZeroErr
-SWIMSetupTest.nextMode:
-        DBF       D1,SWIMSetupTest.modeBit
-        JMP       SWIMPutMode(PC)
-SWIMPutParams:
+        BNE.W     WrZeroErr
+SetupRegTest.SkipBit6:
+        DBF       D1,SetupRegTest.NextBitLoop   ; count the bits
+        JMP       RestoreModeReg(PC)
+RestorePRAM:
         ; A part of TestSWIM: writes the old parameter bytes and the setup register back, and
         ; removes the space on the stack. In: A5 is the address to continue at, A4 the frame, D4.B
         ; the old setup register.
         MOVE.B    #swCountReset,wZeroes(A0)
         MOVE.W    #16-1,D1
-SWIMSetupTest.param:
+SetupRegTest.restoreParamRAM:
         MOVE.B    (A2),(A2)
         MOVE.B    0(SP,D1.W),wParams(A0)
-        DBF       D1,SWIMSetupTest.param
+        DBF       D1,SetupRegTest.restoreParamRAM
         MOVE.B    D4,wSetup(A0)
         UNLK      A4
         JMP       (A5)
-SWIMPhaseErr:
+PhaseErr:
         ; The error exits of TestSWIM. Each one makes the error code: the code and the value of the
         ; chip in the high word, and the correct value in the low word.
         MOVE.B    rPhase(A0),D6                 ; reads the register again
         ORI.W     #$100,D6
         SWAP      D6
         OR.B      0(A1,D1.W),D6
-        BRA.W     SWIMTestDone
-SWIMCountErr:
+        BRA.W     testdone
+pRegCntErr:
         MOVE.B    0(A1,D1.W),D2
         MOVE.B    D0,D6
         ORI.W     #$200,D6
         SWAP      D6
         OR.W      D2,D6
-        LEA       SWIMTestDone(PC),A5           ; after the restore of the parameter bytes
-        JMP       SWIMPutParams(PC)
-SWIMDataErr:
+        LEA       testdone(PC),A5               ; after the restore of the parameter bytes
+        JMP       RestorePRAM(PC)
+pRAMDataErr:
         MOVE.B    D0,D6
         ORI.W     #$300,D6
         SWAP      D6
         OR.W      D3,D6
-        LEA       SWIMTestDone(PC),A5
-        JMP       SWIMPutParams(PC)
-SWIMParamErr:
+        LEA       testdone(PC),A5
+        JMP       RestorePRAM(PC)
+ISMpRAMErr:
         MOVE.B    D0,D6
         ORI.W     #$400,D6
         SWAP      D6
         OR.W      D2,D6
-        LEA       SWIMTestDone(PC),A5
-        JMP       SWIMPutParams(PC)
+        LEA       testdone(PC),A5
+        JMP       RestorePRAM(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; SWIMSetupErr                                                                              $03F504
+; SetupErr                                                                                  $03F504
 ;
 ; An error exit of TestSWIM, for the setup register.
 ;
@@ -1503,37 +1503,37 @@ SWIMParamErr:
 ;        D3.B  the old value
 ; Out:   D6.L  $05xx00yy
 ; Uses:  D6
-; Name:  ours. Apple: USTNonCritTsts.a:2719 (SetupErr)
+; Name:  Apple, USTNonCritTsts.a:2719
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2719-2725
 ;---------------------------------------------------------------------------------------------------
-SWIMSetupErr:
+SetupErr:
         MOVE.B    D0,D6
         ORI.W     #$500,D6
         SWAP      D6
         OR.W      D2,D6
         MOVE.B    D3,wSetup(A0)
-        JMP       SWIMTestDone(PC)
+        JMP       testdone(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; SWIMZeroErr                                                                               $03F516
+; WrZeroErr                                                                                 $03F516
 ;
 ; An error exit of TestSWIM: a bit of the mode register does not become 0.
 ;
 ; In:    D0.B  the value of the chip, without bit 6
 ; Out:   D6.L  $06xx0000
 ; Uses:  D1, D2, D6
-; Name:  ours. Apple: USTNonCritTsts.a:2728 (WrZeroErr)
+; Name:  Apple, USTNonCritTsts.a:2728
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2728-2733
 ;---------------------------------------------------------------------------------------------------
-SWIMZeroErr:
+WrZeroErr:
         MOVE.B    D0,D6
         ORI.W     #$600,D6
         SWAP      D6
         ORI.W     #0,D6                         ; no effect
-        JMP       SWIMPutMode(PC)
+        JMP       RestoreModeReg(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; SWIMOneErr                                                                                $03F526
+; ModeBitErr                                                                                $03F526
 ;
 ; An error exit of TestSWIM: a bit of the mode register does not become 1.
 ;
@@ -1541,37 +1541,37 @@ SWIMZeroErr:
 ;        D2.W  the bit
 ; Out:   D6.L  $07xx00yy
 ; Uses:  D1, D2, D6
-; Name:  ours. Apple: USTNonCritTsts.a:2736 (ModeBitErr)
+; Name:  Apple, USTNonCritTsts.a:2736
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2736-2741
 ;---------------------------------------------------------------------------------------------------
-SWIMOneErr:
+ModeBitErr:
         MOVE.B    D0,D6
         ORI.W     #$700,D6
         SWAP      D6
         OR.W      D2,D6
-        JMP       SWIMPutMode(PC)
+        JMP       RestoreModeReg(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; SWIMModeErr                                                                               $03F534
+; StatusRegErr                                                                              $03F534
 ;
 ; An error exit of TestSWIM: the old value of the mode register does not come back.
 ;
 ; In:    D3.B  the old value. The high byte is 1, from the test of the data lines
-; Out:   D6.L  $08xx01yy. After SWIMZeroErr or SWIMOneErr, the low word also
+; Out:   D6.L  $08xx01yy. After WrZeroErr or ModeBitErr, the low word also
 ;              has the bits of that error
 ; Uses:  D6
-; Name:  ours. Apple: USTNonCritTsts.a:2744 (StatusRegErr)
+; Name:  Apple, USTNonCritTsts.a:2744
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2744-2749
 ;---------------------------------------------------------------------------------------------------
-SWIMModeErr:
+StatusRegErr:
         MOVE.B    rStatus(A0),D6
         ORI.W     #$800,D6
         SWAP      D6
         OR.W      D3,D6
-        JMP       SWIMTestDone(PC)
+        JMP       testdone(PC)
 
 ;---------------------------------------------------------------------------------------------------
-; SWIMPutMode                                                                               $03F544
+; RestoreModeReg                                                                            $03F544
 ;
 ; The end of TestSWIM: sets the bits of the old mode register, selects the IWM registers again, and
 ; returns to A6.
@@ -1581,38 +1581,38 @@ SWIMModeErr:
 ;        D6.L  0 or an error code
 ;        A6.L  the return address of TestSWIM
 ;        (SP).W  the old status register
-; Out:   D6.L  the same, or $08xx01yy from SWIMModeErr
+; Out:   D6.L  the same, or $08xx01yy from StatusRegErr
 ; Uses:  D1, D2, D6, SR
-; Name:  ours. Apple: USTNonCritTsts.a:2752 (RestoreModeReg)
+; Name:  Apple, USTNonCritTsts.a:2752
 ; Apple: OS/StartMgr/USTNonCritTsts.a:2752-2777
 ;---------------------------------------------------------------------------------------------------
-SWIMPutMode:
+RestoreModeReg:
         MOVE.W    #8-1,D1
-SWIMPutMode.bit:
+RestoreModeReg.ModeBitLoop:
         MOVEQ     #0,D2
         BTST      D1,D3
-        BEQ.S     SWIMPutMode.next              ; the bit was 0
+        BEQ.S     RestoreModeReg.ignoreBit      ; the bit was 0
         BSET      D1,D2
         MOVE.B    D2,wOnes(A0)
-SWIMPutMode.next:
-        DBF       D1,SWIMPutMode.bit
+RestoreModeReg.ignoreBit:
+        DBF       D1,RestoreModeReg.ModeBitLoop ; count the bits
         CMP.B     rStatus(A0),D3
-        BNE.S     SWIMModeErr
-SWIMTestDone:
+        BNE.S     StatusRegErr
+testdone:
         MOVE.B    #swToIWM,wZeroes(A0)
-SWIMTestExit:
+NoSWIM:
         TST.B     q7L(A0)
         TST.B     q6L(A0)
         MOVE.W    (SP)+,SR
         JMP       (A6)
-SWIMPhaseData:
+phasedata:
         ; The values for the phase register. The loops read the 3 tables from the last byte to the
         ; first.
         DC.B      $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF
-SWIMParamData:
+registerdata:
         ; The values for the 16 parameter bytes.
         DC.B      $FF,$EE,$DD,$CC,$BB,$AA,$99,$88,$77,$66,$55,$44,$33,$22,$11,$00
-SWIMParamGood:
+expecteddata:
         ; What the chip gives back for them. Only $EC is different: this test wants 0 in bit 1 of
         ; this byte, but the tests after it want 0 and 1 there. The reason is not known.
         DC.B      $FF,$EC,$DD,$CC,$BB,$AA,$99,$88,$77,$66,$55,$44,$33,$22,$11,$00
@@ -1627,7 +1627,7 @@ SWIMParamGood:
 ;        A6  the return address
 ; Out:   D2.B  the byte
 ; Uses:  D0-D3
-; Name:  ours
+; Name:  ours. ReadFrClk of Apple (ClockPRAMPrimitives.a:612) has other code
 ;---------------------------------------------------------------------------------------------------
 BIRdClkByte:
         MOVEQ     #8-1,D3

@@ -40,29 +40,29 @@
 ;---------------------------------------------------------------------------------------------------
 BITSTOPIX:
         MOVE.W    rowBytes(A1),D0
-        BPL.S     BITSTOPIX.bitMap
+        BPL.S     BITSTOPIX.DOBITMAP
         BTST      #isCPort,D0
-        BEQ.S     BITSTOPIX.pixMap              ; a PixMap
+        BEQ.S     BITSTOPIX.NOTPORT             ; a PixMap
         MOVEA.L   (A1),A1                       ; a color port: get its pixel map from the handle
         MOVEA.L   (A1),A1
-BITSTOPIX.pixMap:
+BITSTOPIX.NOTPORT:
         MOVE.L    bounds(A1),D1                 ; for the caller
         MOVEA.L   GrafGlobals(A5),A0
         LEA       screenBits(A0),A0
         MOVE.L    (A0),D0                       ; the address of the main screen
         CMP.L     (A1),D0
         BNE.W     COPYPMAP                      ; not the screen: copy the 50 bytes
-        BRA.S     BITSTOPIX.screen
-BITSTOPIX.bitMap:
+        BRA.S     BITSTOPIX.ISSCREEN
+BITSTOPIX.DOBITMAP:
         MOVE.L    bounds(A1),D1                 ; for the caller, if this is the screen
         MOVEA.L   GrafGlobals(A5),A0
         LEA       screenBits(A0),A0
         MOVE.L    (A0),D0
         CMP.L     (A1),D0
-        BNE.S     BITSTOPIX.oneBit              ; not the screen
+        BNE.S     BITSTOPIX.NOTSCREEN           ; not the screen
         ; The main screen: use the pixel map of the device. TheGDevice is the screen that the
         ; drawing goes to now.
-BITSTOPIX.screen:
+BITSTOPIX.ISSCREEN:
         MOVEA.L   TheGDevice,A0
         MOVEA.L   (A0),A0
         MOVEA.L   gdPMap(A0),A0
@@ -83,11 +83,11 @@ BITSTOPIX.screen:
         MOVE.L    D0,(A2)+
         MOVE.L    (A0)+,D0                      ; skip bottom and right of the device
         MOVEA.L   A0,A1                         ; copy the rest from the device, from pmVersion on
-        BRA.S     CopyPMapRest
+        BRA.S     COPYREST
         ; A bitmap in memory: its address, rowBytes and bounds, and the other fields from
         ; ONEBITDATA.
-BITSTOPIX.oneBit:
-        LEA       ONEBITDATA(PC),A0
+BITSTOPIX.NOTSCREEN:
+        LEA       ONEBITDATA(PC),A0             ; a bit map with 1 bit for each pixel
         PEA       PUTONETABLE(PC)               ; the RTS at the end of COPYPMAP goes to PUTONETABLE, and that routine returns to the caller
         MOVE.L    (A1),(A2)+                    ; baseAddr
         EXG       A0,A1                         ; A0 = the bitmap, A1 = ONEBITDATA
@@ -100,7 +100,7 @@ BITSTOPIX.oneBit:
         MOVE.W    D0,(A2)+
         MOVE.L    (A0)+,(A2)+                   ; bounds
         MOVE.L    (A0)+,(A2)+
-        BRA.S     CopyPMapRest                  ; the other fields
+        BRA.S     COPYREST                      ; the other fields
 
 ;---------------------------------------------------------------------------------------------------
 ; PUTONETABLE                                                                               $01EC34
@@ -130,7 +130,7 @@ PUTONETABLE:
 ;
 ; Copies a PixMap record, 50 bytes.
 ;
-; CopyPMapRest is an entry for BITSTOPIX. It copies the last 36 bytes, from pmVersion on.
+; COPYREST is an entry for BITSTOPIX. It copies the last 36 bytes, from pmVersion on.
 ;
 ; In:    A1.L  the source
 ;        A2.L  the destination
@@ -143,8 +143,7 @@ COPYPMAP:
         MOVE.W    (A1)+,(A2)+                   ; rowBytes
         MOVE.L    (A1)+,(A2)+                   ; bounds, top and left
         MOVE.L    (A1)+,(A2)+                   ; bounds, bottom and right
-CopyPMapRest:
-        ; In Apple's source this is COPYREST (ColorAsm.a:774).
+COPYREST:
         MOVE.L    (A1)+,(A2)+                   ; pmVersion and pmPackType
         MOVE.L    (A1)+,(A2)+                   ; pmPackSize
         MOVE.L    (A1)+,(A2)+                   ; pmHRes

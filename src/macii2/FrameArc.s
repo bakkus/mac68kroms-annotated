@@ -83,7 +83,7 @@ InvertArc:
 ;---------------------------------------------------------------------------------------------------
 FillArc:
         MOVEQ     #0,D0                         ; a pattern of 8 bytes
-        BRA.S     FillArcPat
+        BRA.S     SHARE_FrameArc
 
 ;---------------------------------------------------------------------------------------------------
 ; FILLCARC                                                                                  $0250FA
@@ -106,7 +106,7 @@ FillArc:
 ;---------------------------------------------------------------------------------------------------
 FILLCARC:
         MOVEQ     #1,D0                         ; a PixPat
-FillArcPat:
+SHARE_FrameArc:
         MOVEA.L   (SP)+,A0                      ; return address
         MOVEA.L   (SP)+,A1                      ; the pattern
         MOVE.L    A0,-(SP)
@@ -125,8 +125,8 @@ CallArc:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0              ; for the BEQ: a MOVEA does not change the condition codes
         MOVEA.L   JStdArc,A0                    ; StdArc in the trap table
-        BEQ.S     FILLCARC.jump                 ; grafProcs = NIL: the standard routine
+        BEQ.S     FILLCARC.USESTD               ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   arcProc(A0),A0
-FILLCARC.jump:
+FILLCARC.USESTD:
         JMP       (A0)                          ; it returns to the caller of the trap

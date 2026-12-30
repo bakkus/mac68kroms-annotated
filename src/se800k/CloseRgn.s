@@ -25,7 +25,7 @@ CloseRgn:
         MOVEA.L   (A5),A4                       ; QuickDraw globals
         MOVEA.L   (A4),A0                       ; thePort
         TST.L     rgnSave(A0)
-        BEQ.S     CloseRgn.exit                 ; no region is open
+        BEQ.S     CloseRgn.DONE                 ; no region is open
         CLR.L     rgnSave(A0)
         JSR       ShowPen(PC)                   ; OpenRgn called HidePen
         MOVE.W    rgnIndex(A4),D0
@@ -45,7 +45,7 @@ CloseRgn:
         JSR       PackRgn(PC)
         MOVEA.L   A3,A0
         _DisposHandle
-CloseRgn.exit:
+CloseRgn.DONE:
         MOVEM.L   (SP)+,D3/A2-A4
         UNLK      A6
         MOVE.L    (SP)+,(SP)                    ; remove the argument

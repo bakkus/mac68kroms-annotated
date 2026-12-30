@@ -37,26 +37,26 @@ CheckPic:
         MOVEA.L   (A5),A4                       ; A4 = the QuickDraw globals
         MOVEA.L   (A4),A3                       ; A3 = thePort
         TST.L     picSave(A3)
-        BEQ.W     CheckPic.exit                 ; no open picture: EQ
+        BEQ.W     CheckPic.DONE                 ; no open picture: EQ
         CMPI.W    #-1,pnVis(A3)
-        BLT.W     CheckPic.exit                 ; less than -1: LT
+        BLT.W     CheckPic.DONE                 ; less than -1: LT
         MOVEA.L   picSave(A3),A4
         MOVEA.L   (A4),A4                       ; A4 = the last state in the picture
         CMPI.W    #pictVersion,picVersion(A4)
-        BEQ.W     CheckPic.fgColor              ; version 1 has none of the next 3 opcodes
+        BEQ.W     CheckPic.HiliteBitOk          ; version 1 has none of the next 3 opcodes
         TST.W     portBits+rowBytes(A3)
-        BPL.W     CheckPic.hiliteMode           ; an old port
+        BPL.W     CheckPic.HiColorOK            ; an old port
         ; The color of the arithmetic modes, opcode $1F.
         MOVEA.L   grafVars(A3),A0
         MOVEA.L   (A0),A0
         MOVE.L    rgbOpColor(A0),D7             ; red and green
         MOVE.W    rgbOpColor+blue(A0),D6
         CMP.L     picRGBOpColor(A4),D7
-        BNE.S     CheckPic.opColor
+        BNE.S     CheckPic.opChg
         CMP.W     picRGBOpColor+blue(A4),D6
-        BEQ.S     CheckPic.hilite               ; no change
-CheckPic.opColor:
-        MOVEQ     #opOpColor,D0
+        BEQ.S     CheckPic.OpColorOk            ; no change
+CheckPic.opChg:
+        MOVEQ     #opOpColor,D0                 ; the operation color is new
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
         JSR       PutPicLong(PC)
@@ -68,59 +68,59 @@ CheckPic.opColor:
         MOVE.W    D6,picRGBOpColor+blue(A4)
         ; The highlight color. If the new color is that of the system, opcode $1E has no color with
         ; it. Then the picture gets the highlight color of the machine that plays it.
-CheckPic.hilite:
+CheckPic.OpColorOk:
         MOVEA.L   grafVars(A3),A0
         MOVEA.L   (A0),A0
         MOVE.L    rgbHiliteColor(A0),D7         ; red and green
         MOVE.W    rgbHiliteColor+blue(A0),D6
         CMP.L     picRGBHiColor(A4),D7
-        BNE.S     CheckPic.hiliteChanged
+        BNE.S     CheckPic.HiChg
         CMP.W     picRGBHiColor+blue(A4),D6
-        BEQ.S     CheckPic.hiliteMode           ; no change
-CheckPic.hiliteChanged:
-        CMP.L     HiliteRGB,D7
-        BNE.S     CheckPic.hiliteRGB            ; not the color of the system
+        BEQ.S     CheckPic.HiColorOK            ; no change
+CheckPic.HiChg:
+        CMP.L     HiliteRGB,D7                  ; the highlight color is new: is it that of the system?
+        BNE.S     CheckPic.NotDef               ; not the color of the system
         CMP.W     HiliteRGB+blue,D6
-        BNE.S     CheckPic.hiliteRGB
+        BNE.S     CheckPic.NotDef
         MOVEQ     #opDefHilite,D0
         JSR       DPUTPICOP(PC)
-        BRA.S     CheckPic.hiliteSave
-CheckPic.hiliteRGB:
-        MOVEQ     #opHiliteColor,D0
+        BRA.S     CheckPic.SaveIt
+CheckPic.NotDef:
+        MOVEQ     #opHiliteColor,D0             ; not that of the system
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
         JSR       PutPicLong(PC)
         MOVE.W    D6,-(SP)
         JSR       PutPicWord(PC)
-CheckPic.hiliteSave:
+CheckPic.SaveIt:
         MOVEA.L   picSave(A3),A4                ; the calls can move the record
         MOVEA.L   (A4),A4
         MOVE.L    D7,picRGBHiColor(A4)
         MOVE.W    D6,picRGBHiColor+blue(A4)
         ; The highlight bit of HiliteMode, opcode $1C.
-CheckPic.hiliteMode:
+CheckPic.HiColorOK:
         BTST      #hiliteBit,HiliteMode
-        BNE.S     CheckPic.fgColor              ; 1 = no highlight
+        BNE.S     CheckPic.HiliteBitOk          ; 1 = no highlight
         MOVEQ     #opHiliteMode,D0
-        JSR       DPUTPICOP(PC)                   ; a fault: this can move the record, but A4 stays the same
+        JSR       DPUTPICOP(PC)                 ; a fault: this can move the record, but A4 stays the same
         ; The foreground color, opcode $0E or $1A.
-CheckPic.fgColor:
+CheckPic.HiliteBitOk:
         MOVE.L    fgColor(A3),D7
         TST.W     portBits+rowBytes(A3)
-        BPL.S     CheckPic.fgOld                ; an old port
+        BPL.S     CheckPic.OLDFG                ; an old port
         MOVE.L    rgbFgColor(A3),D7
         MOVE.W    rgbFgColor+blue(A3),D6
         CMPI.W    #pictVersion,picVersion(A4)
-        BNE.S     CheckPic.fgRGB                ; version 2 has RGB colors
+        BNE.S     CheckPic.NEWFG                ; version 2 has RGB colors
         MOVE.W    D6,-(SP)                      ; the RGB color on the stack
         MOVE.L    D7,-(SP)
         MOVEA.L   SP,A1
         JSR       RGB2OLD(PC)                   ; D0 = the color for an old port
         MOVE.L    D0,D7
         ADDQ.W    #6,SP                         ; remove the RGB color
-CheckPic.fgOld:
-        CMP.L     picFgColor(A4),D7
-        BEQ.S     CheckPic.bkColor              ; no change
+CheckPic.OLDFG:
+        CMP.L     picFgColor(A4),D7             ; the foreground as an old color number
+        BEQ.S     CheckPic.FGCOLOK              ; no change
         MOVEQ     #opFgColor,D0
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
@@ -128,14 +128,14 @@ CheckPic.fgOld:
         MOVEA.L   picSave(A3),A4                ; the calls can move the record
         MOVEA.L   (A4),A4
         MOVE.L    D7,picFgColor(A4)
-        BRA.S     CheckPic.bkColor
-CheckPic.fgRGB:
-        CMP.L     picRGBFgCol(A4),D7
-        BNE.S     CheckPic.fgRGBNew
+        BRA.S     CheckPic.FGCOLOK
+CheckPic.NEWFG:
+        CMP.L     picRGBFgCol(A4),D7            ; the foreground as an RGB color
+        BNE.S     CheckPic.FGCHG
         CMP.W     picRGBFgCol+blue(A4),D6
-        BEQ.S     CheckPic.bkColor              ; no change
-CheckPic.fgRGBNew:
-        MOVEQ     #opRGBFgCol,D0
+        BEQ.S     CheckPic.FGCOLOK              ; no change
+CheckPic.FGCHG:
+        MOVEQ     #opRGBFgCol,D0                ; it is new
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
         JSR       PutPicLong(PC)
@@ -146,23 +146,23 @@ CheckPic.fgRGBNew:
         MOVE.L    D7,picRGBFgCol(A4)
         MOVE.W    D6,picRGBFgCol+blue(A4)
         ; The background color, opcode $0F or $1B.
-CheckPic.bkColor:
+CheckPic.FGCOLOK:
         MOVE.L    bkColor(A3),D7
         TST.W     portBits+rowBytes(A3)
-        BPL.S     CheckPic.bkOld                ; an old port
+        BPL.S     CheckPic.OLDBK                ; an old port
         MOVE.L    rgbBkColor(A3),D7
         MOVE.W    rgbBkColor+blue(A3),D6
         CMPI.W    #pictVersion,picVersion(A4)
-        BNE.S     CheckPic.bkRGB                ; version 2 has RGB colors
+        BNE.S     CheckPic.NEWBK                ; version 2 has RGB colors
         MOVE.W    D6,-(SP)                      ; the RGB color on the stack
         MOVE.L    D7,-(SP)
         MOVEA.L   SP,A1
         JSR       RGB2OLD(PC)                   ; D0 = the color for an old port
         MOVE.L    D0,D7
         ADDQ.W    #6,SP                         ; remove the RGB color
-CheckPic.bkOld:
-        CMP.L     picBkColor(A4),D7
-        BEQ.S     CheckPic.origin               ; no change
+CheckPic.OLDBK:
+        CMP.L     picBkColor(A4),D7             ; the background as an old color number
+        BEQ.S     CheckPic.BKCOLOK              ; no change
         MOVEQ     #opBkColor,D0
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
@@ -170,14 +170,14 @@ CheckPic.bkOld:
         MOVEA.L   picSave(A3),A4                ; the calls can move the record
         MOVEA.L   (A4),A4
         MOVE.L    D7,picBkColor(A4)
-        BRA.S     CheckPic.origin
-CheckPic.bkRGB:
-        CMP.L     picRGBBkCol(A4),D7
-        BNE.S     CheckPic.bkRGBNew
+        BRA.S     CheckPic.BKCOLOK
+CheckPic.NEWBK:
+        CMP.L     picRGBBkCol(A4),D7            ; the background as an RGB color
+        BNE.S     CheckPic.BKCHG
         CMP.W     picRGBBkCol+blue(A4),D6
-        BEQ.S     CheckPic.origin               ; no change
-CheckPic.bkRGBNew:
-        MOVEQ     #opRGBBkCol,D0
+        BEQ.S     CheckPic.BKCOLOK              ; no change
+CheckPic.BKCHG:
+        MOVEQ     #opRGBBkCol,D0                ; it is new
         JSR       DPUTPICOP(PC)
         MOVE.L    D7,-(SP)
         JSR       PutPicLong(PC)
@@ -189,10 +189,10 @@ CheckPic.bkRGBNew:
         MOVE.W    D6,picRGBBkCol+blue(A4)
         ; The origin, opcode $0C. The picture gets the change: horizontal in the high word, vertical
         ; in the low word.
-CheckPic.origin:
+CheckPic.BKCOLOK:
         MOVE.L    portRect(A3),D0
         CMP.L     picOrigin(A4),D0
-        BEQ.S     CheckPic.clip                 ; no change
+        BEQ.S     CheckPic.ORIGNOK              ; no change
         MOVE.W    portRect+left(A3),D7
         SUB.W     picOrigin+h(A4),D7
         ADD.W     D7,picOrigin+h(A4)            ; the horizontal change
@@ -207,13 +207,13 @@ CheckPic.origin:
         MOVEA.L   picSave(A3),A4                ; the calls can move the record
         MOVEA.L   (A4),A4
         ; The clip region, opcode $01.
-CheckPic.clip:
+CheckPic.ORIGNOK:
         CLR.B     -(SP)                         ; room for the result
         MOVE.L    clipRgn(A3),-(SP)
         MOVE.L    picClipRgn(A4),-(SP)
         JSR       ([$118C.W,ZA0,ZA0.W])         ; _EqualRgn
         TST.B     (SP)+
-        BNE.S     CheckPic.record               ; no change
+        BNE.S     CheckPic.CLIPOK               ; no change
         ; The arguments of the CopyRgn at $0210FC. A4 is not correct after the calls.
         MOVE.L    clipRgn(A3),-(SP)
         MOVE.L    picClipRgn(A4),-(SP)
@@ -222,9 +222,9 @@ CheckPic.clip:
         MOVE.L    clipRgn(A3),-(SP)
         JSR       PutPicRgn(PC)
         JSR       ([$1170.W,ZA0,ZA0.W])         ; _CopyRgn
-CheckPic.record:
-        MOVEA.L   (A5),A4
+CheckPic.CLIPOK:
+        MOVEA.L   (A5),A4                       ; the clip region in the picture is correct
         MOVEQ     #1,D0                         ; GT: record
-CheckPic.exit:
+CheckPic.DONE:
         MOVEM.L   (SP)+,D6-D7                   ; MOVEM does not change the flags
         RTS

@@ -83,7 +83,7 @@
         INCLUDE   se800k/InitVIA.s            ; $00052A Gives the VIA its first port values and stops all its interrupts
         INCLUDE   se800k/VIATimerEnables.s    ; $00054E Enables the interrupts of the clock and of the vertical retrace
         INCLUDE   se800k/InitSCCGlobals.s     ; $000562 Puts the addresses of the serial chip (SCC) into low memory
-        INCLUDE   se800k/InitSCC.s            ; $000578 Resets the serial chip (SCC), and sets its channels from SCCInitTable (not in Apple's map)
+        INCLUDE   se800k/InitSCC.s            ; $000578 Resets the serial chip (SCC), and sets its channels from SCCInitTable
         INCLUDE   se800k/WriteSCC.s           ; $0005BA Writes a table of bytes to the control register of one SCC channel
         INCLUDE   se800k/InitVidGlobals.s     ; $0005CA Puts the data of the screen into low memory
         INCLUDE   se800k/InitCrsrVars.s       ; $0005E6 Clears the low-memory variables of the cursor, from $0800 to $08F1
@@ -116,7 +116,7 @@
         INCLUDE   se800k/CheckMouseEject.s    ; $000DE8 Ejects the disk if the mouse button is down
         INCLUDE   se800k/GetStartupInfo.s     ; $000DF4 Reads the boot blocks of a disk, and examines their signature
         INCLUDE   se800k/ReactToFailure.s     ; $000E14 Selects what to do with a drive that has no good boot blocks
-        INCLUDE   se800k/VisualUpdate.s       ; $000E30 Changes the disk icon in the center of the screen. EnableXFlash tells it to show the X (not in Apple's map)
+        INCLUDE   se800k/VisualUpdate.s       ; $000E30 Changes the disk icon in the center of the screen. EnableXFlash tells it to show the X
         INCLUDE   se800k/ShowSuccess.s        ; $000E72 Draws the Happy Mac, after the search finds a good disk
         INCLUDE   se800k/EjectMe.s            ; $000E86 Ejects the disk of the drive in the parameter block
         INCLUDE   se800k/IsReject.s           ; $000E94 Looks in BootMask for a drive that is not permitted
@@ -128,7 +128,7 @@
         INCLUDE   se800k/NeverAgain.s         ; $000EE2 Must remove a drive from the search, but has an error and no effect
         INCLUDE   se800k/InBootMask.s         ; $000EF4 Examines if BootMask has a bit for a drive
         INCLUDE   se800k/ShowDeviceFail.s     ; $000F12 Tells VisualUpdate to show the X, if the bad drive is a floppy drive
-        INCLUDE   se800k/ShowPlainDisk.s      ; $000F1E Draws the disk icon: without a mark, with a question mark, or with an X (not in Apple's map)
+        INCLUDE   se800k/ShowPlainDisk.s      ; $000F1E Draws the disk icon: with no mark, with a '?', or with an X
         INCLUDE   se800k/PlotDisk.s           ; $000F34 Draws the disk icon in the center of the screen, and then the mark on it
         INCLUDE   se800k/GetTimeout.s         ; $000FE2 Selector 0 of _InternalWait: gives the maximum wait
         INCLUDE   se800k/SetTimeout.s         ; $000FEC Selector 1 of _InternalWait: sets the maximum wait
@@ -141,7 +141,7 @@
         INCLUDE   se800k/GetRawTimeOut.s      ; $001070 Reads the byte with the time and the wait flags from the parameter RAM
         INCLUDE   se800k/SetRawTimeOut.s      ; $001082 Writes the byte with the time and the wait flags to the parameter RAM
 
-        INCLUDE   se800k/CritErr.s            ; $001092 Critical error screen, Happy Mac, and the routines for the disk icon (OS/StartMgr/StartFail.a) (not in Apple's map)
+        INCLUDE   se800k/CritErr.s            ; $001092 Critical error screen, Happy Mac, and the routines for the disk icon (OS/StartMgr/StartFail.a)
 
 ; Exception vectors and the system error handler (OS/StartMgr/StartErr.a, StartAlert.a)
         INCLUDE   se800k/SysErrInit.s         ; $001284 Puts the exception handlers of the ROM into vectors 2-63
@@ -149,12 +149,12 @@
         INCLUDE   se800k/ToDeepShit.s         ; $001320 The CPU exceptions that have no other handler
         INCLUDE   se800k/GenExcps.s           ; $00136C The entry points of the exception vectors, one BSR for each error
         INCLUDE   se800k/SystemError.s        ; $001386 The trap _SysError, and SysErr2 for all errors
-        INCLUDE   se800k/AllocFakeRgns.s      ; $0013F4 The box with the bomb: DSErrorHandler with its routines, and MicroBug (not in Apple's map)
+        INCLUDE   se800k/AllocFakeRgns.s      ; $0013F4 The box of a system error: DSErrorHandler with its routines, and MicroBug
 
         INCLUDE   se800k/MEMTEST.s            ; $0019E8 The power-on tests, the Test Manager, and the tests of the RAM and the ROM (OS/StartMgr/USTStartUp.a, USTTestMgr.a, STCritTests.a)
 
 ; The traps _SysBeep, _Enqueue and _Dequeue, and the start-up beep (OS/Queue.a)
-        INCLUDE   se800k/SystemBeep.s         ; $0029B4 The trap _SysBeep, and the start-up beep (not in Apple's map)
+        INCLUDE   se800k/SystemBeep.s         ; $0029B4 The trap _SysBeep, and the start-up beep
         INCLUDE   se800k/QSTUFF.s             ; $002AB6 The traps _Enqueue and _Dequeue, and InitQueue (OS/Queue.a)
 
 ; Interrupt handlers and VBL tasks (OS/InterruptHandlers.a, VerticalRetraceMgr.a)

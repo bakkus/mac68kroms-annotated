@@ -38,7 +38,7 @@
 ; HOW A PATTERN GETS THE DEPTH OF THE SCREEN. StretchBits, DrawLine and DrawArc call PatExpand. It
 ; does these steps:
 ;
-;     1. A pattern of 8 bytes, or type 0: ExpandOldPattern makes the pixels again for each call,
+;     1. A pattern of 8 bytes, or type 0: PSHARE makes the pixels again for each call,
 ;        because the colors of the port can be different.
 ;     2. The other types: if patXValid is the depth of TheGDevice, and the seed is that of its color
 ;        table, the expanded pixels are good. If not, PATCONVERT makes them again.

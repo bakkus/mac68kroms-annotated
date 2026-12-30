@@ -40,7 +40,7 @@ FindDevBaseMajor:
         MOVEQ     #$C,D2                        ; $s0000000
         LSL.L     D2,D1
         ADD.L     (A0),D1
-        BRA.S     FindDevBaseSet
+        BRA.S     RtnBase
 SFINDDEVBASE.minor:
         MOVEQ     #0,D1
         MOVE.B    spSlot(A0),D1
@@ -50,12 +50,12 @@ SFINDDEVBASE.minor:
         SWAP      D1
         LSL.L     #4,D1                         ; $Fss00000: good in the 2 modes if the card ignores bits 20 to 23. In 24-bit mode the high byte has no effect
         ADD.L     (A0),D1
-FindDevBaseSet:
+RtnBase:
         MOVE.L    D1,(A0)
         MOVEQ     #0,D0
-        BRA.S     SFINDDEVBASE.done
+        BRA.S     SFINDDEVBASE.Done
 FindDevBaseFail:
         CLR.L     (A0)                          ; D0 = the error
-SFINDDEVBASE.done:
+SFINDDEVBASE.Done:
         MOVE.B    (SP)+,spId(A0)
         RTS

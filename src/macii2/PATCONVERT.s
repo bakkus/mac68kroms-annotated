@@ -38,17 +38,17 @@ PATCONVERT:
         MOVEA.L   pcvPattern(A6),A4             ; A4 = the pattern
         MOVEA.L   (A4),A1
         MOVE.W    patType(A1),D0
-        BMI.S     PATCONVERT.haveType           ; a cursor has no patXMap
+        BMI.S     PATCONVERT.NoDither           ; a cursor has no patXMap
         MOVEA.L   patXMap(A1),A0
         MOVEA.L   (A0),A0
         CLR.W     LastOfst(A0)                  ; the new rows are at position 0
         CMPI.W    #ditherPat,D0
-        BNE.S     PATCONVERT.haveType
+        BNE.S     PATCONVERT.NoDither
         ; A pattern from MAKERGBPAT. Select its 4 colors for this device first.
         MOVE.L    A4,-(SP)
         JSR       ([$1A50.W,ZA0,ZA0.W])         ; trap $AB14: PATDITHER
         MOVEA.L   (A4),A1                       ; read the address again: the block can move
-PATCONVERT.haveType:
+PATCONVERT.NoDither:
         MOVEA.L   patMap(A1),A3                 ; A3 = the handle of the pixel map
         MOVEA.L   (A3),A0
         MOVE.W    pixelSize(A0),D7              ; D7 = the depth of the source
@@ -70,36 +70,36 @@ PATCONVERT.haveType:
         SUBQ.W    #1,D0
         MOVE.W    D0,pcvHeight(A6)
         MOVE.W    patType(A1),D0
-        BPL.S     PATCONVERT.pattern
+        BPL.S     PATCONVERT.NoCrsr
         LSR.W     #3,D4                         ; a cursor: the bytes in a row at 1 bit
         MULU.W    D6,D4                         ; and at the depth of the device
-        BRA.S     PATCONVERT.setSize
+        BRA.S     PATCONVERT.GotReps
         ; How many times does the pattern fit into 32 bits?
-PATCONVERT.pattern:
+PATCONVERT.NoCrsr:
         MOVEA.L   patXMap(A1),A2
         MOVEA.L   (A2),A2                       ; A2 = the ppXInfo record
         MULU.W    D6,D4                         ; D4 = the bits in a row at the depth of the device
         MOVEQ     #$20,D0
         DIVU.W    D4,D0
         SUBQ.W    #1,D0
-        BMI.S     PATCONVERT.large              ; wider than 32 bits
+        BMI.S     PATCONVERT.NOREPS             ; wider than 32 bits
         MOVE.W    D0,pcvRepeatH(A6)
         CLR.W     patXRow(A2)                   ; 0 = the small form
         MOVEQ     #4,D4                         ; 4 bytes in a row
         MOVEQ     #$10,D0                       ; 16 rows
         DIVU.W    D3,D0
         CMPI.W    #1,D0
-        BLT.S     PATCONVERT.setRow             ; higher than 16 rows: the large form with 4 bytes in a row
+        BLT.S     PATCONVERT.NOREPS2            ; higher than 16 rows: the large form with 4 bytes in a row
         MULU.W    D0,D3                         ; D3 = 16 rows
         SUBQ.W    #1,D0
         MOVE.W    D0,pcvRepeatV(A6)
-        BRA.S     PATCONVERT.setMasks
-PATCONVERT.large:
+        BRA.S     PATCONVERT.REPS
+PATCONVERT.NOREPS:
         LSR.W     #3,D4                         ; bits to bytes
-PATCONVERT.setRow:
-        MOVE.W    D4,patXRow(A2)
-PATCONVERT.setMasks:
-        MOVE.W    D4,D0
+PATCONVERT.NOREPS2:
+        MOVE.W    D4,patXRow(A2)                ; D4 = the bytes in a row
+PATCONVERT.REPS:
+        MOVE.W    D4,D0                         ; the masks for the position in the pattern
         SUBQ.W    #1,D0
         ANDI.W    #$FFFC,D0                     ; a multiple of 4: the drawing loops read long words
         MOVE.W    D0,patXHMask(A2)
@@ -107,8 +107,8 @@ PATCONVERT.setMasks:
         MULU.W    D3,D0
         SUBQ.W    #1,D0                         ; the size of the full pattern, minus 1
         MOVE.W    D0,patXVMask(A2)
-PATCONVERT.setSize:
-        MOVE.W    D4,D0
+PATCONVERT.GotReps:
+        MOVE.W    D4,D0                         ; the size of the block
         MULU.W    D3,D0                         ; the size of the result
         MOVEA.L   (A4),A0
         MOVEA.L   patXData(A0),A0
@@ -119,27 +119,27 @@ PATCONVERT.setSize:
         MOVEA.L   (A4),A1
         MOVEA.L   ([patXData.W,A1,ZA0.W]),A2    ; A2 = the result
         MOVEQ     #0,D5                         ; D5 = the bit number in the result
-PATCONVERT.pass:
+PATCONVERT.NXTPASS:
         MOVEA.L   (A4),A1
         MOVEA.L   ([patData.W,A1,ZA0.W]),A3     ; A3 = the source
         MOVE.W    pcvHeight(A6),D3
-PATCONVERT.row:
+PATCONVERT.NXTSCAN:
         MOVE.W    pcvRepeatH(A6),D2
-PATCONVERT.repeat:
+PATCONVERT.NXTREP:
         MOVEQ     #0,D4                         ; D4 = the bit number in the row of the source
         MOVE.W    pcvWidth(A6),D1
-PATCONVERT.pixel:
+PATCONVERT.NXTPXL:
         BFEXTU    (A3){D4:D7},D0                ; the old pixel
         MOVE.W    0(SP,D0.W*2),D0               ; the new pixel
         BFINS     D0,(A2){D5:D6}
         ADD.L     D7,D4
         ADD.L     D6,D5
-        DBF       D1,PATCONVERT.pixel
-        DBF       D2,PATCONVERT.repeat
+        DBF       D1,PATCONVERT.NXTPXL
+        DBF       D2,PATCONVERT.NXTREP
         ADDA.W    pcvSrcRow(A6),A3
-        DBF       D3,PATCONVERT.row
+        DBF       D3,PATCONVERT.NXTSCAN
         SUBQ.W    #1,pcvRepeatV(A6)
-        BPL.S     PATCONVERT.pass               ; the full pattern one more time, below
+        BPL.S     PATCONVERT.NXTPASS            ; the full pattern one more time, below
         MOVEA.L   pcvSaveSP(A6),SP              ; this also removes the table
         MOVEM.L   (SP)+,D3-A0/A2-A4
         UNLK      A6

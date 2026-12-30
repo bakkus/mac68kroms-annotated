@@ -26,9 +26,9 @@ SREADLONG:
         BCLR      #fCkReserved,spFlags(A0)      ; all 4 bytes are data: the first need not be 0
         MOVEQ     #sReadPBSize,D0
         _SlotManager
-        BNE.S     SREADLONG.done
+        BNE.S     SREADLONG.End
         MOVE.L    spSize(A0),(A0)               ; spResult = the "size"
         MOVEQ     #0,D0
-SREADLONG.done:
+SREADLONG.End:
         MOVE.L    (SP)+,spSPointer(A0)          ; the list again
         RTS

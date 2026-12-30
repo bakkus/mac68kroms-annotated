@@ -25,7 +25,7 @@ StdRRect:
         MOVEM.L   D7/A3-A4,-(SP)
         MOVE.B    srrVerb(A6),D7
         JSR       CheckPic(PC)                  ; A3 = port, A4 = QuickDraw globals
-        BLE.S     StdRRect.draw                 ; no open picture, or pnVis is less than -1
+        BLE.S     StdRRect.NOTPIC               ; no open picture, or pnVis is less than -1
         ; Record in the picture: first the pen and the patterns that this verb uses, if they
         ; changed.
         MOVE.B    D7,-(SP)
@@ -48,13 +48,13 @@ StdRRect.OVALOK:
         MOVE.B    D0,-(SP)
         MOVE.L    srrRect(A6),-(SP)
         JSR       PutPicRect(PC)
-StdRRect.draw:
+StdRRect.NOTPIC:
         MOVE.L    srrRect(A6),-(SP)             ; for DrawArc: the rectangle
         CLR.B     -(SP)                         ; hollow = false
         TST.B     D7
-        BNE.S     StdRRect.args                 ; not frame: solid
+        BNE.S     StdRRect.DOIT                 ; not frame: solid
         TST.L     rgnSave(A3)
-        BEQ.S     StdRRect.hollow               ; no open region
+        BEQ.S     StdRRect.NOTRGN               ; no open region
         ; Frame with an open region: add the outline to the region.
         MOVE.L    srrRect(A6),-(SP)
         MOVE.L    srrOvSize(A6),-(SP)
@@ -62,9 +62,9 @@ StdRRect.draw:
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       PutOval(PC)
-StdRRect.hollow:
+StdRRect.NOTRGN:
         MOVE.B    #1,(SP)                       ; change hollow to true
-StdRRect.args:
+StdRRect.DOIT:
         MOVE.L    srrOvSize(A6),-(SP)           ; size of the corners
         JSR       PushVerb(PC)                  ; mode and pattern for the verb in D7
         CLR.W     -(SP)                         ; startAngle = 0

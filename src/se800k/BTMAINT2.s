@@ -58,19 +58,19 @@ ChkNode:
         MOVEQ     #0,D1
         MOVE.W    D0,D1                         ; D1 = number of nodes
         CMP.L     (A1),D1                       ; ndFlink
-        BLS.S     ChkNode.bad
+        BLS.S     ChkNode.CNBadNode
         CMP.L     ndBlink(A1),D1
-        BLS.S     ChkNode.bad
+        BLS.S     ChkNode.CNBadNode
         ; Test 2: the type must be -1 (leaf), 0 (index), 1 (header) or 2 (map). The addition of 1
         ;         makes one unsigned compare sufficient.
         MOVE.B    ndType(A1),D0
         ADDQ.B    #1,D0
         CMPI.B    #3,D0                         ; the highest type (ndMapNode) + 1
-        BHI.S     ChkNode.bad
+        BHI.S     ChkNode.CNBadNode
         ; Test 3: a node cannot be higher than the tree.
         MOVE.B    ndNHeight(A1),D0
         CMP.B     btcDepth+1(A4),D0             ; the low byte of the depth
-        BHI.S     ChkNode.bad
+        BHI.S     ChkNode.CNBadNode
         ; Test 4: the number of records. The smallest record has 4 bytes, and its offset has 2.
         MOVEQ     #0,D1
         MOVE.W    btcNodeSize(A4),D1
@@ -78,10 +78,11 @@ ChkNode:
         ADD.L     D1,D0
         DIVU.W    #6,D0
         CMP.W     ndNRecs(A1),D0
-        BCS.S     ChkNode.bad
+        BCS.S     ChkNode.CNBadNode
         ; Test 5: the table of offsets at the end of the node. The loop starts at the lowest word of
         ;         the table, the offset of the free space. It goes up to the offset of record 0.
         ;         Each offset must be even, not less than 14, and smaller than the offset before it.
+ChkNode.CNChkOff:
         MOVE.W    ndNRecs(A1),D1
         MOVE.W    D1,D0
         BSR.W     GetOffset                     ; A0 = the offset word of the free space
@@ -91,20 +92,20 @@ ChkNode:
 ChkNode.offset:
         MOVE.W    (A0)+,D0
         BTST      #0,D0
-        BNE.S     ChkNode.bad                   ; an odd offset
+        BNE.S     ChkNode.CNBadNode             ; an odd offset
         CMPI.W    #lenND,D0
-        BCS.S     ChkNode.bad                   ; it points into the node descriptor
+        BCS.S     ChkNode.CNBadNode             ; it points into the node descriptor
         CMP.W     D2,D0
-        BCC.S     ChkNode.bad                   ; not smaller than the one before
+        BCC.S     ChkNode.CNBadNode             ; not smaller than the one before
         MOVE.W    D0,D2
         DBF       D1,ChkNode.offset
-        BRA.S     ChkNode.good
-ChkNode.bad:
+        BRA.S     ChkNode.CNExit
+ChkNode.CNBadNode:
         MOVEQ     #btbadNode,D0
-        BRA.S     ChkNode.exit
-ChkNode.good:
+        BRA.S     ChkNode.CNExit1
+ChkNode.CNExit:
         CLR.W     D0
-ChkNode.exit:
+ChkNode.CNExit1:
         MOVEM.L   (SP)+,D1-D2/A0-A2
         TST.W     D0
         RTS
@@ -197,7 +198,7 @@ GetLtSib:
         MOVE.L    (SP)+,-(A6)
         MOVEM.L   D2-D3,-(A6)
         CLR.B     D3                            ; 0 = left
-        BRA.S     GetSib
+        BRA.S     GSRtSib1
 
 ;---------------------------------------------------------------------------------------------------
 ; GetRtSib
@@ -217,7 +218,7 @@ GetRtSib:
         MOVE.L    (SP)+,-(A6)
         MOVEM.L   D2-D3,-(A6)
         MOVEQ     #1,D3                         ; 1 = right
-GetSib:
+GSRtSib1:
         ; GetLtSib continues here with D3.B = 0.
         TST.B     D3
         BNE.S     GetRtSib.right
@@ -228,16 +229,16 @@ GetRtSib.right:
 GetRtSib.haveLink:
         BNE.S     GetRtSib.get                  ; the 2 MOVE.L instructions set the flags for this branch
         MOVEQ     #0,D1                         ; link 0: no node
-        BRA.S     GetRtSib.ok
+        BRA.S     GetRtSib.GSExit
 GetRtSib.get:
         MOVEQ     #0,D1                         ; no flags
         BSR.S     GetNode
-        BNE.S     GetRtSib.exit                 ; an error: D1 is 0
+        BNE.S     GetRtSib.GSExit1              ; an error: D1 is 0
         MOVE.L    D2,D1
         MOVEA.L   A0,A1
-GetRtSib.ok:
+GetRtSib.GSExit:
         CLR.W     D0
-GetRtSib.exit:
+GetRtSib.GSExit1:
         MOVEM.L   (A6)+,D2-D3
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -299,16 +300,16 @@ VGETNODE:
         MOVE.W    btcRefNum(A4),D0
         MOVEA.L   btcCQPtr(A4),A1
         JSR       GetBlock(PC)                  ; a node is one block of the file
-        BNE.S     VGETNODE.exit
+        BNE.S     VGETNODE.GNExit
         MOVEA.L   A0,A1
         BSR.W     ChkNode
-        BEQ.S     VGETNODE.exit                 ; the node is good
+        BEQ.S     VGETNODE.GNExit               ; the node is good
         MOVE.W    D0,-(A6)                      ; keep the error code
         MOVEQ     #kRBtrash,D1                  ; remove the bad node from the cache
         MOVEA.L   btcCQPtr(A4),A1
         JSR       RelBlock(PC)
         MOVE.W    (A6)+,D0
-VGETNODE.exit:
+VGETNODE.GNExit:
         MOVEM.L   (A6)+,D1/A1
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -423,12 +424,12 @@ InitNode:
         MOVEQ     #kGBnoRead,D1                 ; the contents of the block are not necessary
         MOVEA.L   btcCQPtr(A4),A1
         JSR       GetBlock(PC)
-        BNE.S     InitNode.exit
+        BNE.S     InitNode.INExit1
         BSR.W     ClrNode
         MOVE.W    btcNodeSize(A4),D2
         MOVE.W    #lenND,-2(A0,D2.W)            ; the free space starts after the node descriptor
         CLR.W     D0
-InitNode.exit:
+InitNode.INExit1:
         MOVEM.L   (A6)+,D1-D2/A1
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -472,10 +473,10 @@ InsertRec:
         MOVEQ     #2,D0
         ADD.W     D7,D0
         CMP.W     D0,D1
-        BGE.S     InsertRec.fits                ; sufficient
+        BGE.S     InsertRec.IRInsert            ; sufficient
         MOVEQ     #-1,D0                        ; does not fit
-        BRA.S     InsertRec.exit
-InsertRec.fits:
+        BRA.S     InsertRec.IRExit
+InsertRec.IRInsert:
         MOVEA.L   A1,A5                         ; A5 = the node
         ; Move the records from the position for a new record to the free space up by the size of
         ; the new record.
@@ -500,7 +501,7 @@ InsertRec.fits:
         JSR       MovRecLt(PC)
         ADDQ.W    #1,ndNRecs(A5)
         CLR.W     D0
-InsertRec.exit:
+InsertRec.IRExit:
         MOVEM.L   (SP)+,D1-D7/A1-A5
         TST.W     D0
         RTS
@@ -636,12 +637,12 @@ MovOExit:
 MovRecLt:
         MOVEM.L   D0-D1/A0-A1,-(SP)
         TST.W     D0
-        BLE.S     MovRecLt.exit
+        BLE.S     MovRecLt.MovlExit
         SUBQ.W    #1,D0
 MovRecLt.copy:
         MOVE.B    (A0)+,(A1)+
         DBF       D0,MovRecLt.copy
-MovRecLt.exit:
+MovRecLt.MovlExit:
         MOVEM.L   (SP)+,D0-D1/A0-A1
         RTS
 
@@ -659,14 +660,14 @@ MovRecLt.exit:
 MovRecRt:
         MOVEM.L   D0-D1/A0-A1,-(SP)
         TST.W     D0
-        BLE.S     MovRecRt.exit
+        BLE.S     MovRecRt.MovrExit
         ADDA.W    D0,A0                         ; the high ends
         ADDA.W    D0,A1
         SUBQ.W    #1,D0
 MovRecRt.copy:
         MOVE.B    -(A0),-(A1)
         DBF       D0,MovRecRt.copy
-MovRecRt.exit:
+MovRecRt.MovrExit:
         MOVEM.L   (SP)+,D0-D1/A0-A1
         RTS
 
@@ -702,11 +703,11 @@ VRELNODE:
         MOVE.L    (SP)+,-(A6)
         MOVE.L    A1,-(A6)
         MOVE.L    A0,D0                         ; D0.W = 0 is also the result
-        BEQ.S     VRELNODE.exit
+        BEQ.S     VRELNODE.RNExit
         ; A1 is not set to the cache queue here. If D1 has kRBwrite, RelBlock copies A1 to A3, but
         ; WriteBlock does not use A3. UpdAltMDB uses that option, but it calls RelBlock directly.
         JSR       RelBlock(PC)
-VRELNODE.exit:
+VRELNODE.RNExit:
         MOVEA.L   (A6)+,A1
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -734,8 +735,8 @@ SearchNode:
         MOVE.W    ndNRecs(A2),D3
         SUBQ.W    #1,D3                         ; D3 = highest index that is possible
         CMP.W     D3,D2
-        BGT.S     SearchNode.notFound           ; an empty node
-SearchNode.try:
+        BGT.S     SearchNode.SrchExit           ; an empty node
+SearchNode.SrchLoop:
         MOVE.W    D2,D4
         ADD.W     D3,D4
         LSR.W     #1,D4                         ; D4 = the middle
@@ -749,25 +750,25 @@ SearchNode.try:
         JSR       (A4)                          ; D0.W = 0: same, > 0: the key in A0 is the larger one
         MOVEA.L   (SP)+,A4
         TST.W     D0
-        BEQ.S     SearchNode.found
-        BGT.S     SearchNode.larger
+        BEQ.S     SearchNode.SrchEQ
+        BGT.S     SearchNode.SrchGT
         MOVE.W    D4,D3                         ; smaller: look below the middle
         SUBQ.W    #1,D3
         CMP.W     D3,D2
-        BLE.S     SearchNode.try
-        BRA.S     SearchNode.notFound
-SearchNode.found:
+        BLE.S     SearchNode.SrchLoop
+        BRA.S     SearchNode.SrchExit
+SearchNode.SrchEQ:
         CLR.W     D0
-        BRA.S     SearchNode.exit
-SearchNode.larger:
+        BRA.S     SearchNode.SrchRet
+SearchNode.SrchGT:
         MOVE.W    D4,D2                         ; look above the middle
         ADDQ.W    #1,D2
         CMP.W     D3,D2
-        BLE.S     SearchNode.try
-SearchNode.notFound:
+        BLE.S     SearchNode.SrchLoop
+SearchNode.SrchExit:
         MOVE.W    D2,D4                         ; the position for a new record
         MOVEQ     #btnotfound,D0
-SearchNode.exit:
+SearchNode.SrchRet:
         MOVE.W    D4,D1
         MOVEM.L   (SP)+,D2-D5/A1-A3
         TST.W     D0
@@ -796,12 +797,12 @@ UpdDRec:
         MOVEA.L   D1,A0
         EXT.L     D0
         _BlockMove
-        BRA.S     UpdDRec.exit
+        BRA.S     UpdDRec.UDExit
 UpdDRec.clear:
         CLR.B     (A1)+
 UpdDRec.zeros:
         DBF       D0,UpdDRec.clear
-UpdDRec.exit:
+UpdDRec.UDExit:
         MOVEM.L   (SP)+,D0-D1/A0-A2
         RTS
 

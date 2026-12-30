@@ -24,7 +24,7 @@ SETSTDCPROCS:
         ADDA.W    #opcodeProc,A1
         MOVE.L    JStdOpcode,(A1)+              ; _StdOpcodeProc, from the trap table in RAM
         MOVEQ     #5,D0                         ; newProc1 to newProc6 = 0
-SETSTDCPROCS.spare:
+SETSTDCPROCS.NxtSpare:
         CLR.L     (A1)+
-        DBF       D0,SETSTDCPROCS.spare
+        DBF       D0,SETSTDCPROCS.NxtSpare
         JMP       (A0)

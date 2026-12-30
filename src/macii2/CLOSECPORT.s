@@ -45,16 +45,16 @@ ClosePort:
         MOVE.L    pnPixPat(A0),-(SP)
         MOVE.L    fillPixPat(A0),-(SP)
         MOVEQ     #2,D0                         ; 3 patterns
-CLOSECPORT.pattern:
+CLOSECPORT.NxtPat:
         MOVEA.L   (SP)+,A0                      ; the last one first
         TST.W     ([A0,ZA0.W])                  ; patType. The code does not look for NIL
-        BNE.S     CLOSECPORT.next               ; not 0: a pattern of the program
+        BNE.S     CLOSECPORT.NewPat             ; not 0: a pattern of the program
         MOVE.W    D0,-(SP)                      ; keep the counter
         MOVE.L    A0,-(SP)
         JSR       ([$1620.W,ZA0,ZA0.W])         ; _DisposPixPat
         MOVE.W    (SP)+,D0
-CLOSECPORT.next:
-        DBF       D0,CLOSECPORT.pattern
+CLOSECPORT.NewPat:
+        DBF       D0,CLOSECPORT.NxtPat
         MOVEA.L   4(SP),A0
         MOVEA.L   portPixMap(A0),A0             ; without its color table, which belongs to the device
         _DisposHandle

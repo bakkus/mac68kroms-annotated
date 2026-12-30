@@ -29,12 +29,12 @@ OLDPATTONEW:
         MOVEM.L   A2-A3,-(SP)
         MOVEA.L   optHandle(A6),A0
         MOVE.L    (A0),D0
-        BEQ.S     OLDPATTONEW.new               ; no pattern
+        BEQ.S     OLDPATTONEW.GetHandle         ; no pattern
         MOVEA.L   D0,A3                         ; A3 = the PixPat
         MOVEA.L   (A3),A1
         TST.W     patType(A1)
-        BEQ.S     OLDPATTONEW.reuse             ; a pattern of the port
-OLDPATTONEW.new:
+        BEQ.S     OLDPATTONEW.GotHandle         ; a pattern of the port
+OLDPATTONEW.GetHandle:
         CLR.L     -(SP)                         ; space for the result
         JSR       ([$161C.W,ZA0,ZA0.W])         ; _NewPixPat
         MOVEA.L   optHandle(A6),A0
@@ -47,7 +47,7 @@ OLDPATTONEW.new:
         MOVE.L    pmTable(A1),-(SP)
         JSR       ONEBITCTABLE(PC)              ; white and black
         MOVEA.L   (A3),A1                       ; read the address again: the block can move
-OLDPATTONEW.reuse:
+OLDPATTONEW.GotHandle:
         MOVE.W    #-1,patXValid(A1)             ; -1: the expanded pixels are not valid
         MOVEA.L   patData(A1),A0                ; 8 bytes, from NEWPIXPAT
         MOVEA.L   (A0),A0

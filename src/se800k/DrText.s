@@ -51,7 +51,7 @@ DrText:
         ; it.
         CLR.W     -(SP)                         ; space for the width
         MOVE.W    dtxCount(A6),-(SP)
-        BLE.W     DrText.exit                   ; no characters
+        BLE.W     DrText.GOHOME                 ; no characters
         MOVE.L    dtxText(A6),-(SP)
         PEA       dtxNumer(A6)                  ; numer and denom: the routine changes them
         PEA       dtxDenom(A6)
@@ -117,7 +117,7 @@ DrText.NOSLOP:
 DrText.NOSTRCH:
         ADD.W     D1,pnLoc+h(A3)                ; move the pen
         TST.W     pnVis(A3)
-        BLT.W     DrText.exit                   ; the pen is not visible
+        BLT.W     DrText.GOHOME                 ; the pen is not visible
         ; Make the intersection of the rectangle, the bounds of the bitmap, and the rectangles of
         ; the 2 regions of the port.
         PEA       dtxMapRect(A6)
@@ -131,7 +131,7 @@ DrText.NOSTRCH:
         MOVE.W    #4,-(SP)
         PEA       dtxMinRect(A6)
         JSR       RSect(PC)
-        BEQ.W     DrText.exit                   ; no pixel is in all 4 rectangles
+        BEQ.W     DrText.GOHOME                 ; no pixel is in all 4 rectangles
         LEA       fRowWords+2(A2),A0
         MOVE.L    A0,dtxFontBits(A6)            ; after the 13 words of the font record
         MOVE.W    fRowWords(A2),D1
@@ -140,28 +140,28 @@ DrText.NOSTRCH:
         MOVE.W    fFRectHeight(A2),dtxHeight(A6)
         ; Is the text plain? Then draw directly on the screen.
         TST.W     fmOutBold(A4)                 ; bold and italic: the 2 bytes must be 0
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         CMPI.W    #srcOr,txMode(A3)
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         TST.W     fmOutULThick(A4)              ; underline and shadow: the 2 bytes must be 0
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         TST.B     dtxStretch(A6)                ; there is a scale
-        BNE.W     DrText.slow
+        BNE.W     DrText.NOTFAST
         MOVE.W    colrBit(A3),D1
-        BMI.S     DrText.plane                  ; no color
+        BMI.S     DrText.NOCOLOR                ; no color
         MOVE.L    bkColor(A3),D0
         NOT.L     D0
         AND.L     fgColor(A3),D0
         BTST      D1,D0                         ; the foreground bit must be 1 and the background bit 0
-        BEQ.W     DrText.slow                   ; they are not: ColorMap changes the mode
+        BEQ.W     DrText.NOTFAST                ; they are not: ColorMap changes the mode
         ; The clip region must be a rectangle. The part of the visible region in the text must also
         ; be a rectangle.
-DrText.plane:
+DrText.NOCOLOR:
         MOVEA.L   clipRgn(A3),A0
         MOVEA.L   (A0),A0
         MOVEQ     #rgnData,D0                   ; the size of a region that is a rectangle
         CMP.W     (A0),D0                       ; rgnSize
-        BNE.S     DrText.slow
+        BNE.S     DrText.NOTFAST
         MOVEA.L   visRgn(A3),A1
         MOVEA.L   (A1),A0
         CMP.W     (A0),D0
@@ -169,8 +169,8 @@ DrText.plane:
         MOVE.L    A1,-(SP)
         PEA       dtxMinRect(A6)
         JSR       TrimRect(PC)
-        BLT.W     DrText.exit                   ; no pixel is visible
-        BGT.S     DrText.slow                   ; the visible part is not a rectangle
+        BLT.W     DrText.GOHOME                 ; no pixel is visible
+        BGT.S     DrText.NOTFAST                ; the visible part is not a rectangle
         ; The fast way. If the clip area cuts the text at the top or the bottom, draw only the rows
         ; between.
 DrText.fast:
@@ -180,14 +180,14 @@ DrText.fast:
         SUB.W     dtxTextRect(A6),D0            ; D0 = the rows to leave out at the top
         BNE.S     DrText.VCLIP                  ; the top is not visible
         CMP.W     dtxTextRect+bottom(A6),D1
-        BEQ.S     DrText.allRows                ; all rows are visible
+        BEQ.S     DrText.VCLIPOK                ; all rows are visible
 DrText.VCLIP:
         CLR.B     dtxHasHeight(A6)              ; the height table does not know the clip area
         MOVE.B    D0,dtxTopHt(A6)               ; the first row
         SUB.W     dtxMinRect(A6),D1
         MOVE.B    D1,dtxTopHt+1(A6)             ; the number of rows
         ; The screen is the buffer. Hide the cursor if it is in the text.
-DrText.allRows:
+DrText.VCLIPOK:
         MOVE.W    dtxTextRect(A6),D0
         SUB.W     portBits+bounds(A3),D0        ; the first row on the screen, can be negative
         MULS.W    portBits+rowBytes(A3),D0
@@ -201,7 +201,7 @@ DrText.allRows:
         BRA.W     DrText.GETPTRS
         ; The slow way. Calculate the size of the buffer. Its left side is the start of a word on
         ; the screen. Thus the copy of the characters has no shift, if there is no scale.
-DrText.slow:
+DrText.NOTFAST:
         CLR.B     dtxFast(A6)
         MOVE.W    dtxTextRect+left(A6),D0
         SUB.W     portBits+bounds+left(A3),D0
@@ -235,7 +235,7 @@ DrText.oneBuffer:
         MOVE.L    dtxPenLoc(A6),pnLoc(A3)       ; the pen goes back
         MOVE.W    dtxCount(A6),D7
         LSR.W     #1,D7
-        BEQ.W     DrText.exit                   ; one character is too large: draw nothing, and do not move the pen
+        BEQ.W     DrText.GOHOME                 ; one character is too large: draw nothing, and do not move the pen
         MOVE.W    D7,-(SP)                      ; the first half
         MOVE.L    dtxText(A6),-(SP)
         MOVE.L    dtxNumer0(A6),-(SP)
@@ -250,7 +250,7 @@ DrText.oneBuffer:
         MOVE.L    dtxNumer0(A6),-(SP)
         MOVE.L    dtxDenom0(A6),-(SP)
         JSR       DrText(PC)
-        BRA.W     DrText.exit
+        BRA.W     DrText.GOHOME
         ; Get the buffer on the stack. An empty long word stays before and after it.
 DrText.stackOK:
         SUBQ.W    #1,D3
@@ -282,9 +282,9 @@ DrText.GETPTRS:
         ADDQ.W    #3,D0                         ; the tables have 2 more entries for the missing symbol and the end
         ADD.W     D0,D0
         BTST      #1,fFontType+1(A2)            ; bit 1 of the font type: there is a width table
-        BEQ.S     DrText.noWidthTab
+        BEQ.S     DrText.NOWID
         ADD.W     D0,D0                         ; the height table comes after it
-DrText.noWidthTab:
+DrText.NOWID:
         LEA       0(A1,D0.W),A0
         MOVE.L    A0,dtxHeightTab(A6)
         MOVEA.L   WidthPtr,A0                   ; 256 widths, Fixed
@@ -304,7 +304,7 @@ DrText.SPACECH:
         ADD.L     D1,dtxCharLoc(A6)
 DrText.SKIPCH:
         SUBQ.W    #1,dtxCount(A6)               ; one character less
-        BLE.W     DrText.textEnd                ; the end of the text
+        BLE.W     DrText.STRDONE                ; the end of the text
         ; The loop for the characters. A0 is free, A1 is the text.
 DrText.NEXTCH:
         CLR.W     D0
@@ -343,13 +343,13 @@ DrText.NOTMISS:
         BLE.S     DrText.SKIPCH                 ; no pixels
         ADD.W     D3,D2                         ; D2 = the right side in the buffer
         TST.B     dtxHasHeight(A6)
-        BEQ.S     DrText.rowsOK
+        BEQ.S     DrText.NOHEIGHT
         MOVEA.L   dtxHeightTab(A6),A0
         MOVE.W    0(A0,D0.W),dtxTopHt(A6)       ; the first row and the number of rows
         ; The fast way: cut the character at the left and right sides of the clip area.
-DrText.rowsOK:
+DrText.NOHEIGHT:
         TST.B     dtxFast(A6)
-        BEQ.S     DrText.clipped                ; the buffer has space for all characters
+        BEQ.S     DrText.HORIZOK                ; the buffer has space for all characters
         CMP.W     dtxMinRect+left(A6),D3
         BGE.S     DrText.leftOK                 ; the left side is in the clip area
         CMP.W     dtxMinRect+left(A6),D2
@@ -359,18 +359,18 @@ DrText.rowsOK:
         ADD.W     D0,D1
         ADD.W     D0,D3
         CMP.W     dtxMinRect+right(A6),D2
-        BLE.S     DrText.clipped
-        BRA.S     DrText.cutRight
+        BLE.S     DrText.HORIZOK
+        BRA.S     DrText.TRIMRT
 DrText.leftOK:
         CMP.W     dtxMinRect+right(A6),D2
-        BLE.S     DrText.clipped                ; all of it is in the clip area
+        BLE.S     DrText.HORIZOK                ; all of it is in the clip area
         CMP.W     dtxMinRect+right(A6),D3
-        BGE.W     DrText.textEnd                ; all of it is at the right. No test of the characters after it, but the next one can start more to the left
-DrText.cutRight:
+        BGE.W     DrText.STRDONE                ; all of it is at the right. No test of the characters after it, but the next one can start more to the left
+DrText.TRIMRT:
         MOVE.W    dtxMinRect+right(A6),D2       ; cut the right side
         ; Calculate the shift, the addresses and the masks. The loops read a long word from the
         ; font, shift it and write one word.
-DrText.clipped:
+DrText.HORIZOK:
         MOVE.W    D3,D5
         SUB.W     D1,D5                         ; the distance between the position in the font and in the buffer
         MOVEQ     #$F,D0
@@ -442,7 +442,7 @@ DrText.WIDE1:
         DBF       D7,DrText.MAIN1
         SUBQ.W    #1,dtxCount(A6)
         BGT.W     DrText.NEXTCH
-        BRA.W     DrText.textEnd                ; the end of the text
+        BRA.W     DrText.STRDONE                ; the end of the text
 DrText.LONG1:
         SUBQ.W    #2,A3                         ; (A5)+ adds 2 in each row
         ; The character is in 2 words.
@@ -460,7 +460,7 @@ DrText.LONG1A:
         DBF       D7,DrText.LONG1A
         SUBQ.W    #1,dtxCount(A6)
         BGT.W     DrText.NEXTCH
-        BRA.W     DrText.textEnd
+        BRA.W     DrText.STRDONE
 DrText.WORD1:
         AND.W     D4,D3                         ; one mask for the left and the right side
         ; The character is in one word. This is the usual condition.
@@ -476,12 +476,12 @@ DrText.WORD1B:
         BGT.W     DrText.NEXTCH
         ; The end of the text. The fast way is complete. The slow way now adds the style to the
         ; buffer.
-DrText.textEnd:
+DrText.STRDONE:
         MOVEA.L   dtxSaveA5(A6),A5              ; A5 of the program again
         TST.B     dtxFast(A6)
         BEQ.S     DrText.style                  ; the buffer
         JSR       ShowCursor(PC)                ; the end of the fast way
-        BRA.W     DrText.exit
+        BRA.W     DrText.GOHOME
 DrText.style:
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A3
@@ -720,7 +720,7 @@ DrText.modeOK:
         MOVE.L    visRgn(A3),-(SP)
         PEA       dtxFakePtr(A6)
         JSR       StretchBits(PC)
-DrText.exit:
+DrText.GOHOME:
         MOVEA.L   dtxSaveSP(A6),SP              ; releases the buffers
         MOVEM.L   (SP)+,D0-D7/A1-A4
         UNLK      A6

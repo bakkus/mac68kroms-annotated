@@ -29,10 +29,10 @@ SREADSTRUCT:
         MOVEA.L   SInfoPtr,A2                   ; A2 = the record with the bus error vector
         MOVEQ     #sPtrToSlot,D0
         _SlotManager
-        BNE.W     SREADSTRUCT.done
+        BNE.W     SREADSTRUCT.Done
         MOVEQ     #sFindSInfoRecPtr,D0
         _SlotManager
-        BNE.W     SREADSTRUCT.done
+        BNE.W     SREADSTRUCT.Done
         MOVEA.L   (A0),A4                       ; A4 = the sInfo record of the slot
         TST.W     siInitStatusA(A4)
         BGE.S     SREADSTRUCT.cardOK            ; no error
@@ -40,7 +40,7 @@ SREADSTRUCT:
         ; its low word. The caller tests only the low word, and does not see the error if
         ; siInitStatusV is 0.
         MOVE.L    siInitStatusA(A4),D0
-        BRA.W     SREADSTRUCT.done
+        BRA.W     SREADSTRUCT.Done
 SREADSTRUCT.cardOK:
         MOVE.W    siTOConst(A4),D4              ; D4 = how many times to try a read
         JSR       JSlotReadSetup.L              ; A1 = spSPointer, A3 = the buffer without the high byte
@@ -49,7 +49,7 @@ SREADSTRUCT.cardOK:
         BSET      #fConsecBytes,spFlags(A0)
         MOVEQ     #sCalcStep,D0
         _SlotManager
-        BNE.S     SREADSTRUCT.done
+        BNE.S     SREADSTRUCT.Done
         MOVE.L    (A0),D1                       ; D1 = the step register
         MOVEQ     #0,D2
         ; From here a bus error goes to SBUSERRPROC. After the last try it continues at .busErr.
@@ -57,7 +57,7 @@ SREADSTRUCT.cardOK:
         MOVE.L    A6,smBusErrExit(A2)
         MOVE.L    BusErrVct,(A2)                ; save the vector of the system
         MOVE.L    smBusErrProc(A2),BusErrVct
-SREADSTRUCT.nextByte:
+SREADSTRUCT.Loop:
         MOVE.W    D4,D7                         ; the tries for this byte
         MOVE.B    (A1),(A3)+                    ; a read of the card
         MOVE.B    D1,D2                         ; the distance to the next byte
@@ -67,13 +67,13 @@ SREADSTRUCT.nextStep:
         TST.B     D1
         BEQ.S     SREADSTRUCT.nextStep          ; 0: unused part of the register
         SUBQ.W    #1,D3
-        BNE.S     SREADSTRUCT.nextByte
+        BNE.S     SREADSTRUCT.Loop
         MOVE.L    (A2),BusErrVct                ; the vector of the system again
         MOVEQ     #noErr,D0
-        BRA.S     SREADSTRUCT.done
+        BRA.S     SREADSTRUCT.Done
 SREADSTRUCT.busErr:
         MOVE.L    (A2),BusErrVct                ; D0 = smUnExBusErr
-SREADSTRUCT.done:
+SREADSTRUCT.Done:
         MOVE.L    (SP)+,(A0)                    ; the buffer again: sFindSInfoRecPtr and sCalcStep used spResult
         MOVE.L    (SP)+,spSPointer(A0)
         MOVE.B    (SP)+,spSlot(A0)

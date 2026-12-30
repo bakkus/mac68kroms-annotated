@@ -21,23 +21,23 @@ ClosePicture:
         MOVEA.L   (A5),A3
         MOVEA.L   (A3),A3                       ; thePort
         MOVE.L    picSave(A3),D7
-        BEQ.S     ClosePicture.exit             ; no open picture
+        BEQ.S     ClosePicture.GOHOME           ; no open picture
         ST        -(SP)                         ; $FF = end of the picture
         JSR       PutPicByte(PC)
         MOVEA.L   D7,A0
         MOVEA.L   (A0),A0                       ; the picSave record
         MOVE.L    picClipRgn(A0),D6
         MOVE.L    picIndex(A0),D0
-        BEQ.S     ClosePicture.dispose          ; the memory was full: the picture has 10 bytes already
+        BEQ.S     ClosePicture.OVERFLO          ; the memory was full: the picture has 10 bytes already
         MOVEA.L   (A0),A0                       ; thePic
         _SetHandleSize                          ; D0 = the true size
-ClosePicture.dispose:
-        MOVEA.L   D6,A0
+ClosePicture.OVERFLO:
+        MOVEA.L   D6,A0                         ; release the clip region of the start
         _DisposHandle
         MOVEA.L   D7,A0                         ; the picSave record
         _DisposHandle
         CLR.L     picSave(A3)
         JSR       ShowPen(PC)                   ; OpenPicture called HidePen
-ClosePicture.exit:
+ClosePicture.GOHOME:
         MOVEM.L   (SP)+,D6-D7/A3
         RTS

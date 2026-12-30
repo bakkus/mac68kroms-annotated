@@ -32,21 +32,21 @@ DrawLine:
         MOVE.L    wideOpen(A0),-dlWideOpen(A6)
         MOVEA.L   (A0),A3                       ; A3 = the port
         TST.W     pnVis(A3)
-        BLT.W     DrawLineExit                  ; HidePen is active
+        BLT.W     GOHOME_DrawLine               ; HidePen is active
         MOVE.L    A3,-dlPort(A6)
         ; Draw only with the pattern modes, 8 to 15.
         MOVEQ     #-8,D0
         AND.W     pnMode(A3),D0
         CMPI.W    #patCopy,D0
-        BNE.W     DrawLineExit
+        BNE.W     GOHOME_DrawLine
         ; ColorMap changes the mode and the pattern on the stack, if the port draws only one of the
         ; colors.
         MOVE.W    pnMode(A3),-(SP)
         PEA       pnPat(A3)
         TST.W     colrBit(A3)
-        BMI.S     DrawLine.colorDone            ; no color separation
+        BMI.S     DrawLine.NOCOLOR              ; no color separation
         JSR       ColorMap(PC)
-DrawLine.colorDone:
+DrawLine.NOCOLOR:
         MOVE.L    (SP)+,-dlPat(A6)
         MOVE.W    (SP)+,-dlMode(A6)
         MOVEA.L   A3,A5                         ; A5 = the port, until DrawLine calls a routine that uses the globals
@@ -62,10 +62,10 @@ DrawLine.colorDone:
         EXG       D1,D3
 DrawLine.VOK2:
         CMP.W     D4,D2                         ; the vertical coordinates are in order
-        BLE.S     DrawLine.horizSorted
+        BLE.S     DrawLine.HOK2
         EXG       D2,D4
-DrawLine.horizSorted:
-        ADD.W     pnSize+h(A5),D4
+DrawLine.HOK2:
+        ADD.W     pnSize+h(A5),D4               ; the horizontal limits are in order
         ADD.W     pnSize+v(A5),D3
         MOVEM.W   D1-D4,-dlLineRect(A6)
         ; The line can show only where this rectangle, the bitmap and the boxes of the 2 regions
@@ -77,7 +77,7 @@ DrawLine.horizSorted:
         MOVE.W    #4,-(SP)
         PEA       -dlMinRect(A6)
         JSR       RSect(PC)
-        BEQ.W     DrawLineExit                  ; no part shows
+        BEQ.W     GOHOME_DrawLine               ; no part shows
         ; Hide the cursor if it touches the area. The code puts back the A5 of the application for
         ; the call, but ShieldCursor of this ROM does not use it.
         PEA       -dlMinRect(A6)
@@ -88,34 +88,34 @@ DrawLine.horizSorted:
         ; Is this the fast condition? one clip rectangle and a pattern that is fully black or white.
         CLR.B     -dlFast(A6)
         CMPI.W    #rgnData,(A2)                 ; size 10: the clip region is a rectangle
-        BNE.S     DrawLine.endpoints
+        BNE.S     DrawLine.FLAGOK
         CMPI.W    #rgnData,(A3)
-        BEQ.S     DrawLine.checkPattern
+        BEQ.S     DrawLine.CKPAT
         MOVE.L    visRgn(A5),-(SP)
         PEA       -dlMinRect(A6)
         JSR       TrimRect(PC)                  ; is the visible region a rectangle in this area?
-        BLT.W     DrawLineDone                  ; LT: no part shows
-        BGT.S     DrawLine.endpoints            ; GT: not a rectangle
-DrawLine.checkPattern:
+        BLT.W     DONE_DrawLine                 ; LT: no part shows
+        BGT.S     DrawLine.FLAGOK               ; GT: not a rectangle
+DrawLine.CKPAT:
         MOVEA.L   -dlPat(A6),A0
         MOVE.L    (A0)+,D0
         CMP.L     (A0)+,D0
-        BNE.S     DrawLine.endpoints            ; the first 4 bytes are not equal to the last 4
+        BNE.S     DrawLine.FLAGOK               ; the first 4 bytes are not equal to the last 4
         NOT.L     D0
-        BEQ.S     DrawLine.isFast               ; black
+        BEQ.S     DrawLine.YESFLAG              ; black
         NOT.L     D0
-        BNE.S     DrawLine.endpoints            ; not white
+        BNE.S     DrawLine.FLAGOK               ; not white
         EORI.W    #notPatCopy-patCopy,-dlMode(A6) ; white is the same as black in the inverted mode
-DrawLine.isFast:
+DrawLine.YESFLAG:
         ST        -dlFast(A6)
         MOVEQ     #7,D0
         AND.W     -dlMode(A6),D0
-        MOVE.B    DrawLine.fastModes(PC,D0.W),D0
-        BMI.W     DrawLineDone                  ; this mode changes no pixel
+        MOVE.B    DrawLine.MODEMAP(PC,D0.W),D0
+        BMI.W     DONE_DrawLine                 ; this mode changes no pixel
         MOVE.W    D0,-dlMode(A6)
-        BRA.S     DrawLine.endpoints
+        BRA.S     DrawLine.FLAGOK
 DrawLine.6:
-DrawLine.fastModes:
+DrawLine.MODEMAP:
         DC.B      0                             ; patCopy: black
         DC.B      0                             ; patOr: black
         DC.B      1                             ; patXor: invert
@@ -123,8 +123,8 @@ DrawLine.fastModes:
         DC.B      2                             ; notPatCopy: white
         DC.B      $FF,$FF,$FF                   ; notPatOr, notPatXor, notPatBic: no change
         ; Select the procedure: horizontal or vertical, or slanted.
-DrawLine.endpoints:
-        MOVEM.W   dlEnds(A6),D1-D4
+DrawLine.FLAGOK:
+        MOVEM.W   dlEnds(A6),D1-D4              ; the 2 ends of the line
         CMP.W     D2,D4
         BEQ.S     DrawLine.HVLINE               ; vertical, or only one point
         CMP.W     D1,D3
@@ -149,7 +149,7 @@ DrawLine.NOTFAST:
         MOVE.L    -dlWideOpen(A6),-(SP)
         MOVEA.L   -dlSaveA5(A6),A5
         JSR       RgnBlt(PC)
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
         ; The line is slanted. D1, D2 = the top end, D3, D4 = the bottom end. The next 2 tests never
         ; stop the line, because RSect found an intersection with the same box before.
 DrawLine.VSWAP:
@@ -159,18 +159,18 @@ DrawLine.slanted:
         MOVE.W    D3,D0
         ADD.W     pnSize+v(A5),D0
         CMP.W     rgnBBox+top(A2),D0
-        BLE.W     DrawLineDone
+        BLE.W     DONE_DrawLine
         CMP.W     rgnBBox+bottom(A2),D1
-        BGE.W     DrawLineDone
+        BGE.W     DONE_DrawLine
         ; Start the 2 edges. Left edge = the top end + 1/2. Right edge = left edge + the pen width.
         MOVE.W    D2,-dlLeftEdge(A6)
         MOVE.W    #-$8000,2-dlLeftEdge(A6)      ; the fraction 1/2
         MOVE.L    -dlLeftEdge(A6),-dlRightEdge(A6)
         MOVE.W    pnSize+h(A5),D0
-        BLE.W     DrawLineDone                  ; no width: do not draw
+        BLE.W     DONE_DrawLine                 ; no width: do not draw
         ADD.W     D0,-dlRightEdge(A6)
         MOVE.W    pnSize+v(A5),D6
-        BLE.W     DrawLineDone                  ; no height: do not draw
+        BLE.W     DONE_DrawLine                 ; no height: do not draw
         ; Slope = horizontal distance / vertical distance, a Fixed number. D7 = slope.
         CLR.L     -(SP)                         ; space for the result
         MOVE.W    D4,-(SP)
@@ -199,26 +199,26 @@ DrawLine.slanted:
         BMI.S     DrawLine.NEGSLOPE             ; the line goes to the left
         SUB.L     D6,-dlLeftEdge(A6)
         CMPI.L    #$10000,D7                    ; $10000 = 1.0
-        BGE.S     DrawLine.flatRight            ; flat: 1 pixel or more for each row
+        BGE.S     DrawLine.LESSV1               ; flat: 1 pixel or more for each row
         ADD.L     D7,-dlLeftEdge(A6)
-        BRA.S     DrawLine.edgesReady
-DrawLine.flatRight:
+        BRA.S     DrawLine.SLOPEOK
+DrawLine.LESSV1:
         SUBQ.W    #1,-dlRightEdge(A6)           ; subtract 1 pixel from the integer part
-        BRA.S     DrawLine.edgesReady
+        BRA.S     DrawLine.SLOPEOK
 DrawLine.NEGSLOPE:
         SUB.L     D6,-dlRightEdge(A6)           ; the line goes to the left
         CMPI.L    #-$10000,D7                   ; -1.0
-        BLT.S     DrawLine.flatLeft
+        BLT.S     DrawLine.LESSV2
         ADD.L     D7,-dlRightEdge(A6)
-        BRA.S     DrawLine.edgesReady
-DrawLine.flatLeft:
+        BRA.S     DrawLine.SLOPEOK
+DrawLine.LESSV2:
         ADDQ.W    #1,-dlLeftEdge(A6)
         ; If rows at the top do not show, move the edges to the first row that shows. D5 = slope *
         ; number of hidden rows, a multiplication of 32 by 16 bits in 2 steps.
-DrawLine.edgesReady:
+DrawLine.SLOPEOK:
         MOVEM.W   -dlMinRect(A6),D1-D4
         CMP.W     -dlLineRect(A6),D1
-        BEQ.S     DrawLine.topReady             ; all rows at the top show
+        BEQ.S     DrawLine.TOPOK                ; all rows at the top show
         MOVE.W    D1,D0
         SUB.W     -dlLineRect(A6),D0            ; D0 = number of hidden rows
         MOVE.L    D7,D5
@@ -232,22 +232,22 @@ DrawLine.edgesReady:
         ADD.L     D5,-dlLeftEdge(A6)
         ADD.L     D5,-dlRightEdge(A6)
         ; The mask starts at a word boundary of the bitmap.
-DrawLine.topReady:
+DrawLine.TOPOK:
         MOVE.W    left-dlMinRect(A6),D2
         SUB.W     portBounds+left(A5),D2
         ANDI.W    #$FFF0,D2
         ADD.W     portBounds+left(A5),D2
         MOVE.W    D2,-dlBufLeft(A6)
         TST.B     -dlFast(A6)
-        BNE.W     DrawLineSlabs                 ; no mask is necessary
+        BNE.W     SKIPSETUP_DrawLine            ; no mask is necessary
         ; Make the mask for one row on the stack, all bits 0.
         MOVE.W    right-dlMinRect(A6),D0
         SUB.W     D2,D0
         LSR.W     #5,D0                         ; 32 pixels for each long
         MOVE.W    D0,-dlBufSize(A6)
-DrawLine.clearMask:
+DrawLine.CLRMASK:
         CLR.L     -(SP)
-        DBF       D0,DrawLine.clearMask
+        DBF       D0,DrawLine.CLRMASK
         MOVE.L    SP,-dlMaskBuf(A6)
         ; Prepare a state record for each region that is not a rectangle. For a rectangle, the
         ; record gives no row with a change.
@@ -255,20 +255,20 @@ DrawLine.clearMask:
         MOVE.W    #-$7FFF,thisV-dlClipState(A6)
         MOVE.W    #$7FFF,nextV-dlClipState(A6)
         CMPI.W    #rgnData,(A2)
-        BEQ.S     DrawLine.clipReady            ; a rectangle
+        BEQ.S     DrawLine.ARECT                ; a rectangle
         ADDQ.W    #2,D5
         MOVEA.L   A2,A0
         LEA       -dlClipState(A6),A1
         BSR.S     INITONE_DrawLine              ; makes a mask for this region on the stack
-DrawLine.clipReady:
+DrawLine.ARECT:
         MOVE.W    #-$7FFF,thisV-dlVisState(A6)
         MOVE.W    #$7FFF,nextV-dlVisState(A6)
         CMPI.W    #rgnData,(A3)
-        BEQ.S     DrawLineMask                  ; a rectangle
+        BEQ.S     BRECT_DrawLine                ; a rectangle
         ADDQ.W    #4,D5
         MOVEA.L   A3,A0
         LEA       -dlVisState(A6),A1
-        PEA       DrawLineMask(PC)              ; the return address for INITONE_DrawLine, which follows
+        PEA       BRECT_DrawLine(PC)            ; the return address for INITONE_DrawLine, which follows
 
 ;---------------------------------------------------------------------------------------------------
 ; INITONE_DrawLine
@@ -291,18 +291,18 @@ INITONE_DrawLine:
         MOVE.W    right-dlMinRect(A6),D1
         MOVE.W    -dlBufLeft(A6),D2
         JMP       InitRgn(PC)
-DrawLineMask:
+BRECT_DrawLine:
         ; DrawLine continues. If the 2 regions are rectangles, the mask is the same for all rows:
         ; set its bits from the left to the right side of dlMinRect.
         MOVE.W    D5,-dlRgnFlags(A6)
-        BNE.S     DrawLineSlabs                 ; SEEKMASK_DrawLine makes the mask for each row
+        BNE.S     SKIPSETUP_DrawLine            ; SEEKMASK_DrawLine makes the mask for each row
         MOVEA.L   -dlMaskBuf(A6),A0
         MOVE.W    left-dlMinRect(A6),D3
         SUB.W     -dlBufLeft(A6),D3
         MOVE.W    right-dlMinRect(A6),D4
         SUB.W     -dlBufLeft(A6),D4
         JSR       XorSlab(PC)                   ; the mask was 0, thus XorSlab sets the bits
-DrawLineSlabs:
+SKIPSETUP_DrawLine:
         ; Calculate the address of the first word in the bitmap. D2 = dlBufLeft.
         MOVE.W    top-dlMinRect(A6),D1
         SUB.W     portBounds+top(A5),D1
@@ -320,7 +320,7 @@ DrawLineSlabs:
         SUB.W     D1,left-dlMinRect(A6)
         SUB.W     D1,right-dlMinRect(A6)
         TST.B     -dlFast(A6)
-        BEQ.S     INITONE_DrawLine.general      ; with masks and a pattern
+        BEQ.S     INITONE_DrawLine.GOSLOW       ; with masks and a pattern
         ; The fast loop, without a mask or a pattern. DrawSlab clips each slab to the rectangle at
         ; A3.
         MOVE.W    -dlMode(A6),D2
@@ -333,7 +333,7 @@ DrawLineSlabs:
         MOVE.W    bottom-dlMinRect(A6),D5
         SUB.W     top-dlMinRect(A6),D5
         SUBQ.W    #1,D5                         ; D5 = number of rows, minus 1 for DBF
-INITONE_DrawLine.fastRow:
+INITONE_DrawLine.NXTFAST:
         MOVE.W    -dlLeftEdge(A6),D1            ; only the integer part
         MOVE.W    -dlRightEdge(A6),D2
         MOVEA.L   A5,A1
@@ -341,19 +341,19 @@ INITONE_DrawLine.fastRow:
         ADDA.W    D6,A5                         ; the next row
         ADD.L     D7,-dlLeftEdge(A6)
         ADD.L     D7,-dlRightEdge(A6)
-        DBF       D5,INITONE_DrawLine.fastRow
-        BRA.W     DrawLineDone
+        DBF       D5,INITONE_DrawLine.NXTFAST
+        BRA.W     DONE_DrawLine
         ; The general loop. First expand the pattern to 16 longs, one for each row. PatExpand
         ; inverts it if bit 2 of the mode is 1.
-INITONE_DrawLine.general:
+INITONE_DrawLine.GOSLOW:
         MOVE.W    -dlMode(A6),D2
         JSR       SlabMode(PC)                  ; A4 = the code for this mode
         MOVEQ     #0,D7
         MOVE.W    -dlMode(A6),D2
         BCLR      #2,D2
-        BEQ.S     INITONE_DrawLine.expand
+        BEQ.S     INITONE_DrawLine.NOTINV
         NOT.L     D7                            ; D7 = -1: invert
-INITONE_DrawLine.expand:
+INITONE_DrawLine.NOTINV:
         MOVE.W    portBounds+left(A5),D2
         MOVEA.L   -dlPat(A6),A0
         LEA       -dlPatBuf(A6),A1              ; the 16 longs directly below A6
@@ -388,10 +388,10 @@ INITONE_DrawLine.NXTMASK:
         MOVE.W    -dlVert(A6),D0
         CMP.W     bottom-dlMinRect(A6),D0
         BLT.S     INITONE_DrawLine.NXTMASK
-DrawLineDone:
+DONE_DrawLine:
         MOVEA.L   -dlSaveA5(A6),A5              ; balances ShieldCursor
         JSR       ShowCursor(PC)
-DrawLineExit:
+GOHOME_DrawLine:
         MOVEA.L   -dlSaveSP(A6),SP              ; removes the masks
         MOVEM.L   (SP)+,D0-D7/A1-A5
         UNLK      A6
@@ -413,27 +413,27 @@ DrawLineExit:
 SEEKMASK_DrawLine:
         MOVE.W    -dlVert(A6),D0                ; D0 = the row, for SeekRgn
         MOVE.W    -dlRgnFlags(A6),D1
-        MOVE.W    SEEKMASK_DrawLine.cases(PC,D1.W),D1
+        MOVE.W    SEEKMASK_DrawLine.RECTJMP(PC,D1.W),D1
 SeekMaskJump:
-        JMP       SEEKMASK_DrawLine.cases(PC,D1.W)
+        JMP       SEEKMASK_DrawLine.RECTJMP(PC,D1.W)
 SEEKMASK_DrawLine.1:
-SEEKMASK_DrawLine.cases:
-        DC.W      SeekMaskNone-SEEKMASK_DrawLine.cases ; the 2 regions are rectangles
-        DC.W      SeekMaskClip-SEEKMASK_DrawLine.cases ; a mask only for the clip region
-        DC.W      SeekMaskVis-SEEKMASK_DrawLine.cases ; a mask only for the visible region
-        DC.W      SeekMaskBoth-SEEKMASK_DrawLine.cases ; masks for the 2 regions
-SeekMaskClip:
+SEEKMASK_DrawLine.RECTJMP:
+        DC.W      IGNORE_DrawLine-SEEKMASK_DrawLine.RECTJMP ; the 2 regions are rectangles
+        DC.W      A_DrawLine-SEEKMASK_DrawLine.RECTJMP ; a mask only for the clip region
+        DC.W      B_DrawLine-SEEKMASK_DrawLine.RECTJMP ; a mask only for the visible region
+        DC.W      AB_DrawLine-SEEKMASK_DrawLine.RECTJMP ; masks for the 2 regions
+A_DrawLine:
         LEA       -dlClipState(A6),A1
         ; Only one region: use its mask directly, and do not copy it.
-SEEKMASK_DrawLine.oneRegion:
+SEEKMASK_DrawLine.JSRSEEK:
         JSR       SeekRgn(PC)
         MOVE.L    scanBuf(A1),-dlMaskBuf(A6)
-SeekMaskNone:
-        RTS                                     ; the mask from DrawLineMask is correct for all rows
-SeekMaskVis:
+IGNORE_DrawLine:
+        RTS                                     ; the mask from BRECT_DrawLine is correct for all rows
+B_DrawLine:
         LEA       -dlVisState(A6),A1
-        BRA.S     SEEKMASK_DrawLine.oneRegion
-SeekMaskBoth:
+        BRA.S     SEEKMASK_DrawLine.JSRSEEK
+AB_DrawLine:
         ; The 2 regions: the mask is the AND of the 2 masks.
         LEA       -dlClipState(A6),A1
         JSR       SeekRgn(PC)
@@ -443,11 +443,11 @@ SeekMaskBoth:
         MOVEA.L   scanBuf-dlVisState(A6),A1
         MOVEA.L   -dlMaskBuf(A6),A2
         MOVE.W    -dlBufSize(A6),D1
-SEEKMASK_DrawLine.andLong:
-        MOVE.L    (A0)+,D0
+SEEKMASK_DrawLine.ABLOOP:
+        MOVE.L    (A0)+,D0                      ; the next long of the mask
         AND.L     (A1)+,D0
         MOVE.L    D0,(A2)+
-        DBF       D1,SEEKMASK_DrawLine.andLong
+        DBF       D1,SEEKMASK_DrawLine.ABLOOP
         RTS
 FASTLINE:
         ; The end of DrawLine: a horizontal or vertical line of 1 pixel, black, inverted or white,
@@ -494,7 +494,7 @@ SEEKMASK_DrawLine.CLRMORE:
 SEEKMASK_DrawLine.ENDCLR:
         OR.W      D3,D6
         AND.W     D6,(A4)
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
         ; Invert: the same procedure with EOR. D6 = -1 after the first word.
 SEEKMASK_DrawLine.HTOGL:
         SUB.W     D1,D2
@@ -519,7 +519,7 @@ SEEKMASK_DrawLine.TOGLMORE:
 SEEKMASK_DrawLine.ENDTOGL:
         AND.W     D3,D6
         EOR.W     D6,(A4)
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
         ; Black: the same procedure with OR.
 SEEKMASK_DrawLine.HSET:
         SUB.W     D1,D2
@@ -544,7 +544,7 @@ SEEKMASK_DrawLine.setMore:
 SEEKMASK_DrawLine.ENDSET:
         AND.W     D3,D6
         OR.W      D6,(A4)
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
         ; Vertical: one bit in one word of each row.
 SEEKMASK_DrawLine.VLINE:
         BSR.S     HVSETUP
@@ -560,17 +560,17 @@ SEEKMASK_DrawLine.VCLR:
         AND.W     D0,(A4)                       ; the next row
         ADDA.W    D7,A4
         DBF       D1,SEEKMASK_DrawLine.VCLR
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
 SEEKMASK_DrawLine.VTOGL:
         EOR.W     D0,(A4)                       ; the next row
         ADDA.W    D7,A4
         DBF       D1,SEEKMASK_DrawLine.VTOGL
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
 SEEKMASK_DrawLine.VSET:
         OR.W      D0,(A4)                       ; the next row
         ADDA.W    D7,A4
         DBF       D1,SEEKMASK_DrawLine.VSET
-        BRA.W     DrawLineDone
+        BRA.W     DONE_DrawLine
 
 ;---------------------------------------------------------------------------------------------------
 ; HVSETUP

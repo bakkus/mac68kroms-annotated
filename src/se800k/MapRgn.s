@@ -26,10 +26,10 @@ MapRgn:
         MOVEA.L   mrgTo(A6),A1                  ; toRect
         ; If the 2 rectangles are the same, the region does not change.
         CMPM.L    (A0)+,(A1)+                   ; top and left
-        BNE.S     MapRgn.map
+        BNE.S     MapRgn.NOTSAME
         CMPM.L    (A0)+,(A1)+                   ; bottom and right
-        BEQ.S     MapRgn.toExit
-MapRgn.map:
+        BEQ.S     MapRgn.JDONE
+MapRgn.NOTSAME:
         MOVEA.L   mrgRgn(A6),A4                 ; the region
         MOVEA.L   (A4),A0
         CMPI.W    #rgnData,(A0)                 ; rgnSize
@@ -38,8 +38,8 @@ MapRgn.map:
         MOVE.L    mrgFrom(A6),-(SP)
         MOVE.L    mrgTo(A6),-(SP)
         JSR       MapRect(PC)
-MapRgn.toExit:
-        BRA.S     MapRgn.exit                   ; the exit is too far for the short branch above
+MapRgn.JDONE:
+        BRA.S     MapRgn.DONE                   ; the exit is too far for the short branch above
         ; Make the inversion points of the region.
 MapRgn.notRect:
         CLR.L     -(SP)                         ; space for the result
@@ -58,15 +58,15 @@ MapRgn.notRect:
         MOVE.W    D7,D6
         ; Map each point.
         MOVEA.L   (A3),A2                       ; first point
-        BRA.S     MapRgn.count
-MapRgn.nextPoint:
-        MOVE.L    A2,-(SP)
+        BRA.S     MapRgn.MORE
+MapRgn.LOOP:
+        MOVE.L    A2,-(SP)                      ; the next point
         MOVE.L    mrgFrom(A6),-(SP)             ; fromRect
         MOVE.L    mrgTo(A6),-(SP)               ; toRect
         JSR       MapPt(PC)
         ADDQ.L    #4,A2
-MapRgn.count:
-        DBF       D6,MapRgn.nextPoint
+MapRgn.MORE:
+        DBF       D6,MapRgn.LOOP
         ; The map can change the order of the points, and can put different points at the same
         ; position. Thus sort them and remove the pairs of equal points.
         MOVE.L    (A3),-(SP)
@@ -82,7 +82,7 @@ MapRgn.count:
         JSR       PackRgn(PC)                   ; make the region from the points
         MOVEA.L   A3,A0
         _DisposHandle
-MapRgn.exit:
+MapRgn.DONE:
         MOVEM.L   (SP)+,D3/D6-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

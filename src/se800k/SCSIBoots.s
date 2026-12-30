@@ -34,7 +34,7 @@
 ; The start-up code can call this routine many times, until a disk is available. The routine does
 ; not load a driver again.
 ;
-; The patches of the System file call this routine one more time, at .scsi, for all IDs but 0. For
+; The patches of the System file call this routine one more time, at .Start, for all IDs but 0. For
 ; this call, the time limit of SCSISelect is not 250 ms. It is 5 ms in System 4.1, 4.2 and 4.3, and
 ; 25 ms in System 6.0.8. The call is for CD-ROM drives (PMAB295, PatchSEROM.a:5144-5180,
 ; SCSIMgrOld.a:92-94).
@@ -51,15 +51,15 @@
 SCSIBoots:
 SCSILOAD:
         BTST      #hwCbSCSI-8,HWCfgFlags
-        BNE.S     SCSIBoots.scsi                ; this machine has a SCSI chip
+        BNE.S     SCSIBoots.Start               ; this machine has a SCSI chip
         MOVEQ     #0,D0                         ; no chip: no IDs to try again
         RTS
-SCSIBoots.scsi:
+SCSIBoots.Start:
         MOVEM.L   D1-A6,-(SP)
         MOVE.B    D0,-(SP)                      ; keep the bits on the stack
         MOVEQ     #7,D5                         ; start at ID 7
-SCSIBoots.nextID:
-        BTST      D5,(SP)
+SCSIBoots.CheckNext:
+        BTST      D5,(SP)                       ; the next SCSI ID
         BEQ.S     SCSIBoots.skip                ; the caller does not want this ID
         BTST      D5,SCSIDrvrs
         BNE.S     SCSIBoots.skip                ; OpenIt found a driver for it before, or it is the ID of the Macintosh
@@ -67,7 +67,7 @@ SCSIBoots.nextID:
         BEQ.S     SCSIBoots.skip                ; it has a driver, or is not available: keep the bit
         BCLR      D5,(SP)                       ; no correct driver: do not try this ID again
 SCSIBoots.skip:
-        DBF       D5,SCSIBoots.nextID
+        DBF       D5,SCSIBoots.CheckNext
         MOVEQ     #0,D0
         MOVE.B    (SP)+,D0                      ; D0 = the bits that stay
         MOVEM.L   (SP)+,D1-A6
@@ -116,26 +116,26 @@ OpenIt:
         MOVEQ     #1,D2
         MOVE.W    #$200,D4                      ; 512 bytes
         BSR.W     SRead
-        BNE.W     OpenIt.exitOK                 ; no data: the disk can be available after some time
+        BNE.W     OpenIt.ZeroExit               ; no data: the disk can be available after some time
         CMPI.W    #sbSigWord,(SP)
-        BNE.S     OpenIt.exitBad                ; not a disk for a Macintosh
+        BNE.S     OpenIt.NonZeroExit            ; not a disk for a Macintosh
         MOVE.W    sbBlkSize(SP),D4              ; the size of a block on this disk
         MOVE.W    sbDrvCount(SP),D0
-        BEQ.S     OpenIt.exitBad                ; no drivers on this disk
+        BEQ.S     OpenIt.NonZeroExit            ; no drivers on this disk
         LEA       sbDrvrs(SP),A0
         MOVE.L    sbData(SP),D7                 ; for the driver, but DoCksum changes D7
-OpenIt.nextDriver:
+OpenIt.NextDD:
         CMPI.W    #sbMac,ddType(A0)
-        BEQ.S     OpenIt.foundDriver            ; a driver for the Macintosh operating system
+        BEQ.S     OpenIt.FoundDD                ; a driver for the Macintosh operating system
         ADDQ.L    #ddLen,A0
         ; The count is a word, but this instruction subtracts from a long. A high word that is not 0
         ;   stops the loop only after the end of the list. But in this ROM the high word is 0 here:
         ;   SCSIComplete ends with D0 = 12, and SRead then changes only D0.W. The note of January
         ;   1987 in SCSIBoot.a:48 is about this change.
         SUBQ.L    #1,D0
-        BNE.S     OpenIt.nextDriver
-        BRA.S     OpenIt.exitBad                ; no driver for the Macintosh
-OpenIt.foundDriver:
+        BNE.S     OpenIt.NextDD
+        BRA.S     OpenIt.NonZeroExit            ; no driver for the Macintosh
+OpenIt.FoundDD:
         BSET      D5,SCSIDrvrs                  ; do not load this ID again, also after an error
         MOVE.L    (A0),D3                       ; ddBlock: the first block of the driver
         MOVE.L    D3,DriverStart(A6)
@@ -145,97 +145,97 @@ OpenIt.foundDriver:
         MOVE.L    D4,D0                         ; D0 = the size in bytes
         MULU.W    D2,D0
         _NewPtrSys
-        BNE.S     OpenIt.exitBad                ; not sufficient memory
+        BNE.S     OpenIt.NonZeroExit            ; not sufficient memory
         MOVEA.L   A0,A3                         ; A3 = the driver
         MOVEA.L   A0,A2
         BSR.W     SRead                         ; read the driver
-        BNE.S     OpenIt.release
+        BNE.S     OpenIt.DisposExit
         MOVEQ     #1,D3                         ; block 1: the first block of the partition map
         MOVE.L    D3,CurMapBlk(A6)
         MOVEQ     #1,D2
         MOVE.W    #$200,D4                      ; 512 bytes
         MOVEA.L   SP,A2                         ; it replaces block 0 in the stack frame
         BSR.W     SRead
-        BNE.S     OpenIt.release
+        BNE.S     OpenIt.DisposExit
         CMPI.W    #pdSigWord,(A2)
         BEQ.S     OpenIt.callDriver             ; this first type of map has no checksum: start the driver
         CMPI.W    #PMSigWord,(A2)
         BNE.S     OpenIt.callDriver             ; an unknown map: start the driver, which possibly knows it
         MOVE.L    pmMapBlkCnt(A2),D0
         MOVE.L    D0,MapCnt(A6)
-        BRA.S     OpenIt.isDriver
+        BRA.S     OpenIt.DoNewPartition
 OpenIt.callDriver:
         MOVEA.L   A2,A0                         ; A0 = the block of the map. D5 = the SCSI ID
         JSR       (A3)                          ; start the driver
-OpenIt.exitOK:
+OpenIt.ZeroExit:
         MOVEQ     #0,D0
-        BRA.S     OpenIt.exit
-OpenIt.release:
+        BRA.S     OpenIt.OpenItRts
+OpenIt.DisposExit:
         MOVEA.L   A3,A0                         ; remove the driver from memory
         _DisposPtr
-OpenIt.exitBad:
+OpenIt.NonZeroExit:
         MOVEQ     #-1,D0
-OpenIt.exit:
+OpenIt.OpenItRts:
         UNLK      A6
         RTS
         ; Step 1: find the map entry of the driver that block 0 gave. Its type starts with
         ;         Apple_Driver, and
         ;         its name starts with Maci.
-OpenIt.isDriver:
+OpenIt.DoNewPartition:
         CMPI.L    #'Appl',pmParType(A2)
-        BNE.S     OpenIt.nextEntry
+        BNE.S     OpenIt.NextMapEntry
         CMPI.L    #'e_Dr',pmParType+4(A2)
-        BNE.S     OpenIt.nextEntry
+        BNE.S     OpenIt.NextMapEntry
         CMPI.L    #'iver',pmParType+8(A2)
-        BNE.S     OpenIt.nextEntry
+        BNE.S     OpenIt.NextMapEntry
         CMPI.L    #'Maci',pmPartName(A2)
-        BNE.S     OpenIt.nextEntry
+        BNE.S     OpenIt.NextMapEntry
         MOVE.L    DriverStart(A6),D0
         CMP.L     pmPyPartStart(A2),D0
-        BNE.S     OpenIt.nextEntry              ; a different driver
+        BNE.S     OpenIt.NextMapEntry           ; a different driver
         MOVE.L    DriverBlks(A6),D0
         CMP.L     pmPartBlkCnt(A2),D0
-        BNE.S     OpenIt.nextEntry
+        BNE.S     OpenIt.NextMapEntry
         MOVEA.L   A3,A0
         MOVE.L    pmBootSize(A2),D1
         BSR.W     DoCksum                       ; D0 = the checksum of the driver in memory
         CMP.L     pmBootCksum(A2),D0            ; the checksum in the map entry
-        BEQ.S     OpenIt.findHFS                ; correct
-        BRA.S     OpenIt.release                ; damaged: an incorrect driver can stop the start-up
-OpenIt.nextEntry:
+        BEQ.S     OpenIt.CkSumOK                ; correct
+        BRA.S     OpenIt.DisposExit             ; damaged: an incorrect driver can stop the start-up
+OpenIt.NextMapEntry:
         ADDQ.L    #1,CurMapBlk(A6)
         MOVE.L    CurMapBlk(A6),D3
         CMP.L     MapCnt(A6),D3
-        BHI.S     OpenIt.findHFS                ; no entry for the driver: accept it without a checksum
+        BHI.S     OpenIt.CkSumOK                ; no entry for the driver: accept it without a checksum
         MOVEQ     #1,D2
         MOVE.W    #$200,D4
         BSR.S     SRead
-        BNE.S     OpenIt.nextEntry              ; read error: go to the next one
+        BNE.S     OpenIt.NextMapEntry           ; read error: go to the next one
         CMPI.W    #PMSigWord,(A2)
-        BNE.S     OpenIt.nextEntry
-        BRA.S     OpenIt.isDriver
+        BNE.S     OpenIt.NextMapEntry
+        BRA.S     OpenIt.DoNewPartition
         ; Step 2: find the first partition with a type that starts with Apple_HFS. The
         ;         driver gets its map entry.
-OpenIt.findHFS:
+OpenIt.CkSumOK:
         MOVEQ     #0,D0
         MOVE.L    D0,CurMapBlk(A6)
-OpenIt.nextHFS:
+OpenIt.LookForDataPt:
         ADDQ.L    #1,CurMapBlk(A6)
         MOVE.L    CurMapBlk(A6),D3
         CMP.L     MapCnt(A6),D3
-        BHI.W     OpenIt.release                ; no HFS partition: the driver has no use
+        BHI.W     OpenIt.DisposExit             ; no HFS partition: the driver has no use
         MOVEQ     #1,D2
         MOVE.W    #$200,D4
         BSR.S     SRead
-        BNE.S     OpenIt.nextHFS                ; read error: go to the next one
+        BNE.S     OpenIt.LookForDataPt          ; read error: go to the next one
         CMPI.W    #PMSigWord,(A2)
-        BNE.S     OpenIt.nextHFS
+        BNE.S     OpenIt.LookForDataPt
         CMPI.L    #'Appl',pmParType(A2)
-        BNE.S     OpenIt.nextHFS
+        BNE.S     OpenIt.LookForDataPt
         CMPI.L    #'e_HF',pmParType+4(A2)
-        BNE.S     OpenIt.nextHFS
+        BNE.S     OpenIt.LookForDataPt
         CMPI.B    #'S',pmParType+8(A2)
-        BNE.S     OpenIt.nextHFS
+        BNE.S     OpenIt.LookForDataPt
         BRA.W     OpenIt.callDriver             ; A2 = the map entry
 
 ;---------------------------------------------------------------------------------------------------
@@ -269,7 +269,7 @@ SRead:
         MOVEQ     #0,D7                         ; D7 = the error. Bit 31 is 1 for try 2
         ; Make the 6 bytes of the SCSI command Read: command, block number (3 bytes), number of
         ; blocks, 0.
-SRead.try:
+SRead.SReadAgain:
         LEA       Scratch8,A0
         MOVE.B    #8,(A0)+                      ; the command Read
         SWAP      D3
@@ -286,18 +286,18 @@ SRead.try:
         MOVE.W    #scsiGet,-(SP)
         _SCSIDispatch
         MOVE.W    (SP),D7
-        BNE.S     SRead.done                    ; a different program uses the SCSI Manager, or the chip cannot start (scArbNBErr)
+        BNE.S     SRead.RdDone                  ; a different program uses the SCSI Manager, or the chip cannot start (scArbNBErr)
         MOVE.W    D5,-(SP)
         MOVE.W    #scsiSelect,-(SP)
         _SCSIDispatch
         MOVE.W    (SP),D7
-        BNE.W     SRead.done                    ; no disk has this ID, or it is off
+        BNE.W     SRead.RdDone                  ; no disk has this ID, or it is off
         PEA       Scratch8
         MOVE.W    #6,-(SP)                      ; the number of command bytes
         MOVE.W    #scsiCmd,-(SP)
         _SCSIDispatch
         MOVE.W    (SP),D7
-        BNE.S     SRead.complete                ; error: but first complete the command
+        BNE.S     SRead.Compl                   ; error: but first complete the command
         ; Make 2 transfer instructions: scInc (read D4 bytes to A2), and scStop.
         MOVEA.L   D6,A0
         MOVE.W    #scInc,(A0)+
@@ -308,26 +308,26 @@ SRead.try:
         MOVE.W    #scsiRead,-(SP)
         _SCSIDispatch
         MOVE.W    (SP),D7
-SRead.complete:
+SRead.Compl:
         PEA       Scratch8                      ; for the status byte
         PEA       Scratch8+2                    ; for the message byte
         MOVE.L    #oneSecTicks,-(SP)            ; wait for a maximum of 60 ticks
         MOVE.W    #scsiComplete,-(SP)
         _SCSIDispatch
         TST.W     D7
-        BNE.S     SRead.done                    ; the command or the read had an error
+        BNE.S     SRead.RdDone                  ; the command or the read had an error
         MOVE.W    (SP),D7
         ; The error scComplPhaseErr only tells that the disk had more bytes than D4. This is usual
         ; for disks with blocks of 532 bytes (SCSIBoot.a:484-490).
         CMPI.W    #scComplPhaseErr,D7
-        BNE.S     SRead.done                    ; no error, or a different error
+        BNE.S     SRead.RdDone                  ; no error, or a different error
         MOVE.W    Scratch8,D7                   ; the status: SCSIComplete writes it as a word
-        BEQ.S     SRead.done
+        BEQ.S     SRead.RdDone
         CMPI.W    #2,D7                         ; 2 = Check Condition
-        BNE.S     SRead.done
+        BNE.S     SRead.RdDone
         BSET      #$1F,D7                       ; was this try 2?
-        BEQ.W     SRead.try                     ; no: try again. The stack space is not released
-SRead.done:
+        BEQ.W     SRead.SReadAgain              ; no: try again. The stack space is not released
+SRead.RdDone:
         ADDA.W    #2*scSize+2,SP
         MOVE.W    D7,D0
         MOVE.L    (SP)+,D7
@@ -349,13 +349,13 @@ SRead.done:
 DoCksum:
         MOVEQ     #0,D0
         MOVEQ     #0,D7
-        BRA.S     DoCksum.next                  ; for a length of 0
-DoCksum.add:
+        BRA.S     DoCksum.CkDecr                ; for a length of 0
+DoCksum.CkLoop:
         MOVE.B    (A0)+,D7
         ADD.W     D7,D0
         ROL.W     #1,D0                         ; the rotation makes the sequence of the bytes important
-DoCksum.next:
-        DBF       D1,DoCksum.add
+DoCksum.CkDecr:
+        DBF       D1,DoCksum.CkLoop
         TST.W     D0
         BNE.S     DoCksum.done
         SUBQ.W    #1,D0                         ; 0 becomes $FFFF

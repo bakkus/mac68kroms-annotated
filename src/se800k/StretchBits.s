@@ -68,7 +68,7 @@ StretchBits.XRGNBLT:
         MOVE.L    sbRgnB(A6),-(SP)
         MOVE.L    sbRgnC(A6),-(SP)
         JSR       RgnBlt(PC)
-        BRA.W     sbGoHome
+        BRA.W     GOHOME_StretchBits
         ; Select the loop that makes a row wider or narrower.
 StretchBits.stretch:
         MOVE.L    D0,-sbNumer(A6)
@@ -104,7 +104,7 @@ StretchBits.stretch:
         MOVE.W    #5,-(SP)                      ; number of rectangles
         PEA       -sbMinRect(A6)
         JSR       RSect(PC)
-        BEQ.W     sbGoHome                      ; nothing to draw
+        BEQ.W     GOHOME_StretchBits            ; nothing to draw
         PEA       -sbMinRect(A6)                ; hide the cursor if it is in this rectangle
         MOVE.L    bounds(A3),-(SP)
         JSR       ShieldCursor(PC)
@@ -123,7 +123,7 @@ StretchBits.CLRSRC:
         CLR.L     -(SP)
         DBF       D0,StretchBits.CLRSRC
         MOVE.L    SP,-sbSrcBuf(A6)
-        ; Make the buffer for the stretched row. The loops write in groups. StretchCopy, SIX and
+        ; Make the buffer for the stretched row. The loops write in groups. ONE, SIX and
         ; Eight can write 4 bytes after the end, and the other loops 2 bytes or less. The copy loops
         ; can read 1 long after the end. Thus one more long is sufficient. No code uses the second
         ; one. The 1984 source does not give a reason for it (Stretch.a:196-197).
@@ -148,9 +148,9 @@ StretchBits.CLRDST:
         SUB.W     D1,D0
         LSR.W     #5,D0
         MOVE.W    D0,-sbBufSize(A6)
-StretchBits.clearMask:
+StretchBits.CLRMASK:
         CLR.L     -(SP)
-        DBF       D0,StretchBits.clearMask
+        DBF       D0,StretchBits.CLRMASK
         MOVE.L    SP,-sbMaskBuf(A6)
         ; Set the limits of the 3 state records as for a rectangle. This has no effect.
         ; SEEKMASK_Stretch does not use the record of a rectangle, and InitRgn writes the limits for
@@ -170,35 +170,35 @@ StretchBits.clearMask:
         MOVEA.L   sbRgnA(A6),A0
         MOVEA.L   (A0),A0
         CMP.W     (A0),D7
-        BEQ.S     StretchBits.doRgnB            ; rgnA is a rectangle
+        BEQ.S     StretchBits.ARECT             ; rgnA is a rectangle
         ADDQ.W    #2,D5
         LEA       -sbStateA(A6),A1
         BSR.S     INITONE_Stretch
-StretchBits.doRgnB:
+StretchBits.ARECT:
         MOVEA.L   sbRgnB(A6),A0
         MOVEA.L   (A0),A0
         CMP.W     (A0),D7
-        BEQ.S     StretchBits.doRgnC            ; rgnB is a rectangle
+        BEQ.S     StretchBits.BRECT             ; rgnB is a rectangle
         ADDQ.W    #4,D5
         LEA       -sbStateB(A6),A1
         BSR.S     INITONE_Stretch
-StretchBits.doRgnC:
+StretchBits.BRECT:
         MOVEA.L   sbRgnC(A6),A0
         MOVEA.L   (A0),A0
         CMP.W     (A0),D7
-        BEQ.S     sbRegionsReady                ; rgnC is a rectangle
+        BEQ.S     CRECT_StretchBits             ; rgnC is a rectangle
         ADDQ.W    #8,D5
         LEA       -sbStateC(A6),A1
         ; The address of the next step goes on the stack as a return address. Then the code
         ; continues into INITONE_Stretch, as if it called it.
-        PEA       sbRegionsReady(PC)
+        PEA       CRECT_StretchBits(PC)
 
 ;---------------------------------------------------------------------------------------------------
 ; INITONE_Stretch
 ;
 ; Makes the state record and the row buffer of one clip region, for StretchBits. The buffer stays on
 ; the stack after the return. After this short routine, the code of StretchBits continues at
-; sbRegionsReady.
+; CRECT_StretchBits.
 ;
 ; In:    A0.L  address of the region
 ;        A1.L  its state record in the frame
@@ -212,11 +212,11 @@ INITONE_Stretch:
         MOVE.W    -sbMinRect+right(A6),D1       ; right limit
         MOVE.W    -sbBufLeft(A6),D2             ; first dot of the buffer
         JMP       InitRgn(PC)                   ; InitRgn returns to the caller
-sbRegionsReady:
+CRECT_StretchBits:
         ; StretchBits continues here. If all regions are rectangles, the mask is the same for all
         ; rows. Make it now.
         MOVE.W    D5,-sbRectFlag(A6)
-        BNE.S     INITONE_Stretch.modeSetup     ; there is a region that is not a rectangle
+        BNE.S     INITONE_Stretch.NOTRECT       ; there is a region that is not a rectangle
         MOVEA.L   -sbMaskBuf(A6),A0
         MOVE.W    -sbMinRect+left(A6),D3
         SUB.W     -sbBufLeft(A6),D3             ; first dot, from the start of the buffer
@@ -225,17 +225,17 @@ sbRegionsReady:
         JSR       XorSlab(PC)                   ; XorSlab sets these dots, as the buffer is 0
         ; Select the copy loop for the mode. D7 = -1 if the mode inverts the source. The loops do an
         ; EOR with D7.
-INITONE_Stretch.modeSetup:
+INITONE_Stretch.NOTRECT:
         MOVEQ     #0,D7
         MOVE.W    sbMode(A6),D2
-        BMI.W     INITONE_Stretch.done          ; a negative mode: no drawing
+        BMI.W     INITONE_Stretch.DONE          ; a negative mode: no drawing
         BCLR      #2,D2                         ; modes 4-7 are modes 0-3 with an inverted source
-        BEQ.S     INITONE_Stretch.modeIndex
+        BEQ.S     INITONE_Stretch.SETMODE
         NOT.L     D7
-INITONE_Stretch.modeIndex:
+INITONE_Stretch.SETMODE:
         CMPI.W    #7,D2
-        BGT.W     INITONE_Stretch.done          ; not a mode for bitmaps: no drawing. Here modes 8 to 15 are not possible
-        LEA       sbModeTable(PC),A0            ; the distance of each loop from this table
+        BGT.W     INITONE_Stretch.DONE          ; not a mode for bitmaps: no drawing. Here modes 8 to 15 are not possible
+        LEA       MODETAB_StretchBits(PC),A0    ; the distance of each loop from this table
         MOVE.B    0(A0,D2.W),D2
         SUBA.W    D2,A0                         ; address of the loop
         MOVE.L    A0,-sbModeCase(A6)
@@ -299,48 +299,48 @@ INITONE_Stretch.modeIndex:
         MOVE.W    D0,-sbVError(A6)
         ; Get a source row. The read is the same as in CopyMask: 2 longs, 2 bytes apart, and a
         ; shift, give 32 dots.
-INITONE_Stretch.nextSrc:
+INITONE_Stretch.NEXTSRC:
         MOVEA.L   -sbSrcAddr(A6),A0
         CMPA.L    -sbSrcLimit(A6),A0
-        BCC.W     INITONE_Stretch.done          ; after the last row of the bitmap. If the rows start at its first word, one more row comes in
+        BCC.W     INITONE_Stretch.DONE          ; after the last row of the bitmap. If the rows start at its first word, one more row comes in
         MOVEA.L   -sbSrcBuf(A6),A1
         MOVE.W    -sbSrcLongs(A6),D1
-INITONE_Stretch.copySrc:
-        MOVE.L    -2(A0),D0
+INITONE_Stretch.NXTSRC2:
+        MOVE.L    -2(A0),D0                     ; mode copy: the next long
         LSR.L     D5,D0                         ; low word = dots 0-15
         MOVE.W    D0,(A1)+
         MOVE.L    (A0)+,D0
         LSR.L     D5,D0                         ; low word = dots 16-31
         MOVE.W    D0,(A1)+
-        DBF       D1,INITONE_Stretch.copySrc
+        DBF       D1,INITONE_Stretch.NXTSRC2
         MOVE.L    -sbSrcRow(A6),D2
         ADD.L     D2,-sbSrcAddr(A6)             ; the next row
         MOVE.W    -sbNumer+v(A6),D0
         ADD.W     D0,-sbVError(A6)
-        BGT.S     INITONE_Stretch.stretchRow    ; this row is sufficient for the next destination row
+        BGT.S     INITONE_Stretch.SRCOK         ; this row is sufficient for the next destination row
         ; The image becomes smaller. Add more source rows with OR, until it is time for a
         ; destination row.
 INITONE_Stretch.SRCLOOP:
         MOVEA.L   -sbSrcAddr(A6),A0
         CMPA.L    -sbSrcLimit(A6),A0
-        BCC.S     INITONE_Stretch.stretchRow    ; no more source rows
+        BCC.S     INITONE_Stretch.SRCOK         ; no more source rows
         MOVEA.L   -sbSrcBuf(A6),A1
         MOVE.W    -sbSrcLongs(A6),D1
-INITONE_Stretch.orSrc:
-        MOVE.L    -2(A0),D0
+INITONE_Stretch.NXTSRC3:
+        MOVE.L    -2(A0),D0                     ; mode OR: the next long
         LSR.L     D5,D0
         OR.W      D0,(A1)+
         MOVE.L    (A0)+,D0
         LSR.L     D5,D0
         OR.W      D0,(A1)+
-        DBF       D1,INITONE_Stretch.orSrc
+        DBF       D1,INITONE_Stretch.NXTSRC3
         ADD.L     D2,-sbSrcAddr(A6)
         MOVE.W    -sbNumer+v(A6),D0
         ADD.W     D0,-sbVError(A6)
         BLE.S     INITONE_Stretch.SRCLOOP
         ; Make the row wider or narrower: from sbSrcBuf to sbDstBuf, with the loop that SetupStretch
         ; selected.
-INITONE_Stretch.stretchRow:
+INITONE_Stretch.SRCOK:
         MOVEA.L   -sbSrcBuf(A6),A0
         MOVEA.L   -sbDstBuf(A6),A1
         MOVE.W    -sbDstLongs(A6),D0
@@ -353,34 +353,33 @@ INITONE_Stretch.stretchRow:
         JSR       (A3)
         ; Write the row to the destination, and again for each next row that the same source row
         ; covers.
-INITONE_Stretch.nextDst:
+INITONE_Stretch.NXTMASK:
         MOVE.W    -sbVert(A6),D0
         CMP.W     -sbMinRect+top(A6),D0
-        BLT.S     INITONE_Stretch.noDraw        ; above the part to draw
+        BLT.S     INITONE_Stretch.NODRAW        ; above the part to draw
         BSR.W     SEEKMASK_Stretch              ; the mask for this row
         MOVEA.L   -sbDstBuf(A6),A3              ; A3 = the stretched row
         MOVEA.L   -sbDstAddr(A6),A4             ; A4 = the destination
         MOVEA.L   -sbMaskBuf(A6),A2             ; A2 = the mask
         MOVE.W    -sbBufSize(A6),D2
-        MOVEA.L   -sbModeCase(A6),A0            ; the loop for the mode. It comes back to sbNextRow
-sbModeJump:
+        MOVEA.L   -sbModeCase(A6),A0            ; the loop for the mode. It comes back to NEXTDST
+DOBLT:
         JMP       (A0)
-sbNextRow:
-        ; In QuickDraw 1984 this is NEXTDST (Stretch.a:466).
+NEXTDST:
         MOVE.L    -sbDstRow(A6),D0
         ADD.L     D0,-sbDstAddr(A6)
-INITONE_Stretch.noDraw:
+INITONE_Stretch.NODRAW:
         ADDQ.W    #1,-sbVert(A6)
         MOVE.W    -sbVert(A6),D0
         CMP.W     -sbMinRect+bottom(A6),D0
-        BEQ.S     INITONE_Stretch.done          ; the last row is complete
+        BEQ.S     INITONE_Stretch.DONE          ; the last row is complete
         MOVE.W    -sbDenom+v(A6),D0
         SUB.W     D0,-sbVError(A6)
-        BGE.S     INITONE_Stretch.nextDst       ; the same source row again
-        BRA.W     INITONE_Stretch.nextSrc       ; get one more source row
-INITONE_Stretch.done:
+        BGE.S     INITONE_Stretch.NXTMASK       ; the same source row again
+        BRA.W     INITONE_Stretch.NEXTSRC       ; get one more source row
+INITONE_Stretch.DONE:
         JSR       ShowCursor(PC)                ; cancels the ShieldCursor
-sbGoHome:
+GOHOME_StretchBits:
         MOVEA.L   -sbSaveStk(A6),SP             ; removes the buffers too
         MOVEM.L   (SP)+,D0-D7/A1-A4
         UNLK      A6
@@ -405,32 +404,32 @@ sbGoHome:
 SEEKMASK_Stretch:
         MOVE.W    -sbVert(A6),D0
         MOVE.W    -sbRectFlag(A6),D1            ; 0 to 14, an even number: also the offset in the table
-        MOVE.W    SEEKMASK_Stretch.cases(PC,D1.W),D1
+        MOVE.W    SEEKMASK_Stretch.RECTJMP(PC,D1.W),D1
 sbSeekJump:
-        JMP       SEEKMASK_Stretch.cases(PC,D1.W)
-SEEKMASK_Stretch.cases:
-        DC.W    sbMaskDone-SEEKMASK_Stretch.cases ; all are rectangles: the mask is always correct
-        DC.W    sbMaskA-SEEKMASK_Stretch.cases  ; A
-        DC.W    sbMaskB-SEEKMASK_Stretch.cases  ; B
-        DC.W    sbMaskAB-SEEKMASK_Stretch.cases ; A and B
-        DC.W    sbMaskC-SEEKMASK_Stretch.cases  ; C
-        DC.W    sbMaskAC-SEEKMASK_Stretch.cases ; A and C
-        DC.W    sbMaskBC-SEEKMASK_Stretch.cases ; B and C
-        DC.W    sbMaskABC-SEEKMASK_Stretch.cases ; all 3
-sbMaskA:
+        JMP       SEEKMASK_Stretch.RECTJMP(PC,D1.W)
+SEEKMASK_Stretch.RECTJMP:
+        DC.W    SEEKOK_StretchBits-SEEKMASK_Stretch.RECTJMP ; all are rectangles: the mask is always correct
+        DC.W    A_StretchBits-SEEKMASK_Stretch.RECTJMP ; A
+        DC.W    B_StretchBits-SEEKMASK_Stretch.RECTJMP ; B
+        DC.W    AB_StretchBits-SEEKMASK_Stretch.RECTJMP ; A and B
+        DC.W    C_StretchBits-SEEKMASK_Stretch.RECTJMP ; C
+        DC.W    AC_StretchBits-SEEKMASK_Stretch.RECTJMP ; A and C
+        DC.W    BC_StretchBits-SEEKMASK_Stretch.RECTJMP ; B and C
+        DC.W    ABC_StretchBits-SEEKMASK_Stretch.RECTJMP ; all 3
+A_StretchBits:
         ; One region. SeekRgn writes directly into the mask row, not into the buffer that InitRgn
         ; made for the region.
         LEA       -sbStateA(A6),A1
-        BRA.S     SEEKMASK_Stretch.oneRgn
-sbMaskB:
+        BRA.S     SEEKMASK_Stretch.JMPSEEK
+B_StretchBits:
         LEA       -sbStateB(A6),A1
-        BRA.S     SEEKMASK_Stretch.oneRgn
-sbMaskC:
+        BRA.S     SEEKMASK_Stretch.JMPSEEK
+C_StretchBits:
         LEA       -sbStateC(A6),A1
-SEEKMASK_Stretch.oneRgn:
+SEEKMASK_Stretch.JMPSEEK:
         MOVE.L    -sbMaskBuf(A6),scanBuf(A1)
         JMP       SeekRgn(PC)
-sbMaskAB:
+AB_StretchBits:
         ; 2 regions. Each has its own row buffer, and the mask is the AND of the two. SeekRgn gives
         ; D1 = 0 if the buffer did not change.
         LEA       -sbStateA(A6),A1
@@ -439,42 +438,42 @@ sbMaskAB:
         LEA       -sbStateB(A6),A1
         JSR       SeekRgn(PC)
         OR.W      (SP)+,D1
-        BEQ.S     sbMaskDone                    ; no change in the two: the mask is correct
+        BEQ.S     SEEKOK_StretchBits            ; no change in the two: the mask is correct
         MOVEA.L   -sbStateA+scanBuf(A6),A0
         MOVEA.L   -sbStateB+scanBuf(A6),A1
-        BRA.S     SEEKMASK_Stretch.and2
-sbMaskAC:
+        BRA.S     SEEKMASK_Stretch.CPY2BUF
+AC_StretchBits:
         LEA       -sbStateA(A6),A1
         JSR       SeekRgn(PC)
         MOVE.W    D1,-(SP)
         LEA       -sbStateC(A6),A1
         JSR       SeekRgn(PC)
         OR.W      (SP)+,D1
-        BEQ.S     sbMaskDone
+        BEQ.S     SEEKOK_StretchBits
         MOVEA.L   -sbStateA+scanBuf(A6),A0
         MOVEA.L   -sbStateC+scanBuf(A6),A1
-        BRA.S     SEEKMASK_Stretch.and2
-sbMaskBC:
+        BRA.S     SEEKMASK_Stretch.CPY2BUF
+BC_StretchBits:
         LEA       -sbStateB(A6),A1
         JSR       SeekRgn(PC)
         MOVE.W    D1,-(SP)
         LEA       -sbStateC(A6),A1
         JSR       SeekRgn(PC)
         OR.W      (SP)+,D1
-        BEQ.S     sbMaskDone
+        BEQ.S     SEEKOK_StretchBits
         MOVEA.L   -sbStateB+scanBuf(A6),A0
         MOVEA.L   -sbStateC+scanBuf(A6),A1
-SEEKMASK_Stretch.and2:
+SEEKMASK_Stretch.CPY2BUF:
         MOVEA.L   -sbMaskBuf(A6),A2
         MOVE.W    -sbBufSize(A6),D1
-SEEKMASK_Stretch.and2Long:
-        MOVE.L    (A0)+,D0
+SEEKMASK_Stretch.BCLOOP:
+        MOVE.L    (A0)+,D0                      ; 2 masks: the next long
         AND.L     (A1)+,D0
         MOVE.L    D0,(A2)+
-        DBF       D1,SEEKMASK_Stretch.and2Long
-sbMaskDone:
-        RTS
-sbMaskABC:
+        DBF       D1,SEEKMASK_Stretch.BCLOOP
+SEEKOK_StretchBits:
+        RTS                                     ; the mask is complete
+ABC_StretchBits:
         ; 3 regions.
         LEA       -sbStateA(A6),A1
         JSR       SeekRgn(PC)
@@ -485,21 +484,21 @@ sbMaskABC:
         LEA       -sbStateC(A6),A1
         JSR       SeekRgn(PC)
         OR.W      (SP)+,D1
-        BEQ.S     SEEKMASK_Stretch.and3Done     ; no change
+        BEQ.S     SEEKMASK_Stretch.ABCDONE      ; no change
         MOVEA.L   -sbStateA+scanBuf(A6),A0
         MOVEA.L   -sbStateB+scanBuf(A6),A1
         MOVEA.L   -sbStateC+scanBuf(A6),A2
         MOVEA.L   -sbMaskBuf(A6),A3
         MOVE.W    -sbBufSize(A6),D1
-SEEKMASK_Stretch.and3Long:
-        MOVE.L    (A0)+,D0
+SEEKMASK_Stretch.ABCLOOP:
+        MOVE.L    (A0)+,D0                      ; 3 masks: the next long
         AND.L     (A1)+,D0
         AND.L     (A2)+,D0
         MOVE.L    D0,(A3)+
-        DBF       D1,SEEKMASK_Stretch.and3Long
-SEEKMASK_Stretch.and3Done:
+        DBF       D1,SEEKMASK_Stretch.ABCLOOP
+SEEKMASK_Stretch.ABCDONE:
         RTS
-sbCopyLoop:
+MASK0_StretchBits:
         ; The copy loops. A3 = the stretched row, A4 = the destination, A2 = the mask, D2 = longs -
         ; 1, D6 = shift, D7 = -1 to invert the source. Each loop makes a long from 2 reads that are
         ; 2 bytes apart, as CopyMask does.
@@ -517,9 +516,9 @@ sbCopyLoop:
         AND.L     (A4),D1                       ; old dots that stay
         OR.L      D1,D0
         MOVE.L    D0,(A4)+
-        DBF       D2,sbCopyLoop
-        BRA.W     sbNextRow
-sbOrLoop:
+        DBF       D2,MASK0_StretchBits
+        BRA.W     NEXTDST
+MASK1_StretchBits:
         ; Modes 1 and 5: OR.
         MOVE.L    -2(A3),D0
         LSR.L     D6,D0
@@ -530,9 +529,9 @@ sbOrLoop:
         EOR.L     D7,D0
         AND.L     (A2)+,D0                      ; only where the mask is 1
         OR.L      D0,(A4)+
-        DBF       D2,sbOrLoop
-        BRA.W     sbNextRow
-sbXorLoop:
+        DBF       D2,MASK1_StretchBits
+        BRA.W     NEXTDST
+MASK2_StretchBits:
         ; Modes 2 and 6: XOR.
         MOVE.L    -2(A3),D0
         LSR.L     D6,D0
@@ -543,9 +542,9 @@ sbXorLoop:
         EOR.L     D7,D0
         AND.L     (A2)+,D0
         EOR.L     D0,(A4)+
-        DBF       D2,sbXorLoop
-        BRA.W     sbNextRow
-sbBicLoop:
+        DBF       D2,MASK2_StretchBits
+        BRA.W     NEXTDST
+MASK3_StretchBits:
         ; Modes 3 and 7: clear the dots that are 1 in the source.
         MOVE.L    -2(A3),D0
         LSR.L     D6,D0
@@ -557,12 +556,12 @@ sbBicLoop:
         AND.L     (A2)+,D0
         NOT.L     D0                            ; 0 = a dot to clear
         AND.L     D0,(A4)+
-        DBF       D2,sbBicLoop
-        BRA.W     sbNextRow
-sbModeTable:
+        DBF       D2,MASK3_StretchBits
+        BRA.W     NEXTDST
+MODETAB_StretchBits:
         ; The distance of each copy loop from this table, as a byte without a sign. The loops come
         ; before the table, thus StretchBits subtracts the distance.
-        DC.B    sbModeTable-sbCopyLoop          ; modes 0 and 4
-        DC.B    sbModeTable-sbOrLoop            ; modes 1 and 5
-        DC.B    sbModeTable-sbXorLoop           ; modes 2 and 6
-        DC.B    sbModeTable-sbBicLoop           ; modes 3 and 7
+        DC.B    MODETAB_StretchBits-MASK0_StretchBits ; modes 0 and 4
+        DC.B    MODETAB_StretchBits-MASK1_StretchBits ; modes 1 and 5
+        DC.B    MODETAB_StretchBits-MASK2_StretchBits ; modes 2 and 6
+        DC.B    MODETAB_StretchBits-MASK3_StretchBits ; modes 3 and 7

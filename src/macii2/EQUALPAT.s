@@ -43,27 +43,27 @@ EQUALPAT:
         MOVEA.L   patData(A0),A0
         _GetHandleSize
         CMP.L     D0,D2
-        BNE.S     EQUALPAT.exit                 ; the sizes are different
+        BNE.S     EQUALPAT.DONE                 ; the sizes are different
         LSR.L     #1,D0                         ; words
         SUBQ.W    #1,D0
         MOVEA.L   (A0),A0                       ; A0 = the pixels of the first pattern
 EQUALPAT.pixels:
         CMPM.W    (A0)+,(A1)+
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         DBF       D0,EQUALPAT.pixels
         MOVEA.L   (A3),A0
         MOVEA.L   (A4),A1
         CMPM.W    (A0)+,(A1)+                   ; patType
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         ; The addresses are 2 bytes after the start of the records now.
         MOVE.L    pat1Data-2(A0),D0
         CMP.L     pat1Data-2(A1),D0
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         MOVE.L    pat1Data+2(A0),D1             ; bytes 4 to 7
         ; The low word of D1 has bytes 6 and 7 of the pattern. The word in memory has bytes 4 and 5:
         ; the fault.
         CMP.W     pat1Data+2(A1),D1
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         ; The PixMaps, from rowBytes up to the color table.
         MOVEA.L   (A0),A0                       ; patMap, a handle
         MOVEA.L   (A0),A0
@@ -73,7 +73,7 @@ EQUALPAT.pixels:
         MOVE.W    #(pmTable-pmRowBytes)/2-1,D0
 EQUALPAT.fields:
         CMPM.W    (A0)+,(A1)+
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         DBF       D0,EQUALPAT.fields
         ; The color tables.
         MOVEA.L   (A0),A0                       ; pmTable, a handle
@@ -82,18 +82,18 @@ EQUALPAT.fields:
         MOVEA.L   (A1),A1
         CMPM.L    (A0)+,(A1)+                   ; not the seed
         CMPM.W    (A0)+,(A1)+                   ; the flags
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         MOVE.W    (A0)+,D0                      ; ctSize, the entries - 1
         CMP.W     (A1)+,D0
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
 EQUALPAT.colors:
         CMPM.L    (A0)+,(A1)+                   ; index and red
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         CMPM.L    (A0)+,(A1)+                   ; green and blue
-        BNE.S     EQUALPAT.exit
+        BNE.S     EQUALPAT.DONE
         DBF       D0,EQUALPAT.colors
         MOVE.B    #1,eqpResult(A6)              ; equal
-EQUALPAT.exit:
+EQUALPAT.DONE:
         MOVEM.L   (SP)+,A3-A4
         UNLK      A6
         RTD       #8

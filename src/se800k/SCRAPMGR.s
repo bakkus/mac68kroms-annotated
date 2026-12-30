@@ -23,13 +23,12 @@
 ;     ScrapState    word    negative = no scrap, 0 = in the file, positive = in memory
 ;     ScrapName     long    address of the file name
 ;
-; HOW A CALL WORKS. ScrapEntry puts the variables in registers. If the scrap is in the file, it also
-; opens the file, and the file stays open. GetScrap and PutScrap have the same code for memory and
-; file. They read through DoGet and write through ScrapAppend, which use ScrapState to select the
-; block or the file. If there is no scrap, FailSafe makes an empty one in memory.
-; UnloadScrap moves the scrap to the file, and LoadScrap moves it back to memory. The block is
-; usually in the heap of the program. _Launch keeps a copy on the stack while it makes a new heap
-; (LOADER.s).
+; HOW A CALL WORKS. StdEntry_SCRAPMGR puts the variables in registers. If the scrap is in the file,
+; it also opens the file, and the file stays open. GetScrap and PutScrap have the same code for
+; memory and file. They read through DoGet and write through DoPut, which use ScrapState to select
+; the block or the file. If there is no scrap, FailSafe makes an empty one in memory. UnloadScrap
+; moves the scrap to the file, and LoadScrap moves it back to memory. The block is usually in the
+; heap of the program. _Launch keeps a copy on the stack while it makes a new heap (LOADER.s).
 ;
 ; PRINTING. This ROM has no code for a printer. A program uses the trap _PrGlue for all calls to
 ; print, and a long on the stack selects the call:
@@ -73,13 +72,13 @@ InfoScrap.exists:
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; ScrapEntry                                                                                $01260C
+; StdEntry_SCRAPMGR                                                                         $01260C
 ;
 ; Starts all calls of the Scrap Manager except InfoScrap. It makes the stack frame and puts the
 ; scrap variables in registers. If the scrap is in the file, it opens the file. No routine of the
 ; Scrap Manager closes the file again.
 ;
-; Name:  ours, StdEntry in ScrapMgr.a:223
+; Name:  Apple, ScrapMgr.a:223 (StdEntry)
 ; In:    (SP).L  return address to the routine, above that of the program
 ; Out:   A6  the frame, with the registers of the program
 ;        D4.L  ScrapSize
@@ -91,25 +90,25 @@ InfoScrap.exists:
 ; Uses:  D0, D4-D6, A0-A4, A6
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:223-227
 ;---------------------------------------------------------------------------------------------------
-ScrapEntry:
+StdEntry_SCRAPMGR:
         MOVEA.L   (SP)+,A1
         LINK.W    A6,#-scrapHdr
         MOVEM.L   D2-D7/A2-A4,-(SP)
         MOVE.L    A1,-(SP)                      ; return above the frame
 
 ;---------------------------------------------------------------------------------------------------
-; ScrapSetup                                                                                $012618
+; StdSetup                                                                                  $012618
 ;
 ; Puts the scrap variables in registers, and opens the file if the scrap is there. FailSafe calls it
 ; again after it makes a new scrap.
 ;
-; Name:  ours, StdSetup in ScrapMgr.a:228
+; Name:  Apple, ScrapMgr.a:228
 ; In:    A6  the frame
-; Out:   as ScrapEntry
+; Out:   as StdEntry_SCRAPMGR
 ; Uses:  D0, D4-D6, A0, A2-A4
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:228-241
 ;---------------------------------------------------------------------------------------------------
-ScrapSetup:
+StdSetup:
         ; The registers get 4 longs. Thus the high word of D6 is ScrapCount, and the low word is
         ; ScrapState.
         MOVEM.L   ScrapVars,D4-D6/A2
@@ -121,7 +120,7 @@ ScrapSetup:
         CLR.W     ioFileType(A0)                ; also ioPermssn: fsCurPerm
         CLR.L     ioOwnBuf(A0)                  ; use the system buffer
         TST.W     D6
-        BNE.S     ScrapNoErr                    ; not in the file: no error
+        BNE.S     goHome0                       ; not in the file: no error
 
 ;---------------------------------------------------------------------------------------------------
 ; StdOpen                                                                                   $01263E
@@ -137,22 +136,22 @@ ScrapSetup:
 ;---------------------------------------------------------------------------------------------------
 StdOpen:
         _Open
-        BEQ.S     ScrapReturn
+        BEQ.S     goHome_SCRAPMGR
         ; The file is usually open from a previous call. A second open for write gives opWrErr, but
         ; also puts the number of the open file in ioRefNum. Thus this error is not a problem.
         ; There is a fault if the file has a lock: each call opens it one more time.
         CMPI.W    #opWrErr,D0
-        BEQ.S     ScrapNoErr
+        BEQ.S     goHome0
         CMPI.W    #fnfErr,D0
-        BNE.S     ScrapReturn                   ; a different error
+        BNE.S     goHome_SCRAPMGR               ; a different error
         _Create                                 ; no file: make one
-        BNE.S     ScrapReturn
+        BNE.S     goHome_SCRAPMGR
         _GetFileInfo
         MOVE.L    #'CLIP',ioFlUsrWds+fdType(A0)
         MOVE.L    #'MACS',ioFlUsrWds+fdCreator(A0)
         BSET      #4,ioFlUsrWds+fdFlags(A0)     ; bit 12 of the word. Apple's comment calls it the system bit
         _SetFileInfo
-        BNE.S     ScrapReturn
+        BNE.S     goHome_SCRAPMGR
         BRA.S     StdOpen                       ; open the new file
 
 ;---------------------------------------------------------------------------------------------------
@@ -169,28 +168,28 @@ StdOpen:
 ;        this ROM does not have.
 ;---------------------------------------------------------------------------------------------------
 UnloadScrap:
-        BSR.S     ScrapEntry
-        BNE.S     ScrapExit                     ; error
+        BSR.S     StdEntry_SCRAPMGR
+        BNE.S     err0Exit                      ; error
         TST.W     D6
-        BLE.S     ScrapOKExit                   ; in the file, or no scrap: no operation
+        BLE.S     ok0Exit                       ; in the file, or no scrap: no operation
         BSR.S     StdOpen                       ; the code ignores an error here. ioRefNum is then 0, and _Write gives rfNumErr
         MOVE.L    D4,D0                         ; length
-        BSR.S     ScrapSetupRW                  ; write all from the start
+        BSR.S     SetupRW                       ; write all from the start
         _Write
-        BNE.S     ScrapExit                     ; error: the scrap stays in memory
+        BNE.S     err0Exit                      ; error: the scrap stays in memory
         MOVEA.L   D5,A0
         _DisposHandle                           ; ignore an error
         CLR.L     (A4)+                         ; ScrapHandle = 0
         ; ScrapState = 0: in the file. This long also clears ScrapCount. Thus a program that keeps
         ; ScrapCount, to find a new scrap, sees a change here, if the count was not 0.
         CLR.L     (A4)+
-ScrapOKExit:
+ok0Exit:
         MOVEQ     #0,D0                         ; no error
-ScrapExit:
+err0Exit:
         EXT.L     D0                            ; D0.W = error
         MOVE.L    D0,scpResult(A6)              ; the function result
         MOVEQ     #0,D0                         ; no arguments
-ScrapExitD0:
+StdExit_SCRAPMGR:
         MOVEM.L   (SP)+,D2-D7/A2-A4             ; D0.W = length of the arguments
         UNLK      A6
         MOVEA.L   (SP)+,A0                      ; return address
@@ -198,19 +197,19 @@ ScrapExitD0:
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; ScrapNoErr                                                                                $0126A0
+; goHome0                                                                                   $0126A0
 ;
 ; Returns to the caller with no error.
 ;
-; Name:  ours, goHome0 in ScrapMgr.a:318
+; Name:  Apple, ScrapMgr.a:318
 ; In:    none
 ; Out:   D0.L  0, with the condition codes
 ; Uses:  D0
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:318-321
 ;---------------------------------------------------------------------------------------------------
-ScrapNoErr:
+goHome0:
         MOVEQ     #0,D0
-ScrapReturn:
+goHome_SCRAPMGR:
         RTS                                     ; D0 and the condition codes are the result
 
 ;---------------------------------------------------------------------------------------------------
@@ -226,28 +225,28 @@ ScrapReturn:
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:323-340
 ;---------------------------------------------------------------------------------------------------
 LoadScrap:
-        BSR.W     ScrapEntry
-        BNE.S     ScrapExit                     ; error
+        BSR.W     StdEntry_SCRAPMGR
+        BNE.S     err0Exit                      ; error
         TST.W     D6
-        BNE.S     ScrapOKExit                   ; in memory, or no scrap: no operation
+        BNE.S     ok0Exit                       ; in memory, or no scrap: no operation
         MOVE.L    D4,D0                         ; length
         _NewHandle
-        BNE.S     ScrapExit
+        BNE.S     err0Exit
         MOVE.L    A0,(A4)+                      ; ScrapHandle
         ; This adds 1 to the long of ScrapCount and ScrapState. ScrapState changes from 0 to 1: in
         ; memory. It stays 1 also if the _Read after it gives an error.
         ADDQ.L    #1,(A4)+
         MOVE.L    D4,D0
-        BSR.S     ScrapSetupRW2                 ; read all from the start
+        BSR.S     SetupRW2                      ; read all from the start
         _Read
-        BRA.S     ScrapExit
+        BRA.S     err0Exit
 
 ;---------------------------------------------------------------------------------------------------
-; ScrapSetupRW                                                                              $0126C0
+; SetupRW                                                                                   $0126C0
 ;
 ; Prepares the parameter block to read or write the scrap file from its start.
 ;
-; Name:  ours, SetupRW in ScrapMgr.a:359
+; Name:  Apple, ScrapMgr.a:359
 ; In:    D0.L  number of bytes
 ;        D5.L  handle of the memory
 ;        A3  the parameter block
@@ -256,15 +255,15 @@ LoadScrap:
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:359-368
 ;
 ;---------------------------------------------------------------------------------------------------
-ScrapSetupRW:
+SetupRW:
         MOVEA.L   D5,A0
 
 ;---------------------------------------------------------------------------------------------------
-; ScrapSetupRW2                                                                             $0126C2
+; SetupRW2                                                                                  $0126C2
 ;
 ; Does the same for a handle in A0.
 ;
-; Name:  ours, SetupRW2 in ScrapMgr.a:361
+; Name:  Apple, ScrapMgr.a:361
 ; In:    D0.L  number of bytes
 ;        A0  handle of the memory
 ;        A3  the parameter block
@@ -272,7 +271,7 @@ ScrapSetupRW:
 ; Uses:  A0
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:361-368
 ;---------------------------------------------------------------------------------------------------
-ScrapSetupRW2:
+SetupRW2:
         MOVE.L    (A0),ioBuffer(A3)
         MOVE.L    D0,ioReqCount(A3)
         MOVE.W    #fsFromStart,ioPosMode(A3)
@@ -294,9 +293,9 @@ ScrapSetupRW2:
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:382-411
 ;---------------------------------------------------------------------------------------------------
 ZeroScrap:
-        BSR.W     ScrapEntry
-        BNE.S     ScrapExit                     ; error
-        MOVE.L    D0,ScrapSize                  ; 0: ScrapEntry gave no error
+        BSR.W     StdEntry_SCRAPMGR
+        BNE.S     err0Exit                      ; error
+        MOVE.L    D0,ScrapSize                  ; 0: StdEntry_SCRAPMGR gave no error
         ; The count must stay positive, because ScrapState gets this value below. NEG corrects all
         ; values but $8000, which stays negative. A scrap in memory then counts as no scrap,
         ; until the next ZeroScrap.
@@ -305,25 +304,25 @@ ZeroScrap:
         NEG.W     ScrapCount-ScrapHandle(A4)
 ZeroScrap.positive:
         TST.W     D6
-        BEQ.S     ZeroScrap.inFile              ; in the file
-        BGT.S     ZeroScrap.inMemory            ; in memory
+        BEQ.S     ZeroScrap.zeroDisk            ; in the file
+        BGT.S     ZeroScrap.zeroMem             ; in memory
         _NewHandle                              ; no scrap: make a block of 0 bytes
-        BRA.S     ZeroScrap.setState
-ZeroScrap.inMemory:
+        BRA.S     ZeroScrap.zsExit
+ZeroScrap.zeroMem:
         MOVEA.L   D5,A0
         _SetHandleSize                          ; 0 bytes
         ; This is a bug: the code after this does not examine the result of _NewHandle. If there is
         ; no memory, ScrapHandle is 0, but ScrapState tells that the scrap is in memory. Then each
         ; subsequent ZeroScrap changes the size of handle 0 and gives nilHandleErr, also when there
         ; is memory again. UnloadScrap ends this. The source of 1994 has the same code.
-ZeroScrap.setState:
+ZeroScrap.zsExit:
         MOVE.L    A0,(A4)+                      ; ScrapHandle
         MOVE.W    (A4)+,(A4)                    ; ScrapState = ScrapCount: positive = in memory
-        BRA.S     ScrapExit
-ZeroScrap.inFile:
+        BRA.S     err0Exit
+ZeroScrap.zeroDisk:
         CLR.L     ioLEOF(A0)
         _SetEOF
-        BRA.S     ScrapExit
+        BRA.S     err0Exit
 
 ;---------------------------------------------------------------------------------------------------
 ; DoGet                                                                                     $012708
@@ -333,23 +332,23 @@ ZeroScrap.inFile:
 ; In:    D3.L  offset in the scrap
 ;        D0.L  number of bytes
 ;        A1  the destination
-;        D5, D6, A3  from ScrapEntry
+;        D5, D6, A3  from StdEntry_SCRAPMGR
 ; Out:   D0.W  error, with the condition codes
 ; Uses:  D0, A0, A2
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:436-453
 ;---------------------------------------------------------------------------------------------------
 DoGet:
         TST.W     D6
-        BEQ.S     DoGet.inFile                  ; in the file
+        BEQ.S     DoGet.getDisk                 ; in the file
         MOVEA.L   D5,A2
         MOVEA.L   (A2),A0
         ADDA.L    D3,A0                         ; the source
         _BlockMove
-        BRA.S     ScrapNoErr
+        BRA.S     goHome0
         ; The next call uses D5 as a handle, but D5 is 0 here. The two values that are incorrect get
         ; new values below.
-DoGet.inFile:
-        BSR.S     ScrapSetupRW
+DoGet.getDisk:
+        BSR.S     SetupRW
         MOVE.L    D3,ioPosOffset(A0)
         MOVE.L    A1,ioBuffer(A0)
         _Read
@@ -372,58 +371,59 @@ DoGet.inFile:
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:457-535
 ;---------------------------------------------------------------------------------------------------
 GetScrap:
-        BSR.W     ScrapEntry
-        BNE.S     ScrapPutGetExit               ; error
+        BSR.W     StdEntry_SCRAPMGR
+        BNE.S     err12Exit                     ; error
         BSR.W     FailSafe                      ; make an empty scrap if there is none
-        BMI.S     ScrapPutGetExit
+        BMI.S     err12Exit
         MOVEQ     #0,D3                         ; D3 = offset in the scrap
-GetScrap.nextItem:
+GetScrap.readNext:
         CMP.L     D4,D3                         ; the end of the scrap?
         BGE.S     GetScrap.notFound
         MOVEQ     #scrapHdrSize,D0              ; read the header of the item
         LEA       -scrapHdr(A6),A1
         BSR.S     DoGet
-        BNE.S     ScrapPutGetExit
+        BNE.S     err12Exit
+GetScrap.okRead:
         ADDQ.L    #scrapHdrSize,D3              ; now the offset of the data
         MOVE.L    (A1)+,D7                      ; type
         CMP.L     gsType(A6),D7
-        BEQ.S     GetScrap.found                ; A1 = the address of the length
+        BEQ.S     GetScrap.foundIt              ; A1 = the address of the length
         ADD.L     (A1)+,D3                      ; go after the data
         ADDQ.L    #1,D3                         ; the next even offset
         ; D0 is 0 here, because DoGet gave no error. Thus the instruction clears bit 0.
         BCLR      D0,D3
-        BRA.S     GetScrap.nextItem
+        BRA.S     GetScrap.readNext
 GetScrap.notFound:
         MOVEQ     #noTypeErr,D0
-        BRA.S     GetScrap.setResult
-GetScrap.found:
+        BRA.S     GetScrap.err12LExit
+GetScrap.foundIt:
         MOVEA.L   gsOffset(A6),A2
         MOVE.L    D3,(A2)
         MOVE.L    (A1),D0
         MOVE.L    D0,gsResult(A6)               ; the length, if there is no error after this
         MOVE.L    gsHDest(A6),D1
-        BEQ.S     GetScrap.exit                 ; 0: only the length and the offset are necessary
+        BEQ.S     GetScrap.go12Exit             ; 0: only the length and the offset are necessary
         MOVEA.L   D1,A0
         _SetHandleSize
-        BNE.S     ScrapPutGetExit
+        BNE.S     err12Exit
         MOVE.L    (A1),D0                       ; length
         MOVEA.L   (A0),A1                       ; the destination
         BSR.S     DoGet
-        BEQ.S     GetScrap.exit                 ; no error
-ScrapPutGetExit:
+        BEQ.S     GetScrap.go12Exit             ; no error
+err12Exit:
         EXT.L     D0                            ; D0.W = the result of GetScrap or PutScrap
-GetScrap.setResult:
+GetScrap.err12LExit:
         MOVE.L    D0,gsResult(A6)
-GetScrap.exit:
+GetScrap.go12Exit:
         MOVEQ     #$C,D0                        ; length of the arguments
-        BRA.W     ScrapExitD0
+        BRA.W     StdExit_SCRAPMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; FailSafe                                                                                  $012782
 ;
 ; Makes an empty scrap if there is none. GetScrap and PutScrap call it.
 ;
-; In:    D4-D6, A3, A4, A6  from ScrapEntry
+; In:    D4-D6, A3, A4, A6  from StdEntry_SCRAPMGR
 ; Out:   D4-D6, A3, A4  new values. The condition code N is 0.
 ; Uses:  D0, D4-D6, A0-A4. The exit to the program after an error also changes D2, D3, D7, A6
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:543-553
@@ -440,8 +440,8 @@ FailSafe:
         ; is correct. This occurs only if ZeroScrap gives an error, for example when the memory is
         ; full. It has no effect on TextEdit. TECopy calls ZeroScrap first, and then ScrapState is
         ; positive also after an error. TEPaste gets the registers again from its frame.
-        BMI.S     ScrapPutGetExit
-        BSR.W     ScrapSetup                    ; the variables changed: put them in the registers again
+        BMI.S     err12Exit
+        BSR.W     StdSetup                      ; the variables changed: put them in the registers again
 FailSafe.done:
         RTS
 
@@ -461,52 +461,52 @@ FailSafe.done:
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:576-601
 ;---------------------------------------------------------------------------------------------------
 PutScrap:
-        BSR.W     ScrapEntry
-        ; There is no check of the error from ScrapEntry. _Write then gives rfNumErr.
+        BSR.W     StdEntry_SCRAPMGR
+        ; There is no check of the error from StdEntry_SCRAPMGR. _Write then gives rfNumErr.
         BSR.S     FailSafe                      ; make an empty scrap if there is none
-        BMI.S     ScrapPutGetExit
-        BSR.W     ScrapSetupRW                  ; only ioPosMode is important
+        BMI.S     err12Exit
+        BSR.W     SetupRW                       ; only ioPosMode is important
         ; The type and the length on the stack have the same form as the header of an item. Thus the
         ; routine writes the 2 arguments directly.
         MOVEQ     #scrapHdrSize,D0
         LEA       psType(A6),A0
-        BSR.S     ScrapAppend                   ; the code after this ignores an error here. The result is that of the second call
+        BSR.S     DoPut                         ; the code after this ignores an error here. The result is that of the second call
         MOVEA.L   psSource(A6),A0
         MOVE.L    psLength(A6),D0
         MOVEQ     #-2,D1                        ; mask: an even number
         ADDQ.L    #1,D0                         ; an odd length: also write the byte after the data
         AND.L     D1,D0
-        BSR.S     ScrapAppend
+        BSR.S     DoPut
         ; This is a bug: the routine changes ScrapSize also after an error. If the memory is full,
         ; ScrapSize is larger than the block. A subsequent GetScrap can then read after the end of
         ; the block. Apple corrected this later.
         MOVE.L    D4,-(A4)                      ; ScrapSize is before ScrapHandle
-        BRA.S     ScrapPutGetExit
+        BRA.S     err12Exit
 
 ;---------------------------------------------------------------------------------------------------
-; ScrapAppend                                                                               $0127BC
+; DoPut                                                                                     $0127BC
 ;
 ; Writes bytes to the end of the scrap, in memory or in the file.
 ;
-; Name:  ours, DoPut in ScrapMgr.a:603
+; Name:  Apple, ScrapMgr.a:603
 ; In:    A0  address of the bytes
 ;        D0.L  number of bytes
 ;        D4.L  size of the scrap
-;        D5, D6, A3  from ScrapEntry
+;        D5, D6, A3  from StdEntry_SCRAPMGR
 ; Out:   D4.L  the new size, also after an error
 ;        D0.W  error
 ; Uses:  D0-D2, D4, A0, A1
 ; Apple: Toolbox/ScrapMgr/ScrapMgr.a:603-648. This ROM does not have the correction after an error.
 ;---------------------------------------------------------------------------------------------------
-ScrapAppend:
+DoPut:
         MOVE.L    D4,ioPosOffset(A3)            ; the end of the file
         ADD.L     D0,D4
         TST.W     D6
-        BEQ.S     ScrapAppend.inFile            ; in the file
+        BEQ.S     DoPut.putDisk                 ; in the file
         MOVEA.L   D5,A1
         _PtrAndHand
         RTS
-ScrapAppend.inFile:
+DoPut.putDisk:
         MOVE.L    A0,ioBuffer(A3)
         MOVE.L    D0,ioReqCount(A3)
         MOVEA.L   A3,A0

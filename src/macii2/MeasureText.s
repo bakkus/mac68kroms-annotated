@@ -34,17 +34,17 @@ MeasureText:
         MOVEA.L   thePort(A4),A0
         CLR.L     mtxChExtra(A6)
         MOVE.L    grafProcs(A0),D0
-        BEQ.S     MeasureText.standard          ; no grafProcs
+        BEQ.S     MeasureText.useSwapFont       ; no grafProcs
         MOVEA.L   D0,A1
         MOVE.L    txMeasProc(A1),D0
         CMP.L     JStdTxMeas,D0
-        BEQ.S     MeasureText.standard          ; grafProcs has the standard routine
+        BEQ.S     MeasureText.useSwapFont       ; grafProcs has the standard routine
         MOVEQ     #0,D6                         ; D6 = the last width
         MOVEQ     #0,D5                         ; D5 = the sum to add
         SUBQ.W    #2,SP                         ; space for the result, for all calls
         ; The measure routine of the port: measure the first 0, 1, 2 characters, and so on, to the
         ; full text.
-MeasureText.nextPrefix:
+MeasureText.nextChar:
         MOVE.L    A2,-(SP)
         CLR.W     -(SP)                         ; firstByte = 0
         MOVE.W    D4,-(SP)                      ; D4 = 0 to the number of characters
@@ -53,19 +53,19 @@ MeasureText.nextPrefix:
         ; position is smaller than the one before it. VPIXEL2CHAR goes back from the last one.
         MOVE.W    (SP),D0
         CMP.W     D6,D0
-        BGE.S     MeasureText.add               ; the width did not decrease
+        BGE.S     MeasureText.notSmaller        ; the width did not decrease
         ADD.W     D6,D5                         ; it did: put this part after the part before it
-MeasureText.add:
+MeasureText.notSmaller:
         ADD.W     D5,D0
         MOVE.W    D0,(A3)+
         MOVE.W    (SP),D6                       ; the result stays as the space for the next call
         ADDQ.W    #1,D4
         CMP.W     D3,D4
-        BLE.S     MeasureText.nextPrefix        ; one time more than the number of characters
+        BLE.S     MeasureText.nextChar          ; one time more than the number of characters
         ADDQ.W    #2,SP
-        BRA.W     MeasureText.done
+        BRA.W     MeasureText.NOSCALE
         ; The usual way: get the font, and add the widths of its table.
-MeasureText.standard:
+MeasureText.useSwapFont:
         LEA       -mtxInput(A6),A1              ; a font input record
         MOVE.W    txFont(A0),(A1)+
         MOVE.W    txSize(A0),(A1)+
@@ -95,7 +95,7 @@ MeasureText.noExtra:
         MOVEA.L   mtxTable(A6),A2
         MOVEQ     #0,D1                         ; D1 = the sum
         MOVE.W    mtxCount(A6),D2
-MeasureText.nextChar:
+MeasureText.NEXTCH:
         SWAP      D1                            ; the integer part
         MOVE.W    D1,(A2)+
         SWAP      D1                            ; the fraction stays in the sum
@@ -106,22 +106,22 @@ MeasureText.nextChar:
         LSL.W     #2,D0                         ; 4 bytes for each entry
         ADD.L     0(A1,D0.W),D1
         CMPI.W    #$80,D0                       ; $80 = 4 * $20: a space gets no chExtra
-        BEQ.S     MeasureText.space
+        BEQ.S     MeasureText.MORE
         ADD.L     mtxChExtra(A6),D1
-MeasureText.space:
-        DBF       D2,MeasureText.nextChar
+MeasureText.MORE:
+        DBF       D2,MeasureText.NEXTCH         ; the next character
         ; Multiply each entry by the horizontal scale.
         CMP.W     D3,D4
-        BEQ.S     MeasureText.done              ; no scale
+        BEQ.S     MeasureText.NOSCALE           ; no scale
         MOVEA.L   mtxTable(A6),A2
         MOVE.W    mtxCount(A6),D2
-MeasureText.scale:
+MeasureText.NEXTCH2:
         MOVE.W    (A2),D0
         MULU.W    D3,D0
         DIVU.W    D4,D0
         MOVE.W    D0,(A2)+
-        DBF       D2,MeasureText.scale
-MeasureText.done:
+        DBF       D2,MeasureText.NEXTCH2
+MeasureText.NOSCALE:
         MOVEM.L   (SP)+,D3-D6/A2-A4
         UNLK      A6
         RTD       #$A

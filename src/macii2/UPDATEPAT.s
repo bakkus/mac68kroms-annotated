@@ -44,60 +44,60 @@ UPDATEPAT:
         LINK.W    A6,#0
         MOVEM.L   D5-D6,-(SP)
         CMPI.W    #pictVersion,picVersion(A4)
-        BNE.S     UPDATEPAT.pixPat
+        BNE.S     UPDATEPAT.PATNEW
         MOVEA.L   uppSrcPat(A6),A0
         MOVE.L    (A0)+,D5                      ; D5/D6 = the pattern of the port
         MOVE.L    (A0),D6
-UPDATEPAT.compare:
-        MOVEA.L   uppSavePat(A6),A0
+UPDATEPAT.PAT3:
+        MOVEA.L   uppSavePat(A6),A0             ; is it the pattern of before?
         CMP.L     (A0)+,D5
-        BNE.S     UPDATEPAT.record
+        BNE.S     UPDATEPAT.PAT4
         CMP.L     (A0),D6
-        BEQ.W     UPDATEPAT.exit                ; no change
-UPDATEPAT.record:
-        MOVEA.L   uppSavePat(A6),A0
+        BEQ.W     UPDATEPAT.DONE                ; no change
+UPDATEPAT.PAT4:
+        MOVEA.L   uppSavePat(A6),A0             ; it is new: keep a copy
         MOVE.L    D5,(A0)+
         MOVE.L    D6,(A0)
         MOVE.W    uppOldOp(A6),D0
         JSR       DPUTPICOP(PC)
-        MOVE.L    uppSavePat(A6),-(SP)            ; a fault: the state record can have a new address
+        MOVE.L    uppSavePat(A6),-(SP)          ; a fault: the state record can have a new address
         JSR       PutPicPat(PC)
-        BRA.S     UPDATEPAT.exit
+        BRA.S     UPDATEPAT.DONE
         ; The port has a PixPat. An old pattern has its 8 bytes in the block patData.
-UPDATEPAT.pixPat:
+UPDATEPAT.PATNEW:
         MOVEA.L   uppSavePP(A6),A1
         MOVEA.L   (A1),A1
         MOVE.W    (A1),D0                       ; patType: the form that the picture got last
         MOVEA.L   uppSrcPP(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #oldPat,(A0)
-        BNE.S     UPDATEPAT.color
+        BNE.S     UPDATEPAT.NOTOLD
         CLR.W     (A1)                          ; the saved PixPat is now an old pattern
         MOVEA.L   patData(A0),A0
         MOVEA.L   (A0),A0
         MOVE.L    (A0)+,D5                      ; D5/D6 = the 8 bytes
         MOVE.L    (A0),D6
         CMPI.W    #oldPat,D0
-        BNE.S     UPDATEPAT.record              ; the last one had colors: record without a comparison
-        BRA.S     UPDATEPAT.compare
-UPDATEPAT.color:
-        CMPI.W    #oldPat,D0
-        BEQ.S     UPDATEPAT.newColor            ; the last one was an old pattern: record
+        BNE.S     UPDATEPAT.PAT4                ; the last one had colors: record without a comparison
+        BRA.S     UPDATEPAT.PAT3
+UPDATEPAT.NOTOLD:
+        CMPI.W    #oldPat,D0                    ; a pattern with colors
+        BEQ.S     UPDATEPAT.DONEW               ; the last one was an old pattern: record
         CLR.B     -(SP)
         MOVE.L    uppSrcPP(A6),-(SP)
         MOVE.L    uppSavePP(A6),-(SP)
         JSR       EQUALPAT(PC)
         TST.B     (SP)+
-        BNE.S     UPDATEPAT.exit                ; the two are equal
-UPDATEPAT.newColor:
-        MOVE.L    uppSrcPP(A6),-(SP)
+        BNE.S     UPDATEPAT.DONE                ; the two are equal
+UPDATEPAT.DONEW:
+        MOVE.L    uppSrcPP(A6),-(SP)            ; it is new: keep a copy
         MOVE.L    uppSavePP(A6),-(SP)
         JSR       ([$1624.W,ZA0,ZA0.W])         ; _CopyPixPat: the saved PixPat gets the new pattern
         MOVE.W    uppNewOp(A6),D0
         JSR       DPUTPICOP(PC)
         MOVE.L    uppSavePP(A6),-(SP)
         JSR       PUTPICPIXPAT(PC)
-UPDATEPAT.exit:
+UPDATEPAT.DONE:
         MOVEM.L   (SP)+,D5-D6
         UNLK      A6
         RTD       #$14

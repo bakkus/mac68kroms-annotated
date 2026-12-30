@@ -26,14 +26,14 @@ CMMAINT:
         MOVE.L    D0,ckrParID(A1)
         CLR.B     ckrCName(A1)                  ; an empty name
         MOVE.L    A0,D0                         ; is there a name?
-        BEQ.S     BuildKey.exit                 ; no
+        BEQ.S     BuildKey.BKExit               ; no
         MOVE.L    A1,-(SP)
         LEA       ckrCName(A1),A1
         BSR.W     UpdCName                      ; copies not more than 31 characters
         MOVE.B    (A1),D0                       ; the length after the copy
         MOVEA.L   (SP)+,A1
         ADD.B     D0,(A1)                       ; the key gets longer by the name
-BuildKey.exit:
+BuildKey.BKExit:
         MOVEM.L   (SP)+,D0/A0-A1
         RTS
 
@@ -55,18 +55,18 @@ CMFlush:
         MOVE.W    vcbCTRef(A2),D1               ; D1 = refnum = offset of the FCB
         MOVE.W    D1,D0
         JSR       BTFlush(PC)
-        BNE.S     CMFlush.exit                  ; an error of BTFlush
+        BNE.S     CMFlush.CFExit1               ; an error of BTFlush
         MOVEA.L   FCBSPtr,A1
         BTST      #fcbModBit,fcbMdRByt(A1,D1.W) ; did the size or the extents change?
-        BEQ.S     CMFlush.ok                    ; no
+        BEQ.S     CMFlush.CFExit                ; no
         JSR       MarkVCB(PC)                   ; this also sets the date in the VCB
         JSR       FlushMDB(PC)                  ; writes the MDB and clears the bit
         ; FlushMDB gives no error: it puts back the D0 of its caller, which is 0 here. The branch
         ; has no effect.
-        BNE.S     CMFlush.exit
-CMFlush.ok:
+        BNE.S     CMFlush.CFExit1
+CMFlush.CFExit:
         CLR.W     D0
-CMFlush.exit:
+CMFlush.CFExit1:
         MOVEM.L   (A6)+,D1/A1
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -91,8 +91,9 @@ CMKeyCmp:
         MOVEA.L   A1,A3                         ; A3 = the other key
         MOVE.L    ckrParID(A2),D0
         CMP.L     ckrParID(A3),D0
-        BHI.S     CMKeyCmp.larger               ; an unsigned compare: a ParID is not negative
-        BCS.S     CMKeyCmp.smaller
+        BHI.S     CMKeyCmp.KCIsGT               ; an unsigned compare: a ParID is not negative
+        BCS.S     CMKeyCmp.KCIsLT
+CMKeyCmp.KCCmpName:
         LEA       ckrCName(A2),A0               ; the same ParID: compare the names
         LEA       ckrCName(A3),A1
         MOVEQ     #0,D0                         ; D0 = both lengths, one in each word
@@ -100,17 +101,17 @@ CMKeyCmp:
         SWAP      D0
         MOVE.B    (A1)+,D0
         _RelString                              ; `a` and `A` are equal
-        BEQ.S     CMKeyCmp.equal
-        BGT.S     CMKeyCmp.larger
-CMKeyCmp.smaller:
+        BEQ.S     CMKeyCmp.KCIsEQ
+        BGT.S     CMKeyCmp.KCIsGT
+CMKeyCmp.KCIsLT:
         MOVEQ     #-1,D0
-        BRA.S     CMKeyCmp.exit
-CMKeyCmp.equal:
+        BRA.S     CMKeyCmp.KCExit
+CMKeyCmp.KCIsEQ:
         MOVEQ     #0,D0
-        BRA.S     CMKeyCmp.exit
-CMKeyCmp.larger:
+        BRA.S     CMKeyCmp.KCExit
+CMKeyCmp.KCIsGT:
         MOVEQ     #1,D0
-CMKeyCmp.exit:
+CMKeyCmp.KCExit:
         MOVEM.L   (SP)+,D1-D2/A0-A3
         TST.W     D0
         RTS
@@ -140,13 +141,13 @@ CMKeyCmp.exit:
 LOCCNODE:
         MOVE.L    (SP)+,-(A6)
         JSR       LOCCREC(PC)
-        BNE.S     LOCCNODE.exit                 ; not found, or an error of GetNode
+        BNE.S     LOCCNODE.LCExit               ; not found, or an error of GetNode
         CMPI.B    #cdrThdRec,(A1)
-        BNE.S     LOCCNODE.exit                 ; a file or directory record: complete
+        BNE.S     LOCCNODE.LCExit               ; a file or directory record: complete
         LEA       thdCName(A1),A0
         MOVE.L    thdParID(A1),D0
         BSR.W     LOCCREC                       ; D2 = the node of the thread: look there first
-LOCCNODE.exit:
+LOCCNODE.LCExit:
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
         RTS
@@ -197,11 +198,11 @@ VLOCCREC.find:
         LEA       (A4),A0
         MOVE.W    vcbCTRef(A2),D0
         JSR       BTSearch(PC)
-        BEQ.S     VLOCCREC.exit
+        BEQ.S     VLOCCREC.LRExit
         CMPI.W    #btnotfound,D0
-        BNE.S     VLOCCREC.exit                 ; an error of GetNode
+        BNE.S     VLOCCREC.LRExit               ; an error of GetNode
         MOVEQ     #cmnotfound,D0
-VLOCCREC.exit:
+VLOCCREC.LRExit:
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
         RTS

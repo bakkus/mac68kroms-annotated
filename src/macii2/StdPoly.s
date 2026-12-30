@@ -116,7 +116,7 @@
 ; a mask bitmap from CopyMask, can clip a transfer. GETSEEK selects a routine for these conditions,
 ; one time before the first row. StretchBits, RgnBlt, DrawLine and DrawArc then call this routine
 ; for each row. It moves the regions to the row and makes the AND of their bits. Then it writes each
-; bit 1 to 32 times (ExpMask1 to ExpMask32). If the row has the same mask as the row before, it does
+; bit 1 to 32 times (SINGLE to ExpMask32). If the row has the same mask as the row before, it does
 ; no work. With a mask bitmap, it always makes the mask again.
 ;
 ; TrimRect tells the routines that draw if the part of a region in a rectangle is also a rectangle.
@@ -187,7 +187,7 @@ StdPoly:
         MOVEM.L   D5-D7/A2-A4,-(SP)
         MOVE.B    stpVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.S     StdPoly.draw                  ; no open picture, or pnVis is less than -1
+        BLE.S     StdPoly.NOTPIC                ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; the pen and the patterns, if they changed
         MOVEQ     #$70,D0                       ; picture opcodes $70 to $74, one for each verb
@@ -197,8 +197,8 @@ StdPoly:
         ; can also record a polygon.
         MOVE.L    stpPoly(A6),-(SP)
         JSR       PutPicRgn(PC)
-StdPoly.draw:
-        PEA       DrawPart_StdPoly(PC)          ; the routine that draws
+StdPoly.NOTPIC:
+        PEA       StdDraw_StdPoly(PC)           ; the routine that draws
         PEA       GetRect_StdPoly(PC)           ; the routine that gives the rectangle
         JSR       ([$1AA0.W,ZA0,ZA0.W])         ; trap $AB28: STDDEVLOOP
         MOVEM.L   (SP)+,D5-D7/A2-A4
@@ -212,7 +212,7 @@ StdPoly.draw:
 ; StdPoly. The lines of a frame go outside of the bounds by the size of the pen. Thus the routine
 ; makes the rectangle larger by this size on all sides.
 ;
-; DrawPart_StdPoly is the second routine for STDDEVLOOP, with the same A6. It draws the polygon on
+; StdDraw_StdPoly is the second routine for STDDEVLOOP, with the same A6. It draws the polygon on
 ; one device. To frame, it draws the lines. For the other verbs it fills the polygon, if its bounds
 ; touch the bounds of the visible region and of the clip region.
 ;
@@ -221,7 +221,7 @@ StdPoly.draw:
 ;        A6.L  frame of StdPoly
 ; Out:   the rectangle
 ; Uses:  D0, D1, A0, A1
-; Name:  ours (GetRect of Apple)
+; Name:  Apple, Polygons.a:88 (GetRect)
 ; Apple: QuickDraw/Polygons.a:88-142
 ;---------------------------------------------------------------------------------------------------
 GetRect_StdPoly:
@@ -242,16 +242,16 @@ GetRect_StdPoly:
         MOVE.W    D0,-(SP)
         JSR       ([$10A4.W,ZA0,ZA0.W])         ; _InsetRect: a negative distance makes the rectangle larger
         RTS
-DrawPart_StdPoly:
+StdDraw_StdPoly:
         ; In: D7.B the verb, A3 the port, A4 the globals, A6 the frame of StdPoly. StdPoly saved D7
         ;     and A2-A4.
         MOVEA.L   stpPoly(A6),A2
         TST.B     D7
-        BNE.S     GetRect_StdPoly.fill          ; not frame
+        BNE.S     GetRect_StdPoly.NOTFR         ; not frame
         MOVE.L    A2,-(SP)
         JSR       FrPoly(PC)
-        BRA.S     GetRect_StdPoly.exit
-GetRect_StdPoly.fill:
+        BRA.S     GetRect_StdPoly.DONE
+GetRect_StdPoly.NOTFR:
         MOVEA.L   (A2),A0                       ; the bounds of the polygon
         PEA       polyBBox(A0)
         MOVEA.L   visRgn(A3),A0
@@ -263,9 +263,9 @@ GetRect_StdPoly.fill:
         MOVE.W    #3,-(SP)                      ; 3 rectangles
         PEA       -stpMinRect(A6)               ; the result is not used, only the Z flag
         JSR       ([$1A84.W,ZA0,ZA0.W])         ; trap $AB21: RSect
-        BEQ.S     GetRect_StdPoly.exit          ; the polygon does not show
+        BEQ.S     GetRect_StdPoly.DONE          ; the polygon does not show
         MOVE.L    A2,-(SP)
         JSR       ([$1A60.W,ZA0,ZA0.W])         ; trap $AB18: PushVerb pushes the mode and the pattern
         JSR       DrawPoly(PC)
-GetRect_StdPoly.exit:
+GetRect_StdPoly.DONE:
         RTS

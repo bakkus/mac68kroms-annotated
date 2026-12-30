@@ -9,7 +9,7 @@
 ;
 ; Moves portRect of the current port to a different position on the bitmap or pixel map. The local
 ; coordinates of the port do not change. Thus the routine moves the bounds of the bitmap in the
-; opposite direction. The code continues in OfsPortBounds.
+; opposite direction. The code continues in OFSPORT.
 ;
 ; In:    4(SP).W  the new top, in global coordinates
 ;        6(SP).W  the new left, in global coordinates
@@ -31,7 +31,7 @@ MovePortTo:
         MOVE.L    (SP)+,(SP)
 
 ;---------------------------------------------------------------------------------------------------
-; OfsPortBounds                                                                             $01E7EA
+; OFSPORT                                                                                   $01E7EA
 ;
 ; Adds an offset to the bounds of a bitmap or a pixel map. bounds is at the same place in both. The
 ; code continues in OFSRECT.
@@ -41,10 +41,10 @@ MovePortTo:
 ;        D1.W  the vertical offset
 ; Out:   A0.L  the address after bounds
 ; Uses:  A0
-; Name:  ours, OFSPORT in GrafAsm.a:799
+; Name:  Apple, GrafAsm.m.a:469
 ; Apple: QuickDraw/GrafAsm.a:799
 ;---------------------------------------------------------------------------------------------------
-OfsPortBounds:
+OFSPORT:
         ADDQ.W    #bounds,A0
 
 ;---------------------------------------------------------------------------------------------------
@@ -85,7 +85,7 @@ SetOrigin:
         MOVEA.L   thePort(A0),A0
         MOVE.L    4(SP),D0
         CMP.L     portRect+topLeft(A0),D0       ; the 2 coordinates in one comparison
-        BEQ.S     QDPop4B                       ; no change
+        BEQ.S     DONE_MovePortTo               ; no change
         MOVE.W    6(SP),D0
         SUB.W     portRect+left(A0),D0          ; D0 = the horizontal offset
         MOVE.W    4(SP),D1
@@ -95,12 +95,12 @@ SetOrigin:
         MOVE.W    D1,-(SP)
         PEA       portRect(A0)                  ; kept for OFSRECT, because PORTTOMAP changes A0
         JSR       ([$1A5C.W,ZA0,ZA0.W])         ; trap $AB17: PORTTOMAP
-        BSR.S     OfsPortBounds
+        BSR.S     OFSPORT
         MOVEA.L   (SP)+,A0                      ; portRect
         BSR.S     OFSRECT
         JSR       ([$1180.W,ZA0,ZA0.W])         ; _OfsetRgn, with the 3 arguments from above
-QDPop4B:
-        MOVE.L    (SP)+,(SP)
+DONE_MovePortTo:
+        MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -120,4 +120,4 @@ ClipRect:
         MOVE.L    clipRgn(A0),-(SP)
         MOVE.L    8(SP),-(SP)                   ; the argument, above clipRgn and the return address
         JSR       ([$117C.W,ZA0,ZA0.W])         ; _RectRgn
-        BRA.S     QDPop4B
+        BRA.S     DONE_MovePortTo

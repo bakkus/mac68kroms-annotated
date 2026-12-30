@@ -81,7 +81,7 @@
         INCLUDE   macii2/REV8CHK.s               ; $00073E Finds the type of the main board
         INCLUDE   macii2/VIATimerEnables.s       ; $00074C Starts the 60 Hz signal and enables the interrupts of the clock and of the 60 Hz signal
         INCLUDE   se800k/InitSCCGlobals.s        ; $000780 Puts the addresses of the serial chip (SCC) into low memory
-        INCLUDE   macii2/SCCInitTable.s          ; $000796 Resets the serial chip (SCC), and sets its channels from SCCInitTable (not in Apple's map)
+        INCLUDE   macii2/InitSCC.s               ; $000796 Resets the serial chip (SCC), and sets its channels from SCCInitTable
         INCLUDE   se800k/WriteSCC.s              ; $0007D6 Writes a table of bytes to the control register of one SCC channel
 
 ; Start-up: video cards, first graphics devices, gamma table, cursor (OS/StartMgr/StartInit.a)
@@ -135,7 +135,7 @@
         INCLUDE   se800k/CheckMouseEject.s       ; $001742 Ejects the disk if the mouse button is down
         INCLUDE   se800k/GetStartupInfo.s        ; $00174E Reads the boot blocks of a disk, and examines their signature
         INCLUDE   se800k/ReactToFailure.s        ; $00176E Selects what to do with a drive that has no good boot blocks
-        INCLUDE   se800k/VisualUpdate.s          ; $00178A Changes the disk icon in the center of the screen. EnableXFlash tells it to show the X (not in Apple's map)
+        INCLUDE   se800k/VisualUpdate.s          ; $00178A Changes the disk icon in the center of the screen. EnableXFlash tells it to show the X
         INCLUDE   se800k/ShowSuccess.s           ; $0017CC Draws the Happy Mac, after the search finds a good disk
         INCLUDE   se800k/EjectMe.s               ; $0017E0 Ejects the disk of the drive in the parameter block
         INCLUDE   se800k/IsReject.s              ; $0017EE Looks in BootMask for a drive that is not permitted
@@ -147,12 +147,12 @@
         INCLUDE   macii2/NeverAgain.s            ; $00183E Removes a drive from the search: it clears the bit of the drive in BootMask
         INCLUDE   se800k/InBootMask.s            ; $001854 Examines if BootMask has a bit for a drive
         INCLUDE   se800k/ShowDeviceFail.s        ; $001872 Tells VisualUpdate to show the X, if the bad drive is a floppy drive
-        INCLUDE   macii2/HappyMac.s              ; $00187E Draws one of the 4 icons of the start in the middle of the screen (not in Apple's map)
+        INCLUDE   macii2/HappyMac.s              ; $00187E Draws one of the 4 icons of the start in the middle of the screen
         INCLUDE   macii2/ERASEMYICON.s           ; $0018A4 Fills the place of the icon in the middle of the screen with the gray of the desktop
         INCLUDE   macii2/PLOTMYICON.s            ; $0018BE Draws an icon in the middle of the main screen
         INCLUDE   macii2/PLOTICNN.s              ; $0018D4 Draws an icon with its mask into a rectangle of the current port
         INCLUDE   macii2/PSHICNRECT.s            ; $001924 Puts a rectangle of 32 x 32 pixels in the middle of the main screen on the stack
-        INCLUDE   macii2/HAPPYICON.s             ; $001948 The picture of the Happy Mac, and the disk icons (not in Apple's map)
+        INCLUDE   macii2/HAPPYICON.s             ; $001948 The picture of the Happy Mac, and the disk icons
         INCLUDE   se800k/GetTimeout.s            ; $001D48 Selector 0 of _InternalWait: gives the maximum wait
         INCLUDE   se800k/SetTimeout.s            ; $001D52 Selector 1 of _InternalWait: sets the maximum wait
         INCLUDE   se800k/GetWaitFlags.s          ; $001D6E Selector 2 of _InternalWait: gives the wait flags
@@ -164,7 +164,7 @@
         INCLUDE   se800k/GetRawTimeOut.s         ; $001DD6 Reads the byte with the time and the wait flags from the parameter RAM
         INCLUDE   se800k/SetRawTimeOut.s         ; $001DE8 Writes the byte with the time and the wait flags to the parameter RAM
 
-        INCLUDE   macii2/CritErr.s               ; $001DF8 Critical error screen (OS/StartMgr/StartFail.a) (not in Apple's map)
+        INCLUDE   macii2/CritErr.s               ; $001DF8 Critical error screen (OS/StartMgr/StartFail.a)
 
 ; Exception vectors and the system error handler (OS/StartMgr/StartErr.a, StartAlert.a)
         INCLUDE   macii2/SysErrInit.s            ; $00201C Puts the ROM's exception handlers into vectors 2-63
@@ -172,10 +172,10 @@
         INCLUDE   macii2/ToDeepShit.s            ; $0020B8 The CPU exceptions that have no other handler come here from the table GenExcps
         INCLUDE   macii2/GenExcps.s              ; $0020FA The entry points of the exception vectors, one BSR for each error
         INCLUDE   macii2/SystemError.s           ; $002120 The trap _SysError
-        INCLUDE   macii2/AllocFakeRgns.s         ; $002186 The box with the bomb: DSErrorHandler with its routines, and MicroBug (not in Apple's map)
+        INCLUDE   macii2/AllocFakeRgns.s         ; $002186 The box of a system error: DSErrorHandler with its routines, and MicroBug
 
         INCLUDE   macii2/MEMTEST.s               ; $002806 The power-on tests, the test monitor, and the tests of the RAM and the ROM (OS/StartMgr/USTStartUp.a, USTTestMgr.a, STCritTests.a)
-        INCLUDE   macii2/SWAPMMUMODE.s           ; $003A8A _SwapMMUMode, and the set-up of the address translation: 68851 or the 24-bit mode chip (not in Apple's map)
+        INCLUDE   macii2/SWAPMMUMODE.s           ; $003A8A _SwapMMUMode, and the start of the 68851 or of the 24-bit mode chip
 
 ; Slot Manager: declaration ROMs, start-up, dispatcher (OS/SlotMgr/SlotMgr.a, SlotMgrInit.a)
         INCLUDE   macii2/SREADBYTE.s             ; $003BAA Reads a byte from an entry of an sResource list
@@ -221,7 +221,7 @@
 
 ; Sound Manager: queues, commands, modifiers, channels, _SndPlay (not in the SE)
         INCLUDE   macii2/CallPascal.s            ; $004FCE Lets the C code of the Sound Manager call a routine that has the Pascal form
-        INCLUDE   macii2/TimerCode.s             ; $004FD6 The timer of the Sound Manager (not in Apple's map)
+        INCLUDE   macii2/TimerCode.s             ; $004FD6 The timer of the Sound Manager
         INCLUDE   macii2/NewPtr.s                ; $0050C0 Glue for the C code of the Sound Manager: calls _NewPtr for a block of zeros in the current heap zone
         INCLUDE   macii2/NewSysPtr.s             ; $0050CA Glue for C: calls _NewPtr for a block of zeros in the system heap
         INCLUDE   macii2/DisposPtr.s             ; $0050D4 Glue for C: calls _DisposPtr
@@ -262,7 +262,7 @@
         INCLUDE   macii2/DTCORE.s                ; $005DB2 The trap _DTInstall: puts a deferred task into the queue DTQueue
 
 ; The traps _SysBeep, _Enqueue and _Dequeue, and the start-up beep (OS/Beep/BootBeep.a, OS/Queue.a)
-        INCLUDE   macii2/SystemBeep.s            ; $005DCA The trap _SysBeep, and the sounds of the start-up (not in Apple's map)
+        INCLUDE   macii2/SystemBeep.s            ; $005DCA The trap _SysBeep, and the sounds of the start-up
         INCLUDE   se800k/QSTUFF.s                ; $006004 The traps _Enqueue and _Dequeue, and InitQueue (OS/Queue.a)
 
 ; Interrupt handlers, VBL tasks, deferred tasks (OS/InterruptHandlers.a, VerticalRetraceMgr.a)

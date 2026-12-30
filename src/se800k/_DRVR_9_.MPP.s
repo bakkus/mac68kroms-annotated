@@ -58,7 +58,7 @@
 ;
 ; THE RETURN OF A WRITE. If the line is busy, the write routines do not wait. They return to the
 ; caller of their caller, and the call stays active. LAPExtStsInt, the interrupt at the end of a
-; frame, starts the packet again. If this interrupt does not come, LAPTimerTask does it. When the
+; frame, starts the packet again. If this interrupt does not come, VBLHnd does it. When the
 ; write ends, SendLAPFrame jumps to the address in LAPWrtRtn. Thus the code after a BSR to a write
 ; routine can operate a long time after the call, in an interrupt.
 ;
@@ -80,7 +80,7 @@
 ; NAMES. NBPStart sends the lookup for confirmName and lookupName, and for registerName if
 ; verifyFlag is on. It gives the request one of 6 slots, with an ID and a VBL task. When the first
 ; packet is out, NBPStart removes the request from the queue of the driver, and the next request can
-; start. NBPTimer sends the packet again after each interval, until the count of the request is 0.
+; start. NRVBLHnd sends the packet again after each interval, until the count of the request is 0.
 ; NBPReplySkt receives the answers and finds the request by the ID.
 ;
 ; The names of this node are a list of elements that the programs supply. When a different node
@@ -91,9 +91,9 @@
 ; frame that SendLAPFrame gets.
 ;
 ; WHERE TO START. Read MPPControl, WriteDDPPacket and SendLAPFrame for the output. Read
-; ReceiveFrame, ShortDDPHandler and ReadRest for the input. Then read NBPControl and NBPTimer.
+; ReceiveFrame, ShortDDPHandler and ReadRest for the input. Then read NBPControl and NRVBLHnd.
 ;
-; FAULTS. MPPStatus, LAPTimerTask, MPPClose, NBPRegister, NBPStart, NBPComplete, NBPReplySkt,
+; FAULTS. MPPStatus, VBLHnd, MPPClose, NBPRegister, NBPStart, NBPComplete, NBPReplySkt,
 ; NBPNextReq, NBPCmpStr and MPPOpen have faults. AddNTElement and MPPControl have faults too.
 
         DC.L      $C0001556,$00000070           ; the heap block header: 5462 bytes, with this header
@@ -359,11 +359,11 @@ MPPWriteDDP:
         ; This is the Control call writeDDP. D1.B = the source socket, A1 = the write data structure
         ; (WDS).
         MOVE.B    checkSumFlag(A0),D3
-        BSR.S     DDPWriteVector                ; the code after this BSR operates when the packet is out. See SendLAPFrame
+        BSR.S     DDPWrite                      ; the code after this BSR operates when the packet is out. See SendLAPFrame
         BRA.S     MPPDone2
 
 ;---------------------------------------------------------------------------------------------------
-; DDPWriteVector                                                                            $033290
+; DDPWrite                                                                                  $033290
 ;
 ; The first of two branches with a constant distance. NBP calls WriteDDPPacket through the address
 ; in JDDPWrite, and OpenDDPSocket through this address plus 2.
@@ -372,9 +372,9 @@ MPPWriteDDP:
 ; Out:   the same as WriteDDPPacket
 ; Uses:  D0-D3, A0, A1, A3, and what the protocol handlers, the completion routine of the serial
 ;        driver and the hook in AtalkHk2 change
-; Name:  ours
+; Name:  Apple, vardefs2.a:114. Only the name is in the 1994 source
 ;---------------------------------------------------------------------------------------------------
-DDPWriteVector:
+DDPWrite:
         BRA.S     WriteDDPPacket
 
 ;---------------------------------------------------------------------------------------------------
@@ -638,7 +638,7 @@ RTMPListener:
         SUBQ.B    #8,-(A3)                      ; rtmpIDLen: a LAP node number has 8 bits
         BNE.S     RTMPListener.rts              ; a different length: ignore it
         MOVE.B    D2,sysABridge(A2)
-        ST        BridgeTime(A2)                ; the bridge is active: 255 passes of LAPTimerTask
+        ST        BridgeTime(A2)                ; the bridge is active: 255 passes of VBLHnd
         MOVE.W    -(A3),sysNetNum(A2)           ; from rtmpNet
 RTMPListener.rts:
         RTS
@@ -1108,7 +1108,7 @@ LAPNewHistory:
         MOVE.B    D3,(A3)+                      ; backoff
         MOVEM.L   SCCRd,A0-A1
 LAPResume:
-        ; A packet that waited starts again here, from LAPExtStsInt or LAPTimerTask.
+        ; A packet that waited starts again here, from LAPExtStsInt or VBLHnd.
         MOVE.W    SR,-(SP)
 LAPRetry:
         ; Step 3. Is the line free? D3 minus D0 is the number of slots that the routine waited.
@@ -1249,13 +1249,13 @@ LAPDefer:
         BSET      #0,deferHistory(A2)
         ; Let the SCC make an interrupt at the end of the frame: the abort bits after a frame change
         ; bit 7 of its status. Then return to the caller of the caller. LAPExtStsInt continues the
-        ; work. If the interrupt does not come, LAPTimerTask does it.
+        ; work. If the interrupt does not come, VBLHnd does it.
 WaitSlot.wait:
         MOVE.W    #sccLockout,SR
         MOVE.B    #$F,(A1)                      ; register 15: the status bits that cause an interrupt
         MOVEQ     #-$78,D0                      ; bit 7 = abort, bit 3 = carrier detect
         MOVE.B    D0,(A1)
-        ADDQ.B    #2,VBLDeferCnt(A2)            ; 2 passes of LAPTimerTask: 20 to 40 ticks
+        ADDQ.B    #2,VBLDeferCnt(A2)            ; 2 passes of VBLHnd: 20 to 40 ticks
         ; The call is not complete. A synchronous call waits for ioResult and does not use this 0. An
         ; asynchronous call gives it to the program: there is no error at this time.
         MOVEQ     #0,D0
@@ -1294,7 +1294,7 @@ LAPLineFree:
         BRA.W     LAPResume
 
 ;---------------------------------------------------------------------------------------------------
-; LAPTimerTask                                                                              $03375C
+; VBLHnd                                                                                    $03375C
 ;
 ; The VBL task of .MPP. It operates each 20 ticks and has two functions. It removes the node number
 ; of the bridge if no RTMP packet came for 255 passes, approximately 85 seconds. And it starts a
@@ -1309,15 +1309,15 @@ LAPLineFree:
 ; Out:   none
 ; Uses:  D0-D3, A0-A3, and what the driver, the completion routines, the protocol handlers and the
 ;        hooks in AtalkHk1 and AtalkHk2 change
-; Name:  ours
+; Name:  Apple, PatchSEROM.a:1030
 ;---------------------------------------------------------------------------------------------------
-LAPTimerTask:
+VBLHnd:
         MOVE.W    #VBL20,vblCount(A0)           ; the next pass
         MOVEA.L   ABusVars,A2
         SUBQ.B    #1,BridgeTime(A2)
-        BNE.S     LAPTimerTask.bridgeOK
+        BNE.S     VBLHnd.bridgeOK
         CLR.B     sysABridge(A2)                ; 0 = we know no bridge
-LAPTimerTask.bridgeOK:
+VBLHnd.bridgeOK:
         TST.B     VBLDeferCnt(A2)
         BEQ.S     LAPRTS                        ; no packet waits
         SUBQ.B    #1,VBLDeferCnt(A2)
@@ -2284,7 +2284,7 @@ MPPOpen.install:
         MOVE.L    A0,ExtStsDT
         LEA       VBLQEl(A2),A0
         MOVE.W    #vType,vblType(A0)
-        LEA       LAPTimerTask(PC),A1
+        LEA       VBLHnd(PC),A1
         MOVE.L    A1,vblAddr(A0)
         MOVE.W    #VBL20,vblCount(A0)
         _VInstall
@@ -2370,7 +2370,7 @@ MPPOpen.wait:
         MOVE.L    A1,SktLstnr+10*4(A2)
         MOVE.B    #EchoSkt,SocketNum+10(A2)
 MPPOpen.noEcho:
-        LEA       DDPWriteVector(PC),A0
+        LEA       DDPWrite(PC),A0
         MOVE.L    A0,JDDPWrite(A2)
         LEA       NBPReplyCode(PC),A3
         MOVE.L    A3,LookupPtr(A2)              ; its socket opens at the first registerName call
@@ -2892,13 +2892,13 @@ NBPRegPending.newID:
         MOVEA.L   A2,A0                         ; A0 = the VBL task in the slot
         ADDQ.W    #4,A2                         ; to its type
         MOVE.W    #vType,(A2)+
-        PEA       NBPTimer(PC)
+        PEA       NRVBLHnd(PC)
         MOVE.L    (SP)+,(A2)+                   ; vblAddr. The PEA gives the address for each location of the code
         LSL.W     #3,D1                         ; D1 = interval byte of the request. Its unit is 8 ticks
         ; The high bits of D1 have unknown data, thus a mask is necessary. The largest interval is
         ; 255 * 8 = 2040, but the mask has only 10 bits. For an interval of 128 or more, the first
         ; wait is thus 1024 ticks too short. With an interval of 128 it is 0, and the VBL Manager
-        ; then waits 65536 ticks. NBPTimer calculates the next waits correctly.
+        ; then waits 65536 ticks. NRVBLHnd calculates the next waits correctly.
         ; The _VInstall of System 4.2, 4.3 and 6.0.8 sets the count to 1 for lookupName. Thus only
         ; confirmName and registerName have this fault there.
         ANDI.W    #$3FF,D1                      ; a fault: this mask is one bit too small
@@ -3026,7 +3026,7 @@ NBPBuildWDS.build:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; NBPTimer                                                                                  $034232
+; NRVBLHnd                                                                                  $034232
 ;
 ; The VBL task of an active request. If the request has more retries, the task sends the packet
 ; again. If not, the request ends.
@@ -3040,25 +3040,25 @@ NBPBuildWDS.build:
 ; In:    A0.L  the VBL task in a slot
 ; Uses:  D0-D3, A0-A3, and what the driver, the completion routines, the protocol handlers and the
 ;        hooks in AtalkHk1 and AtalkHk2 change
-; Name:  ours
+; Name:  Apple, PatchSEROM.a:1032
 ;---------------------------------------------------------------------------------------------------
-NBPTimer:
+NRVBLHnd:
         MOVEA.L   ABusVars,A2
         MOVEA.L   ABusDCE,A3
         LEA       -nbpSlotVBL(A0),A1            ; A1 = the slot
         MOVE.L    A1,D2
         MOVEA.L   (A1),A1                       ; A1 = the request
         SUBQ.B    #1,count(A1)                  ; one retry less
-        BEQ.S     NBPTimer.lastTime             ; that was the last
+        BEQ.S     NRVBLHnd.lastTime             ; that was the last
         BSET      #drvrActive,dCtlFlags+1(A3)   ; mark the driver as busy
-        BEQ.S     NBPTimer.resend               ; it was free
+        BEQ.S     NRVBLHnd.resend               ; it was free
         ; The driver does other work. Try again at the next tick, and do not count this time.
-NBPTimer.busy:
+NRVBLHnd.busy:
         MOVE.W    #1,vblCount(A0)
         ADDQ.B    #1,count(A1)
         RTS
         ; Send the packet again.
-NBPTimer.resend:
+NRVBLHnd.resend:
         MOVEA.L   NRVars(A2),A3
         CLR.W     D0
         MOVE.B    interval(A1),D0
@@ -3067,9 +3067,9 @@ NBPTimer.resend:
         MOVE.W    csCode(A1),D3
         MOVEA.L   entityPtr(A1),A1
         CMPI.W    #registerName,D3
-        BNE.S     NBPTimer.name                 ; the pointer is to an entity name
+        BNE.S     NRVBLHnd.name                 ; the pointer is to an entity name
         ADDA.W    #ntEntity,A1                  ; the pointer is to a names table element
-NBPTimer.name:
+NRVBLHnd.name:
         LEA       nbpSlots(A3),A0
         SUB.L     A0,D2                         ; D2 = offset of the slot
         EXT.L     D2
@@ -3085,12 +3085,12 @@ NBPTimer.name:
         BRA.W     NBPNextReq                    ; start a request that came during this time
         ; No more retries. If the request is in the driver queue, its first packet is
         ; not fully out. Then wait one more tick.
-NBPTimer.lastTime:
+NRVBLHnd.lastTime:
         BTST      #drvrActive,dCtlFlags+1(A3)
-        BEQ.S     NBPTimer.timeOut              ; the driver is free
+        BEQ.S     NRVBLHnd.timeOut              ; the driver is free
         CMPA.L    dCtlQHead(A3),A1              ; is this request in the driver queue?
-        BEQ.S     NBPTimer.busy                 ; yes
-NBPTimer.timeOut:
+        BEQ.S     NRVBLHnd.busy                 ; yes
+NRVBLHnd.timeOut:
         MOVEA.L   NRVars(A2),A3
         MOVE.W    csCode(A1),D0
         MOVEA.L   A1,A0
@@ -3098,20 +3098,20 @@ NBPTimer.timeOut:
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
         TST.W     ioResult(A0)
-        BLE.S     NBPTimer.exit                 ; the request was complete before this
+        BLE.S     NRVBLHnd.exit                 ; the request was complete before this
         CMPI.W    #registerName,D0
-        BEQ.S     NBPTimer.register
+        BEQ.S     NRVBLHnd.register
         CMPI.W    #confirmName,D0
-        BNE.S     NBPTimer.good                 ; a lookup
+        BNE.S     NRVBLHnd.good                 ; a lookup
         MOVE.W    #nbpNoConfirm,D0              ; no node has the name
-        BRA.S     NBPTimer.complete
-NBPTimer.register:
+        BRA.S     NRVBLHnd.complete
+NRVBLHnd.register:
         BSR.W     AddNTElement                  ; no node has the name: add it to the names table
-NBPTimer.good:
+NRVBLHnd.good:
         MOVEQ     #0,D0
-NBPTimer.complete:
+NRVBLHnd.complete:
         BSR.S     NBPComplete
-NBPTimer.exit:
+NRVBLHnd.exit:
         MOVE.W    (SP)+,SR
         RTS
 NBPCompleteOK:
@@ -3156,7 +3156,7 @@ NBPComplete.scan:
         MOVEA.L   A1,A0                         ; A0 = the request again
 NBPComplete.free:
         CLR.B     nbpSlotIDs(A3,D2.W)
-        ; An error: NBPTimer can call this routine. Its VBL task is then in the queue until it
+        ; An error: NRVBLHnd can call this routine. Its VBL task is then in the queue until it
         ; returns, but the slot is free. If the completion routine starts a new lookup, NBPStart
         ; gets the free slot with the highest number. If that is this slot, it installs the same
         ; task again. The routine Enqueue clears its link. If the task is the last one, its link

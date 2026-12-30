@@ -25,30 +25,30 @@ GETMAXDEVICE:
         CLR.L     gmdResult(A6)                 ; no device
         MOVEQ     #0,D3                         ; D3 = the largest depth
         MOVEA.L   DeviceList,A3                 ; A3 = the device
-GETMAXDEVICE.next:
+GETMAXDEVICE.NEXTGD:
         MOVEA.L   (A3),A0
         TST.W     gdFlags(A0)                   ; bit 15 is screenActive
-        BPL.S     GETMAXDEVICE.skip             ; not active
+        BPL.S     GETMAXDEVICE.SKIPGD           ; not active
         CLR.B     -(SP)                         ; space for the result
         MOVE.L    gmdRect(A6),-(SP)
         PEA       gdRect(A0)
         PEA       gmdSect(A6)
         JSR       ([$10A8.W,ZA0,ZA0.W])         ; _SectRect
         TST.B     (SP)+
-        BEQ.S     GETMAXDEVICE.skip             ; no common part
+        BEQ.S     GETMAXDEVICE.SKIPGD           ; no common part
         MOVEA.L   (A3),A0
         MOVEA.L   gdPMap(A0),A0
         MOVEA.L   (A0),A0
         MOVE.W    pmPixelSize(A0),D0
         CMP.W     D3,D0
-        BLE.S     GETMAXDEVICE.skip             ; not more than the best one
+        BLE.S     GETMAXDEVICE.SKIPGD           ; not more than the best one
         MOVE.W    D0,D3
         MOVE.L    A3,gmdResult(A6)
-GETMAXDEVICE.skip:
+GETMAXDEVICE.SKIPGD:
         MOVEA.L   (A3),A0
         MOVE.L    gdNextGD(A0),D0
         MOVEA.L   D0,A3
-        BNE.S     GETMAXDEVICE.next             ; MOVEA did not change the condition codes
+        BNE.S     GETMAXDEVICE.NEXTGD           ; MOVEA did not change the condition codes
         MOVEM.L   (SP)+,D3/A3
         UNLK      A6
         RTD       #4

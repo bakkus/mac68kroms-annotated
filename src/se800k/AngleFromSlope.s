@@ -20,26 +20,26 @@
 AngleFromSlope:
         MOVE.L    4(SP),D0
         SMI       D2                            ; keep the sign
-        BPL.S     AngleFromSlope.absolute
+        BPL.S     AngleFromSlope.NOTNEG
         NEG.L     D0
         ; 500 / 65536 is a tolerance: it is less than 1/2 degree. If the slope is larger than that
         ; of a full degree by more than the tolerance, the result is the next degree. Thus most
         ; results are the next higher integer, or the next lower one if the slope is positive.
-AngleFromSlope.absolute:
+AngleFromSlope.NOTNEG:
         SUBI.L    #500,D0
         MOVE.L    D0,4(SP)
         LEA       Continue(PC),A0
         MOVEQ     #-1,D1                        ; D1 = angle - 1
-ScanAngle_AngleFromSlope:
+SCAN_AngleFromSlope:
         ADDQ.W    #1,D1                         ; the next angle
         MOVE.W    D1,D0
         CLR.L     -(SP)                         ; space for the slope, sign bit = 0: positive
-        BRA.S     SlopeLookup                   ; returns to Continue
+        BRA.S     A2SLOPE                       ; returns to Continue
 
 ;---------------------------------------------------------------------------------------------------
 ; Continue
 ;
-; The last part of AngleFromSlope. The code at SlopeLookup jumps to this address with the slope of
+; The last part of AngleFromSlope. The code at A2SLOPE jumps to this address with the slope of
 ; one angle on the stack. The loop always stops, because the slope of 90 degrees is $7FFFFFFF.
 ;
 ; In:    (SP).L    slope of the angle in D1
@@ -55,7 +55,7 @@ ScanAngle_AngleFromSlope:
 Continue:
         MOVE.L    8(SP),D0
         CMP.L     (SP)+,D0                      ; the CMP also removes the slope of this angle
-        BGT.S     ScanAngle_AngleFromSlope      ; go on with the next angle
+        BGT.S     SCAN_AngleFromSlope           ; go on with the next angle
         MOVE.W    #180,D0                       ; a positive slope: 180 - angle
         SUB.W     D1,D0
         TST.B     D2
@@ -86,37 +86,38 @@ SlopeFromAngle:
         DIVS.W    #180,D0
         SWAP      D0                            ; the remainder
         TST.W     D0
-        BPL.S     SlopeFromAngle.positive
+        BPL.S     SlopeFromAngle.OK1
 SlopeFromAngle.negative:
         ADDI.W    #180,D0
-SlopeFromAngle.positive:
+SlopeFromAngle.OK1:
         MOVE.W    #-$8000,(SP)                  ; bit 31 of the result: change the sign at the end
-SlopeLookup:
+A2SLOPE:
         ; AngleFromSlope comes here with D0 = angle, A0 = return address, and a long word 0 on the
         ; stack for the result.
         CMPI.W    #90,D0
-        BLE.S     SlopeFromAngle.integer
+        BLE.S     SlopeFromAngle.OK2
         CLR.W     (SP)                          ; more than 90 degrees: the slope is positive
         SUBI.W    #180,D0
         NEG.W     D0                            ; tan(180 - angle) has the same value
         ; The integer part of the tangent: 0 below 45 degrees, 1 below 64 degrees, then a byte from
         ; the table.
-SlopeFromAngle.integer:
+SlopeFromAngle.OK2:
         CMPI.W    #45,D0
-        BLT.S     SlopeFromAngle.fraction
+        BLT.S     SlopeFromAngle.SHARE
         ADDQ.W    #1,(SP)
         CMPI.W    #64,D0
-        BLT.S     SlopeFromAngle.fraction
+        BLT.S     SlopeFromAngle.SHARE
         MOVE.B    SlopeFromAngle.ints-63(PC,D0.W),1(SP)
-        BPL.S     SlopeFromAngle.fraction       ; 90 degrees: the byte is $FF
+        BPL.S     SlopeFromAngle.SHARE          ; 90 degrees: the byte is $FF
         ORI.B     #$7F,(SP)                     ; the largest integer, $7FFF. Bit 7, the sign, stays
-SlopeFromAngle.fraction:
+SlopeFromAngle.SHARE:
         ADD.W     D0,D0                         ; 2 bytes for each word
-        MOVE.W    SlopeFromAngle.fractions(PC,D0.W),2(SP)
+        MOVE.W    SlopeFromAngle.SLOPE(PC,D0.W),2(SP)
+SlopeFromAngle.CHECK:
         BCLR      #7,(SP)                       ; is there a sign to change?
-        BEQ.S     SlopeFromAngle.exit
+        BEQ.S     SlopeFromAngle.OK3
         NEG.L     (SP)
-SlopeFromAngle.exit:
+SlopeFromAngle.OK3:
         JMP       (A0)
 SlopeFromAngle.ints:
         DC.B      1                             ; 63 degrees: not used, code starts at 64
@@ -126,7 +127,7 @@ SlopeFromAngle.ints:
         DC.B      5,5,6,7,8,9                   ; 79 to 84
         DC.B      11,14,19,28,57                ; 85 to 89
         DC.B      $FF                           ; 90: as large as possible
-SlopeFromAngle.fractions:
+SlopeFromAngle.SLOPE:
         DC.W      $0000,$0478,$08F1,$0D6B,$11E7 ; 0 to 4 degrees: fraction of tan(angle) * 65536
         DC.W      $1666,$1AE8,$1F6F,$23FA,$288C ; 5 to 9
         DC.W      $2D24,$31C3,$366A,$3B1A,$3FD4 ; 10 to 14

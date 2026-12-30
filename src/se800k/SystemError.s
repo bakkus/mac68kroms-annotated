@@ -47,23 +47,23 @@ SysErr2.number:
         BSET      #dbgRunning,MacJmp            ; an error in the handler must not change the saved state
         MOVE.W    D0,DSErrCode
         BSR.W     DebugProlog
-        BPL.S     SysErr2.noDebugger            ; no debugger that can handle errors
-        BNE.S     SysErr2.call                  ; always goes: N = 1, thus the result is not zero
+        BPL.S     SysErr2.Call2DS               ; no debugger that can handle errors
+        BNE.S     SysErr2.CallDB                ; always goes: N = 1, thus the result is not zero
         ; The programmer's button gives error 13. Then call the debugger in MacJmp, if there is one,
         ; with error 0. Then it can start.
-SysErr2.noDebugger:
+SysErr2.Call2DS:
         CMPI.W    #dsIrqErr,D0
-        BNE.S     SysErr2.alert
+        BNE.S     SysErr2.CallDS
         MOVEQ     #0,D0
-        BRA.S     SysErr2.call
-SysErr2.alert:
+        BRA.S     SysErr2.CallDB
+SysErr2.CallDS:
         LEA       DSErrorHandler(PC),A1
-SysErr2.call:
+SysErr2.CallDB:
         MOVE.L    A1,D1
-        BEQ.S     SysErr2.alert                 ; address 0: no debugger
+        BEQ.S     SysErr2.CallDS                ; address 0: no debugger
         JSR       (A1)
         TST.W     D0
-        BNE.S     SysErr2.alert                 ; the handler did not repair the error: show the alert
+        BNE.S     SysErr2.CallDS                ; the handler did not repair the error: show the alert
         BCLR      #dbgRunning,MacJmp
         ; After a _SysError with bit 7 of MacJmp set, errSP is from the MOVEM of SystemError. Then SP
         ; keeps the return address of the trap, and the program continues with SP 4 bytes lower.

@@ -22,7 +22,7 @@
 ; Doc:   Inside Macintosh V-455
 ;---------------------------------------------------------------------------------------------------
 SGETDRIVER:
-        BRA.W     GetDriverBody
+        BRA.W     BeginGetSlotDrvr
 
 ;---------------------------------------------------------------------------------------------------
 ; DynLoadDrvr                                                                               $004D88
@@ -41,21 +41,21 @@ SGETDRIVER:
 DynLoadDrvr:
         MOVEQ     #sFindSRsrcPtr,D0
         _SlotManager
-        BNE.S     DynLoadDrvr.error
+        BNE.S     DynLoadDrvr.DError
         MOVE.B    #sRsrcLoadRec,spId(A0)
         MOVEQ     #sExec,D0
         _SlotManager
-        BNE.S     DynLoadDrvr.error             ; there is no such entry, or its code is not usable
+        BNE.S     DynLoadDrvr.DError            ; there is no such entry, or its code is not usable
         MOVEA.L   spSExecPBlk(A0),A2
         TST.W     seStatus(A2)                  ; the result of the code
-        BNE.S     DynLoadDrvr.error
+        BNE.S     DynLoadDrvr.DError
         MOVE.L    seResult(A2),(A0)
         MOVE.B    seFlags(A2),spFlags(A0)
         MOVEQ     #0,D0
-        BRA.S     DynLoadDrvr.done
-DynLoadDrvr.error:
+        BRA.S     DynLoadDrvr.EndDynLoad
+DynLoadDrvr.DError:
         MOVE.L    #smsGetDrvrErr,D0
-DynLoadDrvr.done:
+DynLoadDrvr.EndDynLoad:
         TST.W     D0
         RTS
 
@@ -64,7 +64,7 @@ DynLoadDrvr.done:
 ;
 ; Copies a driver from the declaration ROM to a new block in the system heap. The entry sRsrcDrvrDir
 ; is a list of drivers, one for each type of processor. The code of SGETDRIVER starts after this
-; routine, at GetDriverBody.
+; routine, at BeginGetSlotDrvr.
 ;
 ; In:    A0, A1       the parameter block (SpBlock), as for SGETDRIVER
 ; Out:   D0.L         0, or smsGetDrvrErr
@@ -77,11 +77,11 @@ DynLoadDrvr.done:
 StatLoadDrvr:
         MOVEQ     #sRsrcInfo,D0                 ; spSPointer = the list of the sResource
         _SlotManager
-        BNE.S     StatLoadDrvr.error
+        BNE.S     StatLoadDrvr.SError2
         MOVE.B    #sRsrcDrvrDir,spId(A0)
         MOVEQ     #sFindStruct,D0
         _SlotManager
-        BNE.S     StatLoadDrvr.error
+        BNE.S     StatLoadDrvr.SError2
         MOVE.B    #sMacOS68020,spId(A0)         ; first a driver for the 68020
         BSET      #fCkReserved,spFlags(A0)
         MOVEQ     #sReadPBSize,D0
@@ -94,42 +94,42 @@ StatLoadDrvr:
         BSET      #fCkReserved,spFlags(A0)
         MOVEQ     #sReadPBSize,D0
         _SlotManager
-        BNE.S     StatLoadDrvr.error
+        BNE.S     StatLoadDrvr.SError2
 StatLoadDrvr.gotSize:
         SUBQ.L    #4,spSize(A0)                 ; without the size itself
         MOVE.L    spSize(A0),D0
         _ResrvMem +$400                         ; make space as low as possible in the system heap
-        BNE.S     StatLoadDrvr.error
+        BNE.S     StatLoadDrvr.SError2
         MOVE.L    spSize(A0),D0
         _NewHandle +$400                        ; flag $400: in the system heap
-        BNE.S     StatLoadDrvr.error
+        BNE.S     StatLoadDrvr.SError2
         JSR       JSlotDrvrBlock.L              ; A3 = the handle, spResult = the block without its flags, A0 = the parameter block
         MOVEQ     #sReadStruct,D0               ; copy the driver
         _SlotManager
-        BNE.S     StatLoadDrvr.badRead
+        BNE.S     StatLoadDrvr.SError1
         ; The source of 1994 clears the instruction cache here (SlotMgr.a:1456). This code does not.
         MOVE.L    A3,(A0)
         MOVEQ     #0,D0
-        BRA.S     StatLoadDrvr.done
-StatLoadDrvr.badRead:
-        MOVEA.L   A3,A0
+        BRA.S     StatLoadDrvr.EndStatLoad
+StatLoadDrvr.SError1:
+        MOVEA.L   A3,A0                         ; the read gave an error
         _DisposHandle
-StatLoadDrvr.error:
+StatLoadDrvr.SError2:
         MOVEA.L   A1,A0                         ; spResult = 0
         CLR.L     (A0)
         MOVE.L    #smsGetDrvrErr,D0
-StatLoadDrvr.done:
+StatLoadDrvr.EndStatLoad:
         RTS
-GetDriverBody:
+BeginGetSlotDrvr:
         ; The code of SGETDRIVER.
         MOVEM.L   A2-A3,-(SP)
         MOVEA.L   A0,A1                         ; A1 = the parameter block
         MOVE.B    spId(A0),D2
         BSR.W     DynLoadDrvr
-        BEQ.S     StatLoadDrvr.loaded
+        BEQ.S     StatLoadDrvr.Done
         MOVE.B    D2,spId(A0)
         BSR.W     StatLoadDrvr
-StatLoadDrvr.loaded:
+StatLoadDrvr.Done:
         MOVEA.L   A1,A0
         MOVE.B    D2,spId(A0)
         MOVEM.L   (SP)+,A2-A3

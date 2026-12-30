@@ -123,8 +123,8 @@ CallRect:
         ; JStdRect is the entry of _StdRect in the trap table. Thus a patch of that trap also works
         ; here. MOVEA does not change Z.
         MOVEA.L   JStdRect,A0
-        BEQ.S     CallRect.go                   ; use the standard routine
+        BEQ.S     CallRect.USESTD               ; use the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   rectProc(A0),A0
-CallRect.go:
+CallRect.USESTD:
         JMP       (A0)

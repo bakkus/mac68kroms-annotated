@@ -48,8 +48,8 @@ Random:
 Random.update:
         MOVE.L    D0,randSeed(A0)
         CMPI.W    #-$8000,D0
-        BNE.S     Random.result                 ; not -32768
+        BNE.S     Random.NUMOK                  ; not -32768
         CLR.W     D0                            ; -32768 becomes 0: the range is symmetrical
-Random.result:
+Random.NUMOK:
         MOVE.W    D0,4(SP)
         RTS

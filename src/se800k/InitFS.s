@@ -18,7 +18,7 @@
 ;---------------------------------------------------------------------------------------------------
 InitFS:
         TST.W     FSFCBLen
-        BPL.W     InitFS.good                   ; not negative: the file system is there
+        BPL.W     InitFS.FSInitOK               ; not negative: the file system is there
         MOVE.W    #$5E,FSFCBLen                 ; the length of one entry for an open file, 94 bytes
         LEA       FileVars,A0
         MOVEQ     #$50,D1
@@ -36,7 +36,7 @@ InitFS.haveCount:
         ADDQ.W    #2,D0
         MOVE.W    D0,D1
         _NewPtrSysClear
-        BNE.W     InitFS.noMemory
+        BNE.W     InitFS.FSInitErr
         MOVE.W    D1,(A0)
         MOVE.L    A0,FCBSPtr
         ; The table of working directories, with the same number of entries.
@@ -45,7 +45,7 @@ InitFS.haveCount:
         ADDQ.W    #2,D0
         MOVE.W    D0,D1
         _NewPtrSysClear
-        BNE.W     InitFS.noMemory
+        BNE.W     InitFS.FSInitErr
         MOVE.W    D1,(A0)
         MOVE.L    A0,WDCBsPtr
         ; Switcher must change this table with each application. The list for Switcher has 16-bit
@@ -60,13 +60,13 @@ InitFS.haveCount:
         ; end of the $500 bytes.
         MOVE.L    #$510,D0
         _NewPtrSysClear
-        BNE.S     InitFS.noMemory
+        BNE.S     InitFS.FSInitErr
         ADDA.W    #$500,A0
         MOVE.L    A0,HFSStkTop
         ; The search path (PMSP): a header of 6 bytes, then the length, then the entries.
         MOVEQ     #PMSPSize,D0
         _NewPtrSysClear
-        BNE.S     InitFS.noMemory
+        BNE.S     InitFS.FSInitErr
         MOVE.W    PMSPSWOS(PC),D0
         MOVE.L    A0,0(A2,D0.W)
         NOT.L     0(A2,D0.W)
@@ -79,7 +79,7 @@ InitFS.haveCount:
         MOVE.W    #512,D1
         MOVEQ     #1,D0                         ; the volume bitmaps: 1 block
         JSR       InitCache.L
-        BNE.S     InitFS.noMemory
+        BNE.S     InitFS.FSInitErr
         MOVE.L    A1,SysBMCPtr
         MOVEQ     #1,D0                         ; the volume data: 2 blocks, or 1 in a 128 KB machine
         CMPI.W    #2,MemTop
@@ -87,7 +87,7 @@ InitFS.haveCount:
         MOVEQ     #2,D0
 InitFS.volumeCache:
         JSR       InitCache.L
-        BNE.S     InitFS.noMemory
+        BNE.S     InitFS.FSInitErr
         MOVE.L    A1,SysVolCPtr
         MOVEQ     #4,D0                         ; the catalogs: 16 blocks, or 4 in a 128 KB machine
         CMPI.W    #2,MemTop
@@ -95,13 +95,13 @@ InitFS.volumeCache:
         MOVEQ     #$10,D0
 InitFS.catalogCache:
         JSR       InitCache.L
-        BNE.S     InitFS.noMemory
+        BNE.S     InitFS.FSInitErr
         MOVE.L    A1,SysCtlCPtr
         LEA       DSHook(PC),A0
         MOVE.L    A0,DskSwtchHook               ; tells the user to put a disk into the drive
-InitFS.good:
+InitFS.FSInitOK:
         MOVEQ     #0,D0
         RTS
-InitFS.noMemory:
+InitFS.FSInitErr:
         MOVEQ     #-1,D0
         RTS

@@ -25,8 +25,8 @@
 ; same is true if the minimum is equal to the maximum. Variant 1 draws only the arrows and the
 ; frame, and its hit test finds only the arrows.
 ;
-; THE COLORS. ScrollBarDef gets the color table of the control, or the default table, with
-; _GetAuxCtl. SBPartColor finds a color by its part number. DrawSBarColor sets the foreground to the
+; THE COLORS. CDEF1 gets the color table of the control, or the default table, with
+; _GetAuxCtl. SetUpColor_CDEF1 finds a color by its part number. DrawSBar sets the foreground to the
 ; frame color (cFrameColor) and the background to the body color (cBodyColor). The arrows and the
 ; gray pattern then have these 2 colors, and white is the body color. For the indicator, the
 ; background is the color cThumbColor. Its outline has the frame color. The code for a ROM without
@@ -47,7 +47,7 @@
 ; _CDEF_1_                                                                                  $03035C
 ;
 ; The start of resource 'CDEF' 1, the definition of scroll bars. The Control Manager calls it with a
-; message (see ScrollBarDef).
+; message (see CDEF1).
 ;
 ; In:    $E(SP).W  variant, $A(SP).L  control, 8(SP).W  message, 4(SP).L  parameter
 ; Out:   $10(SP).L  result
@@ -55,13 +55,13 @@
 ;        change, but not D3-D6 and A1-A4
 ;---------------------------------------------------------------------------------------------------
 _CDEF_1_:
-        BRA.S     ScrollBarDef
+        BRA.S     CDEF1
         DC.W      0                             ; flags
         DC.B      'CDEF'                        ; the type of this resource
         DC.W      1                             ; its ID
         DC.B      $00,$0A                       ; version 10
-ScrollBarDef:
-        ; ScrollBarDef does one message of the Control Manager for a scroll bar. Variant 1 draws
+CDEF1:
+        ; CDEF1 does one message of the Control Manager for a scroll bar. Variant 1 draws
         ; only the arrows and the frame, without the gray area and the indicator. Apple's notes say
         ; that it is for Microsoft (ScrollBarCDEF.a:140). The indicator, also named the thumb, is a
         ; region. Its handle is in contrlData. CalcIBox calculates it again to draw, for the hit
@@ -113,7 +113,7 @@ _CDEF_1_.args:
         CLR.L     (A0)                          ; the result
         MOVEA.L   (A3),A0                       ; A0 = the control record
         ADD.W     D0,D0
-        LEA       _CDEF_1_.handlers(PC),A1
+        LEA       _CDEF_1_.GoScrollBar(PC),A1
         ADDA.W    0(A1,D0.W),A1
         JSR       (A1)
         PEA       SavePen(A6)
@@ -132,14 +132,14 @@ _CDEF_1_.exit:
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDA.W    #$C,SP                        ; remove the 12 bytes of arguments
         JMP       (A0)
-_CDEF_1_.handlers:
-        DC.W    DrawSBarColor-_CDEF_1_.handlers ; drawCtlMsg
-        DC.W      HitSBar-_CDEF_1_.handlers     ; hitCtlMsg
-        DC.W      CalcSBar-_CDEF_1_.handlers    ; calcCtlMsg
-        DC.W      InitSBar-_CDEF_1_.handlers    ; newCtlMsg
-        DC.W      DispSBar-_CDEF_1_.handlers    ; dispCtlMsg
-        DC.W      MoveSBar-_CDEF_1_.handlers    ; posCtlMsg
-        DC.W      ThumbSBar-_CDEF_1_.handlers   ; thumbCtlMsg
+_CDEF_1_.GoScrollBar:
+        DC.W    DrawSBar-_CDEF_1_.GoScrollBar   ; drawCtlMsg
+        DC.W      HitSBar-_CDEF_1_.GoScrollBar  ; hitCtlMsg
+        DC.W      CalcSBar-_CDEF_1_.GoScrollBar ; calcCtlMsg
+        DC.W      InitSBar-_CDEF_1_.GoScrollBar ; newCtlMsg
+        DC.W      DispSBar-_CDEF_1_.GoScrollBar ; dispCtlMsg
+        DC.W      MoveSBar-_CDEF_1_.GoScrollBar ; posCtlMsg
+        DC.W      ThumbSBar-_CDEF_1_.GoScrollBar ; thumbCtlMsg
 DownRightArrows:
         ; The images of the arrow boxes, 16 by 16 points: 4 arrows, each also highlighted. The two
         ; labels share the table: the second label points $40 bytes after the first. From each
@@ -284,31 +284,31 @@ UpLeftArrows:
         DC.W      $FFFF                         ; ################
 
 ;---------------------------------------------------------------------------------------------------
-; SBPartColor                                                                               $030520
+; SetUpColor_CDEF1                                                                          $030520
 ;
 ; Finds the color of a part of the scroll bar in the color table of the control, and puts the
 ; address of the color on the stack, for _RGBForeColor or _RGBBackColor. If the table does not have
-; the part, the routine gives the first color. It is a copy of PBPartColor in CDEF 0, because each
-; resource must have all its code.
+; the part, the routine gives the first color. It is a copy of SetUpColor_CDEF0 in CDEF 0, because
+; each resource must have all its code.
 ;
-; Name:  ours, SetUpColor in ScrollBarCDEF.a:1582 (a different form). ButtonCDEF.a:302 has this code
+; Name:  Apple, ScrollBarCDEF.a:1582 (SetUpColor)
 ; In:    D0.W  the part code: cFrameColor, cBodyColor or cThumbColor
 ;        cdColorTbl(A6)  the color table
 ; Out:   (SP).L  the address of the color, for the caller
 ; Uses:  D0, A0
 ;---------------------------------------------------------------------------------------------------
-SBPartColor:
+SetUpColor_CDEF1:
         MOVE.L    D1,-(SP)
         MOVEA.L   cdColorTbl(A6),A0
         MOVE.W    ctSize(A0),D1                 ; the index of the last entry
         MULU.W    #8,D1                         ; 8 bytes in an entry
-SBPartColor.next:
+SetUpColor_CDEF1.legalIndex:
         CMP.W     ctTable(A0,D1.W),D0
-        BEQ.S     SBPartColor.found
+        BEQ.S     SetUpColor_CDEF1.foundIt
         SUBQ.W    #8,D1
-        BGE.S     SBPartColor.next
+        BGE.S     SetUpColor_CDEF1.legalIndex
         MOVEQ     #0,D1                         ; not in the table: the first entry
-SBPartColor.found:
+SetUpColor_CDEF1.foundIt:
         LEA       ctTable+2(A0,D1.W),A0
         MOVE.L    A0,D0
         MOVE.L    (SP)+,D1
@@ -317,7 +317,7 @@ SBPartColor.found:
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; DrawSBarColor                                                                             $030548
+; DrawSBar                                                                                  $030548
 ;
 ; Draws the scroll bar, or only one arrow, or only the indicator with the area between the arrows.
 ;
@@ -328,36 +328,36 @@ SBPartColor.found:
 ; In color, black becomes the frame color, and white becomes the body color. Thus the arrows and the
 ; gray pattern have these 2 colors. The indicator has the thumb color as its background.
 ;
-; Name:  ours, DrawSBar in ScrollBarCDEF.a:468
+; Name:  Apple, ScrollBarCDEF.a:468
 ; In:    A0.L  control record
 ;        A3.L  control handle
 ;        D3.W  part to draw: 0 or $FF in the low byte = all, inUpButton, inDownButton, inThumb = all
 ;              except the arrows
 ;        D6.W  variant
-;        A6.L  frame of ScrollBarDef
+;        A6.L  frame of CDEF1
 ;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  D0-D4, A0, A1, and what ResErrProc and the grafProcs of the port change. It changes
 ;        TempRect and IconBitmap.
 ; Apple: Toolbox/ControlMgr/ScrollBarCDEF.a:554-692 (a later version)
 ;---------------------------------------------------------------------------------------------------
-DrawSBarColor:
+DrawSBar:
         TST.B     cdIsColor(A6)
-        BEQ.S     DrawSBar
+        BEQ.S     DrawSBar.noColor
         MOVEQ     #cFrameColor,D0
-        BSR.S     SBPartColor
+        BSR.S     SetUpColor_CDEF1
         _RGBForeColor
         MOVEQ     #cBodyColor,D0
-        BSR.S     SBPartColor
+        BSR.S     SetUpColor_CDEF1
         _RGBBackColor
         MOVEA.L   (A3),A0                       ; the record: the color traps can move it
-DrawSBar:
+DrawSBar.noColor:
         TST.B     contrlVis(A0)
         BEQ.W     StubSBar                      ; hidden
         CMPI.B    #$FF,D3
-        BNE.S     DrawSBarColor.1               ; a part
+        BNE.S     DrawSBar.1                    ; a part
         MOVEQ     #0,D3                         ; after a change to the state 255, or from it to 0, draw all
-DrawSBarColor.1:
+DrawSBar.1:
         MOVE.B    contrlHilite(A0),D4           ; nothing uses this value
         ; The first arrow: a square at the top or at the left. The number in D0 selects the
         ; direction: 0(A1,D0) is the top or the left, and 4(A1,D0) is the bottom or the right.
@@ -370,10 +370,10 @@ DrawSBarColor.1:
         MOVEQ     #inUpButton,D1
         MOVEM.W   D0/D2,-(SP)
         BSR.S     ShouldIDraw
-        BNE.S     DrawSBarColor.second          ; do not draw this part
+        BNE.S     DrawSBar.SkipUp               ; do not draw this part
         BSR.W     DrawArrowBox
         ; The second arrow: a square at the bottom or at the right.
-DrawSBarColor.second:
+DrawSBar.SkipUp:
         BSR.W     GetTCtlRect
         MOVEM.W   (SP)+,D0/D2
         MOVE.W    bottom(A1,D0.W),D1
@@ -382,10 +382,10 @@ DrawSBarColor.second:
         LEA       DownRightArrows(PC),A1
         MOVEQ     #inDownButton,D1
         BSR.S     ShouldIDraw
-        BNE.S     DrawSBarColor.body            ; do not draw this part
+        BNE.S     DrawSBar.SkipDown             ; do not draw this part
         BSR.W     DrawArrowBox
         ; The area between the arrows: light gray, or white if the bar is not active.
-DrawSBarColor.body:
+DrawSBar.SkipDown:
         CMPI.W    #1,D6
         BEQ.W     FrameCtl                      ; variant 1: only the frame
         MOVE.W    #inThumb,D1
@@ -396,20 +396,20 @@ DrawSBarColor.body:
         BSR.W     GetOldStyleLtGray
         MOVE.L    A0,-(SP)                      ; the pattern for _FillRect
         BSR.S     IsDisabled
-        BNE.S     DrawSBarColor.fill            ; active
+        BNE.S     DrawSBar.fill                 ; active
         MOVEA.L   (A5),A0
         LEA       white(A0),A0
         MOVE.L    A0,(SP)                       ; white in place of gray
-DrawSBarColor.fill:
+DrawSBar.fill:
         LEA       TempRect,A1
         MOVEA.L   A1,A0
         BSR.S     TestHV
         SWAP      D2                            ; the width of the bar for the long direction
         MOVE.W    #1,D2                         ; 1 for the other direction: keep the frame
         TST.W     D0
-        BEQ.S     DrawSBarColor.inset           ; vertical: the high word is for the vertical direction
+        BEQ.S     DrawSBar.inset                ; vertical: the high word is for the vertical direction
         SWAP      D2
-DrawSBarColor.inset:
+DrawSBar.inset:
         MOVE.L    A1,-(SP)
         MOVE.L    D2,-(SP)
         _InsetRect
@@ -444,7 +444,7 @@ StubSBar:
 ; Name:  Apple, ScrollBarCDEF.a:846
 ; In:    A3.L  control handle
 ;        (A5).L  address of the QuickDraw globals, for DoIndicator
-;        A6.L  frame of ScrollBarDef, for DoIndicatorColor and DoIndicator
+;        A6.L  frame of CDEF1, for DoIndicatorColor and DoIndicator
 ; Out:   Z flag  set = not active
 ;        A0.L  control record
 ; Uses:  D0, A0
@@ -454,18 +454,18 @@ IsDisabled:
         MOVEA.L   (A3),A0
         MOVE.B    contrlHilite(A0),D0
         ADDQ.B    #1,D0
-        BEQ.S     IsDisabled.exit               ; 255
+        BEQ.S     IsDisabled.doneChecking       ; 255
         ADDQ.B    #1,D0
-        BEQ.S     IsDisabled.exit               ; 254
+        BEQ.S     IsDisabled.doneChecking       ; 254
         MOVE.W    contrlMin(A0),D0
         CMP.W     contrlMax(A0),D0
-IsDisabled.exit:
+IsDisabled.doneChecking:
         RTS
 DoIndicatorColor:
         TST.B     cdIsColor(A6)
         BEQ.S     DoIndicator
         MOVEQ     #cThumbColor,D0
-        BSR.W     SBPartColor
+        BSR.W     SetUpColor_CDEF1
         _RGBBackColor
 DoIndicator:
         BSR.W     CalcIBox
@@ -537,16 +537,16 @@ DrawArrowBox.direction:
         ADDA.W    #$80,A1                       ; the images of a vertical bar
 DrawArrowBox.plot:
         CLR.W     D0                            ; D0 = srcCopy
-        BSR.S     PlotArrow
+        BSR.S     PlotSymbol_CDEF1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; PlotArrow                                                                                 $030682
+; PlotSymbol_CDEF1                                                                          $030682
 ;
 ; Copies an image of 16 by 16 points to the current port. _CopyBits changes the size of the image if
 ; the box has another size.
 ;
-; Name:  ours, PlotSymbol in ScrollBarCDEF.a:1678
+; Name:  Apple, ScrollBarCDEF.a:1678 (PlotSymbol)
 ; In:    A1.L  image
 ;        D0.W  transfer mode
 ;        TempRect  destination
@@ -554,7 +554,7 @@ DrawArrowBox.plot:
 ; Out:   none
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change. It changes IconBitmap.
 ;---------------------------------------------------------------------------------------------------
-PlotArrow:
+PlotSymbol_CDEF1:
         ; Make a BitMap record for the image in low memory.
         LEA       IconBitmap,A0
         MOVE.L    A1,(A0)+                      ; baseAddr
@@ -611,13 +611,13 @@ CalcIBox:
         MULU.W    D2,D1
         MOVE.W    contrlMax(A0),D2
         SUB.W     contrlMin(A0),D2
-        BEQ.S     CalcIBox.nospace              ; minimum = maximum: put the indicator at the start
+        BEQ.S     CalcIBox.Scale0               ; minimum = maximum: put the indicator at the start
         DIVU.W    D2,D1
         BSR.W     RoundOff
         ADD.W     D3,D1                         ; after the first arrow
         ; D1 = the distance from the start of the bar. Set the two sides in the long direction, and
         ; then move the other two sides in by 1.
-CalcIBox.setrect:
+CalcIBox.UpdateIRect:
         LEA       IndicatorRect(A6),A1
         ADD.W     top(A1,D0.W),D1
         MOVE.W    D1,top(A1,D0.W)
@@ -631,9 +631,9 @@ CalcIBox.setrect:
         _RectRgn
         MOVE.W    (SP)+,D3
         RTS
-CalcIBox.nospace:
+CalcIBox.Scale0:
         MOVE.W    D3,D1
-        BRA.S     CalcIBox.setrect
+        BRA.S     CalcIBox.UpdateIRect
 
 ;---------------------------------------------------------------------------------------------------
 ; GetTCtlRect                                                                               $030720
@@ -710,20 +710,20 @@ HitSBar.inrect:
         CMP.W     D2,D1
         BGT.S     HitSBar.notup                 ; after the first arrow
         MOVEQ     #inUpButton,D0
-        BRA.S     HitSBar.result
+        BRA.S     HitSBar.UpdateResult
 HitSBar.notup:
         MOVE.W    bottom(A4,D0.W),D1
         SUB.W     D3,D1
         CMP.W     D2,D1
-        BGT.S     HitSBar.middle                ; before the second arrow
+        BGT.S     HitSBar.CheckInd              ; before the second arrow
         MOVEQ     #inDownButton,D0
-HitSBar.result:
+HitSBar.UpdateResult:
         MOVE.W    D0,cdResult+2(A6)
         RTS
 HitSBar.state254:
         MOVE.W    #$FE,D0
-        BRA.S     HitSBar.result
-HitSBar.middle:
+        BRA.S     HitSBar.UpdateResult
+HitSBar.CheckInd:
         CMPI.W    #1,D6
         BEQ.S     NoSBarHit                     ; variant 1: there is no indicator and no page area
         BSR.W     CalcIBox                      ; the region of the indicator, from the value
@@ -734,11 +734,11 @@ HitSBar.middle:
         MOVE.L    contrlData(A0),-(SP)
         _PtInRgn
         TST.B     (SP)+
-        BEQ.S     HitSBar.page                  ; not in the indicator
+        BEQ.S     HitSBar.CheckPage             ; not in the indicator
         MOVE.W    #inThumb,D0
-        BRA.S     HitSBar.result
+        BRA.S     HitSBar.UpdateResult
         ; In a page area. Compare the point with the middle of the indicator.
-HitSBar.page:
+HitSBar.CheckPage:
         BSR.S     NormalizePt
         MOVEA.L   (A3),A0
         MOVEA.L   contrlData(A0),A0
@@ -749,12 +749,12 @@ HitSBar.page:
         LSR.W     #1,D1
         ADD.W     top(A0,D0.W),D1               ; D1 = the middle
         CMP.W     D1,D3
-        BLT.S     HitSBar.pageup                ; before the indicator
+        BLT.S     HitSBar.PageItUp              ; before the indicator
         MOVEQ     #inPageDown,D0
-        BRA.S     HitSBar.result
-HitSBar.pageup:
+        BRA.S     HitSBar.UpdateResult
+HitSBar.PageItUp:
         MOVEQ     #inPageUp,D0
-        BRA.S     HitSBar.result
+        BRA.S     HitSBar.UpdateResult
 
 ;---------------------------------------------------------------------------------------------------
 ; NormalizePt                                                                               $0307CA
@@ -789,7 +789,7 @@ NormalizePt.exit:
 ; In:    A0.L  control record
 ;        A3.L  control handle
 ;        D3.L  region that gets the result. The high bit is set for the indicator
-;        A6.L  frame of ScrollBarDef, which CalcIBox uses
+;        A6.L  frame of CDEF1, which CalcIBox uses
 ; Out:   DragPattern  light gray, only for the indicator
 ; Uses:  D0-D2, A0, A1, and what ResErrProc changes
 ; Apple: Toolbox/ControlMgr/ScrollBarCDEF.a:1071-1101
@@ -797,12 +797,12 @@ NormalizePt.exit:
 ;---------------------------------------------------------------------------------------------------
 CalcSBar:
         TST.L     D3
-        BMI.S     CalcSBar.indicator            ; the indicator
+        BMI.S     CalcSBar.GetIndRgn            ; the indicator
         MOVE.L    D3,-(SP)
         PEA       contrlRect(A0)
         _RectRgn
         RTS
-CalcSBar.indicator:
+CalcSBar.GetIndRgn:
         BSR.W     CalcIBox
         MOVEA.L   (A3),A0
         MOVE.L    contrlData(A0),-(SP)          ; the source
@@ -941,15 +941,15 @@ RoundOff:
         LSR.W     #1,D0
         SWAP      D1                            ; the remainder
         CMP.W     D0,D1
-        BLE.S     RoundOff.down                 ; do not round up
+        BLE.S     RoundOff.TruncateIt           ; do not round up
         SWAP      D1
         ADDQ.W    #1,D1
-RoundOff.exit:
+RoundOff.RoundDone:
         MOVE.W    (SP)+,D0
         RTS
-RoundOff.down:
+RoundOff.TruncateIt:
         SWAP      D1
-        BRA.S     RoundOff.exit
+        BRA.S     RoundOff.RoundDone
 
 ;---------------------------------------------------------------------------------------------------
 ; ThumbSBar                                                                                 $03088C

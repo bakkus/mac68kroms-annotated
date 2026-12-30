@@ -101,7 +101,7 @@
 ; PlotIcon, at the end, draws an icon of 1 bit for each pixel in the colors of the port. MDEF 0, the
 ; Dialog Manager and the system error handler use it.
 ;
-; FAULTS. InitProcMenu, InitMList, InsertMenu, DeleteMenu, DELMCENTRIES, MenuSelect, NoMenuProc,
+; FAULTS. InitProcMenu, InitMList, InsertMenu, DeleteMenu, DELMCENTRIES, MenuSelect, NullMDEFProc,
 ; GetTheMProc, GetMenuBar, SetMenuBar, DisposeMenu, CallMBarProc, GetItemRecord, GetItemProperty and
 ; SETMCENTRIES have faults. HiliteMenu, CheckDragging, MenuKey, FindParentMenu, CalcMenuSize,
 ; NewMenu, AddString, InsertTheItem, AppendChar, InsertEnableBit, GETMHANDLE, DELMENUITEM, SETITEM,
@@ -114,7 +114,7 @@
 ; menu list and writes the resource number into it. CallMBarProc then loads this MBDF for each
 ; message.
 ;
-; The special MBDF does not get the first messages. MakeMenuList sends "initialize" and "draw"
+; The special MBDF does not get the first messages. CreateMenuList sends "initialize" and "draw"
 ; before a new list has the number, thus they go to MBDF 0. ClearMenuBar makes a new list with the
 ; number 0. After it, the menu bar is the standard one again.
 ;
@@ -134,7 +134,7 @@ MMGR:
         _GetResource
         MOVE.L    (SP)+,MBDFHndl
         BEQ.S     InitProcMenu.standard         ; no such resource
-        BSR.S     MakeMenuList                  ; make the list if there is none
+        BSR.S     CreateMenuList                ; make the list if there is none
         MOVEA.L   MenuList,A1
         MOVEA.L   (A1),A1
         MOVEA.L   (SP)+,A0
@@ -171,12 +171,12 @@ InitMenus:
         MOVE.W    #-1,RomMapInsert              ; also look in the ROM, and load the data
         _GetResource
         MOVE.L    (SP)+,MBDFHndl
-        BNE.S     MakeMenuList                  ; continue with the menu list
+        BNE.S     CreateMenuList                ; continue with the menu list
         MOVE.W    #mBarNFnd,D0                  ; no MBDF: the system cannot operate
         _SysError
 
 ;---------------------------------------------------------------------------------------------------
-; MakeMenuList                                                                              $010A0E
+; CreateMenuList                                                                            $010A0E
 ;
 ; Makes an empty menu list and a color table with only the entries of 'mctb' 0, and draws an empty
 ; menu bar. If there is a list, the routine does nothing.
@@ -184,12 +184,12 @@ InitMenus:
 ; In:    MenuList  0 or -1 if there is no list
 ; Out:   MenuList, MenuCInfo  the new list and the new color table
 ; Uses:  D0, D1, A0, A1, and what the menu bar definition routine and ResErrProc change
-; Name:  ours, CreateMenuList in MenuMgr.a:475
+; Name:  Apple, MenuMgr.a:475
 ; Apple: Toolbox/MenuMgr/MenuMgr.a:475-509 (CreateMenuList)
 ;---------------------------------------------------------------------------------------------------
-MakeMenuList:
+CreateMenuList:
         TST.L     MenuList
-        BGT.S     MakeMenuList.done             ; the list exists
+        BGT.S     CreateMenuList.IMDone         ; the list exists
         BSR.S     InitMList
         MOVE.L    A0,MenuList
         CLR.W     TheMenu                       ; no title has a highlight
@@ -210,7 +210,7 @@ MakeMenuList:
         BSR.S     GetParamRamData               ; the 2 times for submenus go into that block
         _ClearMenuBar
         _DrawMenuBar                            ; draw the empty bar
-MakeMenuList.done:
+CreateMenuList.IMDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -239,7 +239,8 @@ CalcMBHeight:
 ;
 ; Gets the ascent and the descent of the font in the Window Manager port.
 ;
-; Name:  ours
+; Name:  ours. MenuMgr.a:131 tells that Apple removed a routine GetMenuInfo in 1989. The routine
+;        GetMenuInfo of the MBDF does the same work
 ; In:    none
 ; Out:   D0.L  ascent in the high word, descent in the low word
 ; Uses:  D0-D2, A0, A1, and what the grafProcs of the port change
@@ -374,9 +375,9 @@ GetParamRamData:
         ADDI.B    #8,mbMenuDelay(A0)            ; 8 ticks
 GetParamRamData.drag:
         TST.B     mbMenuDrag(A0)
-        BNE.S     GetParamRamData.done
+        BNE.S     GetParamRamData.GetParmDone
         ADDI.B    #$3C,mbMenuDrag(A0)           ; 60 ticks = 1 second
-GetParamRamData.done:
+GetParamRamData.GetParmDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -429,21 +430,21 @@ ClearMenuBar:
 InsertMenu:
         MOVEM.L   D3/A3-A4,-(SP)
         TST.W     $10(SP)
-        BLT.S     InsertMenu.submenu            ; a submenu
+        BLT.S     InsertMenu.InsertHMenu        ; a submenu
         BSR.W     GetA0List
         MOVEA.L   A0,A3                         ; A3 = the list
         MOVEA.L   $12(SP),A0
         MOVEA.L   (A0),A0
         MOVE.W    (A0),D1                       ; its menu number
         BSR.W     GetIndex
-        BNE.S     InsertMenu.exit               ; the list has it
+        BNE.S     InsertMenu.DONEINSERT         ; the list has it
         MOVE.W    $10(SP),D1                    ; the menu that must come after it
         BSR.W     GetIndex
-        BNE.S     InsertMenu.store              ; found: D0 = its offset
+        BNE.S     InsertMenu.AllocEntry         ; found: D0 = its offset
         MOVE.W    (A3),D0
         ADDQ.W    #mlEntrySize,D0               ; not found: after the last entry
-        BRA.S     InsertMenu.store
-InsertMenu.submenu:
+        BRA.S     InsertMenu.AllocEntry
+InsertMenu.InsertHMenu:
         BSR.W     GetHA0List
         MOVEA.L   A0,A3                         ; A3 = the header of the submenus
         MOVEA.L   $12(SP),A0
@@ -451,29 +452,29 @@ InsertMenu.submenu:
         MOVEQ     #0,D1                         ; GetHIndex uses all 32 bits
         MOVE.W    (A0),D1
         BSR.S     GetHIndex
-        BNE.S     InsertMenu.exit               ; the list has it
+        BNE.S     InsertMenu.DONEINSERT         ; the list has it
         ADDQ.W    #mlEntrySize,(A3)             ; one more submenu
         MOVE.L    MinusOne,D1                   ; -1 = the offset of the header
         BSR.S     GetHIndex
         ADDQ.W    #6,D0                         ; the first submenu
         ; Make the new entry in low memory. Scratch8 and TempRect are the same 8 bytes. The left
         ; edge is 0.
-InsertMenu.store:
+InsertMenu.AllocEntry:
         MOVEQ     #0,D3                         ; D3 = the offset of the new entry
         MOVE.W    D0,D3
         CLR.L     Scratch8
         CLR.L     TempRect+4
         LEA       Scratch8,A0
         TST.W     $10(SP)
-        BLT.S     InsertMenu.sub
+        BLT.S     InsertMenu.InitHEntry
         MOVE.L    $12(SP),(A0)                  ; the handle
         BSR.W     GetA1List                     ; A3 also has this address
         ADDQ.W    #mlEntrySize,(A1)             ; one more menu
-        BRA.S     InsertMenu.insert
-InsertMenu.sub:
+        BRA.S     InsertMenu.MungeIt
+InsertMenu.InitHEntry:
         MOVE.L    $12(SP),(A0)
         ; Put the entry into the list. No pattern: Munger only adds the 6 bytes.
-InsertMenu.insert:
+InsertMenu.MungeIt:
         SUBQ.W    #4,SP
         MOVE.L    MenuList,-(SP)
         MOVE.L    D3,-(SP)
@@ -484,13 +485,13 @@ InsertMenu.insert:
         _Munger
         ADDQ.W    #4,SP                         ; ignore the result
         TST.W     $10(SP)
-        BLT.S     InsertMenu.exit               ; a submenu has no title
+        BLT.S     InsertMenu.DONEINSERT         ; a submenu has no title
         MOVEQ     #2,D0                         ; message 2: calculate the positions
         MOVEQ     #0,D1                         ; of all titles
         BSR.W     CallMBarProc
-InsertMenu.exit:
+InsertMenu.DONEINSERT:
         MOVEM.L   (SP)+,D3/A3-A4
-MenuExit6:
+SIXBYTEXIT_MMGR:
         ; The end of routines with 6 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #6,SP
@@ -512,27 +513,27 @@ MenuExit6:
 GetHIndex:
         MOVE.L    D3,-(SP)
         TST.L     D1
-        BEQ.S     GetHIndex.notFound            ; no menu has the number 0
+        BEQ.S     GetHIndex.HNotFound           ; no menu has the number 0
         BSR.W     GetA1List
         MOVE.W    (A1),D2                       ; offset of the last menu
         ADDQ.W    #mlEntrySize,D2               ; D2 = the header of the submenus
         CMPI.L    #-1,D1                        ; the caller wants only this offset
-        BEQ.S     GetHIndex.found
+        BEQ.S     GetHIndex.GotHIndex
         MOVE.W    0(A1,D2.W),D3                 ; the size of the entries
-        BEQ.S     GetHIndex.notFound            ; no submenus
+        BEQ.S     GetHIndex.HNotFound           ; no submenus
         ADD.W     D2,D3                         ; the last submenu
         EXG       D2,D3                         ; D2 = this entry, D3 = the header
-GetHIndex.next:
+GetHIndex.GetHILoop:
         MOVEA.L   menuHoH(A1,D2.W),A0
         MOVEA.L   (A0),A0
         CMP.W     (A0),D1                       ; the menu number is the first field
-        BEQ.S     GetHIndex.found
+        BEQ.S     GetHIndex.GotHIndex
         SUBQ.W    #mlEntrySize,D2
         CMP.W     D2,D3
-        BNE.S     GetHIndex.next                ; more submenus
-GetHIndex.notFound:
+        BNE.S     GetHIndex.GetHILoop           ; more submenus
+GetHIndex.HNotFound:
         MOVEQ     #0,D2
-GetHIndex.found:
+GetHIndex.GotHIndex:
         MOVE.L    (SP)+,D3
         MOVE.W    D2,D0                         ; also sets the condition codes
         RTS
@@ -552,21 +553,22 @@ GetHIndex.found:
 ;---------------------------------------------------------------------------------------------------
 GetIndex:
         TST.W     D1
-        BEQ.S     GetIndex.notFound             ; no menu has the number 0
+        BEQ.S     GetIndex.NOINDEX              ; no menu has the number 0
         BSR.W     GetA1List                     ; A1 = the list
         MOVE.W    (A1),D2                       ; the last entry: the search goes from right to left
-        BEQ.S     GetIndex.notFound             ; no menus
-GetIndex.next:
+        BEQ.S     GetIndex.NOINDEX              ; no menus
+GetIndex.GILOOP:
         MOVE.L    0(A1,D2.W),D0
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0
         CMP.W     (A0),D1                       ; the menu number is the first field
-        BEQ.S     GetIndex.found                ; found
+        BEQ.S     GetIndex.GOTINDEX             ; found
+GetIndex.NEXTINDEX:
         SUBQ.W    #mlEntrySize,D2
-        BNE.S     GetIndex.next
-GetIndex.notFound:
+        BNE.S     GetIndex.GILOOP
+GetIndex.NOINDEX:
         MOVEQ     #0,D2
-GetIndex.found:
+GetIndex.GOTINDEX:
         MOVE.W    D2,D0                         ; also sets the condition codes
         RTS
 
@@ -599,21 +601,21 @@ DeleteMenu:
         MOVEQ     #0,D1                         ; GetHIndex uses all 32 bits
         MOVE.W    4(SP),D1
         BSR.S     GetIndex
-        BNE.S     DeleteMenu.inBar              ; a menu of the bar
+        BNE.S     DeleteMenu.FoundRMenu         ; a menu of the bar
         BSR.S     GetHIndex
-        BEQ.S     MenuExit2                     ; not in the list
+        BEQ.S     TwoBytExit                    ; not in the list
         BSR.W     GetHA1List
         SUBQ.W    #mlEntrySize,(A1)             ; one less submenu
-        BRA.S     DeleteMenu.remove
-DeleteMenu.inBar:
+        BRA.S     DeleteMenu.MungeIt
+DeleteMenu.FoundRMenu:
         BSR.W     GetA1List
         CMP.W     (A1),D0                       ; is it the last menu?
-        BNE.S     DeleteMenu.shorter
+        BNE.S     DeleteMenu.OneLessMenu
         MOVE.W    menuLeft(A1,D0.W),lastRight(A1) ; yes: the bar now ends at the left edge of this menu
-DeleteMenu.shorter:
+DeleteMenu.OneLessMenu:
         SUBQ.W    #mlEntrySize,(A1)             ; one less menu
         ; Remove the 6 bytes. The pattern is the entry itself.
-DeleteMenu.remove:
+DeleteMenu.MungeIt:
         MOVEQ     #0,D1
         MOVE.W    D0,D1
         MOVEA.L   MenuList,A0
@@ -633,8 +635,7 @@ DeleteMenu.remove:
         MOVEQ     #2,D0                         ; message 2: calculate the positions
         MOVEQ     #0,D1                         ; of all titles
         BSR.W     CallMBarProc
-MenuExit2:
-        ; In Apple's source this is TwoBytExit (MenuMgr.a:753).
+TwoBytExit:
         ; The end of routines with 2 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #2,SP
@@ -667,11 +668,11 @@ DELMCENTRIES:
         MOVEA.L   MenuCInfo,A0
         MOVEA.L   (A0),A0                       ; A0 = the table, only for the first search
         MOVEQ     #0,D2                         ; from its start
-DELMCENTRIES.next:
-        MOVE.W    D3,D0
+DELMCENTRIES.DeleteLoop:
+        MOVE.W    D3,D0                         ; each entry
         MOVE.W    D4,D1
         BSR.S     FindCEntry
-        BEQ.S     DELMCENTRIES.check            ; no more entries
+        BEQ.S     DELMCENTRIES.DoneDelete       ; no more entries
         ; Remove the entry. The pattern is the entry itself.
         SUBQ.W    #4,SP
         MOVE.L    MenuCInfo,-(SP)
@@ -685,8 +686,8 @@ DELMCENTRIES.next:
         ADDQ.W    #4,SP                         ; ignore the result. A0 is now this address, not the table
         ADDI.W    #mctEntrySize,D2              ; also wrong: this skips an entry
         CMPI.W    #mctAllItems,D3
-        BEQ.S     DELMCENTRIES.next
-DELMCENTRIES.check:
+        BEQ.S     DELMCENTRIES.DeleteLoop
+DELMCENTRIES.DoneDelete:
         BSR.W     MenuCTblSanityChk             ; make the table consistent
         MOVEM.L   (SP)+,D2-D4
         MOVEA.L   (SP)+,A0
@@ -711,20 +712,20 @@ DELMCENTRIES.check:
 ;---------------------------------------------------------------------------------------------------
 FindCEntry:
         CMPI.W    #mctLastIDIndic,0(A0,D2.W)
-        BEQ.S     FindCEntry.found              ; the end
+        BEQ.S     FindCEntry.DoneFind           ; the end
         CMPI.W    #mctAllIds,D1
-        BEQ.S     FindCEntry.item
+        BEQ.S     FindCEntry.CheckItem
         CMP.W     mctID(A0,D2.W),D1
-        BNE.S     FindCEntry.next
-FindCEntry.item:
+        BNE.S     FindCEntry.CheckNextID
+FindCEntry.CheckItem:
         CMPI.W    #mctAllItems,D0
-        BEQ.S     FindCEntry.found
+        BEQ.S     FindCEntry.DoneFind
         CMP.W     mctItem(A0,D2.W),D0
-        BEQ.S     FindCEntry.found
-FindCEntry.next:
+        BEQ.S     FindCEntry.DoneFind
+FindCEntry.CheckNextID:
         ADDI.W    #mctEntrySize,D2
         BRA.S     FindCEntry
-FindCEntry.found:
+FindCEntry.DoneFind:
         CMPI.W    #mctLastIDIndic,0(A0,D2.W)    ; only for the condition codes
         RTS
 
@@ -780,32 +781,32 @@ DrawMenuBar:
 ;---------------------------------------------------------------------------------------------------
 HiliteMenu:
         MOVE.W    TheMenu,D1                    ; the menu that has the highlight
-        BEQ.S     HiliteMenu.newTitle           ; none
+        BEQ.S     HiliteMenu.HLOn               ; none
         CMP.W     4(SP),D1                      ; the same menu?
-        BEQ.S     HiliteMenu.record             ; yes: nothing to draw
+        BEQ.S     HiliteMenu.HLDone             ; yes: nothing to draw
         BSR.W     GetIndex
-        BEQ.S     HiliteMenu.newTitle           ; that menu is not in the list
+        BEQ.S     HiliteMenu.HLOn               ; that menu is not in the list
         MOVEQ     #0,D1                         ; high word 0 = usual
         MOVE.W    D0,D1                         ; low word = the offset of the entry
         MOVEQ     #5,D0                         ; message 5 = highlight
         BSR.W     CallMBarProc
-HiliteMenu.newTitle:
-        MOVE.W    4(SP),D1
+HiliteMenu.HLOn:
+        MOVE.W    4(SP),D1                      ; the new title
         BSR.W     GetIndex
-        BEQ.S     HiliteMenu.noMenu             ; 0, or not in the bar, for example a submenu
+        BEQ.S     HiliteMenu.HLNone             ; 0, or not in the bar, for example a submenu
         SWAP      D0
         MOVE.W    #1,D0                         ; high word 1 = highlighted
         SWAP      D0
         MOVE.L    D0,D1
         MOVEQ     #5,D0
         BSR.W     CallMBarProc
-HiliteMenu.record:
-        MOVEA.L   (SP)+,A0
+HiliteMenu.HLDone:
+        MOVEA.L   (SP)+,A0                      ; the new menu goes into TheMenu
         MOVE.W    (SP)+,TheMenu                 ; the argument
         JMP       (A0)
         ; The number of a menu that is not in the bar must not go into TheMenu.
-HiliteMenu.noMenu:
-        MOVEA.L   (SP)+,A0
+HiliteMenu.HLNone:
+        MOVEA.L   (SP)+,A0                      ; 0, or not in the list
         ADDQ.L    #2,SP
         CLR.W     TheMenu
         JMP       (A0)
@@ -831,7 +832,7 @@ EnableItem:
 EnableCom:
         MOVE.L    D1,menuEnable(A0)
 EnableDone:
-        BRA.W     MenuExit6
+        BRA.W     SIXBYTEXIT_MMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; EnableFetch                                                                               $010D80
@@ -877,7 +878,7 @@ DisableItem:
         ; necessary, because the offsets of the 2 parts of the list start at the same place.
         BSR.S     GetA0List                     ; A0 = the list
         MOVEA.L   menuHoH(A0,D5.W),A1           ; the handle of the menu
-        BRA.S     MenuFromHandle                ; continue in GetMenuPtr
+        BRA.S     GMPContinue                   ; continue in GetMenuPtr
 
 ;---------------------------------------------------------------------------------------------------
 ; GetMenuPtr                                                                                $010DA4
@@ -895,7 +896,7 @@ DisableItem:
 GetMenuPtr:
         BSR.S     GetA0List
         MOVEA.L   0(A0,D5.W),A1
-MenuFromHandle:
+GMPContinue:
         TST.L     (A1)                          ; is the menu in memory?
         BEQ.S     ListPurged
         MOVEA.L   (A1),A0
@@ -1024,7 +1025,7 @@ MenuSelect:
         CLR.L     msResult(A6)                  ; result = 0
         _WaitMouseUp
         TST.B     (SP)+
-        BEQ.W     MenuSelect.exit               ; the button is up
+        BEQ.W     MenuSelect.DONEMSELECT        ; the button is up
         PEA       -msPort(A6)                   ; the port of the caller
         _GetPort
         MOVEA.L   WMgrCPort,A2                  ; draw in the color port of the Window Manager
@@ -1046,64 +1047,64 @@ MenuSelect:
         MOVEQ     #5*msOpenSize,D0              ; 5 menus can be open
         _NewHandle
         MOVEA.L   A0,A4
-MenuSelect.loop:
+MenuSelect.MSLoop:
         MOVEQ     #1,D0                         ; message 1: which menu is at this position?
         MOVE.L    D3,D1
         BSR.W     CallMBarProc
         TST.L     D0
-        BMI.S     MenuSelect.same               ; negative: not in the bar and not in a menu
-        BEQ.S     MenuSelect.noTitle            ; 0: in the menu bar, but not on a title
+        BMI.S     MenuSelect.SameMenu           ; negative: not in the bar and not in a menu
+        BEQ.S     MenuSelect.InTitleNoMenu      ; 0: in the menu bar, but not on a title
         MOVE.W    D0,D5                         ; D5 = its offset
         BSR.W     GetMenuPtr
         MOVE.W    (A0),msResult(A6)             ; the menu number goes into the result
-        BRA.S     MenuSelect.change
-MenuSelect.noTitle:
+        BRA.S     MenuSelect.ChgMenu
+MenuSelect.InTitleNoMenu:
         CLR.W     D5                            ; no menu
         CLR.W     msResult(A6)
-MenuSelect.change:
+MenuSelect.ChgMenu:
         CMP.W     D5,D4
-        BEQ.S     MenuSelect.same               ; the menu of the last loop
+        BEQ.S     MenuSelect.SameMenu           ; the menu of the last loop
         BSR.W     MenuChanged                   ; open it, and close the others
-        BMI.W     MenuSelect.close              ; the routine in MBarHook stops MenuSelect. TheMenu stays 0, thus HiliteMenu(0) does not remove the highlight
-MenuSelect.same:
+        BMI.W     MenuSelect.DONEMS             ; the routine in MBarHook stops MenuSelect. TheMenu stays 0, thus HiliteMenu(0) does not remove the highlight
+MenuSelect.SameMenu:
         TST.W     D5
-        BEQ.S     MenuSelect.mouse              ; no menu is open
+        BEQ.S     MenuSelect.NextMouse          ; no menu is open
         BSR.W     ResetRectScrollData           ; the rectangle of this menu, for the MDEF
         BSR.W     ChooseItem                    ; find the item
         BSR.W     CheckHItem                    ; does the item have a submenu?
         ; Read the mouse again. The loop ends when the button is up.
-MenuSelect.mouse:
+MenuSelect.NextMouse:
         CLR.W     -(SP)
         _WaitMouseUp
         TST.B     (SP)+
-        BEQ.S     MenuSelect.up                 ; the button is up
+        BEQ.S     MenuSelect.MouseUp            ; the button is up
         SUBQ.W    #4,SP
         MOVE.L    SP,-(SP)
         _GetMouse
         MOVE.L    (SP)+,D3                      ; D3 = mouse position
         MOVE.L    MenuHook,D0                   ; a routine of the application, called in each loop
-        BEQ.S     MenuSelect.again
+        BEQ.S     MenuSelect.NoMenuHook
         MOVEA.L   D0,A0
         JSR       (A0)
-MenuSelect.again:
-        BRA.S     MenuSelect.loop
+MenuSelect.NoMenuHook:
+        BRA.S     MenuSelect.MSLoop
         ; The button is up. Flash the selected item and close all menus.
-MenuSelect.up:
+MenuSelect.MouseUp:
         TST.W     D5
-        BEQ.S     MenuSelect.result             ; no menu is open
+        BEQ.S     MenuSelect.NOFLASH            ; no menu is open
         BSR.W     GetMenuPtr
         MOVE.W    msResult+2(A6),D0             ; the item
         BSR.W     GetItemRecord
-        BEQ.S     MenuSelect.closeAll           ; no item. A menu with its own MDEF can have an item that is not in its data: it does not flash
+        BEQ.S     MenuSelect.JustRestore        ; no item. A menu with its own MDEF can have an item that is not in its data: it does not flash
         CMPI.B    #hMenuCmd,itemCmd(A1)
-        BNE.S     MenuSelect.flash              ; a usual item
+        BNE.S     MenuSelect.FlashIt            ; a usual item
         CLR.W     msResult+2(A6)                ; an item with a submenu is not a command
-        BRA.S     MenuSelect.closeAll
-MenuSelect.flash:
+        BRA.S     MenuSelect.JustRestore
+MenuSelect.FlashIt:
         BSR.W     FlashFeedBack
-MenuSelect.closeAll:
+MenuSelect.JustRestore:
         BSR.W     RestoreAllBits
-MenuSelect.result:
+MenuSelect.NOFLASH:
         TST.W     msResult+2(A6)                ; the item
         BNE.S     MenuSelect.setTheMenu
         CLR.W     msResult(A6)                  ; no item: the menu number is 0 also
@@ -1117,15 +1118,15 @@ MenuSelect.result:
 MenuSelect.setTheMenu:
         MOVE.W    -msFirstMenu(A6),TheMenu
         TST.W     msResult(A6)                  ; negative: the menu of a desk accessory
-        BMI.S     MenuSelect.deskAccessory
+        BMI.S     MenuSelect.DoSysMenu
         TST.W     MBarEnable
-        BMI.S     MenuSelect.deskAccessory      ; negative: a desk accessory owns the menu bar
-MenuSelect.close:
+        BMI.S     MenuSelect.DoSysMenu          ; negative: a desk accessory owns the menu bar
+MenuSelect.DONEMS:
         MOVEA.L   A4,A0                         ; the block of the open menus
         _DisposHandle
         MOVE.L    -msPort(A6),-(SP)
         _SetPort
-MenuSelect.exit:
+MenuSelect.DONEMSELECT:
         MOVEM.L   (SP)+,D2-D7/A2-A4
         UNLK      A6
         MOVE.L    (SP)+,(SP)                    ; remove the argument
@@ -1134,11 +1135,11 @@ MenuSelect.exit:
         MOVEA.L   (A0),A0
         CLR.W     (A0)                          ; no menu is open: the MBDF starts from here at the next call
         RTS
-MenuSelect.deskAccessory:
+MenuSelect.DoSysMenu:
         MOVE.L    msResult(A6),-(SP)
         _SystemMenu                             ; the desk accessory gets the command
         CLR.L     msResult(A6)                  ; nothing for the application
-        BRA.S     MenuSelect.close
+        BRA.S     MenuSelect.DONEMS
 
 ;---------------------------------------------------------------------------------------------------
 ; SetTickCounters                                                                           $010F0A
@@ -1211,10 +1212,10 @@ ResetRectScrollData:
 MenuChanged:
         CLR.W     msResult+2(A6)                ; no item
         TST.W     D4
-        BEQ.S     MenuChanged.newTitle          ; no menu was open
+        BEQ.S     MenuChanged.SkipRestore       ; no menu was open
         BSR.W     GetA0List
         CMP.W     (A0),D5                       ; is the new menu in the bar?
-        BGT.S     MenuChanged.done              ; no: an open submenu. Keep all menus
+        BGT.S     MenuChanged.EndMenuChg        ; no: an open submenu. Keep all menus
         TST.W     D5
         BEQ.S     MenuChanged.1                 ; the mouse is on no title
         BSR.S     ResetRectScrollData
@@ -1222,17 +1223,17 @@ MenuChanged.1:
         BSR.W     RestoreSomeBits               ; close the menus that opened after the new one
         BSR.S     SetTickCounters               ; start the times for submenus again
         CMPI.W    #msOpenSize,-msOpenMenus(A6)
-        BEQ.S     MenuChanged.done              ; one menu stays: it is the new one, and it is open
+        BEQ.S     MenuChanged.EndMenuChg        ; one menu stays: it is the new one, and it is open
         MOVE.W    D4,D0                         ; remove the highlight from the title before
         BSR.W     TurnIndexOff
-MenuChanged.newTitle:
+MenuChanged.SkipRestore:
         MOVE.W    msResult(A6),-msFirstMenu(A6) ; its number, 0 = none
         TST.W     D5
-        BEQ.S     MenuChanged.done              ; no new title
+        BEQ.S     MenuChanged.EndMenuChg        ; no new title
         MOVE.W    D5,D0
         BSR.W     TurnIndexOn                   ; highlight the new title
         MOVE.L    MBarHook,D0
-        BEQ.S     MenuChanged.open
+        BEQ.S     MenuChanged.DoTheDraw
         ; The routine in MBarHook gets the rectangle of the menu before the menu opens.
         MOVEQ     #9,D0                         ; message 9: get the rectangle
         MOVEQ     #0,D1
@@ -1245,12 +1246,12 @@ MenuChanged.newTitle:
         PEA       -msMenuRect(A6)
         JSR       (A0)
         TST.W     D0                            ; 0 = continue
-        BEQ.S     MenuChanged.open
+        BEQ.S     MenuChanged.DoTheDraw
         MOVE.W    #-1,D5                        ; stop MenuSelect
-        BRA.S     MenuChanged.done
-MenuChanged.open:
+        BRA.S     MenuChanged.EndMenuChg
+MenuChanged.DoTheDraw:
         BSR.W     DrawTheMenu
-MenuChanged.done:
+MenuChanged.EndMenuChg:
         MOVE.W    D5,D4                         ; this also sets the condition codes for the caller
         RTS
 
@@ -1303,41 +1304,41 @@ ChooseItem:
 CheckHItem:
         BSR.W     GetMenuPtr
         MOVE.W    msResult+2(A6),D0
-        BEQ.W     CheckHItem.closeSub           ; no item
+        BEQ.W     CheckHItem.NotSameItem        ; no item
         BSR.W     GetItemRecord                 ; A1 = the 4 bytes after its text
         CMPI.B    #hMenuCmd,itemCmd(A1)
-        BNE.W     CheckHItem.closeSub           ; the item has no submenu
+        BNE.W     CheckHItem.NotSameItem        ; the item has no submenu
         ; Is it the same item as in the last loop?
         MOVE.W    msResult(A6),D0
         CMP.W     -msLastMenuNo(A6),D0
-        BNE.S     CheckHItem.closeSub
+        BNE.S     CheckHItem.NotSameItem
         MOVE.W    msResult+2(A6),D0
         CMP.W     -msLastItemNo(A6),D0
-        BNE.S     CheckHItem.closeSub           ; no: the time starts again
+        BNE.S     CheckHItem.NotSameItem        ; no: the time starts again
         MOVE.L    A1,-(SP)
         SUBQ.W    #4,SP
         _TickCount
         MOVE.L    (SP)+,D0
         MOVEA.L   (SP)+,A1
         CMP.L     -msDelayTicks(A6),D0
-        BLT.S     CheckHItem.keep               ; not all of the time is over
+        BLT.S     CheckHItem.EndChkHItem        ; not all of the time is over
         ; The mouse was on the item for the full time. The submenu opens, and the user can move the
         ; mouse into it.
         MOVEQ     #0,D1
         MOVE.B    itemMark(A1),D1               ; the mark character is the number of the submenu
         BSR.W     GetHIndex
-        BEQ.S     CheckHItem.closeSub           ; there is no such submenu
+        BEQ.S     CheckHItem.NotSameItem        ; there is no such submenu
         MOVE.W    D0,D5
         BSR.W     DrawTheMenu
         MOVE.W    D5,-msSubmenu(A6)
         MOVE.W    D4,D5                         ; back to the menu below the mouse
         BSR.W     ResetRectScrollData
         BSR.S     CheckDragging
-        BRA.S     CheckHItem.keep
-CheckHItem.closeSub:
+        BRA.S     CheckHItem.EndChkHItem
+CheckHItem.NotSameItem:
         BSR.W     RestoreSomeBits               ; close the submenus that opened after this menu
         BSR.W     SetTickCounters               ; start the times again
-CheckHItem.keep:
+CheckHItem.EndChkHItem:
         MOVE.W    msResult+2(A6),-msLastItemNo(A6)
         MOVE.W    msResult(A6),-msLastMenuNo(A6)
         RTS
@@ -1380,16 +1381,16 @@ CheckDragging:
         _GetMouse
         MOVE.L    (SP)+,D3                      ; D3 = mouse position
         ; Part 1: wait until the mouse moves out of the item.
-CheckDragging.inItem:
+CheckDragging.InRectLoop:
         CLR.W     -(SP)
         _WaitMouseUp
         TST.B     (SP)+
-        BEQ.W     CheckDragging.exit            ; the button is up
+        BEQ.W     CheckDragging.DoneDragging    ; the button is up
         MOVEQ     #1,D0                         ; message 1: which menu is at this position?
         MOVE.L    D3,D1
         BSR.W     CallMBarProc
         CMP.W     -msSubmenu(A6),D0
-        BEQ.W     CheckDragging.exit            ; the mouse is in the submenu
+        BEQ.W     CheckDragging.DoneDragging    ; the mouse is in the submenu
         SUBQ.W    #2,SP                         ; space for the result of PtInRect
         SUBQ.W    #4,SP                         ; the position stays on the stack for PtInRect
         MOVE.L    SP,-(SP)
@@ -1400,7 +1401,7 @@ CheckDragging.inItem:
         PEA       mbItemRect(A0)                ; the rectangle of the item, from the MDEF
         _PtInRect
         MOVE.B    (SP)+,D0
-        BNE.S     CheckDragging.inItem          ; the mouse is in the item
+        BNE.S     CheckDragging.InRectLoop      ; the mouse is in the item
         ; Part 2: get the 2 corners of the submenu on the side of the item.
         MOVEQ     #9,D0                         ; message 9: get the rectangle
         MOVEQ     #0,D1
@@ -1418,11 +1419,11 @@ CheckDragging.inItem:
 CheckDragging.cornersReady:
         BSR.W     SetTickCounters               ; the time to move starts here
         ; Part 3: the submenu stays open while the mouse is in the triangle.
-CheckDragging.moving:
+CheckDragging.DragLoop:
         CLR.W     -(SP)
         _WaitMouseUp
         TST.B     (SP)+
-        BEQ.W     CheckDragging.exit            ; the button is up
+        BEQ.W     CheckDragging.DoneDragging    ; the button is up
         SUBQ.W    #2,SP
         SUBQ.W    #4,SP
         MOVE.L    SP,-(SP)
@@ -1433,16 +1434,16 @@ CheckDragging.moving:
         PEA       mbItemRect(A0)
         _PtInRect
         MOVE.B    (SP)+,D0
-        BNE.W     CheckDragging.inItem          ; the mouse is in the item again: start again
+        BNE.W     CheckDragging.InRectLoop      ; the mouse is in the item again: start again
         MOVEQ     #1,D0                         ; message 1: which menu is at this position?
         MOVE.L    D6,D1
         BSR.W     CallMBarProc
         CMP.W     -msSubmenu(A6),D0
-        BEQ.W     CheckDragging.exit            ; the mouse is in the submenu
+        BEQ.W     CheckDragging.DoneDragging    ; the mouse is in the submenu
         CMP.W     D3,D4
-        BLT.S     CheckDragging.left            ; the submenu is on the left side
+        BLT.S     CheckDragging.ChkToLeft       ; the submenu is on the left side
         CMP.W     D3,D6
-        BLT.W     CheckDragging.exit            ; the mouse moves away from the submenu
+        BLT.W     CheckDragging.DoneDragging    ; the mouse moves away from the submenu
         ; The angle of the line D3-D6. The result of DeltaPoint is 2 words, vertical and horizontal.
         ; They stay on the stack as the 2 arguments of FixRatio: horizontal / vertical. 0 degrees is
         ; up, 90 is to the right, 180 is down.
@@ -1465,7 +1466,7 @@ CheckDragging.moving:
         _FixRatio
         _AngleFromSlope
         CMP.W     (SP)+,D7
-        BLT.S     CheckDragging.exit            ; the mouse is above the triangle
+        BLT.S     CheckDragging.DoneDragging    ; the mouse is above the triangle
         ; The angle of the line D3-D5, to the bottom corner.
         CLR.W     -(SP)
         CLR.L     -(SP)
@@ -1476,13 +1477,13 @@ CheckDragging.moving:
         _FixRatio
         _AngleFromSlope
         CMP.W     (SP)+,D7
-        BGT.S     CheckDragging.exit            ; the mouse is below the triangle
-        BRA.S     CheckDragging.inside
+        BGT.S     CheckDragging.DoneDragging    ; the mouse is below the triangle
+        BRA.S     CheckDragging.ChkTimeOut
         ; The submenu is on the left side. All 3 lines start at the other end, thus their angles are
         ; from 0 to 180 degrees too.
-CheckDragging.left:
-        CMP.W     D3,D6
-        BGT.S     CheckDragging.exit            ; the mouse moves away from the submenu
+CheckDragging.ChkToLeft:
+        CMP.W     D3,D6                         ; the mouse goes to the left
+        BGT.S     CheckDragging.DoneDragging    ; the mouse moves away from the submenu
         CLR.W     -(SP)
         CLR.L     -(SP)
         CLR.L     -(SP)
@@ -1501,7 +1502,7 @@ CheckDragging.left:
         _FixRatio
         _AngleFromSlope
         CMP.W     (SP)+,D7
-        BGT.S     CheckDragging.exit            ; the mouse is above the triangle
+        BGT.S     CheckDragging.DoneDragging    ; the mouse is above the triangle
         CLR.W     -(SP)                         ; the line D5-D3
         CLR.L     -(SP)
         CLR.L     -(SP)
@@ -1511,15 +1512,15 @@ CheckDragging.left:
         _FixRatio
         _AngleFromSlope
         CMP.W     (SP)+,D7
-        BLT.S     CheckDragging.exit            ; the mouse is below the triangle
-CheckDragging.inside:
+        BLT.S     CheckDragging.DoneDragging    ; the mouse is below the triangle
+CheckDragging.ChkTimeOut:
         SUBQ.W    #4,SP
         _TickCount
         MOVE.L    (SP)+,D0
         CMP.L     -msDragTicks(A6),D0
-        BGE.S     CheckDragging.exit            ; there is no more time
-        BRA.W     CheckDragging.moving
-CheckDragging.exit:
+        BGE.S     CheckDragging.DoneDragging    ; there is no more time
+        BRA.W     CheckDragging.DragLoop
+CheckDragging.DoneDragging:
         MOVEM.L   (SP)+,D4
         MOVE.W    D4,D5                         ; D5 = the menu that has the item
         RTS
@@ -1561,23 +1562,23 @@ RestoreBits:
 RestoreSomeBits:
         MOVEA.L   (A4),A0
         MOVE.W    -msOpenMenus(A6),D0
-        BEQ.S     RestoreSomeBits.done          ; no menu is open
+        BEQ.S     RestoreSomeBits.RSBNone       ; no menu is open
         CMP.W     -4(A0,D0.W),D5                ; the offset of the last open menu
-        BEQ.S     RestoreSomeBits.done          ; it is the menu below the mouse: no work
-RestoreSomeBits.next:
+        BEQ.S     RestoreSomeBits.RSBNone       ; it is the menu below the mouse: no work
+RestoreSomeBits.RSBLoop:
         MOVEA.L   (A4),A0
         MOVE.W    -msOpenMenus(A6),D0
-        BEQ.S     RestoreSomeBits.done          ; no menu is open
+        BEQ.S     RestoreSomeBits.RSBNone       ; no menu is open
         CMP.W     -4(A0,D0.W),D5
-        BEQ.S     RestoreSomeBits.found
+        BEQ.S     RestoreSomeBits.RSBDone
         MOVE.W    -2(A0,D0.W),msResult+2(A6)    ; the item of the menu before it
         BSR.S     RestoreBits
-        BRA.S     RestoreSomeBits.next
-RestoreSomeBits.found:
+        BRA.S     RestoreSomeBits.RSBLoop
+RestoreSomeBits.RSBDone:
         TST.W     -msOpenMenus(A6)
-        BEQ.S     RestoreSomeBits.done
+        BEQ.S     RestoreSomeBits.RSBNone
         BSR.W     ChooseItem                    ; draw its items again
-RestoreSomeBits.done:
+RestoreSomeBits.RSBNone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1593,10 +1594,10 @@ RestoreSomeBits.done:
 ;---------------------------------------------------------------------------------------------------
 RestoreAllBits:
         TST.W     -msOpenMenus(A6)
-        BEQ.S     RestoreAllBits.done
+        BEQ.S     RestoreAllBits.RestoreDone
         BSR.S     RestoreBits
         BRA.S     RestoreAllBits
-RestoreAllBits.done:
+RestoreAllBits.RestoreDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1615,7 +1616,7 @@ RestoreAllBits.done:
 ;---------------------------------------------------------------------------------------------------
 DrawTheMenu:
         CMPI.W    #5*msOpenSize,-msOpenMenus(A6)
-        BEQ.S     DrawTheMenu.done              ; no space for one more
+        BEQ.S     DrawTheMenu.DoneDraw          ; no space for one more
         ADDQ.W    #msOpenSize,-msOpenMenus(A6)
         MOVE.W    -msOpenMenus(A6),D0
         MOVEA.L   (A4),A0
@@ -1623,9 +1624,9 @@ DrawTheMenu:
         MOVE.W    msResult+2(A6),-2(A0,D0.W)    ; the item that it opens from
         MOVEQ     #0,D1                         ; no mouse position for a menu of the bar
         CMPI.W    #msOpenSize,-msOpenMenus(A6)
-        BEQ.S     DrawTheMenu.getRect           ; the first menu: a menu of the bar
+        BEQ.S     DrawTheMenu.NotHMenu          ; the first menu: a menu of the bar
         MOVE.L    D3,D1                         ; high word = vertical mouse position
-DrawTheMenu.getRect:
+DrawTheMenu.NotHMenu:
         MOVEQ     #9,D0                         ; message 9: calculate the rectangle
         MOVE.W    D5,D1                         ; low word = the offset
         BSR.W     CallMBarProc
@@ -1640,7 +1641,7 @@ DrawTheMenu.getRect:
         MOVE.L    A0,D1
         BSR.W     CallMBarProc
         BSR.S     CallDrawMDEF
-DrawTheMenu.done:
+DrawTheMenu.DoneDraw:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1687,7 +1688,7 @@ CallDrawMDEF:
 ; in memory, and locks it. It does not examine the result of the load.
 ; The caller pushes the arguments first, and then calls A0.
 ;
-; If the menu has no MDEF, the result is the address of NoMenuProc.
+; If the menu has no MDEF, the result is the address of NullMDEFProc.
 ;
 ; Name:  Apple, from a comment in MenuMgr.a:2745
 ; In:    A0.L  pointer to the menu
@@ -1696,7 +1697,7 @@ CallDrawMDEF:
 ;---------------------------------------------------------------------------------------------------
 GetTheMProc:
         MOVE.L    menuDefHandle(A0),D0
-        LEA       NoMenuProc(PC),A0             ; LEA does not change the condition codes
+        LEA       NullMDEFProc(PC),A0           ; LEA does not change the condition codes
         BEQ.S     GetTheMProc.done              ; no MDEF
         MOVEA.L   D0,A0
         MOVE.L    A0,-(SP)
@@ -1707,7 +1708,7 @@ GetTheMProc.done:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; NoMenuProc                                                                                $011280
+; NullMDEFProc                                                                              $011280
 ;
 ; Takes the place of an MDEF that does not exist. It only removes the arguments.
 ;
@@ -1716,12 +1717,12 @@ GetTheMProc.done:
 ; the stack. CalcMenuSize thus gets an incorrect menu handle for its last step, and CallDrawMDEF
 ; returns to an incorrect address.
 ;
-; Name:  ours
+; Name:  Apple, MenuMgrPatchII.a:266
 ; In:    4(SP)  the arguments for an MDEF
 ; Out:   none
 ; Uses:  A0
 ;---------------------------------------------------------------------------------------------------
-NoMenuProc:
+NullMDEFProc:
         MOVEA.L   (SP)+,A0
         ADDA.W    #$C,SP                        ; 18 bytes are correct
         JMP       (A0)
@@ -1776,20 +1777,20 @@ UnlkMDef.done:
 FlashFeedBack:
         MOVE.W    D4,-(SP)
         MOVE.W    MenuFlash,D4                  ; D4 = number of flashes
-        BEQ.S     FlashFeedBack.done            ; 0: no flash
+        BEQ.S     FlashFeedBack.FLASHDONE       ; 0: no flash
         MOVE.W    msResult+2(A6),ToolScratch    ; the item with the highlight, for the MDEF
-        BEQ.S     FlashFeedBack.done            ; no item
+        BEQ.S     FlashFeedBack.FLASHDONE       ; no item
         PEA       -msMenuRect(A6)               ; the menu rectangle
         _ClipRect
-FlashFeedBack.flash:
+FlashFeedBack.FLASHLOOP:
         MOVEQ     #0,D1                         ; position 0,0: no item
         BSR.S     CallChoose
         MOVE.L    D3,D1                         ; the real position: the item again
         BSR.S     CallChoose
         SUBQ.W    #1,D4
-        BNE.S     FlashFeedBack.flash
+        BNE.S     FlashFeedBack.FLASHLOOP
         BSR.S     FullClip                      ; clip to the full screen
-FlashFeedBack.done:
+FlashFeedBack.FLASHDONE:
         MOVE.W    (SP)+,D4
         RTS
 
@@ -1946,13 +1947,13 @@ SETMCINFO:
         MOVEA.L   4(SP),A0
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         _HandToHand
-        BNE.S     SETMCINFO.done                ; an error, for example no memory: keep the current table
+        BNE.S     SETMCINFO.NoMemory            ; an error, for example no memory: keep the current table
         MOVEA.L   MenuCInfo,A1
         MOVE.L    A0,MenuCInfo
         MOVEA.L   A1,A0                         ; the table before
         _DisposHandle
         BSR.W     MenuCTblSanityChk             ; make the new one consistent
-SETMCINFO.done:
+SETMCINFO.NoMemory:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2016,24 +2017,24 @@ DISPMCINFO:
 ;---------------------------------------------------------------------------------------------------
 FlashMenuBar:
         TST.W     4(SP)
-        BEQ.S     FlashMenuBar.fullBar          ; the full menu bar
+        BEQ.S     FlashMenuBar.FlashWholeBar    ; the full menu bar
         MOVE.W    TheMenu,D0
-        BEQ.S     FlashMenuBar.highlight        ; no title has a highlight
+        BEQ.S     FlashMenuBar.DoHiliteMenu     ; no title has a highlight
         CMP.W     4(SP),D0
-        BNE.S     FlashMenuBar.highlight        ; a different title has it
+        BNE.S     FlashMenuBar.DoHiliteMenu     ; a different title has it
         MOVE.W    4(SP),D1
         BSR.W     GetIndex
-        BEQ.S     FlashMenuBar.done             ; the menu is not in the list
+        BEQ.S     FlashMenuBar.FlashExit        ; the menu is not in the list
         BSR.W     TurnIndexOff                  ; remove the highlight
         CLR.W     TheMenu
-        BRA.W     MenuExit2
-FlashMenuBar.highlight:
+        BRA.W     TwoBytExit
+FlashMenuBar.DoHiliteMenu:
         BRA.W     HiliteMenu                    ; the argument is still on the stack: HiliteMenu removes it
-FlashMenuBar.fullBar:
+FlashMenuBar.FlashWholeBar:
         MOVEQ     #0,D0                         ; offset 0 = the full bar
         BSR.W     TurnIndexOn
-FlashMenuBar.done:
-        BRA.W     MenuExit2
+FlashMenuBar.FlashExit:
+        BRA.W     TwoBytExit
 
 ;---------------------------------------------------------------------------------------------------
 ; TurnIndexOff                                                                              $01139A
@@ -2153,28 +2154,28 @@ CallMBarProc:
 ;---------------------------------------------------------------------------------------------------
 GetItemRecord:
         TST.W     D0
-        BLE.S     GetItemRecord.notFound        ; 0 and negative numbers are not items
+        BLE.S     GetItemRecord.NOITEM          ; 0 and negative numbers are not items
         MOVEQ     #0,D1
         LEA       menuData(A0),A1
         MOVE.B    (A1)+,D1                      ; length of the title
         ADDA.W    D1,A1                         ; A1 = the first item
-GetItemRecord.next:
+GetItemRecord.GETILOOP:
         SUBQ.W    #1,D0
-        BEQ.S     GetItemRecord.atItem          ; this is the item
+        BEQ.S     GetItemRecord.GOTITEM         ; this is the item
         MOVE.B    (A1),D1
-        BEQ.S     GetItemRecord.notFound        ; the end of the list
+        BEQ.S     GetItemRecord.NOITEM          ; the end of the list
         ADDQ.W    #5,D1                         ; the length byte, the text and 4 bytes
         ADDA.W    D1,A1
-        BRA.S     GetItemRecord.next
-GetItemRecord.notFound:
+        BRA.S     GetItemRecord.GETILOOP
+GetItemRecord.NOITEM:
         MOVE.L    A1,D1                         ; the end, for a caller that adds an item
         SUBA.L    A0,A0
         MOVEA.L   A0,A1
         MOVE.L    A0,D0                         ; sets the condition codes
         RTS
-GetItemRecord.atItem:
+GetItemRecord.GOTITEM:
         TST.B     (A1)
-        BEQ.S     GetItemRecord.notFound        ; one number after the last item
+        BEQ.S     GetItemRecord.NOITEM          ; one number after the last item
         MOVEA.L   A1,A0                         ; the text
         MOVE.B    (A1)+,D1
         ADDA.W    D1,A1                         ; the bytes after it
@@ -2184,13 +2185,13 @@ SetItemProperty:
         MOVEA.L   (A0),A0
         MOVE.W    6(SP),D0
         BSR.S     GetItemRecord
-        BEQ.S     MenuExit8                     ; no such item: nothing changes
+        BEQ.S     TWOPARMEXIT_MMGR              ; no such item: nothing changes
         MOVE.B    5(SP),0(A1,D2.W)
         SUBQ.W    #itemMark,D2
-        BEQ.S     MenuExit8                     ; the mark: the size stays
+        BEQ.S     TWOPARMEXIT_MMGR              ; the mark: the size stays
         MOVE.L    8(SP),-(SP)
         BSR.W     DirtyMenuSize
-MenuExit8:
+TWOPARMEXIT_MMGR:
         ; The end of routines with 8 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDQ.W    #8,SP
@@ -2203,9 +2204,9 @@ GetItemProperty:
         MOVEA.L   4(SP),A0
         CLR.B     (A0)                          ; high byte = 0
         MOVE.L    A1,D0
-        BEQ.S     MenuExit10                    ; no such item: the low byte of the result does not change
+        BEQ.S     TenBytExit_MMGR               ; no such item: the low byte of the result does not change
         MOVE.B    0(A1,D2.W),1(A0)              ; low byte = the value
-MenuExit10:
+TenBytExit_MMGR:
         ; The end of routines with 10 bytes of arguments.
         MOVEA.L   (SP)+,A0
         ADDA.W    #$A,SP
@@ -2322,10 +2323,10 @@ SetItemMark:
 ;---------------------------------------------------------------------------------------------------
 CheckItem:
         TST.B     4(SP)
-        BEQ.S     CheckItem.noCheck
+        BEQ.S     CheckItem.CNOMARK
         MOVE.W    #checkMark,4(SP)
         BRA.S     SetItemMark
-CheckItem.noCheck:
+CheckItem.CNOMARK:
         CLR.W     4(SP)                         ; noMark
         BRA.S     SetItemMark
 
@@ -2372,7 +2373,7 @@ SETMCENTRIES:
         SUBQ.W    #1,D3
         MULU.W    #mctEntrySize,D3              ; D3 = offset of the last entry
         ; Munger changes A0 and A1. Thus each loop reads the 2 addresses again.
-SETMCENTRIES.next:
+SETMCENTRIES.FindItLoop:
         MOVEA.L   $C(SP),A1                     ; A1 = the entries of the caller
         MOVEA.L   MenuCInfo,A0
         MOVEA.L   (A0),A0                       ; A0 = the table
@@ -2380,15 +2381,15 @@ SETMCENTRIES.next:
         MOVE.W    mctItem(A1,D3.W),D0
         MOVEQ     #0,D2                         ; from the start of the table
         BSR.W     FindCEntry
-        BEQ.S     SETMCENTRIES.insert           ; not in the table: D2 = its end
+        BEQ.S     SETMCENTRIES.InsertEntry      ; not in the table: D2 = its end
         ; The table has this entry: copy the new one over it.
         ADDA.L    D3,A1
         ADDA.L    D2,A0
         EXG       A0,A1
         MOVEQ     #mctEntrySize,D0
         _BlockMove
-        BRA.S     SETMCENTRIES.more
-SETMCENTRIES.insert:
+        BRA.S     SETMCENTRIES.DoNextEntry
+SETMCENTRIES.InsertEntry:
         SUBQ.W    #4,SP
         MOVE.L    MenuCInfo,-(SP)
         MOVE.L    D2,-(SP)
@@ -2398,9 +2399,9 @@ SETMCENTRIES.insert:
         MOVE.L    #mctEntrySize,-(SP)
         _Munger
         ADDQ.W    #4,SP                         ; ignore the result: without memory, the entry does not go into the table
-SETMCENTRIES.more:
+SETMCENTRIES.DoNextEntry:
         SUBI.W    #mctEntrySize,D3
-        BGE.S     SETMCENTRIES.next
+        BGE.S     SETMCENTRIES.FindItLoop
         BSR.S     MenuCTblSanityChk             ; make the table consistent
         MOVEM.L   (SP)+,D2-D3
         MOVEA.L   (SP)+,A0
@@ -2441,12 +2442,12 @@ MenuCTblSanityChk:
         CLR.W     D1                            ; menu 0
         CLR.W     D2
         BSR.W     FindCEntry
-        BNE.S     MenuCTblSanityChk.hasBar      ; the table has an entry for the menu bar
+        BNE.S     MenuCTblSanityChk.GotMBColor  ; the table has an entry for the menu bar
         MOVEQ     #-1,D0                        ; no: white
         MOVE.L    D0,-mcBarColor(A6)
         MOVE.W    D0,-mcBarColor+4(A6)
         BRA.S     MenuCTblSanityChk.titles
-MenuCTblSanityChk.hasBar:
+MenuCTblSanityChk.GotMBColor:
         MOVE.L    mctRGB4(A0,D2.W),-mcBarColor(A6)
         MOVE.W    mctRGB4+4(A0,D2.W),-mcBarColor+4(A6)
 MenuCTblSanityChk.titles:
@@ -2454,17 +2455,17 @@ MenuCTblSanityChk.titles:
         ; Step 2: for each title, set the bar color, and give its background color to all items of
         ;         the menu.
         CLR.W     -mcNextEntry(A6)
-MenuCTblSanityChk.nextTitle:
+MenuCTblSanityChk.IDLoop:
         CLR.W     D0                            ; item 0 = a title
         MOVE.W    #mctAllIds,D1
         MOVE.W    -mcNextEntry(A6),D2
         BSR.W     FindCEntry
-        BEQ.S     MenuCTblSanityChk.orphans     ; no more titles
+        BEQ.S     MenuCTblSanityChk.SecondPass  ; no more titles
         MOVE.W    D2,-mcNextEntry(A6)
         ADDI.W    #mctEntrySize,-mcNextEntry(A6) ; the subsequent search starts after this entry
         ADDQ.W    #1,mctReserved(A0,D2.W)
         TST.W     mctID(A0,D2.W)
-        BEQ.S     MenuCTblSanityChk.nextTitle   ; the menu bar is not a title
+        BEQ.S     MenuCTblSanityChk.IDLoop      ; the menu bar is not a title
         MOVE.L    -mcBarColor(A6),mctRGB2(A0,D2.W)
         MOVE.W    -mcBarColor+4(A6),mctRGB2+4(A0,D2.W)
         MOVE.L    mctRGB4(A0,D2.W),-mcBackColor(A6)
@@ -2472,42 +2473,42 @@ MenuCTblSanityChk.nextTitle:
         MOVE.W    mctID(A0,D2.W),D1             ; all entries of this menu
         MOVE.W    #mctAllItems,D0
         CLR.W     D2
-MenuCTblSanityChk.nextItem:
+MenuCTblSanityChk.ItemLoop:
         BSR.W     FindCEntry
-        BEQ.S     MenuCTblSanityChk.nextTitle   ; no more items
+        BEQ.S     MenuCTblSanityChk.IDLoop      ; no more items
         ADDQ.W    #1,mctReserved(A0,D2.W)
         TST.W     mctItem(A0,D2.W)
-        BEQ.S     MenuCTblSanityChk.skip        ; this is the title: its color 4 is the source
+        BEQ.S     MenuCTblSanityChk.NextItemSetUp ; this is the title: its color 4 is the source
         MOVE.L    -mcBackColor(A6),mctRGB4(A0,D2.W)
         MOVE.W    -mcBackColor+4(A6),mctRGB4+4(A0,D2.W)
-MenuCTblSanityChk.skip:
+MenuCTblSanityChk.NextItemSetUp:
         ADDI.W    #mctEntrySize,D2
-        BRA.S     MenuCTblSanityChk.nextItem
+        BRA.S     MenuCTblSanityChk.ItemLoop
         ; Step 3: the entries that have no mark are items without an entry for their title. They get
         ;         the menu background of the menu bar.
-MenuCTblSanityChk.orphans:
+MenuCTblSanityChk.SecondPass:
         CLR.W     D0                            ; item 0
         CLR.W     D1                            ; menu 0
         CLR.W     D2
         BSR.W     FindCEntry
-        BNE.S     MenuCTblSanityChk.hasBar2     ; the table has an entry for the menu bar
+        BNE.S     MenuCTblSanityChk.GotMBColor2 ; the table has an entry for the menu bar
         MOVEQ     #-1,D0                        ; no: white
         MOVE.L    D0,-mcBackColor(A6)
         MOVE.W    D0,-mcBackColor+4(A6)
         BRA.S     MenuCTblSanityChk.start
-MenuCTblSanityChk.hasBar2:
+MenuCTblSanityChk.GotMBColor2:
         MOVE.L    mctRGB2(A0,D2.W),-mcBackColor(A6)
         MOVE.W    mctRGB2+4(A0,D2.W),-mcBackColor+4(A6)
 MenuCTblSanityChk.start:
         CLR.W     D2
-MenuCTblSanityChk.nextOrphan:
+MenuCTblSanityChk.SecondPassLoop:
         BSR.S     FindSanityChks
-        BEQ.S     MenuCTblSanityChk.done        ; the end of the table
+        BEQ.S     MenuCTblSanityChk.SanityDone  ; the end of the table
         MOVE.L    -mcBackColor(A6),mctRGB4(A0,D2.W)
         MOVE.W    -mcBackColor+4(A6),mctRGB4+4(A0,D2.W)
         ADDI.W    #mctEntrySize,D2
-        BRA.S     MenuCTblSanityChk.nextOrphan
-MenuCTblSanityChk.done:
+        BRA.S     MenuCTblSanityChk.SecondPassLoop
+MenuCTblSanityChk.SanityDone:
         MOVE.L    (SP)+,D2
         UNLK      A6
         RTS
@@ -2527,13 +2528,13 @@ ClearSanityChks:
         MOVEA.L   MenuCInfo,A0
         MOVEA.L   (A0),A0
         CLR.W     D2
-ClearSanityChks.next:
+ClearSanityChks.ClearLoop:
         CMPI.W    #mctLastIDIndic,0(A0,D2.W)
-        BEQ.S     ClearSanityChks.done          ; the end of the table
+        BEQ.S     ClearSanityChks.ClearDone     ; the end of the table
         CLR.W     mctReserved(A0,D2.W)
         ADDI.W    #mctEntrySize,D2
-        BRA.S     ClearSanityChks.next
-ClearSanityChks.done:
+        BRA.S     ClearSanityChks.ClearLoop
+ClearSanityChks.ClearDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2551,14 +2552,14 @@ ClearSanityChks.done:
 ;---------------------------------------------------------------------------------------------------
 FindSanityChks:
         CMPI.W    #mctLastIDIndic,0(A0,D2.W)
-        BEQ.S     FindSanityChks.done           ; the end of the table
+        BEQ.S     FindSanityChks.FindDone       ; the end of the table
         TST.W     mctReserved(A0,D2.W)
-        BEQ.S     FindSanityChks.found
+        BEQ.S     FindSanityChks.FoundEntry
         ADDI.W    #mctEntrySize,D2
         BRA.S     FindSanityChks
-FindSanityChks.found:
+FindSanityChks.FoundEntry:
         MOVEQ     #1,D0                         ; clears Z
-FindSanityChks.done:
+FindSanityChks.FindDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2585,10 +2586,10 @@ GETMCENTRY:
         BEQ.S     GETMCENTRY.notFound           ; no such entry
         LEA       0(A0,D2.W),A0
         MOVE.L    A0,$C(SP)                     ; the result
-        BRA.S     GETMCENTRY.done
+        BRA.S     GETMCENTRY.GetDone
 GETMCENTRY.notFound:
         CLR.L     $C(SP)
-GETMCENTRY.done:
+GETMCENTRY.GetDone:
         MOVE.L    (SP)+,D2
         MOVEA.L   (SP)+,A0                      ; remove the 2 arguments
         ADDQ.W    #4,SP
@@ -2625,84 +2626,84 @@ MenuKey:
         BSR.W     GetA0List
         MOVE.W    (A0),D5                       ; D5 = the offset of the last menu. No test for 0 is here
         CLR.W     D6                            ; D6 = where the loop ends. 0 = in the menus of the bar
-MenuKey.nextMenu:
-        BSR.W     GetMenuPtr
+MenuKey.KEYBARLOOP:
+        BSR.W     GetMenuPtr                    ; the next menu
         MOVEA.L   A0,A3                         ; A3 = the menu
         BTST      #0,menuEnable+3(A3)           ; bit 0 of the flags = the full menu
-        BEQ.S     MenuKey.skipMenu              ; disabled
+        BEQ.S     MenuKey.NEXTBAR               ; disabled
         MOVEQ     #1,D3                         ; D3 = item number
-MenuKey.nextItem:
+MenuKey.KEYITEMLOOP:
         MOVE.L    menuEnable(A3),D0             ; the enable flags
         BTST      D3,D0
-        BEQ.S     MenuKey.skipItem              ; disabled
+        BEQ.S     MenuKey.KEYNEXTITEM           ; disabled
         MOVEA.L   A3,A0
         MOVE.W    D3,D0
         BSR.W     GetItemRecord
-        BEQ.S     MenuKey.skipMenu              ; no more items
+        BEQ.S     MenuKey.NEXTBAR               ; no more items
         MOVE.B    itemCmd(A1),D0                ; the Command key of the item, 0 = none
         BSR.W     UpChar
         ; The values $1B to $1F are not Command keys. $1B = the item has a submenu, and its mark is
         ; then the submenu number.
         CMPI.B    #hMenuCmd,D0
-        BLT.S     MenuKey.compare               ; also the characters above $7F: the test uses signed numbers
+        BLT.S     MenuKey.DoCompare             ; also the characters above $7F: the test uses signed numbers
         CMPI.B    #$1F,D0
-        BHI.S     MenuKey.compare
-        BRA.S     MenuKey.skipItem
-MenuKey.compare:
+        BHI.S     MenuKey.DoCompare
+        BRA.S     MenuKey.KEYNEXTITEM
+MenuKey.DoCompare:
         CMP.B     D0,D4
-        BEQ.S     MenuKey.match                 ; found
-MenuKey.skipItem:
+        BEQ.S     MenuKey.GOTMKEY               ; found
+MenuKey.KEYNEXTITEM:
         ADDQ.W    #1,D3
-        BRA.S     MenuKey.nextItem
-MenuKey.skipMenu:
+        BRA.S     MenuKey.KEYITEMLOOP
+MenuKey.NEXTBAR:
         SUBQ.W    #mlEntrySize,D5               ; the menu to the left
         CMP.W     D6,D5
-        BGT.S     MenuKey.nextMenu
+        BGT.S     MenuKey.KEYBARLOOP
         TST.W     D6                            ; were these the submenus?
-        BNE.S     MenuKey.noItem                ; yes: no item has this key
+        BNE.S     MenuKey.KEYNOTFOUND           ; yes: no item has this key
         ; Then the submenus, also from the last to the first.
         BSR.W     GetHA0List
         MOVE.W    (A0),D5
-        BEQ.S     MenuKey.noItem                ; no submenus
+        BEQ.S     MenuKey.KEYNOTFOUND           ; no submenus
         MOVE.L    MinusOne,D1                   ; -1 = the offset of the header
         BSR.W     GetHIndex
         ADD.W     D0,D5                         ; D5 = the last submenu
         MOVE.W    D0,D6                         ; D6 = the header, the last position
-        BRA.S     MenuKey.nextMenu
-MenuKey.noItem:
+        BRA.S     MenuKey.KEYBARLOOP
+MenuKey.KEYNOTFOUND:
         CLR.L     keyResult(A6)                 ; the result is 0
-MenuKey.exit:
+MenuKey.MKEYDONE:
         MOVEM.L   (SP)+,D3-D6/A3
         UNLK      A6
-        BRA.W     MenuExit2
+        BRA.W     TwoBytExit
         ; Found. Highlight the title of the menu, for the user to see which menu has the command.
-MenuKey.match:
+MenuKey.GOTMKEY:
         BSR.W     GetMenuPtr
         MOVE.W    (A0),keyResult(A6)
         MOVE.W    D3,keyResult+2(A6)
         MOVE.W    keyResult(A6),-keySearch(A6)
         TST.W     D6
-        BEQ.S     MenuKey.highlight             ; a menu of the bar: this is the title
+        BEQ.S     MenuKey.HiliteMBar            ; a menu of the bar: this is the title
         CLR.W     -keyInBar(A6)                 ; start in the submenus
         MOVEQ     #8,D4                         ; not more than 7 steps up
         BSR.S     FindParentMenu                ; find the menu in the bar that has it
-MenuKey.highlight:
+MenuKey.HiliteMBar:
         MOVE.W    -keySearch(A6),-(SP)
         _HiliteMenu
         ; A desk accessory gets its commands from SystemMenu. A negative menu number is its menu,
         ; and a negative MBarEnable tells that it has the full menu bar.
         TST.W     MBarEnable
-        BMI.S     MenuKey.deskAccessory         ; negative: it has the full bar
+        BMI.S     MenuKey.DeskMKey              ; negative: it has the full bar
         MOVE.L    keyResult(A6),D0
-        BPL.S     MenuKey.exit                  ; the menu of the application, or a submenu, also of a desk accessory
+        BPL.S     MenuKey.MKEYDONE              ; the menu of the application, or a submenu, also of a desk accessory
         ; This is a bug: from the branch at $011704, D0 does not have the result, because HiliteMenu
         ; changed it. SystemMenu finds the correct desk accessory from MBarEnable, but gives it
         ; an incorrect menu and item.
-MenuKey.deskAccessory:
-        MOVE.L    D0,-(SP)
+MenuKey.DeskMKey:
+        MOVE.L    D0,-(SP)                      ; the menu of a desk accessory
         _SystemMenu
         CLR.L     keyResult(A6)
-        BRA.S     MenuKey.exit
+        BRA.S     MenuKey.MKEYDONE
 
 ;---------------------------------------------------------------------------------------------------
 ; FindParentMenu                                                                            $011716
@@ -2726,51 +2727,51 @@ MenuKey.deskAccessory:
 ;---------------------------------------------------------------------------------------------------
 FindParentMenu:
         SUBQ.W    #1,D4
-        BEQ.S     FindParentMenu.error          ; too many steps: the submenus make a circle
+        BEQ.S     FindParentMenu.NoParent       ; too many steps: the submenus make a circle
         BSR.W     GetHA0List
         MOVE.W    (A0),D5                       ; the size of the entries
         MOVE.L    MinusOne,D1                   ; -1 = the offset of the header
         BSR.W     GetHIndex
         ADD.W     D0,D5                         ; D5 = the last submenu
         MOVE.W    D0,D6                         ; D6 = the header, the last position
-FindParentMenu.nextMenu:
+FindParentMenu.MenuLoop:
         BSR.W     GetMenuPtr
         MOVEA.L   A0,A3                         ; A3 = the menu
         MOVEQ     #1,D3                         ; D3 = item number
-FindParentMenu.nextItem:
+FindParentMenu.ItemLoop:
         MOVEA.L   A3,A0
         MOVE.L    D3,D0
         BSR.W     GetItemRecord
-        BEQ.S     FindParentMenu.menuDone       ; no more items
+        BEQ.S     FindParentMenu.NextMenu       ; no more items
         CMPI.B    #hMenuCmd,itemCmd(A1)
-        BNE.S     FindParentMenu.skipItem       ; the item has no submenu
+        BNE.S     FindParentMenu.NextItem       ; the item has no submenu
         MOVEQ     #0,D1
         MOVE.B    itemMark(A1),D1               ; its number
         CMP.W     -keySearch(A6),D1
-        BNE.S     FindParentMenu.skipItem       ; a different submenu
+        BNE.S     FindParentMenu.NextItem       ; a different submenu
         MOVE.W    (A3),-keySearch(A6)           ; found: then look for this menu
         TST.W     -keyInBar(A6)
         BEQ.S     FindParentMenu                ; it is a submenu too: one more step up
-        BRA.S     FindParentMenu.done           ; it is in the bar: complete
-FindParentMenu.skipItem:
+        BRA.S     FindParentMenu.FindParentEnd  ; it is in the bar: complete
+FindParentMenu.NextItem:
         ADDQ.W    #1,D3
-        BRA.S     FindParentMenu.nextItem
-FindParentMenu.menuDone:
+        BRA.S     FindParentMenu.ItemLoop
+FindParentMenu.NextMenu:
         SUBQ.W    #mlEntrySize,D5               ; the menu before
         CMP.W     D6,D5
-        BGT.S     FindParentMenu.nextMenu
+        BGT.S     FindParentMenu.MenuLoop
         TST.W     -keyInBar(A6)
-        BEQ.S     FindParentMenu.inBar          ; no other submenu has it: look in the bar
-FindParentMenu.error:
+        BEQ.S     FindParentMenu.WereOK         ; no other submenu has it: look in the bar
+FindParentMenu.NoParent:
         MOVE.W    #hMenuFindErr,D0
         _SysError
-FindParentMenu.inBar:
+FindParentMenu.WereOK:
         ADDQ.W    #1,-keyInBar(A6)              ; 1
         BSR.W     GetA0List
         MOVE.W    (A0),D5                       ; D5 = the last menu of the bar
         CLR.W     D6                            ; the loop ends at the start of the list
-        BRA.S     FindParentMenu.nextMenu
-FindParentMenu.done:
+        BRA.S     FindParentMenu.MenuLoop
+FindParentMenu.FindParentEnd:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2791,16 +2792,16 @@ GetItem:
         MOVE.W    8(SP),D0
         BSR.W     GetItemRecord
         MOVEA.L   4(SP),A1                      ; MOVEA does not change the condition codes
-        BEQ.S     GetItem.noItem                ; no such item
+        BEQ.S     GetItem.NOITEM1               ; no such item
         MOVEQ     #0,D0
         MOVE.B    (A0),D0
         ADDQ.W    #1,D0                         ; length byte + text
         _BlockMove
-GetItem.done:
-        BRA.W     MenuExit10                    ; remove 10 bytes of arguments
-GetItem.noItem:
+GetItem.DONEGI:
+        BRA.W     TenBytExit_MMGR               ; remove 10 bytes of arguments
+GetItem.NOITEM1:
         CLR.B     (A1)                          ; an empty string
-        BRA.S     GetItem.done
+        BRA.S     GetItem.DONEGI
 
 ;---------------------------------------------------------------------------------------------------
 ; DirtyMenuSize                                                                             $0117A8
@@ -2818,7 +2819,7 @@ DirtyMenuSize:
         MOVEA.L   4(SP),A0
         MOVEA.L   (A0),A0
         MOVE.L    #-1,menuWidth(A0)             ; width and height = -1
-        BRA.S     MenuStripArg
+        BRA.S     StripIt
 
 ;---------------------------------------------------------------------------------------------------
 ; CalcMenuSize                                                                              $0117B8
@@ -2846,7 +2847,7 @@ CalcMenuSize:
         MOVEA.L   4(SP),A0                      ; the menu again: the MDEF can move memory
         MOVEA.L   (A0),A0
         BSR.W     UnlkMDef
-MenuStripArg:
+StripIt:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS
         ; No code of this ROM comes to these 6 instructions. They test if an item is enabled. A3 has
@@ -2903,7 +2904,7 @@ NewMenu.copy:
         MOVE.B    (A0)+,(A1)+
         DBF       D1,NewMenu.copy
         CLR.B     (A1)+                         ; a text with length 0 ends the list
-        BRA.W     MenuExit6
+        BRA.W     SIXBYTEXIT_MMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; AppendMenu                                                                                $011840
@@ -2951,7 +2952,7 @@ InsMenuItem:
         BSR.S     AddString
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
-        BRA.W     MenuExit10                    ; remove 10 bytes of arguments
+        BRA.W     TenBytExit_MMGR               ; remove 10 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
 ; AddString                                                                                 $01186A
@@ -2977,10 +2978,10 @@ AddString:
         MOVE.B    (A4)+,D3                      ; length of the string
         BSR.S     InitItem                      ; start with an empty item
         SUBQ.W    #1,D3                         ; DBF makes one more loop than its counter
-AddString.nextChar:
-        MOVE.B    (A4)+,D0
+AddString.APLOOP:
+        MOVE.B    (A4)+,D0                      ; the next character
         BSR.S     AppendChar                    ; a semicolon or a return ends an item
-        DBF       D3,AddString.nextChar
+        DBF       D3,AddString.APLOOP
         BSR.W     CloseItem                     ; the last item has no such character after it
         MOVE.L    A3,-(SP)
         BSR.W     DirtyMenuSize
@@ -3036,37 +3037,37 @@ StyleChrTab:
 AppendChar:
         CLR.W     D1
         MOVE.B    -niState(A6),D1
-        BEQ.S     AppendChar.normal             ; no item byte waits for this character
+        BEQ.S     AppendChar.NORMSTATE          ; no item byte waits for this character
         CMPI.B    #1,D1                         ; is it an icon number?
         BNE.S     AppendChar.notdigit           ; no
         SUBI.W    #'0',D0                       ; the digit becomes a number
 AppendChar.notdigit:
         CMPI.B    #4,D1                         ; is it a style letter?
-        BNE.S     AppendChar.setprop            ; no: the character is the new value
+        BNE.S     AppendChar.UPDATEPROP         ; no: the character is the new value
         ; Look for the letter in "BIUOS". Its index is also the bit number of the style: bold,
         ; italic, underline, outline, shadow.
         MOVEQ     #4,D2
 AppendChar.find:
         CMP.B     StyleChrTab(PC,D2.W),D0
-        BEQ.S     AppendChar.addstyle
+        BEQ.S     AppendChar.ADDTOSTYLE
         DBF       D2,AppendChar.find
         ; Not a style letter: ignore it. The state stays 4, thus the next character is also a style
         ; letter. In "<xBold" the B makes the item bold.
         RTS
-AppendChar.addstyle:
+AppendChar.ADDTOSTYLE:
         LEA       -niProps-1(A6),A0             ; the state starts at 1, thus the base is one less
         MOVE.B    0(A0,D1.W),D0
         BSET      D2,D0                         ; add this style to those that the item has
-AppendChar.setprop:
+AppendChar.UPDATEPROP:
         LEA       -niProps-1(A6),A0
         CMPI.W    #8,D1
-        BNE.S     AppendChar.setbyte            ; not a submenu
+        BNE.S     AppendChar.NotHierMenu        ; not a submenu
         ; The number of a submenu: the third byte is the mark. The second byte, the Command key,
         ; gets $1B.
         MOVE.W    #itemCmd+1,D1
         MOVE.B    #hMenuCmd,0(A0,D1.W)
         MOVE.W    #itemMark+1,D1
-AppendChar.setbyte:
+AppendChar.NotHierMenu:
         MOVE.B    D0,0(A0,D1.W)                 ; the icon, command key, mark or style
         CLR.B     -niState(A6)                  ; no item byte waits for the next character
         RTS
@@ -3074,29 +3075,30 @@ AppendChar.setbyte:
         ; A bug: this also finds byte 2 of a character with 2 bytes. In Shift JIS, the katakana TA
         ;        is $83 $5E, and $5E is ^.
         ; The 1994 source asks _CharByte first (MenuMgr.a:4111-4116).
-AppendChar.normal:
+AppendChar.NORMSTATE:
         LEA       MCharTable(PC),A0
         MOVE.W    #7,D1
-AppendChar.scan:
+AppendChar.NSLOOP:
         CMP.B     0(A0,D1.W),D0
-        BEQ.S     AppendChar.special
-        DBF       D1,AppendChar.scan
+        BEQ.S     AppendChar.SPECIALCHAR
+        DBF       D1,AppendChar.NSLOOP
         ; A usual character: put it at the end of the text.
+AppendChar.MultiChar:
         MOVE.W    -niCount(A6),D1
         LEA       -niText(A6),A0
         MOVE.B    D0,0(A0,D1.W)
         ADDQ.W    #1,-niCount(A6)
         RTS
-AppendChar.special:
+AppendChar.SPECIALCHAR:
         CMPI.W    #3,D1                         ; one of ^ / ! < ?
-        BLE.S     AppendChar.newstate
+        BLE.S     AppendChar.PropertyChar
         CMPI.W    #7,D1                         ; $1B?
-        BNE.S     AppendChar.notprop
-AppendChar.newstate:
+        BNE.S     AppendChar.CHECKTERM
+AppendChar.PropertyChar:
         ADDQ.W    #1,D1                         ; index 0-3 becomes state 1-4, and $1B gets state 8
         MOVE.B    D1,-niState(A6)
         RTS
-AppendChar.notprop:
+AppendChar.CHECKTERM:
         SUBQ.W    #6,D1                         ; is it ( ?
         BNE.S     CloseItem                     ; no, a return or a semicolon: the item is complete
         ST        -niFlags(A6)                  ; yes: the item starts disabled
@@ -3119,10 +3121,10 @@ AppendChar.notprop:
 ;---------------------------------------------------------------------------------------------------
 CloseItem:
         MOVE.W    -niCount(A6),D0
-        BEQ.S     CloseItem.done                ; no text: no item
+        BEQ.S     CloseItem.CLOSEDONE           ; no text: no item
         BSR.S     InsertTheItem
         BSR.W     InitItem                      ; clear the item bytes, state, flag and count
-CloseItem.done:
+CloseItem.CLOSEDONE:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -3207,11 +3209,11 @@ InsertTheItem.copy:
         _Munger
         ADDQ.W    #4,SP                         ; a fault: no test for an error. If there is no memory, the item is not in the menu, and the enable bits can be incorrect
         TST.B     -niFlags(A6)
-        BEQ.S     InsertTheItem.done
+        BEQ.S     InsertTheItem.InsertDone
         MOVE.L    A3,-(SP)                      ; there was a ( in the text: disable the item
         MOVE.W    D5,-(SP)
         BSR.W     DisableItem
-InsertTheItem.done:
+InsertTheItem.InsertDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -3259,17 +3261,17 @@ GETMHANDLE:
         MOVEQ     #0,D1                         ; GetHIndex uses all 32 bits
         MOVE.W    4(SP),D1
         BSR.W     GetIndex
-        BNE.S     GETMHANDLE.found              ; a menu of the bar
+        BNE.S     GETMHANDLE.GotRMenu           ; a menu of the bar
         BSR.W     GetHIndex                     ; D0 = offset of its entry in the menu list
         BEQ.S     GETMHANDLE.done               ; not in the list
-GETMHANDLE.found:
+GETMHANDLE.GotRMenu:
         MOVE.W    D5,-(SP)
         MOVE.W    D0,D5                         ; the next routine wants the offset in D5
         BSR.W     GetMenuPtr                    ; A1 = menu handle
         MOVE.W    (SP)+,D5
         MOVE.L    A1,6(SP)                      ; the result
 GETMHANDLE.done:
-        BRA.W     MenuExit2                     ; remove the number and return
+        BRA.W     TwoBytExit                    ; remove the number and return
 
 ;---------------------------------------------------------------------------------------------------
 ; DELMENUITEM                                                                               $0119E8
@@ -3315,11 +3317,11 @@ DELMENUITEM:
         ROL.L     D0,D1                         ; the other bits go back to their positions
         MOVE.L    D1,menuEnable(A0)
         BSR.W     GetItemRecord                 ; A0 = the item record
-        BEQ.S     SetItemDone                   ; no such item
+        BEQ.S     SetIDone                      ; no such item
         MOVEQ     #5,D4                         ; remove the length byte and the 4 item bytes, and the text
         MOVEQ     #0,D2                         ; put no bytes there
         MOVEA.L   D2,A2
-        BRA.S     ReplaceItemBytes              ; go on in SETITEM
+        BRA.S     SICommon                      ; go on in SETITEM
 
 ;---------------------------------------------------------------------------------------------------
 ; SETITEM                                                                                   $011A28
@@ -3343,11 +3345,11 @@ SETITEM:
         MOVE.W    D3,D0
         MOVEA.L   (A3),A0
         BSR.W     GetItemRecord                 ; A0 = the item record
-        BEQ.S     SetItemDone                   ; no such item
+        BEQ.S     SetIDone                      ; no such item
         MOVEQ     #1,D4                         ; replace the length byte and the text
         MOVEQ     #1,D2
         ADD.B     (A2),D2                       ; length of the new string with its length byte
-ReplaceItemBytes:
+SICommon:
         ; DELMENUITEM comes in here. A0 = item record, A2 = new bytes, D2 = their number, D4 = bytes
         ; to remove without the text.
         ; The counts come from ADD.B, which does not keep the carry. Thus the count is incorrect
@@ -3366,9 +3368,9 @@ ReplaceItemBytes:
         ADDQ.W    #4,SP                         ; the result is not necessary
         MOVE.L    A3,-(SP)
         BSR.W     DirtyMenuSize                 ; the size of the menu is not correct now: calculate it again later
-SetItemDone:
+SetIDone:
         MOVEM.L   (SP)+,D3-D4/A2-A4
-        BRA.W     MenuExit10                    ; remove the 10 bytes of arguments and return
+        BRA.W     TenBytExit_MMGR               ; remove the 10 bytes of arguments and return
 
 ;---------------------------------------------------------------------------------------------------
 ; SETMENUFLASH                                                                              $011A6E
@@ -3382,7 +3384,7 @@ SetItemDone:
 ;---------------------------------------------------------------------------------------------------
 SETMENUFLASH:
         MOVE.W    4(SP),MenuFlash
-        BRA.W     MenuExit2                     ; remove the argument and return
+        BRA.W     TwoBytExit                    ; remove the argument and return
 
 ;---------------------------------------------------------------------------------------------------
 ; AddResMenu                                                                                $011A78
@@ -3569,7 +3571,7 @@ InsrtResMenu.finish:
         _SetResLoad                             ; the initial ResLoad is on the stack as its argument
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
-        BRA.W     MenuExit10                    ; remove the 10 bytes of arguments and return
+        BRA.W     TenBytExit_MMGR               ; remove the 10 bytes of arguments and return
 
 ;---------------------------------------------------------------------------------------------------
 ; CountMItems                                                                               $011BDE
@@ -3585,13 +3587,13 @@ InsrtResMenu.finish:
 ;---------------------------------------------------------------------------------------------------
 CountMItems:
         MOVEQ     #0,D2
-CountMItems.next:
+CountMItems.CountMLoop:
         ADDQ.W    #1,D2
         MOVEA.L   4(SP),A0
         MOVEA.L   (A0),A0
         MOVE.W    D2,D0
         BSR.W     GetItemRecord
-        BNE.S     CountMItems.next              ; there is such an item
+        BNE.S     CountMItems.CountMLoop        ; there is such an item
         SUBQ.W    #1,D2                         ; D2 was the first number without an item
         MOVE.W    D2,8(SP)                      ; the result
         MOVE.L    (SP)+,(SP)                    ; the return address replaces the argument
@@ -3614,7 +3616,7 @@ CountMItems.next:
 PlotIcon:
         LEA       IconBitmap,A1
         MOVE.L    4(SP),D0
-        BEQ.S     PlotIcon.done                 ; no icon
+        BEQ.S     PlotIcon.DONEIPLOT            ; no icon
         MOVEA.L   D0,A0
         MOVE.L    (A0),(A1)+                    ; baseAddr: the bits of the icon
         MOVE.W    #4,(A1)+                      ; rowBytes: 32 pixels
@@ -3631,6 +3633,6 @@ PlotIcon:
         CLR.W     -(SP)                         ; mode srcCopy
         CLR.L     -(SP)                         ; no mask
         _CopyBits
-PlotIcon.done:
-        BRA.W     MenuExit8                     ; remove the 8 bytes of arguments and return
+PlotIcon.DONEIPLOT:
+        BRA.W     TWOPARMEXIT_MMGR              ; remove the 8 bytes of arguments and return
 MMGREND:

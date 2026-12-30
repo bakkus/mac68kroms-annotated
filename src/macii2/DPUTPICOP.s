@@ -53,11 +53,11 @@ PUTPICOP2:
         MOVEQ     #2,D0                         ; version 2: a word
         LEA       4(SP),A1
         CMPI.W    #pictVersion,picVersion(A0)
-        BNE.S     PUTPICOP.put
+        BNE.S     PUTPICOP.NEWPIC
         MOVEQ     #1,D0                         ; version 1: the low byte only
         ADDQ.W    #1,A1
-PUTPICOP.put:
-        MOVE.L    A1,-(SP)
+PUTPICOP.NEWPIC:
+        MOVE.L    A1,-(SP)                      ; write the opcode
         MOVE.W    D0,-(SP)
         JSR       PutPicData(PC)
         MOVEA.L   (SP)+,A0

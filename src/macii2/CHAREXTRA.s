@@ -31,7 +31,7 @@
 CHAREXTRA:
         MOVEA.L   ([A5,ZA0.W]),A0               ; the current port
         TST.W     portVersion(A0)               ; negative in a color port
-        BPL.S     CHAREXTRA.oldPort             ; an old port has no chExtra
+        BPL.S     CHAREXTRA.noHelp              ; an old port has no chExtra
         SUBQ.W    #4,SP                         ; space for the result
         MOVE.L    8(SP),-(SP)                   ; the argument
         MOVE.W    txSize(A0),D0                 ; fault: 0 is possible
@@ -43,5 +43,5 @@ CHAREXTRA:
         ASR.L     #4,D0                         ; 12 bits after the point stay in the low word
         MOVEA.L   ([A5,ZA0.W]),A0
         MOVE.W    D0,chExtra(A0)
-CHAREXTRA.oldPort:
+CHAREXTRA.noHelp:
         RTD       #4

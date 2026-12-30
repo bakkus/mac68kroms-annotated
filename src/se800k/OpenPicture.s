@@ -35,13 +35,13 @@ OpenPicture:
         MOVEA.L   (A5),A4
         MOVEA.L   (A4),A3                       ; A3 = thePort
         TST.L     picSave(A3)
-        BNE.W     OpenPicture.exit              ; a picture is open already
+        BNE.W     OpenPicture.DONE              ; a picture is open already
         JSR       HidePen(PC)
         ; Make sure that the heap has 500 bytes. The routine does not test the result of the
         ; NewHandle calls below.
         MOVE.L    #500,D0
         _NewHandle
-        BNE.W     OpenPicture.exit              ; no memory
+        BNE.W     OpenPicture.DONE              ; no memory
         _DisposHandle                           ; it was only a test
         MOVEQ     #picSaveRec,D0
         _NewHandle
@@ -91,7 +91,7 @@ OpenPicture:
         MOVE.L    #whiteColor,(A4)+             ; picBkColor
         MOVE.W    #$1101,-(SP)                  ; opcode $11, version 1
         JSR       PutPicWord(PC)
-OpenPicture.exit:
+OpenPicture.DONE:
         MOVEM.L   (SP)+,A3-A4
         UNLK      A6
         MOVE.L    (SP)+,(SP)                    ; remove the argument

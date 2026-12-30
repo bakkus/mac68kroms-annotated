@@ -23,9 +23,9 @@ SREADWORD:
         CLR.W     spResult+2(A0)
         MOVEQ     #sOffsetData,D0
         _SlotManager
-        BNE.S     SREADWORD.done                ; an error, for example no such entry
+        BNE.S     SREADWORD.End                 ; an error, for example no such entry
         MOVE.W    spOffsetData+2(A0),spResult+2(A0)
         MOVEQ     #0,D0
-SREADWORD.done:
+SREADWORD.End:
         MOVE.L    (SP)+,spSPointer(A0)          ; the list again
         RTS

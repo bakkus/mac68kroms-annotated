@@ -57,25 +57,25 @@ SAVEENTRIES.purged:
 SAVEENTRIES.haveSize:
         BEQ.S     SAVEENTRIES.sizeOk
         MOVE.W    #cNoMemErr,QDErr
-        BRA.S     SAVEENTRIES.exit
+        BRA.S     SAVEENTRIES.SaveEntDone
 SAVEENTRIES.sizeOk:
         MOVEA.L   (A0),A0
         CLR.L     ctSeed(A0)
         CLR.W     ctFlags(A0)
         MOVE.W    D2,ctSize(A0)
-SAVEENTRIES.nextEntry:
+SAVEENTRIES.SavLoop:
         MOVE.W    reqLData(A1,D2.W*2),D0
         CMP.W     ctSize(A2),D0
-        BGT.S     SAVEENTRIES.noEntry           ; the index is too large
+        BGT.S     SAVEENTRIES.SaveEntRangeErr   ; the index is too large
         MOVE.L    ctTable(A2,D0.W*8),ctTable(A0,D2.W*8) ; value and red
         MOVE.L    ctTable+rgb+green(A2,D0.W*8),ctTable+rgb+green(A0,D2.W*8) ; green and blue
-SAVEENTRIES.next:
-        DBF       D2,SAVEENTRIES.nextEntry
-SAVEENTRIES.exit:
+SAVEENTRIES.SLoopCont:
+        DBF       D2,SAVEENTRIES.SavLoop
+SAVEENTRIES.SaveEntDone:
         MOVEA.L   (SP)+,A2
         UNLK      A6
         RTD       #$C
-SAVEENTRIES.noEntry:
+SAVEENTRIES.SaveEntRangeErr:
         MOVE.W    #invalColReq,reqLData(A1,D2.W*2)
         MOVE.W    #cRangeErr,QDErr
-        BRA.S     SAVEENTRIES.next
+        BRA.S     SAVEENTRIES.SLoopCont

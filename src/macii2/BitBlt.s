@@ -72,10 +72,10 @@
 ;        Thus the loops have no shift. If the right edge is at the end of a long word, the count is
 ;        one too many, with a mask of 0.
 ;     4. Select the loop. Each loop has an entry in the trap table, thus a patch can replace it.
-;     5. Jump to the loop, one time for each row. It jumps back to one of the entries BltNextSrc,
-;        BltNextPat, BltNextBigPat and BltNextArith. They go to the next row of the source, of a
-;        small pattern and of a large pattern. The last one is for the modes from $20. BHILITE uses
-;        BltNextSrc.
+;     5. Jump to the loop, one time for each row. It jumps back to one of the entries NXTSRC_BitBlt,
+;        NXTPAT_BitBlt, NXTBIGPAT_BitBlt and BltNextArith. They go to the next row of the source, of
+;        a small pattern and of a large pattern. The last one is for the modes from $20. BHILITE uses
+;        NXTSRC_BitBlt.
 ;
 ; A row in one long word has its own entry, for example BEND0 in place of BMAIN0. BLONG8 and BXLONG8
 ; do all the rows of patCopy in this case.
@@ -167,7 +167,7 @@ BitBlt:
         LEA       -qfMinRect(A6),A3             ; A3 = the destination rectangle
         MOVE.W    bottom(A3),D0
         SUB.W     top(A3),D0
-        BLE.W     BltExit                       ; no rows
+        BLE.W     GOHOME_BitBlt                 ; no rows
         MOVE.W    D0,-qbHeight(A6)
         MOVE.W    #4,D3                         ; from left to right, 4 bytes for each step
         ; The rows, counted from the start of each bitmap.
@@ -179,17 +179,17 @@ BitBlt:
         MOVE.W    D0,-qbDstV(A6)
         MOVE.W    -qfLocMode(A6),D2
         BTST      #3,D2                         ; the bit for a pattern
-        BEQ.S     BitBlt.DIREC
+        BEQ.S     BitBlt.USESRC
         ; Pattern. The row depends on the vertical coordinate, thus parts that a program draws one
         ; by one fit together.
         MOVE.W    -qfPatRow(A6),D1
-        BNE.S     BitBlt.largePattern           ; a large pattern
+        BNE.S     BitBlt.DONEW                  ; a large pattern
         MOVEQ     #$F,D7
         AND.W     top(A3),D7                    ; 16 rows
         MOVE.L    ([-qfExPat.W,A6],D7.W*4),D6   ; D6 = the pattern for the first row
-        BRA.W     BitBlt.destination
-BitBlt.largePattern:
-        MOVEQ     #0,D6
+        BRA.W     BitBlt.NOTSRC
+BitBlt.DONEW:
+        MOVEQ     #0,D6                         ; a pattern of more than 8 by 8 pixels
         MOVE.W    -qfPatVMask(A6),D6
         ADDQ.W    #1,D6                         ; the size of the pattern
         DIVU.W    -qfPatRow(A6),D6              ; the number of rows, a power of 2
@@ -197,10 +197,10 @@ BitBlt.largePattern:
         AND.W     (A3),D6                       ; the first row
         MULU.W    D1,D6                         ; as an offset in the pattern
         MOVE.W    -qfPatHMask(A6),D7
-        BRA.W     BitBlt.destination
+        BRA.W     BitBlt.NOTSRC
         ; Source: if the 2 bitmaps are the same, select the direction that reads each source long
         ;         word before the copy writes to it.
-BitBlt.DIREC:
+BitBlt.USESRC:
         MOVE.L    baseAddr(A4),D0
         CMP.L     baseAddr(A5),D0
         BNE.S     BitBlt.GETSRC                 ; different bitmaps
@@ -252,7 +252,7 @@ BitBlt.GETSRC:
         ADD.L     D1,D1                         ; long words to bytes
         ADDA.L    D1,A4
         ; A5 = the first destination long word.
-BitBlt.destination:
+BitBlt.NOTSRC:
         MOVE.W    left(A3),D1
         SUB.W     bounds+left(A5),D1
         EXT.L     D1
@@ -268,7 +268,7 @@ BitBlt.destination:
         ADDA.L    D1,A5
         ; Large pattern: A4 = the row in the pattern, D6 = the 2 offsets.
         TST.W     -qfPatRow(A6)
-        BEQ.S     BitBlt.masks
+        BEQ.S     BitBlt.NOTBIGPAT
         MOVEA.L   -qfExPat(A6),A4
         ADDA.W    D6,A4                         ; a word with a sign: a fault if the row is at $8000 or more
         SWAP      D6                            ; the offset of the row
@@ -276,7 +276,7 @@ BitBlt.destination:
         AND.W     D7,D6                         ; the offset in the row: the pattern repeats from the left edge of the bitmap
         MOVE.W    D6,-qfPatHPos(A6)
         ; The masks: D4 = left, D5 = right.
-BitBlt.masks:
+BitBlt.NOTBIGPAT:
         MOVE.L    D4,D5                         ; D5 = the depth, because D4 gets the mask
         MOVEQ     #$1F,D2
         AND.L     D2,D0                         ; bits before the left edge
@@ -284,7 +284,7 @@ BitBlt.masks:
         LSR.L     D0,D4
         MOVE.W    right(A3),D1
         SUB.W     left(A3),D1
-        BLE.W     BltExit                       ; no width
+        BLE.W     GOHOME_BitBlt                 ; no width
         EXT.L     D1
         LSL.L     D5,D1
         ADD.L     D0,D1                         ; the right edge, from the start of the first long word
@@ -326,38 +326,38 @@ BitBlt.DIROK:
         BNE.S     BitBlt.notFast                ; not (foreground all ones and background all zeros)
         MOVEA.L   $1B60,A1                      ; trap $AB58: BSETUP0
         TST.W     D3
-        BPL.W     BitBlt.rows                   ; to the right
+        BPL.W     BitBlt.NEXTROW                ; to the right
         MOVEA.L   $1B64,A1                      ; trap $AB59: BLEFT0
-        BRA.W     BitBlt.rows
+        BRA.W     BitBlt.NEXTROW
         ; The arithmetic modes and the highlight.
 BitBlt.notFast:
         CMPI.W    #$20,D0
-        BCS.W     BitBlt.table                  ; an old mode
+        BCS.W     BitBlt.notHilite              ; an old mode
         MOVE.L    -qfTransColor(A6),-qfBColor(A6) ; the background of the port, before ColorMap
         CMPI.W    #$40,D0
-        BCC.W     BltExit                       ; not a mode: draw nothing
+        BCC.W     GOHOME_BitBlt                 ; not a mode: draw nothing
         CMPI.W    #$30,D0
-        BLT.S     BitBlt.arith                  ; $20 to $2F
+        BLT.S     BitBlt.arithMode              ; $20 to $2F
         CMPI.W    #$32,D0
-        BEQ.S     BitBlt.arith                  ; highlight with a source
+        BEQ.S     BitBlt.arithMode              ; highlight with a source
         CMPI.W    #$3A,D0
-        BNE.W     BltExit                       ; $3A is the highlight with a pattern. The others are not modes
+        BNE.W     GOHOME_BitBlt                 ; $3A is the highlight with a pattern. The others are not modes
         ; Highlight with a pattern: is the pattern fully black? Then BHILITE can do it.
         TST.W     -qfPatRow(A6)
-        BNE.S     BitBlt.arith                  ; large: the routine does not examine it
+        BNE.S     BitBlt.arithMode              ; large: the routine does not examine it
         MOVEQ     #-1,D2
         MOVEQ     #$F,D3
         MOVEA.L   -qfExPat(A6),A1
-BitBlt.blackTest:
-        CMP.L     (A1)+,D2
-        DBNE      D3,BitBlt.blackTest
-        BEQ.W     BitBlt.blackHilite            ; all 16 long words are ones
+BitBlt.nextLong:
+        CMP.L     (A1)+,D2                      ; until a long word is not black
+        DBNE      D3,BitBlt.nextLong
+        BEQ.W     BitBlt.fastHilite             ; all 16 long words are ones
         ; These loops take one pixel at a time, with a bit offset in D6 for the source or pattern
         ; and in D0 for the destination. qbEndSwitch tells the code for the next row what the source
         ; is.
-BitBlt.arith:
+BitBlt.arithMode:
         BTST      #3,D0                         ; the bit for a pattern
-        BEQ.S     BitBlt.sourceMode
+        BEQ.S     BitBlt.newSource
         MOVE.W    -qfPatRow(A6),D2
         BEQ.S     BitBlt.smallPattern
         MOVE.B    #1,-qbEndSwitch(A6)           ; large pattern
@@ -376,7 +376,7 @@ BitBlt.arith:
         SUBQ.W    #1,D2
         AND.W     D3,D2
         MOVE.W    D2,-qfPatHMask(A6)
-        BRA.S     BitBlt.arithSetup
+        BRA.S     BitBlt.skipSourceSetup
 BitBlt.smallPattern:
         CLR.B     -qbEndSwitch(A6)
         LEA       ([-qfExPat.W,A6],D7.W*4),A4
@@ -384,11 +384,11 @@ BitBlt.smallPattern:
         MOVEQ     #0,D6
         MOVE.L    D6,-qbPatOffset(A6)
         MOVE.W    #$1F,-qfPatHMask(A6)          ; the pattern has 32 bits in a row
-        BRA.S     BitBlt.arithSetup
-BitBlt.sourceMode:
+        BRA.S     BitBlt.skipSourceSetup
+BitBlt.newSource:
         ST        -qbEndSwitch(A6)
         MOVE.W    #-1,-qfPatHMask(A6)           ; no limit for the offset
-BitBlt.arithSetup:
+BitBlt.skipSourceSetup:
         ANDI.W    #$37,D0                       ; without the bit for a pattern
         MOVEQ     #$20,D2
         MOVEQ     #0,D7
@@ -400,13 +400,13 @@ BitBlt.arithSetup:
         MOVE.L    D7,-(SP)                      ; (SP) = the step from pixel to pixel, for the loop
         MOVEQ     #$20,D1
         CMPA.W    #0,A0
-        BPL.S     BitBlt.step                   ; to the right
+        BPL.S     BitBlt.bumpOK                 ; to the right
         NEG.L     (SP)
         NEG.L     D1
         MOVEQ     #$20,D3
         SUB.W     D2,D3                         ; the fault: this is not 32 - bits in a pixel
         ADD.L     D3,D6
-BitBlt.step:
+BitBlt.bumpOK:
         MOVEA.L   D1,A2                         ; the step for a long word, for BTRANSPARENT
         MOVE.L    D5,-qbLastMask(A6)
         MOVEA.L   -qfInvColor(A6),A0
@@ -415,13 +415,13 @@ BitBlt.step:
         MOVE.W    -qbLongCnt(A6),D1
         SUBQ.W    #1,D1
         MOVE.W    D1,-qbLongCnt(A6)
-        BMI.S     BitBlt.oneLong                ; one long word: qbLongCnt = -1
+        BMI.S     BitBlt.only1Long              ; one long word: qbLongCnt = -1
         MULU.W    -qbPixInLong(A6),D1
         SUBQ.W    #1,D1
         MOVE.W    D1,-qbMidCount(A6)
         SUBQ.W    #1,D2
         MOVE.W    D2,-qbLongCnt(A6)
-BitBlt.oneLong:
+BitBlt.only1Long:
         SUBQ.W    #1,-qbPixInLong(A6)
         MOVE.W    D3,-qbDstPixOff(A6)
         CMPI.W    #$30,D0
@@ -431,13 +431,13 @@ BitBlt.oneLong:
         BFEXTU    -qfTransColor(A6){0:D7},D0
         MOVEA.L   D0,A3                         ; A3 = one background pixel, for BTRANSPARENT
         MOVE.W    D3,D0                         ; D0 = the offset of the first destination pixel
-        BRA.W     BitBlt.lookUp
+        BRA.W     BitBlt.DOMAIN
 BitBlt.slowHilite:
         MOVE.W    D3,D0
         MOVEQ     #$3C,D1                       ; BSLOHILITE
         BFEXTU    -qfHilitColor(A6){0:D7},D5    ; D5 = one highlight pixel
-        BRA.S     BitBlt.lookUp
-BitBlt.blackHilite:
+        BRA.S     BitBlt.DOMAIN
+BitBlt.fastHilite:
         MOVE.W    pixelSize-qfDstPix(A6),D7
         MOVE.L    D5,-qbLastMask(A6)
         MOVEA.L   -qfHilitColor(A6),A0
@@ -446,17 +446,17 @@ BitBlt.blackHilite:
         SUBA.W    D7,A2                         ; A2 = the offset of the last pixel in a long word
         BFEXTU    -qfTransColor(A6){0:D7},D0    ; D0 = one background pixel
         MOVE.W    #$1C,D1                       ; BHILITE
-        BRA.S     BitBlt.lookUp
+        BRA.S     BitBlt.DOMAIN
         ; The modes from 0 to 15. The table has 4 bytes for each trap, and D1 is 2 * the number of
         ; the loop: 0 to 3 for a source and 4 to 7 for a pattern. 4 more is a large pattern, 12 more
         ; a source with colors.
-BitBlt.table:
+BitBlt.notHilite:
         ANDI.W    #$B,D0                        ; without the invert bit: D7 has it
         MOVE.W    D0,D1
         ANDI.W    #3,D0
         ADD.W     D0,D1                         ; the 2 low bits + the mode: 2 * the number of the loop
         CMPI.W    #8,D1
-        BGE.S     BitBlt.large                  ; pattern
+        BGE.S     BitBlt.checkBigPat            ; pattern
         CMPI.W    #4,D1
         BEQ.S     BitBlt.width                  ; XOR uses no colors
         MOVE.L    -qfFColor(A6),D0
@@ -464,34 +464,34 @@ BitBlt.table:
         OR.L      -qfBColor(A6),D0
         BEQ.S     BitBlt.width                  ; black and white
         ADDI.W    #$18,D1
-BitBlt.large:
-        TST.W     -qfPatRow(A6)
+BitBlt.checkBigPat:
+        TST.W     -qfPatRow(A6)                 ; is it a large pattern?
         BEQ.S     BitBlt.width
         ADDQ.W    #8,D1
 BitBlt.width:
         TST.W     D2
-        BNE.S     BitBlt.lookUp                 ; more than one long word
+        BNE.S     BitBlt.DOMAIN                 ; more than one long word
         ADDI.W    #$20,D1                       ; the loops for one long word: 16 more
-BitBlt.lookUp:
+BitBlt.DOMAIN:
         LEA       $1AC0,A1                      ; the entry of trap $AB30 in the trap table: BMAIN0
         MOVEA.L   0(A1,D1.W*2),A1
         ; One row for each pass. The loop jumps back to one of the 4 entries below.
-BitBlt.rows:
-        MOVE.L    D4,-qbFirstMask(A6)
+BitBlt.NEXTROW:
+        MOVE.L    D4,-qbFirstMask(A6)           ; D4 = the mask of the first long word
         MOVE.L    -qfFColor(A6),D3
         MOVE.L    -qfBColor(A6),D4
-BitBlt.nextRow:
-        MOVE.L    -qbFirstMask(A6),D1
+BitBlt.ROWLOOP:
+        MOVE.L    -qbFirstMask(A6),D1           ; the values for this row
         MOVE.W    -qbLongCnt(A6),D2
         JMP       (A1)
-BltNextSrc:
+NXTSRC_BitBlt:
         ; After a row from a source.
         ADDA.W    -qbSrcBump(A6),A4
         ADDA.W    A3,A5
         SUBQ.W    #1,-qbHeight(A6)
-        BNE.S     BitBlt.nextRow
-        BRA.S     BltExit
-BltNextBigPat:
+        BNE.S     BitBlt.ROWLOOP
+        BRA.S     GOHOME_BitBlt
+NXTBIGPAT_BitBlt:
         ; After a row from a large pattern.
         SWAP      D6                            ; the offset of the row
         SUBA.W    D6,A4                         ; back to the start of the pattern
@@ -502,47 +502,47 @@ BltNextBigPat:
         MOVE.W    -qfPatHPos(A6),D6
         ADDA.W    A3,A5
         SUBQ.W    #1,-qbHeight(A6)
-        BNE.S     BitBlt.nextRow
-BltExit:
+        BNE.S     BitBlt.ROWLOOP
+GOHOME_BitBlt:
         RTS
-BltNextPat:
+NXTPAT_BitBlt:
         ; After a row from a small pattern.
         ADDQ.W    #1,D7
         ANDI.W    #$F,D7
         MOVE.L    ([-qfExPat.W,A6],D7.W*4),D6
         ADDA.W    A3,A5
         SUBQ.W    #1,-qbHeight(A6)
-        BNE.S     BitBlt.nextRow
+        BNE.S     BitBlt.ROWLOOP
         RTS
 BltNextArith:
         ; After a row of an arithmetic mode or of BSLOHILITE.
         TST.B     -qbEndSwitch(A6)
-        BEQ.S     BitBlt.arithPat               ; small pattern
-        BPL.S     BitBlt.arithBigPat            ; large pattern
+        BEQ.S     BitBlt.NxtNewPat              ; small pattern
+        BPL.S     BitBlt.NxtNewBigPat           ; large pattern
         ADDA.W    -qbSrcBump(A6),A4             ; source. D6 continues from the end of the row
-        BRA.S     BitBlt.arithRow
-BitBlt.arithBigPat:
+        BRA.S     BitBlt.newCommon
+BitBlt.NxtNewBigPat:
         MOVE.W    -qbPatPos(A6),D6
         SUBA.W    D6,A4
         ADD.W     -qfPatRow(A6),D6
         AND.W     -qfPatVMask(A6),D6
         ADDA.W    D6,A4                         ; a word with a sign: a fault if the row is at $8000 or more
         MOVE.W    D6,-qbPatPos(A6)
-        BRA.S     BitBlt.patOffset
-BitBlt.arithPat:
-        MOVE.W    -qbPatPos(A6),D1
+        BRA.S     BitBlt.newPatCommon
+BitBlt.NxtNewPat:
+        MOVE.W    -qbPatPos(A6),D1              ; the next row of a small pattern
         ADDQ.W    #1,D1
         ANDI.W    #$F,D1
         MOVE.W    D1,-qbPatPos(A6)
         LEA       ([-qfExPat.W,A6],D1.W*4),A4
-BitBlt.patOffset:
-        MOVE.L    -qbPatOffset(A6),D6
-BitBlt.arithRow:
+BitBlt.newPatCommon:
+        MOVE.L    -qbPatOffset(A6),D6           ; the offset of the first pixel in the pattern
+BitBlt.newCommon:
         CLR.B     -qbDoneMid(A6)
         MOVE.W    -qbDstPixOff(A6),D0           ; only the low word: a fault if the loop goes to the left
         ADDA.W    2-qfDstRow(A6),A5             ; the loop does not change A5
         SUBQ.W    #1,-qbHeight(A6)
-        BNE.W     BitBlt.nextRow
+        BNE.W     BitBlt.ROWLOOP
         ADDQ.W    #4,SP                         ; remove the step
         RTS
 
@@ -574,14 +574,15 @@ BLEFT0:
         BEQ.S     BEND0                         ; only the last long word stays
         SUBA.W    A0,A4                         ; predecrement uses addresses that are 4 higher
         SUBA.W    A0,A5
-        BRA.S     BLEFT0.leftOne
-BLEFT0.leftTwo:
-        MOVE.L    -(A4),-(A5)
-BLEFT0.leftOne:
-        MOVE.L    -(A4),-(A5)
+        BRA.S     BLEFT0.LONE0
+BLEFT0.LTWO0:
+        MOVE.L    -(A4),-(A5)                   ; 2 long words or more stay
+BLEFT0.LONE0:
+        MOVE.L    -(A4),-(A5)                   ; 1 long word stays
         SUBQ.W    #2,D2
-        BGT.S     BLEFT0.leftTwo                ; 2 long words or more stay
-        BEQ.S     BLEFT0.leftOne                ; 1 stays
+BLEFT0.LMORE0:
+        BGT.S     BLEFT0.LTWO0                  ; 2 long words or more stay
+        BEQ.S     BLEFT0.LONE0                  ; 1 stays
         ADDA.W    A0,A4                         ; back to the address of the last long word
         ADDA.W    A0,A5
         BRA.S     BEND0                         ; D2 is negative: BEND0 stops after one long word
@@ -601,10 +602,10 @@ BLEFT0.leftOne:
 ; Map:   BSETUP0
 ;---------------------------------------------------------------------------------------------------
 BSETUP0:
-        LEA       BltFast0(PC),A1               ; the loop for each row
+        LEA       FAST0_BitBlt(PC),A1           ; the loop for each row
         LEA       COPYBIG(PC),A2                ; the copy routine for the full long words
-        BRA.W     BltSetupLoop
-BltFast0:
+        BRA.W     CALCLP
+FAST0_BitBlt:
         MOVE.L    (A4)+,D0
         AND.L     D1,D0                         ; the first long word, with its mask
         NOT.L     D1                            ; the bits that stay
@@ -641,7 +642,7 @@ BEND0:
 ; mode, D7 is -1 and the EOR inverts the source.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1269-1313 (a later form, in 2 parts)
 ; Map:   BMAIN0
@@ -660,7 +661,7 @@ BMAIN0:
         SUBQ.W    #1,D2
         BGT.S     BMAIN0                        ; more full long words
         BEQ.S     BEND0                         ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 COPYBIG:
         ; Copies D2 long words from A4 to A5, 16 in each pass, for BSETUP0. It is a subroutine. The
         ; rest of 1 to 16 long words goes through a jump into COPY32.
@@ -742,7 +743,7 @@ BEND1:
 ; destination.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1336 (a later form)
 ; Map:   BMAIN1
@@ -758,7 +759,7 @@ BMAIN1:
         SUBQ.W    #1,D2
         BGT.S     BMAIN1                        ; more full long words
         BEQ.S     BEND1                         ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BEND2                                                                                     $01B968
@@ -781,7 +782,7 @@ BEND2:
 ; mode ignores the foreground and background colors.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1384 (a later form)
 ; Map:   BMAIN2
@@ -797,7 +798,7 @@ BMAIN2:
         SUBQ.W    #1,D2
         BGT.S     BMAIN2                        ; more full long words
         BEQ.S     BEND2                         ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BEND3                                                                                     $01B984
@@ -820,7 +821,7 @@ BEND3:
 ; destination.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1432 (a later form)
 ; Map:   BMAIN3
@@ -837,7 +838,7 @@ BMAIN3:
         SUBQ.W    #1,D2
         BGT.S     BMAIN3                        ; more full long words
         BEQ.S     BEND3                         ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BCEND0                                                                                    $01B9A2
@@ -863,7 +864,7 @@ BCEND0:
 ; background). Thus a pixel with ones and zeros gets some bits of each color.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1480-1573 (a later form)
 ; Map:   BCMAIN0
@@ -887,7 +888,7 @@ BCMAIN0:
         SUBQ.W    #1,D2
         BGT.S     BCMAIN0                       ; more full long words
         BEQ.S     BCEND0                        ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BCEND1                                                                                    $01B9CE
@@ -910,7 +911,7 @@ BCEND1:
 ; color. The other bits of the destination stay.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1589-1624 (a later form, one loop for this mode and for srcBic)
 ; Map:   BCMAIN1
@@ -930,7 +931,7 @@ BCMAIN1:
         SUBQ.W    #1,D2
         BGT.S     BCMAIN1                       ; more full long words
         BEQ.S     BCEND1                        ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BCEND3                                                                                    $01B9F2
@@ -953,7 +954,7 @@ BCEND3:
 ; color. The other bits of the destination stay.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D2, A4, A5
 ; Apple: QuickDraw/BitBlt.a:1589-1624 (a later form, one loop for this mode and for srcOr)
 ; Map:   BCMAIN3
@@ -973,7 +974,7 @@ BCMAIN3:
         SUBQ.W    #1,D2
         BGT.S     BCMAIN3                       ; more full long words
         BEQ.S     BCEND3                        ; now the last one
-        BRA.W     BltNextSrc
+        BRA.W     NXTSRC_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BLONG8                                                                                    $01BA16
@@ -983,7 +984,7 @@ BCMAIN3:
 ;
 ; In:    the registers of a loop, see BitBlt
 ;        A6.L  frame of StretchBits, with qbHeight and qfExPat
-; Out:   to BltExit, because all rows are complete
+; Out:   to GOHOME_BitBlt, because all rows are complete
 ; Uses:  D0, D1, D3, D5-D7, A5
 ; Apple: QuickDraw/BitBlt.a:1651 (a later form)
 ; Map:   BLONG8
@@ -994,7 +995,7 @@ BLONG8:
         AND.L     D5,D1                         ; both masks
         MOVE.L    D1,D5
         NOT.L     D5                            ; D5 = the bits that stay
-BLONG8.nextRow:
+BLONG8.LONG8:
         AND.L     D1,D6
         MOVE.L    (A5),D0
         AND.L     D5,D0
@@ -1004,8 +1005,8 @@ BLONG8.nextRow:
         ADDQ.W    #1,D7                         ; the next row of the pattern
         ANDI.W    #$F,D7                        ; after row 15, row 0
         MOVE.L    ([-qfExPat.W,A6],D7.W*4),D6
-        DBF       D3,BLONG8.nextRow
-        BRA.W     BltExit
+        DBF       D3,BLONG8.LONG8
+        BRA.W     GOHOME_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BSETUP8                                                                                   $01BA42
@@ -1014,19 +1015,19 @@ BLONG8.nextRow:
 ; first row starts here. The routine puts its loop into A1 for the subsequent rows, and into A2 the
 ; entry for the full long words: the code at .fillBig, or for 15 or less a position in FILL32.
 ;
-; BltSetupLoop also serves BSETUP0 and BSETUP10. The count of the long words is the same in each
+; CALCLP also serves BSETUP0 and BSETUP10. The count of the long words is the same in each
 ; row, thus the entry is necessary only one time.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextPat for the next row
+; Out:   to NXTPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, D7, A1, A2, A5
 ; Apple: QuickDraw/BitBlt.a:1737 (a later form)
 ; Map:   BSETUP8
 ;---------------------------------------------------------------------------------------------------
 BSETUP8:
-        LEA       BSETUP8.row(PC),A1            ; the loop for each row
+        LEA       BSETUP8.FAST8(PC),A1          ; the loop for each row
         LEA       BSETUP8.fillBig(PC),A2        ; the fill routine for the full long words
-BltSetupLoop:
+CALCLP:
         CMPI.W    #$10,D2
         BGT.S     BSETUP8.start                 ; 16 full long words or more: A2 stays
         ; A2 = the place in the table of 16 instructions that leaves D2 - 1 of them before its RTS.
@@ -1036,7 +1037,7 @@ BltSetupLoop:
         SUBA.W    D2,A2
 BSETUP8.start:
         JMP       (A1)                          ; the first row
-BSETUP8.row:
+BSETUP8.FAST8:
         MOVE.L    D6,D0                         ; the first long word, with its mask
         AND.L     D1,D0
         NOT.L     D1                            ; the bits that stay
@@ -1044,16 +1045,16 @@ BSETUP8.row:
         OR.L      D1,D0
         MOVE.L    D0,(A5)+
         SUBQ.W    #1,D2
-        BEQ.S     BSETUP8.lastLong              ; no full long words
+        BEQ.S     BSETUP8.END8                  ; no full long words
         JSR       (A2)                          ; fills D2 long words
-BSETUP8.lastLong:
-        MOVE.L    D5,D1
+BSETUP8.END8:
+        MOVE.L    D5,D1                         ; the last long word, with its mask
         AND.L     D1,D6                         ; the next row gets a new D6
         NOT.L     D1
         AND.L     (A5),D1
         OR.L      D1,D6
         MOVE.L    D6,(A5)+
-        BRA.W     BltNextPat
+        BRA.W     NXTPAT_BitBlt
 BSETUP8.fillBig:
         SUBI.W    #$10,D2                       ; a subroutine: 16 long words in each pass
         BLE.S     BSETUP8.rest                  ; 16 or less stay
@@ -1133,7 +1134,7 @@ BEND9:
 ; foreground color. The other bits of the destination stay.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextPat for the next row
+; Out:   to NXTPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, D7, A5
 ; Apple: QuickDraw/BitBlt.a:2010 (a later form)
 ; Map:   BMAIN9
@@ -1150,7 +1151,7 @@ BMAIN9:
         SUBQ.W    #1,D2
         BGT.S     BMAIN9                        ; more full long words
         BEQ.S     BEND9                         ; now the last one
-        BRA.W     BltNextPat
+        BRA.W     NXTPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BSETUP10                                                                                  $01BACC
@@ -1166,10 +1167,10 @@ BMAIN9:
 ; Map:   BSETUP10
 ;---------------------------------------------------------------------------------------------------
 BSETUP10:
-        LEA       BSETUP10.row(PC),A1           ; the loop for each row
+        LEA       BSETUP10.FAST10(PC),A1        ; the loop for each row
         LEA       XORBIG(PC),A2                 ; the routine for the full long words
-        BRA.W     BltSetupLoop
-BSETUP10.row:
+        BRA.W     CALCLP
+BSETUP10.FAST10:
         MOVE.L    D6,D0                         ; the first long word, with its mask
         AND.L     D1,D0
         EOR.L     D0,(A5)+
@@ -1186,7 +1187,7 @@ BSETUP10.row:
 ; a small pattern.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextPat for the next row
+; Out:   to NXTPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, D7, A5. D0 changes only for a row of more than one long word, which starts in
 ;        BSETUP10
 ; Apple: QuickDraw/BitBlt.a:2030 (there only for rows of one long)
@@ -1196,7 +1197,7 @@ BEND10:
         AND.L     D5,D1                         ; the mask for the right side
         AND.L     D1,D6                         ; the next row gets a new D6
         EOR.L     D6,(A5)+
-        BRA.W     BltNextPat
+        BRA.W     NXTPAT_BitBlt
 XORBIG:
         ; Inverts D2 long words with the pattern, 16 in each pass, for BSETUP10. It is a subroutine.
         SUBI.W    #$10,D2
@@ -1277,7 +1278,7 @@ BEND11:
 ; background color. The other bits of the destination stay.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextPat for the next row
+; Out:   to NXTPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, D7, A5
 ; Apple: QuickDraw/BitBlt.a:2136 (a later form)
 ; Map:   BMAIN11
@@ -1294,7 +1295,7 @@ BMAIN11:
         SUBQ.W    #1,D2
         BGT.S     BMAIN11                       ; more full long words
         BEQ.S     BEND11                        ; now the last one
-        BRA.W     BltNextPat
+        BRA.W     NXTPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BXLONG8                                                                                   $01BB42
@@ -1306,7 +1307,7 @@ BMAIN11:
 ;
 ; In:    the registers of a loop, see BitBlt
 ;        A6.L  frame of StretchBits, with qfPatRow, qfPatVMask and qbHeight
-; Out:   to BltExit, because all rows are complete
+; Out:   to GOHOME_BitBlt, because all rows are complete
 ; Uses:  D0-D3, D5-D7, A0, A4, A5
 ; Apple: QuickDraw/BitBlt.a:2162 (a later form)
 ; Map:   BXLONG8
@@ -1334,7 +1335,7 @@ BXLONG8.nextRow:
         ADD.W     A0,D6                         ; the next row of the pattern
         AND.W     D2,D6                         ; after the last row, the first one
         DBF       D3,BXLONG8.nextRow
-        BRA.W     BltExit
+        BRA.W     GOHOME_BitBlt
 BXEND8:
         AND.L     D5,D1                         ; the entry of BXMAIN8 for the last long word
 
@@ -1344,7 +1345,7 @@ BXEND8:
 ; Does one row of the mode patCopy with a large pattern.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextBigPat for the next row
+; Out:   to NXTBIGPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, A4, A5
 ; Apple: QuickDraw/BitBlt.a:2280-2307 (a later form)
 ; Map:   BXMAIN8
@@ -1362,7 +1363,7 @@ BXMAIN8:
         SUBQ.W    #1,D2
         BGT.S     BXMAIN8                       ; more full long words
         BEQ.S     BXEND8                        ; now the last one
-        BRA.W     BltNextBigPat
+        BRA.W     NXTBIGPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BXEND9                                                                                    $01BB98
@@ -1385,7 +1386,7 @@ BXEND9:
 ; foreground color. The other bits of the destination stay.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextBigPat for the next row
+; Out:   to NXTBIGPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, A4, A5
 ; Apple: QuickDraw/BitBlt.a:2317 (a later form)
 ; Map:   BXMAIN9
@@ -1404,7 +1405,7 @@ BXMAIN9:
         SUBQ.W    #1,D2
         BGT.S     BXMAIN9                       ; more full long words
         BEQ.S     BXEND9                        ; now the last one
-        BRA.W     BltNextBigPat
+        BRA.W     NXTBIGPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BXEND10                                                                                   $01BBBA
@@ -1427,7 +1428,7 @@ BXEND10:
 ; destination.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextBigPat for the next row
+; Out:   to NXTBIGPAT_BitBlt for the next row
 ; Uses:  D1, D2, D6, A4, A5
 ; Apple: QuickDraw/BitBlt.a:2367 (a later form)
 ; Map:   BXMAIN10
@@ -1441,7 +1442,7 @@ BXMAIN10:
         SUBQ.W    #1,D2
         BGT.S     BXMAIN10                      ; more full long words
         BEQ.S     BXEND10                       ; now the last one
-        BRA.W     BltNextBigPat
+        BRA.W     NXTBIGPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BXEND11                                                                                   $01BBD2
@@ -1464,7 +1465,7 @@ BXEND11:
 ; background color. The other bits of the destination stay.
 ;
 ; In:    the registers of a loop, see BitBlt
-; Out:   to BltNextBigPat for the next row
+; Out:   to NXTBIGPAT_BitBlt for the next row
 ; Uses:  D0-D2, D6, A4, A5
 ; Apple: QuickDraw/BitBlt.a:2385 (a later form)
 ; Map:   BXMAIN11
@@ -1483,7 +1484,7 @@ BXMAIN11:
         SUBQ.W    #1,D2
         BGT.S     BXMAIN11                      ; more full long words
         BEQ.S     BXEND11                       ; now the last one
-        BRA.W     BltNextBigPat
+        BRA.W     NXTBIGPAT_BitBlt
 
 ;---------------------------------------------------------------------------------------------------
 ; BADDOVER                                                                                  $01BBF4
@@ -1525,13 +1526,13 @@ BXMAIN11:
 BADDOVER:
         MOVEA.L   -qfColorTable(A6),A1          ; A1 = color 0 of the table, 8 bytes for each color
         TST.W     D2
-        BGT.S     BADDOVER.pixel                ; more than one long word
-BADDOVER.oneLong:
+        BGT.S     BADDOVER.loopTop              ; more than one long word
+BADDOVER.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BADDOVER.last:
+BADDOVER.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BADDOVER.pixel:
+BADDOVER.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BADDOVER.skip
@@ -1554,16 +1555,16 @@ BADDOVER.pixel:
 BADDOVER.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BADDOVER.pixel
+        DBF       D2,BADDOVER.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BADDOVER.partDone
+        BNE.S     BADDOVER.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BADDOVER.oneLong              ; no middle part: do the last long word
-        BRA.S     BADDOVER.pixel
-BADDOVER.partDone:
+        BMI.S     BADDOVER.forceLast            ; no middle part: do the last long word
+        BRA.S     BADDOVER.loopTop
+BADDOVER.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.S     BADDOVER.last
+        BEQ.S     BADDOVER.lastMask
         MOVEA.L   $1B48,A1                      ; A1 = the loop again: trap $AB52: BADDOVER
         BRA.W     BltNextArith
 
@@ -1583,13 +1584,13 @@ BADDOVER.partDone:
 BADDPIN:
         MOVEA.L   -qfColorTable(A6),A1
         TST.W     D2
-        BGT.S     BADDPIN.pixel                 ; more than one long word
-BADDPIN.oneLong:
+        BGT.S     BADDPIN.loopTop               ; more than one long word
+BADDPIN.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BADDPIN.last:
+BADDPIN.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BADDPIN.pixel:
+BADDPIN.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BADDPIN.skip
@@ -1599,30 +1600,30 @@ BADDPIN.pixel:
         LEA       0(A1,D3.W*8),A3
         MOVE.W    (A2)+,D3                      ; red
         ADD.W     (A3)+,D3
-        BCS.S     BADDPIN.redPin                ; above 65535
+        BCS.S     BADDPIN.tooBigRed             ; above 65535
         CMP.W     4-qfWeight(A6),D3
-        BLS.S     BADDPIN.redOK                 ; not above the maximum
-BADDPIN.redPin:
+        BLS.S     BADDPIN.notTooBigRed          ; not above the maximum
+BADDPIN.tooBigRed:
         MOVE.W    4-qfWeight(A6),D3
-BADDPIN.redOK:
+BADDPIN.notTooBigRed:
         ASL.L     D5,D3
         MOVE.W    (A2)+,D3                      ; green
         ADD.W     (A3)+,D3
-        BCS.S     BADDPIN.greenPin              ; above 65535
+        BCS.S     BADDPIN.tooBigGreen           ; above 65535
         CMP.W     2-qfWeight(A6),D3
-        BLS.S     BADDPIN.greenOK
-BADDPIN.greenPin:
+        BLS.S     BADDPIN.notTooBigGreen
+BADDPIN.tooBigGreen:
         MOVE.W    2-qfWeight(A6),D3
-BADDPIN.greenOK:
+BADDPIN.notTooBigGreen:
         ASL.L     D5,D3
         MOVE.W    (A2)+,D3                      ; blue
         ADD.W     (A3)+,D3
-        BCS.S     BADDPIN.bluePin               ; above 65535
+        BCS.S     BADDPIN.tooBigBlue            ; above 65535
         CMP.W     -qfWeight(A6),D3
-        BLS.S     BADDPIN.blueOK
-BADDPIN.bluePin:
+        BLS.S     BADDPIN.notTooBigBlue
+BADDPIN.tooBigBlue:
         MOVE.W    -qfWeight(A6),D3
-BADDPIN.blueOK:
+BADDPIN.notTooBigBlue:
         ASL.L     D5,D3
         SWAP      D3                            ; D3 = the index: red, green, blue
         MOVE.B    iTTable(A0,D3.W),D3           ; the pixel for this color
@@ -1630,16 +1631,16 @@ BADDPIN.blueOK:
 BADDPIN.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BADDPIN.pixel
+        DBF       D2,BADDPIN.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BADDPIN.partDone
+        BNE.S     BADDPIN.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BADDPIN.oneLong               ; no middle part: do the last long word
-        BRA.S     BADDPIN.pixel
-BADDPIN.partDone:
+        BMI.S     BADDPIN.forceLast             ; no middle part: do the last long word
+        BRA.S     BADDPIN.loopTop
+BADDPIN.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.W     BADDPIN.last
+        BEQ.W     BADDPIN.lastMask
         MOVEA.L   $1B44,A1                      ; A1 = the loop again: trap $AB51: BADDPIN
         BRA.W     BltNextArith
 
@@ -1659,13 +1660,13 @@ BADDPIN.partDone:
 BSUBOVER:
         MOVEA.L   -qfColorTable(A6),A1
         TST.W     D2
-        BGT.S     BSUBOVER.pixel                ; more than one long word
-BSUBOVER.oneLong:
+        BGT.S     BSUBOVER.loopTop              ; more than one long word
+BSUBOVER.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BSUBOVER.last:
+BSUBOVER.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BSUBOVER.pixel:
+BSUBOVER.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BSUBOVER.skip
@@ -1688,16 +1689,16 @@ BSUBOVER.pixel:
 BSUBOVER.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BSUBOVER.pixel
+        DBF       D2,BSUBOVER.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BSUBOVER.partDone
+        BNE.S     BSUBOVER.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BSUBOVER.oneLong              ; no middle part: do the last long word
-        BRA.S     BSUBOVER.pixel
-BSUBOVER.partDone:
+        BMI.S     BSUBOVER.forceLast            ; no middle part: do the last long word
+        BRA.S     BSUBOVER.loopTop
+BSUBOVER.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.S     BSUBOVER.last
+        BEQ.S     BSUBOVER.lastMask
         MOVEA.L   $1B58,A1                      ; A1 = the loop again: trap $AB56: BSUBOVER
         BRA.W     BltNextArith
 
@@ -1717,13 +1718,13 @@ BSUBOVER.partDone:
 BSUBPIN:
         MOVEA.L   -qfColorTable(A6),A1
         TST.W     D2
-        BGT.S     BSUBPIN.pixel                 ; more than one long word
-BSUBPIN.oneLong:
+        BGT.S     BSUBPIN.loopTop               ; more than one long word
+BSUBPIN.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BSUBPIN.last:
+BSUBPIN.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BSUBPIN.pixel:
+BSUBPIN.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BSUBPIN.skip
@@ -1733,30 +1734,30 @@ BSUBPIN.pixel:
         LEA       0(A1,D3.W*8),A3
         MOVE.W    (A3)+,D3                      ; red
         SUB.W     (A2)+,D3
-        BCS.S     BSUBPIN.redPin                ; below 0
+        BCS.S     BSUBPIN.tooBigRed             ; below 0
         CMP.W     4-qfWeight(A6),D3
-        BCC.S     BSUBPIN.redOK                 ; not below the minimum
-BSUBPIN.redPin:
+        BCC.S     BSUBPIN.notTooBigRed          ; not below the minimum
+BSUBPIN.tooBigRed:
         MOVE.W    4-qfWeight(A6),D3
-BSUBPIN.redOK:
+BSUBPIN.notTooBigRed:
         ASL.L     D5,D3
         MOVE.W    (A3)+,D3                      ; green
         SUB.W     (A2)+,D3
-        BCS.S     BSUBPIN.greenPin              ; below 0
+        BCS.S     BSUBPIN.tooBigGreen           ; below 0
         CMP.W     2-qfWeight(A6),D3
-        BCC.S     BSUBPIN.greenOK
-BSUBPIN.greenPin:
+        BCC.S     BSUBPIN.notTooBigGreen
+BSUBPIN.tooBigGreen:
         MOVE.W    2-qfWeight(A6),D3
-BSUBPIN.greenOK:
+BSUBPIN.notTooBigGreen:
         ASL.L     D5,D3
         MOVE.W    (A3)+,D3                      ; blue
         SUB.W     (A2)+,D3
-        BCS.S     BSUBPIN.bluePin               ; below 0
+        BCS.S     BSUBPIN.tooBigBlue            ; below 0
         CMP.W     -qfWeight(A6),D3
-        BCC.S     BSUBPIN.blueOK
-BSUBPIN.bluePin:
+        BCC.S     BSUBPIN.notTooBigBlue
+BSUBPIN.tooBigBlue:
         MOVE.W    -qfWeight(A6),D3
-BSUBPIN.blueOK:
+BSUBPIN.notTooBigBlue:
         ASL.L     D5,D3
         SWAP      D3                            ; D3 = the index: red, green, blue
         MOVE.B    iTTable(A0,D3.W),D3           ; the pixel for this color
@@ -1764,16 +1765,16 @@ BSUBPIN.blueOK:
 BSUBPIN.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BSUBPIN.pixel
+        DBF       D2,BSUBPIN.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BSUBPIN.partDone
+        BNE.S     BSUBPIN.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BSUBPIN.oneLong               ; no middle part: do the last long word
-        BRA.S     BSUBPIN.pixel
-BSUBPIN.partDone:
+        BMI.S     BSUBPIN.forceLast             ; no middle part: do the last long word
+        BRA.S     BSUBPIN.loopTop
+BSUBPIN.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.W     BSUBPIN.last
+        BEQ.W     BSUBPIN.lastMask
         MOVEA.L   $1B4C,A1                      ; A1 = the loop again: trap $AB53: BSUBPIN
         BRA.W     BltNextArith
 
@@ -1793,13 +1794,13 @@ BSUBPIN.partDone:
 BMAX:
         MOVEA.L   -qfColorTable(A6),A1
         TST.W     D2
-        BGT.S     BMAX.pixel                    ; more than one long word
-BMAX.oneLong:
+        BGT.S     BMAX.loopTop                  ; more than one long word
+BMAX.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BMAX.last:
+BMAX.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BMAX.pixel:
+BMAX.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BMAX.skip
@@ -1809,40 +1810,40 @@ BMAX.pixel:
         LEA       0(A1,D3.W*8),A3
         MOVE.W    (A2)+,D3                      ; red
         CMP.W     (A3),D3
-        BCC.S     BMAX.red                      ; the source is larger or the same
+        BCC.S     BMAX.gotTheMaxRed             ; the source is larger or the same
         MOVE.W    (A3),D3
-BMAX.red:
-        ADDQ.W    #2,A3
+BMAX.gotTheMaxRed:
+        ADDQ.W    #2,A3                         ; next: green
         ASL.L     D5,D3
         MOVE.W    (A2)+,D3                      ; green
         CMP.W     (A3),D3
-        BCC.S     BMAX.green
+        BCC.S     BMAX.gotTheMaxGreen
         MOVE.W    (A3),D3
-BMAX.green:
-        ADDQ.W    #2,A3
+BMAX.gotTheMaxGreen:
+        ADDQ.W    #2,A3                         ; next: blue
         ASL.L     D5,D3
         MOVE.W    (A2)+,D3                      ; blue
         CMP.W     (A3),D3
-        BCC.S     BMAX.blue
+        BCC.S     BMAX.gotTheMaxBlue
         MOVE.W    (A3),D3
-BMAX.blue:
-        ASL.L     D5,D3
+BMAX.gotTheMaxBlue:
+        ASL.L     D5,D3                         ; the 3 parts are complete
         SWAP      D3                            ; D3 = the index: red, green, blue
         MOVE.B    iTTable(A0,D3.W),D3           ; the pixel for this color
         BFINS     D3,(A5){D0:D7}
 BMAX.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BMAX.pixel
+        DBF       D2,BMAX.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BMAX.partDone
+        BNE.S     BMAX.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BMAX.oneLong                  ; no middle part: do the last long word
-        BRA.S     BMAX.pixel
-BMAX.partDone:
+        BMI.S     BMAX.forceLast                ; no middle part: do the last long word
+        BRA.S     BMAX.loopTop
+BMAX.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.S     BMAX.last
+        BEQ.S     BMAX.lastMask
         MOVEA.L   $1B54,A1                      ; A1 = the loop again: trap $AB55: BMAX
         BRA.W     BltNextArith
 
@@ -1862,13 +1863,13 @@ BMAX.partDone:
 BMIN:
         MOVEA.L   -qfColorTable(A6),A1
         TST.W     D2
-        BGT.S     BMIN.pixel                    ; more than one long word
-BMIN.oneLong:
+        BGT.S     BMIN.loopTop                  ; more than one long word
+BMIN.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BMIN.last:
+BMIN.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BMIN.pixel:
+BMIN.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BMIN.skip
@@ -1878,40 +1879,40 @@ BMIN.pixel:
         LEA       0(A1,D3.W*8),A3
         MOVE.W    (A2)+,D3                      ; red
         CMP.W     (A3),D3
-        BLS.S     BMIN.red                      ; the source is smaller or the same
+        BLS.S     BMIN.gotTheMinRed             ; the source is smaller or the same
         MOVE.W    (A3),D3
-BMIN.red:
-        ADDQ.W    #2,A3
+BMIN.gotTheMinRed:
+        ADDQ.W    #2,A3                         ; next: green
         ASL.L     D5,D3
         MOVE.W    (A2)+,D3                      ; green
         CMP.W     (A3),D3
-        BLS.S     BMIN.green
+        BLS.S     BMIN.gotTheMinGreen
         MOVE.W    (A3),D3
-BMIN.green:
-        ADDQ.W    #2,A3
+BMIN.gotTheMinGreen:
+        ADDQ.W    #2,A3                         ; next: blue
         ASL.L     D5,D3
         MOVE.W    (A2)+,D3                      ; blue
         CMP.W     (A3),D3
-        BLS.S     BMIN.blue
+        BLS.S     BMIN.gotTheMinBlue
         MOVE.W    (A3),D3
-BMIN.blue:
-        ASL.L     D5,D3
+BMIN.gotTheMinBlue:
+        ASL.L     D5,D3                         ; the 3 parts are complete
         SWAP      D3                            ; D3 = the index: red, green, blue
         MOVE.B    iTTable(A0,D3.W),D3           ; the pixel for this color
         BFINS     D3,(A5){D0:D7}
 BMIN.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BMIN.pixel
+        DBF       D2,BMIN.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BMIN.partDone
+        BNE.S     BMIN.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BMIN.oneLong                  ; no middle part: do the last long word
-        BRA.S     BMIN.pixel
-BMIN.partDone:
+        BMI.S     BMIN.forceLast                ; no middle part: do the last long word
+        BRA.S     BMIN.loopTop
+BMIN.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.S     BMIN.last
+        BEQ.S     BMIN.lastMask
         MOVEA.L   $1B5C,A1                      ; A1 = the loop again: trap $AB57: BMIN
         BRA.W     BltNextArith
 
@@ -1938,13 +1939,13 @@ BMIN.partDone:
 BAVG:
         MOVEA.L   -qfColorTable(A6),A1
         TST.W     D2
-        BGT.S     BAVG.pixel                    ; more than one long word
-BAVG.oneLong:
+        BGT.S     BAVG.loopTop                  ; more than one long word
+BAVG.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BAVG.last:
+BAVG.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BAVG.pixel:
+BAVG.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BAVG.skip
@@ -1957,7 +1958,7 @@ BAVG.pixel:
         MOVE.W    -qfInvSize(A6),D4
         ADD.W     D4,D4                         ; the place of red in the index
         CLR.W     -(SP)                         ; (SP) = the index
-BAVG.color:
+BAVG.nextColor:
         MOVE.W    (A2)+,D3                      ; the source color
         MULU.W    (-qfWeight.W,A6,D0.W*2),D3
         MOVE.W    (A3)+,D5                      ; the destination color
@@ -1969,7 +1970,7 @@ BAVG.color:
         LSL.W     D4,D3                         ; to their place
         OR.W      D3,(SP)
         SUB.W     -qfInvSize(A6),D4             ; the place of the next color
-        DBF       D0,BAVG.color
+        DBF       D0,BAVG.nextColor
         MOVE.W    (SP)+,D3                      ; D3 = the index: red, green, blue
         MOVE.W    (SP)+,D0
         MOVE.B    iTTable(A0,D3.W),D3           ; the pixel for this color
@@ -1977,16 +1978,16 @@ BAVG.color:
 BAVG.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BAVG.pixel
+        DBF       D2,BAVG.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BAVG.partDone
+        BNE.S     BAVG.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BAVG.oneLong                  ; no middle part: do the last long word
-        BRA.S     BAVG.pixel
-BAVG.partDone:
+        BMI.S     BAVG.forceLast                ; no middle part: do the last long word
+        BRA.S     BAVG.loopTop
+BAVG.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.W     BAVG.last
+        BEQ.W     BAVG.lastMask
         MOVEA.L   $1B40,A1                      ; A1 = the loop again: trap $AB50: BAVG
         BRA.W     BltNextArith
 
@@ -2008,7 +2009,7 @@ BAVG.partDone:
 ;        D7.W  bits in a pixel         A2    32 - D7, the offset of the last pixel in a long word
 ;        D1, D2, A3, A5                as for each loop, see BitBlt
 ;        qbLastMask(A6)                the mask for the last long word
-; Out:   to BltNextSrc for the next row
+; Out:   to NXTSRC_BitBlt for the next row
 ; Uses:  D0-D6, A0, A4, A5
 ; Apple: QuickDraw/BitBlt.a:4114 (a later form)
 ; Map:   BHILITE
@@ -2016,69 +2017,69 @@ BAVG.partDone:
 BHILITE:
         SUBQ.W    #1,D2
         BMI.S     BHILITE.lastMask              ; the row has one long word
-        BSR.S     HiliteMaskedLong              ; the first long word, with its mask
+        BSR.S     hiliteMask                    ; the first long word, with its mask
         SUBQ.W    #1,D2
-        BMI.S     BHILITE.last                  ; no middle part
-BHILITE.long:
+        BMI.S     BHILITE.fullMask              ; no middle part
+BHILITE.nextLong:
         CMP.L     (A5),D4
-        BNE.S     BHILITE.mixed                 ; not only background
-BHILITE.replace:
-        MOVE.L    A0,(A5)+
-BHILITE.next:
-        DBF       D2,BHILITE.long
-BHILITE.last:
-        MOVEQ     #-1,D1
+        BNE.S     BHILITE.oneAtATime            ; not only background
+BHILITE.midSwitch:
+        MOVE.L    A0,(A5)+                      ; background becomes highlight
+BHILITE.midLoop:
+        DBF       D2,BHILITE.nextLong
+BHILITE.fullMask:
+        MOVEQ     #-1,D1                        ; the last long word
 BHILITE.lastMask:
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-        BSR.S     HiliteMaskedLong
-        BRA.W     BltNextSrc
-BHILITE.mixed:
+        BSR.S     hiliteMask
+        BRA.W     NXTSRC_BitBlt
+BHILITE.oneAtATime:
         CMPA.L    (A5),A0
-        BEQ.S     BHILITE.exchange              ; only highlight pixels
+        BEQ.S     BHILITE.switch                ; only highlight pixels
         MOVE.L    A2,D6
-BHILITE.pixel:
-        BFEXTU    (A5){D6:D7},D3
-        CMP.W     D3,D0
-        BNE.S     BHILITE.other                 ; not background
-        BFINS     D5,(A5){D6:D7}
-        BRA.S     BHILITE.nextPixel
-BHILITE.other:
-        CMP.W     D5,D3
-        BNE.S     BHILITE.nextPixel             ; not the highlight color: it stays
-        BFINS     D0,(A5){D6:D7}
 BHILITE.nextPixel:
+        BFEXTU    (A5){D6:D7},D3                ; one pixel of the destination
+        CMP.W     D3,D0
+        BNE.S     BHILITE.tryNew                ; not background
+        BFINS     D5,(A5){D6:D7}
+        BRA.S     BHILITE.skipToNext
+BHILITE.tryNew:
+        CMP.W     D5,D3                         ; is it the highlight color?
+        BNE.S     BHILITE.skipToNext            ; not the highlight color: it stays
+        BFINS     D0,(A5){D6:D7}
+BHILITE.skipToNext:
         SUB.W     D7,D6                         ; to the left
-        BPL.S     BHILITE.pixel
+        BPL.S     BHILITE.nextPixel
         ADDQ.W    #4,A5
-        BRA.S     BHILITE.next
+        BRA.S     BHILITE.midLoop
         ; Exchange the 2 colors: the pixels in D0 and D5 and the long words in D4 and A0. D4 has the
         ; background at this point, thus D5 gets it.
-BHILITE.exchange:
-        BFEXTU    D4{0:D7},D5
+BHILITE.switch:
+        BFEXTU    D4{0:D7},D5                   ; the two colors change places
         EXG       D4,A0
         BFEXTU    D4{0:D7},D0
-        BRA.S     BHILITE.replace               ; A0 = the new long word
+        BRA.S     BHILITE.midSwitch             ; A0 = the new long word
 
 ;---------------------------------------------------------------------------------------------------
-; HiliteMaskedLong                                                                          $01C00E
+; hiliteMask                                                                                $01C00E
 ;
 ; Does one long word with a mask for BHILITE: the first or the last one of a row. If all pixels in
 ; the mask are background, it writes them in one step.
 ;
-; Name:  ours. hiliteMask in Apple's source
+; Name:  Apple, BitBlt.a:4160
 ; In:    D1.L  the mask
 ;        the other registers of BHILITE
 ; Out:   A5    the next long word
 ; Uses:  D1, D3, D6, A5
 ; Apple: QuickDraw/BitBlt.a:4160-4195
 ;---------------------------------------------------------------------------------------------------
-HiliteMaskedLong:
+hiliteMask:
         MOVE.L    D4,D3                         ; the background in the mask
         AND.L     D1,D3
         MOVE.L    (A5),D6                       ; the destination in the mask
         AND.L     D1,D6
         CMP.L     D3,D6
-        BNE.S     HiliteMaskedLong.mixed        ; not only background
+        BNE.S     hiliteMask.oneAtATime         ; not only background
         MOVE.L    A0,D3                         ; the highlight color in the mask
         AND.L     D1,D3
         NOT.L     D1
@@ -2086,23 +2087,23 @@ HiliteMaskedLong:
         OR.L      D3,D1
         MOVE.L    D1,(A5)+
         RTS
-HiliteMaskedLong.mixed:
+hiliteMask.oneAtATime:
         MOVE.L    A2,D6                         ; the last pixel of the long word
-HiliteMaskedLong.pixel:
-        BFEXTU    D1{D6:D7},D3
-        BEQ.S     HiliteMaskedLong.nextPixel    ; not in the mask
+hiliteMask.nextPixel:
+        BFEXTU    D1{D6:D7},D3                  ; the mask of this pixel
+        BEQ.S     hiliteMask.skipToNext         ; not in the mask
         BFEXTU    (A5){D6:D7},D3
         CMP.W     D3,D0
-        BNE.S     HiliteMaskedLong.other        ; not background
+        BNE.S     hiliteMask.tryNew             ; not background
         BFINS     D5,(A5){D6:D7}
-        BRA.S     HiliteMaskedLong.nextPixel
-HiliteMaskedLong.other:
-        CMP.W     D5,D3
-        BNE.S     HiliteMaskedLong.nextPixel    ; not the highlight color: it stays
+        BRA.S     hiliteMask.skipToNext
+hiliteMask.tryNew:
+        CMP.W     D5,D3                         ; is it the highlight color?
+        BNE.S     hiliteMask.skipToNext         ; not the highlight color: it stays
         BFINS     D0,(A5){D6:D7}
-HiliteMaskedLong.nextPixel:
+hiliteMask.skipToNext:
         SUB.W     D7,D6                         ; to the left
-        BPL.S     HiliteMaskedLong.pixel
+        BPL.S     hiliteMask.nextPixel
         ADDQ.W    #4,A5
         RTS
 
@@ -2130,13 +2131,13 @@ HiliteMaskedLong.nextPixel:
 BSLOHILITE:
         BFEXTU    D4{0:D7},D4                   ; D4 = one background pixel. The fault: from the second row on, this gives 0
         TST.W     D2
-        BGT.S     BSLOHILITE.pixel              ; more than one long word
-BSLOHILITE.oneLong:
+        BGT.S     BSLOHILITE.loopTop            ; more than one long word
+BSLOHILITE.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BSLOHILITE.last:
+BSLOHILITE.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BSLOHILITE.pixel:
+BSLOHILITE.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    D1{D0:D7},D3                  ; the mask for this pixel
         BEQ.S     BSLOHILITE.skip
@@ -2144,26 +2145,26 @@ BSLOHILITE.pixel:
         BEQ.S     BSLOHILITE.skip               ; the source has a 0: this pixel stays
         BFEXTU    (A5){D0:D7},D3                ; destination pixel
         CMP.W     D3,D4
-        BNE.S     BSLOHILITE.other              ; not background
+        BNE.S     BSLOHILITE.tryNew             ; not background
         BFINS     D5,(A5){D0:D7}
         BRA.S     BSLOHILITE.skip
-BSLOHILITE.other:
-        CMP.W     D5,D3
+BSLOHILITE.tryNew:
+        CMP.W     D5,D3                         ; is it the highlight color?
         BNE.S     BSLOHILITE.skip               ; not the highlight color: it stays
         BFINS     D4,(A5){D0:D7}
 BSLOHILITE.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BSLOHILITE.pixel
+        DBF       D2,BSLOHILITE.loopTop
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BSLOHILITE.partDone
+        BNE.S     BSLOHILITE.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BSLOHILITE.oneLong            ; no middle part: do the last long word
-        BRA.S     BSLOHILITE.pixel
-BSLOHILITE.partDone:
+        BMI.S     BSLOHILITE.forceLast          ; no middle part: do the last long word
+        BRA.S     BSLOHILITE.loopTop
+BSLOHILITE.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.S     BSLOHILITE.last
+        BEQ.S     BSLOHILITE.lastMask
         BRA.W     BltNextArith
 
 ;---------------------------------------------------------------------------------------------------
@@ -2173,7 +2174,7 @@ BSLOHILITE.partDone:
 ; background color.
 ;
 ; To be fast, the loop looks at 32 source bits at a time. If all of them are background, it goes 32
-; bits farther. This can go past the end of the part, and the code at .back then corrects the
+; bits farther. This can go past the end of the part, and the code at .loopEnd then corrects the
 ; offsets.
 ;
 ; There are 2 faults. In a loop to the left, the 32 bits start at the current pixel and go to the
@@ -2198,13 +2199,13 @@ BSLOHILITE.partDone:
 ;---------------------------------------------------------------------------------------------------
 BTRANSPARENT:
         TST.W     D2
-        BGT.S     BTRANSPARENT.pixel            ; more than one long word
-BTRANSPARENT.oneLong:
+        BGT.S     BTRANSPARENT.loopTop          ; more than one long word
+BTRANSPARENT.forceLast:
         ORI.B     #3,-qbDoneMid(A6)             ; the first long word and the middle are complete
-BTRANSPARENT.last:
+BTRANSPARENT.lastMask:
         MOVE.W    -qbPixInLong(A6),D2
         AND.L     -qbLastMask(A6),D1            ; for one long word: both masks
-BTRANSPARENT.pixel:
+BTRANSPARENT.loopTop:
         AND.W     -qfPatHMask(A6),D6            ; a pattern repeats. No effect for a source
         BFEXTU    (A4){D6:32},D3                ; 32 bits of the source
         CMP.L     D3,D4
@@ -2218,29 +2219,29 @@ BTRANSPARENT.pixel:
 BTRANSPARENT.skip:
         ADD.L     (SP),D6                       ; to the next pixel
         ADD.L     (SP),D0
-        DBF       D2,BTRANSPARENT.pixel
-        BRA.S     BTRANSPARENT.back             ; D2 = -1
+        DBF       D2,BTRANSPARENT.loopTop
+        BRA.S     BTRANSPARENT.loopEnd          ; D2 = -1
 BTRANSPARENT.skipLong:
         ADD.L     A2,D6                         ; 32 bits farther, or back
         ADD.L     A2,D0
         SUB.W     -qbPixInLong1(A6),D2
-        BGE.S     BTRANSPARENT.pixel            ; more pixels in this part
+        BGE.S     BTRANSPARENT.loopTop          ; more pixels in this part
         ; D2 is -1 if the part ended at its last pixel. For each pixel farther, go one pixel back.
-BTRANSPARENT.back:
+BTRANSPARENT.loopEnd:
         ADDQ.W    #1,D2
-        BEQ.S     BTRANSPARENT.part
+        BEQ.S     BTRANSPARENT.noPixelAlign
         SUB.L     (SP),D6
         SUB.L     (SP),D0
-        BRA.S     BTRANSPARENT.back
-BTRANSPARENT.part:
+        BRA.S     BTRANSPARENT.loopEnd
+BTRANSPARENT.noPixelAlign:
         MOVEQ     #-1,D1                        ; no mask for the middle
         BSET      #0,-qbDoneMid(A6)             ; was the middle complete?
-        BNE.S     BTRANSPARENT.partDone
+        BNE.S     BTRANSPARENT.midDone
         MOVE.W    -qbMidCount(A6),D2
-        BMI.S     BTRANSPARENT.oneLong          ; no middle part: do the last long word
-        BRA.S     BTRANSPARENT.pixel
-BTRANSPARENT.partDone:
+        BMI.S     BTRANSPARENT.forceLast        ; no middle part: do the last long word
+        BRA.S     BTRANSPARENT.loopTop
+BTRANSPARENT.midDone:
         BSET      #1,-qbDoneMid(A6)             ; was this the last long word?
-        BEQ.S     BTRANSPARENT.last
+        BEQ.S     BTRANSPARENT.lastMask
         BRA.W     BltNextArith
         DC.B      '(c) Apple Computer Inc., 1983-1986' ; no code uses it

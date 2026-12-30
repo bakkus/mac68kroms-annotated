@@ -21,7 +21,7 @@
 ;---------------------------------------------------------------------------------------------------
 LOADSLOTDRVRS:
         TST.W     D4
-        BLE.S     LOADSLOTDRVRS.3               ; not a disk on a card
+        BLE.S     LOADSLOTDRVRS.Exit            ; not a disk on a card
         SUBA.W    #$38,SP                       ; space for a Slot Manager block (spBlock)
         MOVEA.L   SP,A0
         SUBA.W    #$18,SP                       ; space for the data for the boot code (seBlock)
@@ -51,10 +51,10 @@ LOADSLOTDRVRS:
         TST.W     seStatus(A1)                  ; the result of the code
         BNE.S     LOADSLOTDRVRS.fail
         MOVE.W    seRefNum(A1),D4
-        BRA.S     LOADSLOTDRVRS.done
+        BRA.S     LOADSLOTDRVRS.End
 LOADSLOTDRVRS.fail:
         CLR.W     D4                            ; no default disk
-LOADSLOTDRVRS.done:
+LOADSLOTDRVRS.End:
         ADDA.W    #$50,SP
-LOADSLOTDRVRS.3:
+LOADSLOTDRVRS.Exit:
         RTS

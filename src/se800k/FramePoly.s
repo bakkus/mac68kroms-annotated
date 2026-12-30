@@ -127,8 +127,8 @@ CallPoly:
         ; The address of StdPoly comes from its place in the trap table. Thus a patch of the
         ; _StdPoly trap also has an effect here.
         MOVEA.L   JStdPoly,A0                   ; does not change the Z flag
-        BEQ.S     CallPoly.jump                 ; grafProcs = NIL: the standard routine
+        BEQ.S     CallPoly.USESTD               ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   polyProc(A0),A0
-CallPoly.jump:
+CallPoly.USESTD:
         JMP       (A0)

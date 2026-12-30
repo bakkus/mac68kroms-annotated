@@ -25,7 +25,7 @@ TextWidth:
         CLR.W     twdResult(A6)
         CLR.W     -(SP)                         ; space for the result of the measure routine
         MOVE.W    twdCount(A6),-(SP)
-        BLE.S     TextWidth.done                ; no characters. UNLK removes the words on the stack
+        BLE.S     TextWidth.GOHOME              ; no characters. UNLK removes the words on the stack
         MOVEA.L   twdText(A6),A0
         ADDA.W    twdFirst(A6),A0
         MOVE.L    A0,-(SP)
@@ -39,20 +39,20 @@ TextWidth:
         MOVEA.L   thePort(A0),A0
         MOVE.L    grafProcs(A0),D0
         MOVEA.L   JStdTxMeas,A0
-        BEQ.S     TextWidth.call                ; no grafProcs: use the standard routine
+        BEQ.S     TextWidth.USESTD              ; no grafProcs: use the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   txMeasProc(A0),A0
-TextWidth.call:
+TextWidth.USESTD:
         JSR       (A0)
         MOVE.W    (SP)+,D1
         MOVE.W    h-twdNumer(A6),D0             ; the horizontal numerator
         MOVE.W    h-twdDenom(A6),D2             ; the horizontal denominator
         CMP.W     D2,D0
-        BEQ.S     TextWidth.result              ; no scale
+        BEQ.S     TextWidth.DONE                ; no scale
         MULU.W    D0,D1
         DIVU.W    D2,D1
-TextWidth.result:
+TextWidth.DONE:
         MOVE.W    D1,twdResult(A6)
-TextWidth.done:
+TextWidth.GOHOME:
         UNLK      A6
         RTD       #8

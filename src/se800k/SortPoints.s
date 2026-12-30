@@ -27,14 +27,14 @@ SortPoints:
         ANDI.W    #3,D3                         ; D3 = the 2 low bits of the address
         MOVEQ     #0,D0
         MOVE.W    sptCount(A6),D0               ; number of points
-        BLE.S     SortPoints.exit               ; no points
+        BLE.S     SortPoints.GOHOME             ; no points
         LSL.L     #2,D0                         ; number of bytes
         MOVEA.L   A3,A4
         ADDA.L    D0,A4
         SUBQ.W    #4,A4                         ; last point
         MOVE.L    SP,D4                         ; D4 marks the end of the parts on the stack
         MOVEM.L   A3-A4,-(SP)                   ; the first part is the full list
-SortPoints.nextPart:
+SortPoints.POPNXT:
         MOVEM.L   (SP)+,A3-A4                   ; A3 = first point, A4 = last point of a part
 SortPoints.split:
         MOVEA.L   A3,A1
@@ -51,50 +51,50 @@ SortPoints.split:
         MOVE.W    h(A0),D1                      ; D1 = h of the middle point
         MOVE.W    (A0),D2                       ; D2 = v of the middle point
         ; Go up with A1 to a point that is not smaller than the middle point.
-SortPoints.partition:
-        BRA.S     SortPoints.upTest
-SortPoints.upNext:
-        ADDQ.W    #4,A1
-SortPoints.upTest:
-        CMP.W     (A1),D2
-        BGT.S     SortPoints.upNext
-        BLT.S     SortPoints.down               ; larger
+SortPoints.SCAN:
+        BRA.S     SortPoints.TWO
+SortPoints.ONE:
+        ADDQ.W    #4,A1                         ; the next point up
+SortPoints.TWO:
+        CMP.W     (A1),D2                       ; the middle point and the point at A1
+        BGT.S     SortPoints.ONE
+        BLT.S     SortPoints.THREE              ; larger
         CMP.W     h(A1),D1                      ; the same v: compare h
-        BGT.S     SortPoints.upNext
+        BGT.S     SortPoints.ONE
         ; Go down with A2 to a point that is not larger than the middle point.
-SortPoints.down:
-        BRA.S     SortPoints.downTest
-SortPoints.downNext:
+SortPoints.THREE:
+        BRA.S     SortPoints.FIVE
+SortPoints.FOUR:
         SUBQ.W    #4,A2
-SortPoints.downTest:
-        CMP.W     (A2),D2
-        BLT.S     SortPoints.downNext
-        BGT.S     SortPoints.swap               ; smaller
+SortPoints.FIVE:
+        CMP.W     (A2),D2                       ; the middle point and the point at A2
+        BLT.S     SortPoints.FOUR
+        BGT.S     SortPoints.SIX                ; smaller
         CMP.W     h(A2),D1                      ; the same v: compare h
-        BLT.S     SortPoints.downNext
+        BLT.S     SortPoints.FOUR
         ; Interchange the two points and go on, until A1 is above A2.
-SortPoints.swap:
+SortPoints.SIX:
         CMPA.L    A2,A1
-        BGT.S     SortPoints.swapped
+        BGT.S     SortPoints.NOSWAP
         MOVE.L    (A1),D0
         MOVE.L    (A2),(A1)
         MOVE.L    D0,(A2)
         ADDQ.W    #4,A1
         SUBQ.W    #4,A2
-SortPoints.swapped:
+SortPoints.NOSWAP:
         CMPA.L    A2,A1
-        BLS.S     SortPoints.partition
+        BLS.S     SortPoints.SCAN
         ; Keep the upper part for later if it has 2 points or more. Continue with the lower part.
         CMPA.L    A4,A1
-        BCC.S     SortPoints.lowerPart          ; less than 2 points
+        BCC.S     SortPoints.RIGHTOK            ; less than 2 points
         MOVEM.L   A1/A4,-(SP)
-SortPoints.lowerPart:
+SortPoints.RIGHTOK:
         MOVEA.L   A2,A4                         ; new last point
         CMPA.L    A4,A3
         BCS.S     SortPoints.split              ; 2 points or more: split this part
         CMPA.L    D4,SP
-        BNE.S     SortPoints.nextPart           ; more parts are on the stack
-SortPoints.exit:
+        BNE.S     SortPoints.POPNXT             ; more parts are on the stack
+SortPoints.GOHOME:
         MOVEM.L   (SP)+,D3-D4/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

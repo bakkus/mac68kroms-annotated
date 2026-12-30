@@ -50,11 +50,11 @@ DISPOSCCURSOR.cursor:
         MOVEA.L   PortList,A1
         MOVEA.L   (A1),A1
         MOVE.W    (A1)+,D0                      ; D0 = the number of ports
-        BRA.S     DISPOSCCURSOR.next
-DISPOSCCURSOR.port:
+        BRA.S     DISPOSCCURSOR.ChkPort
+DISPOSCCURSOR.NxtPort:
         MOVEA.L   (A1)+,A0
         TST.W     portVersion(A0)               ; bit 15 = a color port
-        BPL.S     DISPOSCCURSOR.next            ; an old port has no handles
+        BPL.S     DISPOSCCURSOR.ChkPort         ; an old port has no handles
         CMP.L     pnPixPat(A0),D2
         BNE.S     DISPOSCCURSOR.notPen
         CLR.L     pnPixPat(A0)
@@ -64,10 +64,10 @@ DISPOSCCURSOR.notPen:
         CLR.L     bkPixPat(A0)
 DISPOSCCURSOR.notBack:
         CMP.L     fillPixPat(A0),D2
-        BNE.S     DISPOSCCURSOR.next
+        BNE.S     DISPOSCCURSOR.ChkPort
         CLR.L     fillPixPat(A0)
-DISPOSCCURSOR.next:
-        DBF       D0,DISPOSCCURSOR.port
+DISPOSCCURSOR.ChkPort:
+        DBF       D0,DISPOSCCURSOR.NxtPort
 DISPOSCCURSOR.done:
         MOVE.L    (SP)+,(SP)                    ; remove the argument
         RTS

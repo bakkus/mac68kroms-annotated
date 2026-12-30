@@ -31,7 +31,7 @@ RectInRgn:
         MOVE.W    #2,-(SP)                      ; 2 rectangles
         PEA       -rirMinRect(A6)
         JSR       RSect(PC)
-        BEQ.S     RectInRgn.exit                ; it does not touch them: FALSE
+        BEQ.S     RectInRgn.GOHOME              ; it does not touch them: FALSE
         CMPI.W    #rgnData,(A1)                 ; rgnSize
         BEQ.S     RectInRgn.true                ; a rectangle: TRUE
         ; InitRgn puts the buffer for one row on the stack.
@@ -56,12 +56,12 @@ RectInRgn.NXTLONG:
         BNE.S     RectInRgn.true                ; a bit is 1
         MOVE.W    nextV(A1),D0
         CMP.W     D0,D6
-        BLE.S     RectInRgn.exit                ; the region does not change again in the rectangle: FALSE
+        BLE.S     RectInRgn.GOHOME              ; the region does not change again in the rectangle: FALSE
         JSR       SeekRgn(PC)
         BRA.S     RectInRgn.TESTBUF
 RectInRgn.true:
         ADDQ.B    #1,rirResult(A6)              ; result = TRUE
-RectInRgn.exit:
+RectInRgn.GOHOME:
         MOVEA.L   -rirSaveSP(A6),SP             ; remove the buffer
         MOVEM.L   (SP)+,D0-D7/A1-A5
         UNLK      A6

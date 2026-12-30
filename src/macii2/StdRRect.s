@@ -27,7 +27,7 @@ StdRRect:
         MOVEM.L   D7/A3-A4,-(SP)
         MOVE.B    srrVerb(A6),D7
         JSR       CheckPic(PC)                  ; A3 = port, A4 = QuickDraw globals
-        BLE.S     StdRRect.draw                 ; no open picture, or pnVis is less than -1
+        BLE.S     StdRRect.NOTPIC               ; no open picture, or pnVis is less than -1
         ; Record in the picture: first the pen and the patterns that this verb uses, if they
         ; changed.
         MOVE.B    D7,-(SP)
@@ -50,8 +50,8 @@ StdRRect.OVALOK:
         MOVE.B    D0,-(SP)                      ; only the low byte: the high byte of D7 has no meaning
         MOVE.L    srrRect(A6),-(SP)
         JSR       PutPicRect(PC)
-StdRRect.draw:
-        PEA       DrawPart_StdRRect(PC)         ; the routine that draws
+StdRRect.NOTPIC:
+        PEA       StdDraw_StdRRect(PC)          ; the routine that draws
         PEA       GetRect_StdRRect(PC)          ; the routine that gives the rectangle
         JSR       ([$1AA0.W,ZA0,ZA0.W])         ; trap $AB28: STDDEVLOOP
         MOVEM.L   (SP)+,D7/A3-A4
@@ -64,14 +64,14 @@ StdRRect.draw:
 ; Gives STDDEVLOOP the rectangle around the shape. STDDEVLOOP calls it with A6 at the frame of
 ; StdRRect.
 ;
-; DrawPart_StdRRect is the second routine for STDDEVLOOP, with the same A6. It draws the shape on
+; StdDraw_StdRRect is the second routine for STDDEVLOOP, with the same A6. It draws the shape on
 ; one device. A round rectangle is an arc of 360 degrees, and DrawArc does all the work.
 ;
 ; In:    4(SP).L  address for the result
 ;        A6.L  frame of StdRRect
 ; Out:   the rectangle
 ; Uses:  D0, A0, A1
-; Name:  ours (GetRect of Apple)
+; Name:  Apple, RRects.a:97 (GetRect)
 ; Apple: QuickDraw/RRects.a:97-135
 ;---------------------------------------------------------------------------------------------------
 GetRect_StdRRect:
@@ -82,24 +82,24 @@ GetRect_StdRRect:
         MOVE.L    (A0),(A1)                     ; bottom and right
         MOVEA.L   D0,A0
         JMP       (A0)
-DrawPart_StdRRect:
+StdDraw_StdRRect:
         ; In: D7.B the verb, A3 the port, A4 the globals, A6 the frame of StdRRect. StdRRect saved
         ;     D7, A3 and A4. The code pushes the arguments of DrawArc one after another.
         MOVE.L    srrRect(A6),-(SP)
         CLR.B     -(SP)                         ; hollow = FALSE: the full area
         TST.B     D7
-        BNE.S     GetRect_StdRRect.area         ; not frame
+        BNE.S     GetRect_StdRRect.DOIT         ; not frame
         TST.L     rgnSave(A3)
-        BEQ.S     GetRect_StdRRect.noRgn        ; no open region
+        BEQ.S     GetRect_StdRRect.NOTRGN       ; no open region
         MOVE.L    srrRect(A6),-(SP)
         MOVE.L    srrOvSize(A6),-(SP)           ; width and height
         MOVE.L    rgnBuf(A4),-(SP)
         PEA       rgnIndex(A4)
         PEA       rgnMax(A4)
         JSR       ([$1A68.W,ZA0,ZA0.W])         ; trap $AB1A: PutOval adds the outline to the region
-GetRect_StdRRect.noRgn:
+GetRect_StdRRect.NOTRGN:
         MOVE.B    #1,(SP)                       ; hollow = TRUE: only the outline
-GetRect_StdRRect.area:
+GetRect_StdRRect.DOIT:
         MOVE.L    srrOvSize(A6),-(SP)           ; width and height
         JSR       ([$1A60.W,ZA0,ZA0.W])         ; trap $AB18: PushVerb pushes the mode and the pattern
         CLR.W     -(SP)                         ; the first angle

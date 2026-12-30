@@ -24,7 +24,7 @@
 GetPattern:
 GMGR:
         MOVE.L    #'PAT ',D0
-getResCommon:
+GetCommon:
         SUBQ.W    #4,SP                         ; D0 = the type
         MOVE.L    D0,-(SP)
         MOVE.W    $C(SP),-(SP)                  ; the ID
@@ -38,7 +38,7 @@ getResCommon:
 ;---------------------------------------------------------------------------------------------------
 ; GetCursor                                                                                 $01053A
 ;
-; Gets a cursor ('CURS') by its ID. The work is in getResCommon.
+; Gets a cursor ('CURS') by its ID. The work is in GetCommon.
 ;
 ; FUNCTION GetCursor(cursorID: INTEGER): CursHandle
 ;
@@ -49,12 +49,12 @@ getResCommon:
 ;---------------------------------------------------------------------------------------------------
 GetCursor:
         MOVE.L    #'CURS',D0
-        BRA.S     getResCommon
+        BRA.S     GetCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetString                                                                                 $010542
 ;
-; Gets a string ('STR ') by its ID. The work is in getResCommon.
+; Gets a string ('STR ') by its ID. The work is in GetCommon.
 ;
 ; FUNCTION GetString(stringID: INTEGER): StringHandle
 ;
@@ -65,12 +65,12 @@ GetCursor:
 ;---------------------------------------------------------------------------------------------------
 GetString:
         MOVE.L    #'STR ',D0
-        BRA.S     getResCommon
+        BRA.S     GetCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetIcon                                                                                   $01054A
 ;
-; Gets an icon ('ICON') by its ID. The work is in getResCommon.
+; Gets an icon ('ICON') by its ID. The work is in GetCommon.
 ;
 ; FUNCTION GetIcon(iconID: INTEGER): Handle
 ;
@@ -81,12 +81,12 @@ GetString:
 ;---------------------------------------------------------------------------------------------------
 GetIcon:
         MOVE.L    #'ICON',D0
-        BRA.S     getResCommon
+        BRA.S     GetCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetPicture                                                                                $010552
 ;
-; Gets a picture ('PICT') by its ID. The work is in getResCommon.
+; Gets a picture ('PICT') by its ID. The work is in GetCommon.
 ;
 ; FUNCTION GetPicture(picID: INTEGER): PicHandle
 ;
@@ -97,7 +97,7 @@ GetIcon:
 ;---------------------------------------------------------------------------------------------------
 GetPicture:
         MOVE.L    #'PICT',D0
-        BRA.S     getResCommon
+        BRA.S     GetCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetNewWindow                                                                              $01055A
@@ -127,7 +127,7 @@ GetNewWindow:
         _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.S     GetNewWindow.done             ; no template, or an error of the load
+        BEQ.S     GetNewWindow.NoGetNew1        ; no template, or an error of the load
         ; The template: rectangle, window type (8), visible flag ($A), close box flag ($C),
         ; reference value ($E), title ($12).
         MOVEA.L   (A3),A0
@@ -148,8 +148,8 @@ GetNewWindow:
         ; The 1994 source keeps the template and lets the Memory Manager purge it (GetMgr.a:317-320).
         MOVE.L    A3,-(SP)
         _ReleaseResource
-GetNewWindow.done:
-        MOVEA.L   (SP)+,A3
+GetNewWindow.NoGetNew1:
+        MOVEA.L   (SP)+,A3                      ; the exit for all cases
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDA.W    #$A,SP                        ; remove the arguments
@@ -179,7 +179,7 @@ GetNewControl:
         _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.S     GetNewControl.done            ; no template, or an error of the load
+        BEQ.S     GetNewControl.NoNew2          ; no template, or an error of the load
         ; The template: rectangle, value (8), visible flag ($A), maximum ($C), minimum ($E), control
         ; type ($10), reference value ($12), title ($16).
         MOVEA.L   (A3),A0
@@ -201,8 +201,8 @@ GetNewControl:
         ; The 1994 source keeps the template and lets the Memory Manager purge it (GetMgr.a:403-407).
         MOVE.L    A3,-(SP)
         _ReleaseResource
-GetNewControl.done:
-        MOVEA.L   (SP)+,A3
+GetNewControl.NoNew2:
+        MOVEA.L   (SP)+,A3                      ; the exit for all cases
         UNLK      A6
         MOVEA.L   (SP)+,A0
         ADDQ.W    #6,SP
@@ -238,9 +238,9 @@ GetMenu:
         MOVE.W    ResLoad,-(SP)                 ; for the exit
         MOVEQ     #0,D0                         ; do not load it
         BSR.S     DoTheGet
-        BEQ.S     GetMenu.done                  ; no such menu
+        BEQ.S     GetMenu.GetMDone              ; no such menu
         MOVE.L    (A3),D0
-        BEQ.S     GetMenu.load                  ; not in memory
+        BEQ.S     GetMenu.LoadMenu              ; not in memory
         CLR.L     -(SP)                         ; space for the type
         MOVEA.L   (A3),A0
         MOVE.L    menuDefHandle(A0),-(SP)       ; a handle, or an ID in the high word
@@ -250,14 +250,14 @@ GetMenu:
         _GetResInfo
         MOVE.L    (SP)+,D0
         CMPI.L    #'MDEF',D0
-        BEQ.S     GetMenu.done                  ; the menu is complete
-        BRA.S     GetMenu.getMDEF
-GetMenu.load:
+        BEQ.S     GetMenu.GetMDone              ; the menu is complete
+        BRA.S     GetMenu.LoadMDEF
+GetMenu.LoadMenu:
         MOVEQ     #1,D0                         ; load it
         BSR.S     DoTheGet
-        BEQ.S     GetMenu.done
+        BEQ.S     GetMenu.GetMDone
         ; Put the handle of the definition procedure into the menu.
-GetMenu.getMDEF:
+GetMenu.LoadMDEF:
         SUBQ.W    #4,SP
         MOVE.L    #'MDEF',-(SP)
         MOVEA.L   (A3),A0
@@ -265,10 +265,10 @@ GetMenu.getMDEF:
         MOVE.W    #-1,RomMapInsert              ; look in the ROM resources also, and load the resource
         _GetResource
         MOVEA.L   (A3),A0                       ; read the address again: the menu can be at a new position
-        MOVE.L    (SP)+,menuDefHandle(A0)       ; no test for 0. Without an MDEF, the next trap stops with an address error (NoMenuProc)
+        MOVE.L    (SP)+,menuDefHandle(A0)       ; no test for 0. Without an MDEF, the next trap stops with an address error (NullMDEFProc)
         MOVE.L    A3,-(SP)
         _CalcMenuSize
-GetMenu.done:
+GetMenu.GetMDone:
         _SetResLoad                             ; ResLoad from the start
         MOVEA.L   (SP)+,A3
         UNLK      A6
@@ -327,12 +327,12 @@ GetNewMBar:
         _GetResource
         MOVEA.L   (SP)+,A3
         MOVE.L    A3,D0
-        BEQ.S     GetNewMBar.restore            ; no such ID, or an error of the load
+        BEQ.S     GetNewMBar.DoneGetMBar        ; no such ID, or an error of the load
         MOVEQ     #0,D3                         ; D3 = index of the menu
         ; The loop puts in at least 1 menu. It does not look for a count of 0. There is a fault: the
         ; code does not test the result of _GetRMenu. If a menu of the list has no resource,
         ; _InsertMenu gets the handle 0 and reads from address 0.
-GetNewMBar.nextMenu:
+GetNewMBar.GetMBLoop:
         SUBQ.W    #4,SP
         MOVEA.L   (A3),A0                       ; read the address again: _GetRMenu can move memory
         MOVE.W    D3,D0
@@ -344,13 +344,13 @@ GetNewMBar.nextMenu:
         MOVEA.L   (A3),A0
         ADDQ.W    #1,D3
         CMP.W     (A0),D3
-        BLT.S     GetNewMBar.nextMenu
+        BLT.S     GetNewMBar.GetMBLoop
         SUBQ.W    #4,SP
         _GetMenuBar
         MOVE.L    (SP)+,gmbResult(A6)           ; the result: a copy of the new list
         MOVE.L    A3,-(SP)
         _ReleaseResource
-GetNewMBar.restore:
+GetNewMBar.DoneGetMBar:
         MOVE.L    (SP),-(SP)                    ; put the first list back
         _SetMenuBar
         MOVEA.L   (SP)+,A0

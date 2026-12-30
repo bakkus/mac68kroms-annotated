@@ -28,10 +28,10 @@ GetPicData:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0
         MOVEA.L   JStdGetPic,A0                 ; MOVEA keeps the flags
-        BEQ.S     GetPicData.call               ; grafProcs is nil
+        BEQ.S     GetPicData.USESTD             ; grafProcs is nil
         MOVEA.L   D0,A0
         MOVEA.L   getPicProc(A0),A0
-GetPicData.call:
+GetPicData.USESTD:
         MOVE.L    6(SP),-(SP)
         MOVE.W    8(SP),-(SP)                   ; the push before moved SP: this is byteCount too
         JSR       (A0)

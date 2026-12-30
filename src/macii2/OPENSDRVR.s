@@ -27,7 +27,7 @@ OPENSDRVR:
         MOVE.L    SP,spResult(A0)
         MOVEQ     #sReadDrvrName,D0             ; the name starts with a period, and is a Pascal string
         _SlotManager
-        BNE.S     OPENSDRVR.done
+        BNE.S     OPENSDRVR.End
         MOVE.L    spResult(A0),seIOFileName(A2)
         MOVE.B    spSlot(A0),seSlot(A2)
         MOVE.B    spId(A0),seSRsrcId(A2)
@@ -43,7 +43,7 @@ OPENSDRVR:
         EXG       A0,A1
         ; From here to the RTS, no instruction changes the condition codes. The caller sees the
         ; result.
-OPENSDRVR.done:
+OPENSDRVR.End:
         ADDA.W    #$118,SP                      ; removes the name and the seBlock
         MOVEM.L   (SP)+,A2
         RTS

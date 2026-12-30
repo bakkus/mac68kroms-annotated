@@ -26,7 +26,7 @@ TESTDEVICEATTRIBUTE:
         MOVEA.L   (A0),A0
         MOVE.W    gdFlags(A0),D1
         BTST      D0,D1
-        BEQ.S     TESTDEVICEATTRIBUTE.exit
+        BEQ.S     TESTDEVICEATTRIBUTE.IsFalse
         ADDQ.B    #1,(SP)
-TESTDEVICEATTRIBUTE.exit:
+TESTDEVICEATTRIBUTE.IsFalse:
         JMP       (A1)

@@ -68,14 +68,14 @@ StdTxMeas:
         MOVEA.L   WidthPtr,A1                   ; 256 widths, Fixed
         MOVEQ     #0,D1
         MOVE.W    stmCount(A6),D2
-        BRA.S     StdTxMeas.test
-StdTxMeas.nextChar:
+        BRA.S     StdTxMeas.MORE
+StdTxMeas.NEXTCH:
         CLR.W     D0
         MOVE.B    (A0)+,D0
         LSL.W     #2,D0
         ADD.L     0(A1,D0.W),D1                 ; add the width of this character
-StdTxMeas.test:
-        DBF       D2,StdTxMeas.nextChar
+StdTxMeas.MORE:
+        DBF       D2,StdTxMeas.NEXTCH
         MOVE.L    D1,fontAdj(A4)
         ; A fault: this removes the fraction, but DrText starts with a fraction of one half. Thus the
         ;          measured width can be 1 pixel less than the drawn text. A text in 2 parts can

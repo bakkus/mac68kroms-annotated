@@ -111,7 +111,7 @@ StdPoly:
         MOVEM.L   D5-D7/A2-A4,-(SP)
         MOVE.B    stpVerb(A6),D7
         JSR       CheckPic(PC)                  ; A4 = QuickDraw globals, A3 = the port
-        BLE.S     StdPoly.draw                  ; no open picture, or pnVis is less than -1
+        BLE.S     StdPoly.NOTPIC                ; no open picture, or pnVis is less than -1
         MOVE.B    D7,-(SP)
         JSR       PutPicVerb(PC)                ; the pen and the patterns, if they changed
         MOVEQ     #$70,D0                       ; picture opcodes $70 to $74, one for each verb
@@ -121,14 +121,14 @@ StdPoly:
         ; can also record a polygon.
         MOVE.L    stpPoly(A6),-(SP)
         JSR       PutPicRgn(PC)
-StdPoly.draw:
+StdPoly.NOTPIC:
         MOVEA.L   stpPoly(A6),A2
         TST.B     D7
-        BNE.S     StdPoly.fill                  ; not frame
+        BNE.S     StdPoly.NOTFR                 ; not frame
         MOVE.L    A2,-(SP)
         JSR       FrPoly(PC)
-        BRA.S     StdPoly.exit
-StdPoly.fill:
+        BRA.S     StdPoly.GOHOME
+StdPoly.NOTFR:
         MOVEA.L   (A2),A0                       ; the bounds of the polygon
         PEA       polyBBox(A0)
         MOVEA.L   visRgn(A3),A0
@@ -140,11 +140,11 @@ StdPoly.fill:
         MOVE.W    #3,-(SP)                      ; 3 rectangles
         PEA       -stpMinRect(A6)               ; the result is not used, only the Z flag
         JSR       RSect(PC)
-        BEQ.S     StdPoly.exit                  ; they do not touch: no operation
+        BEQ.S     StdPoly.GOHOME                ; they do not touch: no operation
         MOVE.L    A2,-(SP)
         JSR       PushVerb(PC)                  ; push the mode and the pattern of the verb
         JSR       DrawPoly(PC)
-StdPoly.exit:
+StdPoly.GOHOME:
         MOVEM.L   (SP)+,D5-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

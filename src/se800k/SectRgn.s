@@ -105,14 +105,14 @@ DoRgnOp:
         ; Bit 1 of the operation is 0 for the intersection and the union: the result is A. It is 1
         ; for the difference and the exclusive OR: the result is empty.
         AND.W     D7,D5
-        BNE.S     DoRgnOp.setEmpty
-DoRgnOp.copyA:
+        BNE.S     DoRgnOp.ZERO
+DoRgnOp.COPY:
         MOVE.L    A2,-(SP)                      ; srcRgnA
         MOVE.L    A4,-(SP)                      ; dstRgn
         JSR       CopyRgn(PC)
         BRA.S     DoRgnOp.JDONE
-DoRgnOp.setEmpty:
-        MOVE.L    A4,-(SP)
+DoRgnOp.ZERO:
+        MOVE.L    A4,-(SP)                      ; make the result empty
         JSR       SetEmptyRgn(PC)
         BRA.S     DoRgnOp.JDONE
         ; Easy case 2: A minus B, where B is empty. The result is A.
@@ -124,7 +124,7 @@ DoRgnOp.notSame:
         BLT.S     DoRgnOp.BBOXES                ; intersection
         MOVE.W    rgnBBox+left(A1),D0
         CMP.W     rgnBBox+right(A1),D0
-        BGE.S     DoRgnOp.copyA                 ; B is empty
+        BGE.S     DoRgnOp.COPY                  ; B is empty
         ; Easy case 3: intersection or difference, and the bounds do not touch. The intersection is
         ; empty, the difference is A.
 DoRgnOp.BBOXES:
@@ -135,38 +135,38 @@ DoRgnOp.BBOXES:
         JSR       RSect(PC)
         BNE.S     DoRgnOp.NOTEMPTY              ; the bounds touch
         TST.W     D5                            ; intersection?
-        BEQ.S     DoRgnOp.setEmpty
-        BRA.S     DoRgnOp.copyA
+        BEQ.S     DoRgnOp.ZERO
+        BRA.S     DoRgnOp.COPY
         ; Easy case 4: the intersection of 2 rectangles. RSect calculated it above.
 DoRgnOp.NOTEMPTY:
         MOVEA.L   (A2),A0
         MOVEA.L   (A3),A1
         TST.W     D5
-        BNE.S     DoRgnOp.general               ; A minus B
+        BNE.S     DoRgnOp.NOTEASY               ; A minus B
         MOVEQ     #rgnData,D0
         CMP.W     (A0),D0                       ; rgnSize of A
-        BNE.S     DoRgnOp.general
+        BNE.S     DoRgnOp.NOTEASY
         CMP.W     (A1),D0                       ; rgnSize of B
-        BNE.S     DoRgnOp.general
+        BNE.S     DoRgnOp.NOTEASY
         MOVE.L    A4,-(SP)                      ; dstRgn
         PEA       -dopMinRect(A6)
         JSR       RectRgn(PC)
 DoRgnOp.JDONE:
-        BRA.S     DoRgnOp.exit                  ; the exit is too far for the short branches above
+        BRA.S     DoRgnOp.DONE                  ; the exit is too far for the short branches above
         ; Easy case 5: union or exclusive OR, and one region is empty. The result is the other
         ; region.
 DoRgnOp.UNIXOR:
         MOVE.W    rgnBBox+left(A1),D0
         CMP.W     rgnBBox+right(A1),D0
-        BGE.S     DoRgnOp.copyA                 ; B is empty
+        BGE.S     DoRgnOp.COPY                  ; B is empty
         MOVE.W    rgnBBox+left(A0),D0
         CMP.W     rgnBBox+right(A0),D0
-        BLT.S     DoRgnOp.general               ; A is not empty
+        BLT.S     DoRgnOp.NOTEASY               ; A is not empty
         MOVEA.L   A3,A2                         ; copy B in place of A
-        BRA.S     DoRgnOp.copyA
+        BRA.S     DoRgnOp.COPY
         ; The general case. The buffer for the points has 2 times the size of the 2 regions. RgnOp
         ; makes it larger if necessary.
-DoRgnOp.general:
+DoRgnOp.NOTEASY:
         MOVE.W    (A0),D4                       ; rgnSize of A
         ADD.W     (A1),D4                       ; rgnSize of B
         ADD.W     D4,D4
@@ -190,7 +190,7 @@ DoRgnOp.general:
         JSR       PackRgn(PC)                   ; make dstRgn from the points
         MOVEA.L   A3,A0
         _DisposHandle
-DoRgnOp.exit:
+DoRgnOp.DONE:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

@@ -32,9 +32,10 @@
 ; _ScrollRect moves the points. Then DrawMenu draws all items again, but the clip region is only the
 ; empty area. The menu has no sign to show that there are more items.
 ;
-; WHERE TO START. Read GetSizes, GetMDItem and InvertItem first, then MenuDefProc and DrawMenu.
+; WHERE TO START. Read GetSizes, GetItemRecord_MDEF and InvertItem first, then StartMDEF and
+; DrawMenu.
 ;
-; FAULTS. EnableTest, InvertItem, DrawMenu, GetMDItem and DoCalcMsg have faults.
+; FAULTS. EnableTest, InvertItem, DrawMenu, GetItemRecord_MDEF and DoCalcMsg have faults.
 
         ; The header of a heap block: $C0 = the tag, $0410 = the length with this header. The long
         ; after it is the relative handle.
@@ -44,28 +45,28 @@
 ; _MDEF_0_                                                                                  $038E02
 ;
 ; The start of resource 'MDEF' 0, the standard definition of menus. The Menu Manager calls it with a
-; message (see MenuDefProc).
+; message (see StartMDEF).
 ;
-; In:    $14(SP).W  message, and the other arguments of MenuDefProc
+; In:    $14(SP).W  message, and the other arguments of StartMDEF
 ; Uses:  D0-D2, A0, A1, and what ResErrProc and the grafProcs of the port change, but not D3-D7 and
 ;        A2-A4
 ;---------------------------------------------------------------------------------------------------
 _MDEF_0_:
-        BRA.S     MenuDefProc
+        BRA.S     StartMDEF
         DC.W      0                             ; flags
         DC.B      'MDEF'                        ; the type of this resource
         DC.W      0                             ; its ID
         DC.W      4                             ; its version
 
 ;---------------------------------------------------------------------------------------------------
-; MenuDefProc                                                                               $038E0E
+; StartMDEF                                                                                 $038E0E
 ;
 ; Does one message of the Menu Manager for a menu: it draws the items, finds the item at the mouse
 ; position, or calculates the size of the menu. A menu that is higher than the screen can scroll.
 ; While the mouse is above or below the menu, each choose message scrolls it by the height of an
 ; item without an icon.
 ;
-; Name:  ours, StartMDEF in StandardMDEF.a:406
+; Name:  Apple, StandardMDEF.a:406
 ; In:    $14(SP).W  message: 0 = draw, 1 = choose, all others = calculate the size
 ;        $10(SP).L  menu handle
 ;        $C(SP).L  address of the menu rectangle
@@ -78,7 +79,7 @@ _MDEF_0_:
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:406-830. That version also has submenus, color and arrows
 ;        for the scroll
 ;---------------------------------------------------------------------------------------------------
-MenuDefProc:
+StartMDEF:
         LINK.W    A6,#-8
         MOVEM.L   D3-D7/A2-A4,-(SP)
         MOVEA.L   MMENUHANDLE(A6),A3            ; A3 = the menu
@@ -95,26 +96,26 @@ MenuDefProc:
         MOVEA.L   MMENURECT(A6),A2              ; A2 = the menu rectangle
         MOVE.W    mdTopItem,D4                  ; D4 = the top of item 1
         MOVE.L    MPOINT(A6),D5
-        BEQ.W     MenuDefProc.compare           ; the Menu Manager flashes the item: no item now
+        BEQ.W     StartMDEF.DoInverting         ; the Menu Manager flashes the item: no item now
         CLR.W     -(SP)                         ; space for the result
         MOVE.L    D5,-(SP)
         MOVE.L    A2,-(SP)
         _PtInRect
         TST.B     (SP)+
-        BNE.S     MenuDefProc.inside            ; in the menu
+        BNE.S     StartMDEF.DoChoose            ; in the menu
         ; Not in the menu. Above it or below it, the menu scrolls. The code does not test the
         ; horizontal position, thus the mouse does not have to be directly above the menu. Apple's
         ; later version tests it (StandardMDEF.a:537-539).
         MOVE.W    MFHeight(A6),D7               ; D7 = the distance to scroll
         SWAP      D5                            ; the vertical position
         CMP.W     top(A2),D5
-        BGE.S     MenuDefProc.below             ; not above the menu
+        BGE.S     StartMDEF.below               ; not above the menu
         ADD.W     D7,D4
         CMP.W     top(A2),D4
-        BGT.S     MenuDefProc.compare           ; the first item is fully visible: do not scroll
+        BGT.S     StartMDEF.DoInverting         ; the first item is fully visible: do not scroll
         ; Scroll the menu by D7 points. The clip region is then the empty area that _ScrollRect
         ; leaves, thus the draw routine fills only that.
-MenuDefProc.scroll:
+StartMDEF.scroll:
         MOVE.W    D3,D0                         ; remove the highlight
         BSR.W     InvertItem
         MOVE.W    D4,mdTopItem
@@ -138,37 +139,37 @@ MenuDefProc.scroll:
         _DisposRgn                              ; the copy of the clip region
         _DisposRgn                              ; the empty area
         BRA.S     DoChooseDone                  ; the new item is 0
-MenuDefProc.below:
+StartMDEF.below:
         MOVE.W    bottom(A2),D0
         CMP.W     D0,D5
-        BLT.S     MenuDefProc.compare           ; not below the menu, but at its side
+        BLT.S     StartMDEF.DoInverting         ; not below the menu, but at its side
         CMP.W     mdBottom,D0
-        BGE.S     MenuDefProc.compare           ; the last item is fully visible: do not scroll
+        BGE.S     StartMDEF.DoInverting         ; the last item is fully visible: do not scroll
         NEG.W     D7                            ; up
         ADD.W     D7,D4
-        BRA.S     MenuDefProc.scroll
+        BRA.S     StartMDEF.scroll
         ; In the menu. Add the heights of the items until the sum is below the mouse. D2 = the
         ; bottom of item D4.
-MenuDefProc.inside:
+StartMDEF.DoChoose:
         MOVE.W    D4,D2
         MOVEQ     #1,D4
-MenuDefProc.item:
+StartMDEF.MSELOOP:
         MOVEA.L   (A3),A0
         MOVE.W    D4,D0
-        BSR.W     GetMDItem
-        BEQ.S     MenuDefProc.compare           ; after the last item
+        BSR.W     GetItemRecord_MDEF
+        BEQ.S     StartMDEF.DoInverting         ; after the last item
         BSR.S     GetItemHeight
         ADD.W     D0,D2
         CMP.W     MPOINT(A6),D2
-        BGT.S     MenuDefProc.found             ; the mouse is in this item
+        BGT.S     StartMDEF.GOTSEL              ; the mouse is in this item
         ADDQ.W    #1,D4
-        BRA.S     MenuDefProc.item
-MenuDefProc.found:
-        BSR.S     EnableTest
-        BEQ.S     MenuDefProc.compare           ; not enabled: the item number stays 0
+        BRA.S     StartMDEF.MSELOOP
+StartMDEF.GOTSEL:
+        BSR.S     EnableTest                    ; the item below the mouse
+        BEQ.S     StartMDEF.DoInverting         ; not enabled: the item number stays 0
         MOVE.W    D4,(A4)
         ; If the item changed, move the highlight.
-MenuDefProc.compare:
+StartMDEF.DoInverting:
         CMP.W     (A4),D3
         BEQ.S     DoChooseDone                  ; the same item
         MOVE.W    D3,D0                         ; the old item back to its usual look
@@ -203,9 +204,9 @@ GetSizes:
         ; column of the mark then has 2 points less, and the space for the Command key
         ; has 4 points less.
         CMPI.W    #$E,(A2)
-        BNE.S     GetSizes.height               ; not 14
+        BNE.S     GetSizes.notChicago           ; not 14
         SUBQ.W    #2,(A2)
-GetSizes.height:
+GetSizes.notChicago:
         ADDQ.W    #2,A2                         ; to the leading
         ADD.W     D0,(A2)                       ; MFHeight = ascent + descent + leading
         RTS
@@ -267,10 +268,10 @@ EnableTest:
         MOVEA.L   (A3),A0
         MOVE.L    menuEnable(A0),D0
         BTST      D4,D0
-        BEQ.S     EnableTest.exit               ; the item is not enabled
+        BEQ.S     EnableTest.ETDONE             ; the item is not enabled
 EnableTest.menu:
         BTST      #0,D0
-EnableTest.exit:
+EnableTest.ETDONE:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -301,17 +302,17 @@ InvertItem:
         BEQ.S     InvertItem.exit               ; no item
         MOVE.W    mdTopItem,D2                  ; D2 = the top of the item
         MOVEQ     #1,D4
-InvertItem.item:
+InvertItem.IILOOP:
         MOVE.W    D4,D0
         MOVEA.L   (A3),A0
-        BSR.W     GetMDItem
+        BSR.W     GetItemRecord_MDEF
         BSR.S     GetItemHeight
         CMP.B     D3,D4                         ; only the low byte: bit 15 has no effect here
-        BEQ.S     InvertItem.found
+        BEQ.S     InvertItem.GOINVERT
         ADD.W     D0,D2
         ADDQ.W    #1,D4
-        BRA.S     InvertItem.item
-InvertItem.found:
+        BRA.S     InvertItem.IILOOP
+InvertItem.GOINVERT:
         MOVE.B    1(A0),D1                      ; the first character of the item
         LEA       TempRect,A0
         MOVEA.L   MMENURECT(A6),A1
@@ -398,21 +399,21 @@ DrawMenu:
         ADD.W     MAscent(A6),D3                ; D3 = the baseline of the text
         ; One item. D5 and D6 = the left and right sides of the free space. A2 = the text, A4 = the
         ; properties.
-DrawMenu.item:
-        MOVEA.L   MMENURECT(A6),A0
+DrawMenu.DRAW1MLOOP:
+        MOVEA.L   MMENURECT(A6),A0              ; each item
         MOVE.L    (A0)+,D5                      ; top and left
         MOVE.L    (A0),D6                       ; bottom and right
         MOVE.W    D4,D0
         MOVEA.L   (A3),A0
-        BSR.W     GetMDItem
+        BSR.W     GetItemRecord_MDEF
         BEQ.S     DoneDraw                      ; after the last item
         MOVEA.L   A0,A2
         MOVEA.L   A1,A4
         MOVE.B    itemStyle(A4),D0              ; nothing uses this value
         CMPI.B    #'-',1(A2)
-        BEQ.W     DrawMenu.line                 ; a line between items
+        BEQ.W     DrawMenu.DrawDash             ; a line between items
         MOVE.B    itemIcon(A4),D0
-        BEQ.S     DrawMenu.mark                 ; no icon
+        BEQ.S     DrawMenu.DrawMark             ; no icon
         ; An item with an icon is higher. Move the baseline down by half of the difference. D7 = the
         ; difference.
         MOVEQ     #36,D0
@@ -421,11 +422,11 @@ DrawMenu.item:
         LSR.W     #1,D0
         ADD.W     D0,D3
         ; The mark. Its column is always there.
-DrawMenu.mark:
+DrawMenu.DrawMark:
         MOVE.W    MWidMax(A6),D0
         BSR.S     TweakPos
         TST.B     itemMark(A4)
-        BEQ.S     DrawMenu.icon                 ; no mark
+        BEQ.S     DrawMenu.CHKDRAWICON          ; no mark
         MOVE.W    D2,-(SP)
         MOVE.W    D3,-(SP)
         _MoveTo
@@ -434,9 +435,9 @@ DrawMenu.mark:
         MOVE.W    D0,-(SP)
         _DrawChar
         ; The icon: resource 'ICON' with the ID 256 + the icon byte, in a square of 32 points.
-DrawMenu.icon:
+DrawMenu.CHKDRAWICON:
         TST.B     itemIcon(A4)
-        BEQ.S     DrawMenu.command              ; no icon
+        BEQ.S     DrawMenu.DrawCmdChar          ; no icon
         MOVEQ     #40,D0
         BSR.W     TweakPos
         LEA       TempRect,A0
@@ -462,9 +463,9 @@ DrawMenu.icon:
         _GetResource                            ; the handle stays on the stack for _PlotIcon
         _PlotIcon
         ; The command key: at the right, or at the left for text from right to left.
-DrawMenu.command:
+DrawMenu.DrawCmdChar:
         TST.B     itemCmd(A4)
-        BEQ.S     DrawMenu.text                 ; no command key
+        BEQ.S     DrawMenu.DRAWITEXT            ; no command key
         MOVE.W    MWidMax(A6),D0
         ADD.W     D0,D0                         ; space for two characters
         SUB.W     D0,D6
@@ -487,21 +488,21 @@ DrawMenu.drawkey:
         CLR.W     -(SP)
         _TextFace
         ; The text, in the style of the item.
-DrawMenu.text:
+DrawMenu.DRAWITEXT:
         CLR.W     D0
         MOVE.B    itemStyle(A4),D0
         MOVE.W    D0,-(SP)
         _TextFace
         MOVE.B    TESysJust+1,D1
         EXT.W     D1
-        BNE.S     DrawMenu.textbox              ; not left: _TextBox must align the text
+        BNE.S     DrawMenu.DrawIntl             ; not left: _TextBox must align the text
         MOVE.W    D5,-(SP)
         MOVE.W    D3,-(SP)
         _MoveTo
         MOVE.L    A2,-(SP)
         _DrawString
         BRA.S     DrawMenu.plain
-DrawMenu.textbox:
+DrawMenu.DrawIntl:
         LEA       TempRect,A0
         SUBQ.W    #1,D5                         ; Apple: "textBox indents by one" (StandardMDEF.a:2249)
         MOVE.W    D3,(A0)
@@ -525,13 +526,13 @@ DrawMenu.plain:
         ; Make the item gray if it is not enabled.
 DrawMenu.enabled:
         BSR.W     EnableTest
-        BNE.S     DrawMenu.next                 ; enabled
+        BNE.S     DrawMenu.DoneDrawItem         ; enabled
         MOVE.W    D4,D0
         ORI.W     #$8000,D0                     ; bit 15: gray, do not invert
         BSR.W     InvertItem
         ; Go to the baseline of the subsequent item.
-DrawMenu.next:
-        TST.B     itemIcon(A4)
+DrawMenu.DoneDrawItem:
+        TST.B     itemIcon(A4)                  ; the next item
         BEQ.S     DrawMenu.add                  ; no icon
         MOVE.W    D7,D0                         ; add the other half of the difference
         LSR.W     #1,D0
@@ -540,9 +541,9 @@ DrawMenu.next:
 DrawMenu.add:
         ADD.W     MFHeight(A6),D3
         ADDQ.W    #1,D4
-        BRA.W     DrawMenu.item
+        BRA.W     DrawMenu.DRAW1MLOOP
         ; A line between items: a gray line in the middle of the height.
-DrawMenu.line:
+DrawMenu.DrawDash:
         MOVEA.L   (A5),A0
         PEA       gray(A0)
         _PenPat
@@ -559,10 +560,10 @@ DrawMenu.line:
         _LineTo
         MOVE.W    (SP)+,D3                      ; the baseline
         _PenNormal
-        BRA.S     DrawMenu.next
+        BRA.S     DrawMenu.DoneDrawItem
 
 ;---------------------------------------------------------------------------------------------------
-; GetMDItem                                                                                 $03911C
+; GetItemRecord_MDEF                                                                        $03911C
 ;
 ; Finds an item in the data of a menu. After the menu title, each item has its text and then 4
 ; bytes: icon, command key, mark and style. A text with the length 0 ends the list. The Menu Manager
@@ -572,7 +573,7 @@ DrawMenu.line:
 ; more than 255, and the next MOVE.B keeps the high byte of D1. A1 of the next item is then 256 too
 ; high, and the routine does not find the items after it correctly.
 ;
-; Name:  ours, GETITEMRECORD in StandardMDEF.a:2404
+; Name:  Apple, StandardMDEF.a:2404 (GetItemRecord)
 ; In:    A0.L  menu record
 ;        D0.W  item number
 ;        A6.L  frame of the MDEF, with the sizes from GetSizes, for DoCalcMsg
@@ -583,29 +584,29 @@ DrawMenu.line:
 ; Apple: Toolbox/MenuMgr/StandardMDEF.a:2404-2461. That version also keeps the
 ;        address of the last item that it found
 ;---------------------------------------------------------------------------------------------------
-GetMDItem:
+GetItemRecord_MDEF:
         TST.W     D0
-        BLE.S     GetMDItem.none                ; 0 and negative numbers are not items
+        BLE.S     GetItemRecord_MDEF.NOITEM     ; 0 and negative numbers are not items
         MOVEQ     #0,D1
         LEA       menuData(A0),A1
         MOVE.B    (A1)+,D1                      ; the length of the title
         ADDA.W    D1,A1                         ; A1 = the first item
-GetMDItem.next:
+GetItemRecord_MDEF.GETILOOP:
         SUBQ.W    #1,D0
-        BEQ.S     GetMDItem.found               ; this is the item
+        BEQ.S     GetItemRecord_MDEF.GOTITEM    ; this is the item
         MOVE.B    (A1)+,D1
-        BEQ.S     GetMDItem.none                ; the end of the list
+        BEQ.S     GetItemRecord_MDEF.NOITEM     ; the end of the list
         ADDQ.W    #4,D1                         ; the text and 4 bytes
         ADDA.W    D1,A1
-        BRA.S     GetMDItem.next
-GetMDItem.none:
+        BRA.S     GetItemRecord_MDEF.GETILOOP
+GetItemRecord_MDEF.NOITEM:
         SUBA.L    A0,A0
         MOVEA.L   A0,A1
         MOVE.L    A0,D0                         ; sets the Z flag
         RTS
-GetMDItem.found:
+GetItemRecord_MDEF.GOTITEM:
         TST.B     (A1)
-        BEQ.S     GetMDItem.none                ; the end of the list
+        BEQ.S     GetItemRecord_MDEF.NOITEM     ; the end of the list
         MOVEA.L   A1,A0                         ; the text
         MOVE.B    (A1)+,D1
         ADDA.W    D1,A1                         ; the properties. ADDA does not change the Z flag: it is clear from the length
@@ -623,49 +624,49 @@ DoCalcMsg:
         MOVEA.L   WMgrPort,A0
         MOVE.W    portRect+bottom(A0),D5        ; the height of the screen
         TST.W     ROM85
-        BMI.S     GetMDItem.oldrom              ; a ROM of 64K does not have MBarHeight
+        BMI.S     GetItemRecord_MDEF.oldrom     ; a ROM of 64K does not have MBarHeight
         SUB.W     MBarHeight,D5
-        BNE.S     GetMDItem.limit               ; always, if the screen is higher than the menu bar
-GetMDItem.oldrom:
+        BNE.S     GetItemRecord_MDEF.limit      ; always, if the screen is higher than the menu bar
+GetItemRecord_MDEF.oldrom:
         SUBI.W    #20,D5
-GetMDItem.limit:
+GetItemRecord_MDEF.limit:
         SUBQ.W    #4,D5                         ; the height must stay below D5
         BSR.W     GetSizes
         ; D6 = the size of the menu: the height in the high word, the width in the low word.
         MOVEQ     #0,D6
         MOVEQ     #1,D0
         MOVEA.L   (A3),A0
-        BSR.S     GetMDItem
-        BEQ.S     GetMDItem.store               ; no items: the size is 0
+        BSR.S     GetItemRecord_MDEF
+        BEQ.S     GetItemRecord_MDEF.DoCalcDone1 ; no items: the size is 0
         MOVEA.L   A0,A4                         ; A4 = the text of the item
-GetMDItem.item:
+GetItemRecord_MDEF.CMLOOP:
         MOVEQ     #0,D7                         ; D7 = the width of this item
         MOVEA.L   (A3),A0
         MOVEQ     #0,D0
         MOVE.B    (A4),D0
-        BEQ.S     GetMDItem.end                 ; the end of the list
+        BEQ.S     GetItemRecord_MDEF.DoCalcDone ; the end of the list
         LEA       1(A4,D0.W),A1                 ; its properties
         BSR.W     GetItemHeight
         TST.B     itemIcon(A1)
-        BEQ.S     GetMDItem.height              ; no icon
+        BEQ.S     GetItemRecord_MDEF.height     ; no icon
         MOVEQ     #40,D7                        ; the width for an icon
         MOVEQ     #36,D0                        ; the height
-GetMDItem.height:
+GetItemRecord_MDEF.height:
         SWAP      D6                            ; the height goes into the low word
         ADD.W     D0,D6
         CMP.W     D5,D6
-        BLT.S     GetMDItem.width               ; there is space for this item
+        BLT.S     GetItemRecord_MDEF.width      ; there is space for this item
         SUB.W     D0,D6                         ; no: the menu must scroll to show it
-GetMDItem.width:
+GetItemRecord_MDEF.width:
         SWAP      D6
         MOVE.W    MWidMax(A6),D1
         ADD.W     D1,D7                         ; the column of the mark
         TST.B     itemCmd(A1)
-        BEQ.S     GetMDItem.textwidth           ; no command key
+        BEQ.S     GetItemRecord_MDEF.textwidth  ; no command key
         ADD.W     D1,D7                         ; two characters
         ADD.W     D1,D7
         ADDQ.W    #8,D7                         ; and 8 points of space
-GetMDItem.textwidth:
+GetItemRecord_MDEF.textwidth:
         MOVEQ     #0,D1
         MOVE.B    itemStyle(A1),D1              ; the style changes the width
         MOVE.W    D1,-(SP)
@@ -679,17 +680,17 @@ GetMDItem.textwidth:
         _StringWidth
         ADD.W     (SP)+,D7
         CMP.W     D7,D6
-        BGE.S     GetMDItem.nextsize            ; not the widest item
+        BGE.S     GetItemRecord_MDEF.CALCNEXT   ; not the widest item
         MOVE.W    D7,D6
-GetMDItem.nextsize:
+GetItemRecord_MDEF.CALCNEXT:
         MOVEQ     #0,D0
         MOVE.B    (A4),D0
         LEA       5(A4,D0.W),A4                 ; the length byte, the text and 4 property bytes
-        BRA.S     GetMDItem.item
-GetMDItem.end:
+        BRA.S     GetItemRecord_MDEF.CMLOOP
+GetItemRecord_MDEF.DoCalcDone:
         ADDQ.W    #4,D6                         ; space at the right
-GetMDItem.store:
-        MOVEA.L   (A3),A0
+GetItemRecord_MDEF.DoCalcDone1:
+        MOVEA.L   (A3),A0                       ; also for a menu without items
         MOVE.W    D6,menuWidth(A0)
         SWAP      D6
         MOVE.W    D6,menuHeight(A0)

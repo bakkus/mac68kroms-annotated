@@ -26,9 +26,9 @@ VTypeError:
         RTS
 VInstall.typeOK:
         MOVE.W    vblCount(A0),D1
-        BEQ.S     VInstall.install              ; count 0: ignore the phase
+        BEQ.S     VInstall.QueueIt              ; count 0: ignore the phase
         TST.W     vblPhase(A0)
-        BEQ.S     VInstall.install              ; no phase: the first time is after vblCount ticks
+        BEQ.S     VInstall.QueueIt              ; no phase: the first time is after vblCount ticks
         ; Calculate Ticks MOD vblCount. The quotient can be more than 16 bits, thus 2 divisions are
         ; necessary. The first divides the high word. The next one divides the remainder together
         ; with the low word.
@@ -49,12 +49,12 @@ VInstall.typeOK:
         ; task must write the same count again each time.
         SUB.W     vblPhase(A0),D0
         NEG.W     D0
-        BPL.S     VInstall.add                  ; not negative
+        BPL.S     VInstall.PhaseDone            ; not negative
         ADD.W     D1,D0                         ; add one full count
-VInstall.add:
+VInstall.PhaseDone:
         ADD.W     D0,vblCount(A0)
         MOVE.W    (SP)+,SR
-VInstall.install:
+VInstall.QueueIt:
         LEA       VBLQueue,A1
         JSR       Enqueue(PC)
         MOVEQ     #noErr,D0

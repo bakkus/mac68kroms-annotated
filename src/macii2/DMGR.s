@@ -46,7 +46,7 @@
 ;     'ictb'    ID of the 'DITL'    the colors and the text styles of the items
 ;     'cicn'    ID of the icon      a color icon, in place of the 'ICON' with this ID
 ;
-; With a 'dctb' or 'actb', DlgOpenColor makes a window with a color port. The window is invisible
+; With a 'dctb' or 'actb', setUpCDialog makes a window with a color port. The window is invisible
 ; until it has its colors. Without this table, the port is black and white, and the 'ictb' has no
 ; effect. The trap _NewCDialog also makes a color port, but the program sets the colors.
 ;
@@ -58,21 +58,21 @@
 ;     text        0: flags, which tell the fields to use              2: offset of a text style
 ;
 ; A text style has the font, the face, the size, the 2 colors and the mode. Before TextEdit works
-; on an item, DlgSetUpText writes the fields with a flag into the port. The font, the face, the size
-; and the mode also go into the TextEdit record. After the work, DlgRestoreTE gives the record and
+; on an item, SetUpText writes the fields with a flag into the port. The font, the face, the size
+; and the mode also go into the TextEdit record. After the work, RestoreTE gives the record and
 ; the port the values of before, but it has a fault in the part for the port. Thus items with
 ; different styles can use the same TextEdit record.
 ;
 ; ONE TEXTEDIT RECORD is sufficient for all editText items. The active item puts its text handle and
-; its rectangle there, and TextEdit works directly on the text of the item (DlgSetItNew).
-; DlgDrawItem draws all other text with TextBox, from a copy. In the copy of a statText item, it
+; its rectangle there, and TextEdit works directly on the text of the item (SetItNew).
+; DrawItem draws all other text with TextBox, from a copy. In the copy of a statText item, it
 ; replaces ^0 to ^3 with the 4 texts of ParamText.
 ;
-; HOW A CALL WORKS. DlgStdEntry makes the same stack frame for almost all traps, and DlgStdExit
+; HOW A CALL WORKS. StdEntry_DMGR makes the same stack frame for almost all traps, and StdExit_DMGR
 ; removes it. BeginInWind sets the port of the dialog and locks the item list. If no editText item
-; is active, it makes the first one in view active. DlgEndInWind sets the port of the caller again
+; is active, it makes the first one in view active. EndInWind sets the port of the caller again
 ; and unlocks the list. NxtItem and GetDLItem find an item and copy its rectangle into the frame.
-; For an operation on all items, DlgScanItems goes through the list. D4 selects the operation:
+; For an operation on all items, ScanAD goes through the list. D4 selects the operation:
 ;
 ;     InitSw      NewDialog: make the objects of the items
 ;     DrawSw      DrawDialog: draw the items
@@ -87,7 +87,7 @@
 ; the filter or DialogSelect gives an item. An event that is not for a dialog has no effect, but a
 ; click calls the sound procedure in DABeeper. A program can also call IsDialogEvent and
 ; DialogSelect in its event loop.
-; DlgHandleEvent does the work of DialogSelect:
+; EventAD does the work of DialogSelect:
 ;
 ;     update         _BeginUpDate, _DrawDialog, _EndUpDate
 ;     activate       show or remove the selection in the active text
@@ -109,8 +109,8 @@
 ; frame.
 ;
 ; FAULTS. DlgDefaultFilter, Alert, CloseDialog, GetNewDialog, IsDialogEvent, DialogSelect,
-; DlgGetColors, DlgScanAndWDEF, SetIText, SelIText, DlgLoadCDEF, DlgDrawItem, DlgSetUpText and
-; DlgRestoreTE have faults.
+; doColorStuff, DlgScanAndWDEF, SetIText, SelIText, DlgLoadCDEF, DrawItem, SetUpText and
+; RestoreTE have faults.
 
 DMGR:
         ; The rectangle of the icon in an alert box, 32 by 32 points. The Dialog Manager starts
@@ -118,7 +118,7 @@ DMGR:
         ; only its alert routine uses this rectangle and the string after it. Apple's map of the ROM
         ; names this address DMGR and IAPPEND.
         DC.W      10,20,42,52                   ; top, left, bottom, right
-AlertNoTitle:
+ABTitleStr:
         ; The title of an alert box: an empty string. The byte after the length has no function.
         DC.B      0,0
 
@@ -138,7 +138,7 @@ AlertNoTitle:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:417-438
 ;---------------------------------------------------------------------------------------------------
 InitDialogs:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVE.L    indResume(A6),RestProc        ; "Resume" in the system error box jumps there
         CLR.W     ACount
         ST        ANumber                       ; $FF in the high byte: an alert ID that is not in use
@@ -153,7 +153,7 @@ InitDialogs:
         CLR.L     (A0)+
         CLR.W     DlgFont
         MOVEQ     #4,D0                         ; size of the argument
-        BRA.W     DlgStdExit
+        BRA.W     StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; Zounds                                                                                    $013866
@@ -192,7 +192,7 @@ Zounds.done:
 ; the flash, the button is active. There is also no test for a default item that is not in the list.
 ; The filter then returns its number too, for example 0.
 ;
-; Name:  ours
+; Name:  ours. A comment of Apple names it AlertFilter (DialogMgr.a:2203)
 ; In:    4(SP).L  address of a word for the item number
 ;        8(SP).L  the event record
 ;        $C(SP).L  the dialog
@@ -202,7 +202,7 @@ Zounds.done:
 ; Doc:   Inside Macintosh I, The Dialog Manager, ModalDialog
 ;---------------------------------------------------------------------------------------------------
 DlgDefaultFilter:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   dfDialog(A6),A4
         BSR.W     BeginInWind                   ; set its port and lock its item list
         CLR.W     dfResult(A6)                  ; the result is 0: continue
@@ -241,9 +241,9 @@ DlgDefaultFilter.defaultKey:
 DlgDefaultFilter.hit:
         ADDQ.B    #1,dfResult(A6)               ; the result is 1: stop
 DlgDefaultFilter.done:
-        BSR.W     DlgEndInWind                  ; set the old port and unlock the list
+        BSR.W     EndInWind                     ; set the old port and unlock the list
         MOVEQ     #$C,D0                        ; size of the arguments
-        BRA.W     DlgStdExit
+        BRA.W     StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; StopAlert                                                                                 $0138EE
@@ -317,49 +317,49 @@ CautionAlert:
 Alert:
         MOVEQ     #-1,D0                        ; no icon
 CmnAlert:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVE.W    #-1,ABResult(A6)              ; the result if there is no box
         MOVE.W    D0,D3                         ; the icon
         ; Read the template and find the stage.
         MOVE.W    IDNumber(A6),D0
         BSR.W     GetAHndl                      ; A2 = its handle, locked, A1 = its address. Its color table goes to dmWinColors
-        BEQ.W     Alert.exit                    ; no 'ALRT', or an error of its load: the result is -1
+        BEQ.W     Alert.noAlert                 ; no 'ALRT', or an error of its load: the result is -1
         MOVE.W    ACount,D0
         MOVE.W    IDNumber(A6),D1
         CMP.W     ANumber,D1                    ; the same alert as the last time?
-        BEQ.S     Alert.stage                   ; yes: ACount is the stage
+        BEQ.S     Alert.NextStage               ; yes: ACount is the stage
         MOVE.W    D1,ANumber
         MOVEQ     #0,D0                         ; a new alert starts at 0
-Alert.stage:
+Alert.NextStage:
         MOVE.W    D0,ACount
         MOVE.W    aStages(A1),D4                ; 4 bits for each stage, the first in the low bits
-Alert.shift:
-        SUBQ.W    #1,D0
-        BLT.S     Alert.stageReady              ; the low bits of D4 are the correct ones
+Alert.STLoop:
+        SUBQ.W    #1,D0                         ; 4 bits for each stage
+        BLT.S     Alert.STSet                   ; the low bits of D4 are the correct ones
         LSR.W     #4,D4
-        BRA.S     Alert.shift
-Alert.stageReady:
-        ANDI.W    #$F,D4
+        BRA.S     Alert.STLoop
+Alert.STSet:
+        ANDI.W    #$F,D4                        ; the 4 bits of this stage
         ; Make the sound. Sound without a box is possible.
         MOVE.L    D4,D0
         ANDI.W    #3,D0                         ; bits 0 and 1: the sound number
         BSR.W     CallSound
         BTST      #dmAlertBoxBit,D4
-        BEQ.W     Alert.unlock
+        BEQ.W     Alert.AlertExit
         ; Remove the clicks and keys that the user made before the alert. The mask has events 0 to
         ; 8, but FlEvtMask in _FlushEvents does not let it remove disk events.
         MOVE.L    #FEMask,D0
         _FlushEvents
-        ; Open the box. If it has colors, it is first invisible, and DlgOpenColor shows it
+        ; Open the box. If it has colors, it is first invisible, and setUpCDialog shows it
         ; after it sets the colors.
         MOVE.W    aItems(A1),D0
         BSR.W     GetILCopy                     ; A0 = a copy of the item list, and a copy of its 'ictb'
-        BEQ.W     Alert.unlock                  ; no 'DITL', or no memory
+        BEQ.W     Alert.AlertExit               ; no 'DITL', or no memory
         MOVEA.L   (A2),A1                       ; GetILCopy changes A1: get the address again
         SUBQ.W    #4,SP
         CLR.L     -(SP)                         ; NewDialog allocates the window record
         PEA       (A1)                          ; bounds
-        PEA       AlertNoTitle(PC)              ; an empty title
+        PEA       ABTitleStr(PC)                ; an empty title
         MOVE.B    -dmNoColors(A6),-(SP)         ; visible, but not if it has colors
         MOVE.W    #dBoxProc,-(SP)
         MOVE.L    MinusOne,-(SP)                ; in front of all windows
@@ -367,13 +367,13 @@ Alert.stageReady:
         CLR.L     -(SP)                         ; refCon
         MOVE.L    A0,-(SP)                      ; the item list
         TST.B     -dmNoColors(A6)
-        BNE.S     Alert.noColors                ; no colors
+        BNE.S     Alert.useoldDialog            ; no colors
         ST        -dmShowLater(A6)              ; an alert is always visible
-        BSR.W     DlgOpenColor                  ; the result is on the stack, as from the trap
-        BRA.S     Alert.opened
-Alert.noColors:
+        BSR.W     setUpCDialog                  ; the result is on the stack, as from the trap
+        BRA.S     Alert.commonDlg
+Alert.useoldDialog:
         _NewDialog
-Alert.opened:
+Alert.commonDlg:
         MOVEA.L   (SP),A4                       ; A4 = the dialog. It stays on the stack for SetPort
         PEA       -dmOldPort(A6)
         _GetPort
@@ -382,28 +382,28 @@ Alert.opened:
         ; no code releases it. Each alert with a 'cicn' leaves this block in the heap.
         ; The source of 1994 has a DisposeCIcon here (DialogMgr.a:615-623).
         TST.W     D3
-        BMI.S     Alert.makeDefault             ; no icon
+        BMI.S     Alert.NoDefIcon               ; no icon
         SUBQ.W    #4,SP
         MOVE.W    D3,-(SP)                      ; icon ID
         _GetCIcon
         MOVE.L    (SP)+,D0
-        BEQ.S     Alert.plainIcon               ; no 'cicn', or no memory for it
+        BEQ.S     Alert.tryForBW                ; no 'cicn', or no memory for it
         PEA       DMGR(PC)
         MOVE.L    D0,-(SP)
         _PlotCIcon
-        BRA.S     Alert.makeDefault
-Alert.plainIcon:
+        BRA.S     Alert.NoDefIcon
+Alert.tryForBW:
         SUBQ.W    #4,SP
         MOVE.W    D3,-(SP)                      ; icon ID
         _GetIcon
         MOVE.L    (SP)+,D0
-        BEQ.S     Alert.makeDefault             ; no icon from GetIcon: continue without it
+        BEQ.S     Alert.NoDefIcon               ; no icon from GetIcon: continue without it
         PEA       DMGR(PC)                      ; the same rectangle
         MOVE.L    D0,-(SP)
         _PlotIcon
         ; Find the default button and draw a thick frame around it. DialogSelect does not draw this
         ; frame again after an update.
-Alert.makeDefault:
+Alert.NoDefIcon:
         ASR.W     #dmAlertDefBit,D4             ; 0 or 1
         ADDQ.W    #1,D4                         ; 1 = OK, 2 = Cancel
         MOVE.W    D4,aDefItem(A4)
@@ -427,19 +427,19 @@ Alert.makeDefault:
         MOVE.L    A4,-(SP)
         _DisposDialog
         ; If the next alert has the same ID, it uses the increased count.
-Alert.unlock:
+Alert.AlertExit:
         MOVEA.L   A2,A0
         _HUnlock
         MOVE.W    ACount,D1
         ADDQ.W    #1,D1
         CMPI.W    #4,D1
-        BLT.S     Alert.setStage                ; the stage was 0, 1 or 2
+        BLT.S     Alert.SetIt                   ; the stage was 0, 1 or 2
         MOVEQ     #3,D1                         ; stay at the maximum
-Alert.setStage:
+Alert.SetIt:
         MOVE.W    D1,ACount
-Alert.exit:
+Alert.noAlert:
         MOVEQ     #6,D0                         ; size of the arguments
-        BRA.W     DlgStdExit
+        BRA.W     StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetILCopy                                                                                 $013A1C
@@ -450,7 +450,7 @@ Alert.exit:
 ;
 ; Name:  Apple, DialogMgr.a:692
 ; In:    D0.W  ID of the 'DITL'
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A0  handle of the copy
 ;        -dmItemColors(A6).L  handle of the copy of the 'ictb', or 0
 ;        condition EQ  the 'DITL' does not load, or there is no memory for the copy
@@ -461,17 +461,17 @@ GetILCopy:
         SUBQ.W    #4,SP
         MOVE.L    #'DITL',-(SP)
         MOVE.W    D0,-(SP)
-        BSR.W     DlgGetIctb                    ; reads the 'ictb'. The arguments for GetResource stay below it on the stack
+        BSR.W     getIctb                       ; reads the 'ictb'. The arguments for GetResource stay below it on the stack
         MOVE.W    #-1,RomMapInsert              ; and TmpResLoad: look also in the ROM and load
         _GetResource
         MOVEA.L   (SP)+,A0
         MOVE.L    A0,D0
-        BEQ.S     GetILCopy.exit                ; no 'DITL', or an error of its load
+        BEQ.S     GetILCopy.noResource          ; no 'DITL', or an error of its load
         _HandToHand                             ; A0 = the copy
         TST.W     D0                            ; the error code
         SEQ       D0                            ; $FF = no error
         TST.B     D0                            ; thus EQ is the error, as for a 'DITL' that is not there
-GetILCopy.exit:
+GetILCopy.noResource:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -488,11 +488,11 @@ GetILCopy.exit:
 CallSound:
         MOVEM.L   D0-D2/A0-A2,-(SP)
         MOVE.L    DABeeper,D1
-        BEQ.S     CallSound.done                ; no procedure: silent
+        BEQ.S     CallSound.noBeeper            ; no procedure: silent
         MOVE.W    D0,-(SP)                      ; its argument. The procedure removes it
         MOVEA.L   D1,A0
         JSR       (A0)
-CallSound.done:
+CallSound.noBeeper:
         MOVEM.L   (SP)+,D0-D2/A0-A2
         RTS
 
@@ -513,12 +513,12 @@ CallSound.done:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:746-788
 ;---------------------------------------------------------------------------------------------------
 GetNewDialog:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         CLR.L     gndResult(A6)                 ; the result if a resource is not there
         ; Read the template and its color table.
         MOVE.W    gndID(A6),D0
-        BSR.W     DlgGetDHndl                   ; A2 = the handle of the template, locked, A1 = its address
-        BEQ.S     GetNewDialog.exit             ; no 'DLOG', or an error of its load
+        BSR.W     GetDHndl                      ; A2 = the handle of the template, locked, A1 = its address
+        BEQ.S     GetNewDialog.noDLOG           ; no 'DLOG', or an error of its load
         SUBQ.W    #4,SP
         MOVE.L    gndStorage(A6),-(SP)          ; wStorage
         MOVE.L    A1,-(SP)                      ; dBounds is the first field
@@ -527,46 +527,46 @@ GetNewDialog:
         ; The template has these fields in the order of the stack. One long move pushes 2 arguments.
         MOVE.L    (A1)+,-(SP)                   ; procID and the visible flag
         TST.B     -dmNoColors(A6)
-        BNE.S     GetNewDialog.restOfArgs       ; no colors
+        BNE.S     GetNewDialog.skipInvis        ; no colors
         MOVE.B    2(SP),-dmShowLater(A6)        ; the visible flag of the template
         CLR.W     2(SP)                         ; make it invisible until the colors are there
-GetNewDialog.restOfArgs:
+GetNewDialog.skipInvis:
         MOVE.L    gndBehind(A6),-(SP)
         MOVE.W    (A1)+,-(SP)                   ; goAway
         MOVE.L    (A1)+,-(SP)                   ; refCon
         MOVE.W    (A1)+,D0                      ; dItems: the ID of the item list
         BSR.S     GetILCopy                     ; A0 = the copy
         ; Fault: if GetILCopy gives no list, the arguments stay on the stack. This occurs if the
-        ; 'DITL' does not load, or if its copy gets no memory. DlgStdExit loads D3-D7 and A2-A4
+        ; 'DITL' does not load, or if its copy gets no memory. StdExit_DMGR loads D3-D7 and A2-A4
         ; from them. Only SP and A6 come back correctly. The template stays locked.
-        BEQ.S     GetNewDialog.exit             ; no list
+        BEQ.S     GetNewDialog.noDLOG           ; no list
         MOVE.L    A0,-(SP)
         ; Without a 'dctb', the code uses the usual trap. It then ignores the 'ictb', and no code
         ; releases the copy of the 'ictb'.
         TST.B     -dmNoColors(A6)
-        BNE.S     GetNewDialog.noColors
-        BSR.S     DlgOpenColor                  ; the result is on the stack, as from the trap
-        BRA.S     GetNewDialog.opened
-GetNewDialog.noColors:
+        BNE.S     GetNewDialog.noDialogColors
+        BSR.S     setUpCDialog                  ; the result is on the stack, as from the trap
+        BRA.S     GetNewDialog.getnewDlogCommon
+GetNewDialog.noDialogColors:
         _NewDialog
-GetNewDialog.opened:
+GetNewDialog.getnewDlogCommon:
         MOVEA.L   A2,A0
         _HUnlock
         MOVE.L    (SP)+,gndResult(A6)
-GetNewDialog.exit:
+GetNewDialog.noDLOG:
         MOVEQ     #$A,D0                        ; size of the arguments
 DlgExitHop1:
-        ; DlgStdExit is too far for a short branch. No code uses the labels DlgExitHop1 to
-        ; DlgExitHop10: each branch goes directly to DlgStdExit.
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        ; StdExit_DMGR is too far for a short branch. No code uses the labels DlgExitHop1 to
+        ; DlgExitHop10: each branch goes directly to StdExit_DMGR.
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
-; DlgOpenColor                                                                              $013AB4
+; setUpCDialog                                                                              $013AB4
 ;
 ; Makes a dialog window with a color port for Alert and GetNewDialog, sets its colors, and shows it.
 ; The caller asks for an invisible window. Thus the user does not see it in the wrong colors.
 ;
-; Name:  ours, setUpCDialog in DialogMgr.a:791
+; Name:  Apple, DialogMgr.a:791
 ; In:    (SP)  the return address, and above it the arguments of NewDialog
 ;        A6  the frame of the caller, with dmWinColors, dmItemColors and dmShowLater
 ; Out:   (SP).L  the dialog
@@ -574,24 +574,24 @@ DlgExitHop1:
 ;        the port change, but not D3-D7 and A2-A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:791-817
 ;---------------------------------------------------------------------------------------------------
-DlgOpenColor:
+setUpCDialog:
         MOVE.L    (SP)+,-dmReturn(A6)           ; the next routine must find the arguments at the top of the stack
-        MOVE.L    A6,D1                         ; not 0: DlgNewCommon finds the color tables in this frame
-        BSR.S     DlgNewCommon
+        MOVE.L    A6,D1                         ; not 0: newDialogCommon finds the color tables in this frame
+        BSR.S     newDialogCommon
         TST.B     -dmShowLater(A6)
-        BEQ.S     DlgOpenColor.exit             ; the template has an invisible window
+        BEQ.S     setUpCDialog.notVisible       ; the template has an invisible window
         MOVE.L    (SP),-(SP)                    ; one for the trap, one for the result
         ; The long at 8(A6) is gndBehind for GetNewDialog. For Alert it is the event filter, thus an
         ; alert usually gets ShowHide.
         MOVEQ     #-1,D0
         CMP.L     gndBehind(A6),D0
-        BEQ.S     DlgOpenColor.front            ; the window is in front of all others
+        BEQ.S     setUpCDialog.useShowWindow    ; the window is in front of all others
         ST        -(SP)                         ; TRUE = show it
         _ShowHide
-        BRA.S     DlgOpenColor.exit
-DlgOpenColor.front:
+        BRA.S     setUpCDialog.notVisible
+setUpCDialog.useShowWindow:
         _ShowWindow
-DlgOpenColor.exit:
+setUpCDialog.notVisible:
         MOVEA.L   -dmReturn(A6),A0
         JMP       (A0)
 
@@ -610,12 +610,12 @@ DlgOpenColor.exit:
 ;---------------------------------------------------------------------------------------------------
 NEWCDIALOG:
         MOVEQ     #-1,D1                        ; a call from a program: there is no frame with color tables
-        BRA.S     DlgNewCommon
+        BRA.S     newDialogCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; NewDialog                                                                                 $013ADE
 ;
-; Makes a dialog window with a black and white port. The code continues into DlgNewCommon.
+; Makes a dialog window with a black and white port. The code continues into newDialogCommon.
 ;
 ; In:    4(SP).L  handle of the item list
 ;        8(SP).L  refCon
@@ -636,43 +636,43 @@ NewDialog:
         MOVEQ     #0,D1                         ; no color
 
 ;---------------------------------------------------------------------------------------------------
-; DlgNewCommon                                                                              $013AE0
+; newDialogCommon                                                                           $013AE0
 ;
 ; Makes the window of a dialog, its TextEdit record and its items. NewDialog, NewCDialog and
-; DlgOpenColor share it.
+; setUpCDialog share it.
 ;
-; Name:  ours, newDialogCommon in DialogMgr.a:843
+; Name:  Apple, DialogMgr.a:843
 ; In:    the stack arguments of NewDialog
-;        D1.L  0 = a black and white port, -1 = a color port for a program. For DlgOpenColor, the
+;        D1.L  0 = a black and white port, -1 = a color port for a program. For setUpCDialog, the
 ;              frame of Alert or GetNewDialog
 ; Out:   $22(SP).L  the dialog
 ; Uses:  D0-D2, A0, A1, and what the window definition functions, ResErrProc and the grafProcs of
 ;        the port change, but not D3-D7 and A2-A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:843-918
 ;---------------------------------------------------------------------------------------------------
-DlgNewCommon:
-        BSR.W     DlgStdEntry
+newDialogCommon:
+        BSR.W     StdEntry_DMGR
         MOVE.L    D1,D5                         ; keep it. It also gives the condition codes below
         TST.L     nwdStorage(A6)
-        BNE.S     DlgNewCommon.haveMemory       ; the caller gives the memory
+        BNE.S     newDialogCommon.GotStorage    ; the caller gives the memory
         MOVE.L    #dWindLen,D0
         _NewPtr
         MOVE.L    A0,nwdStorage(A6)             ; as if the caller had given it
         ; NewWindow has the same arguments without the item list, thus one BlockMove copies them all
         ; to the stack.
-DlgNewCommon.haveMemory:
+newDialogCommon.GotStorage:
         LEA       nwdRefCon(A6),A0              ; from refCon to wStorage
         MOVEQ     #$1E,D0                       ; the arguments without the item list, and the result space
         SUBA.L    D0,SP
         MOVEA.L   SP,A1
         _BlockMove
         TST.L     D5
-        BEQ.S     DlgNewCommon.plainWindow      ; black and white
+        BEQ.S     newDialogCommon.useOldWindow  ; black and white
         ; Make a window with a color port. For Alert and GetNewDialog, give it the colors from the
         ; resources.
         _NewCWindow
         TST.L     D5
-        BMI.S     DlgNewCommon.haveWindow       ; NewCDialog: the program sets the colors
+        BMI.S     newDialogCommon.newWindowCommon ; NewCDialog: the program sets the colors
         MOVE.L    A6,-(SP)                      ; keep the frame of this routine
         MOVEA.L   D5,A6                         ; the frame of Alert or GetNewDialog, with the 2 color tables
         MOVEA.L   4(SP),A0                      ; the window
@@ -690,10 +690,10 @@ DlgNewCommon.haveMemory:
         MOVEA.L   (A0),A0
         MOVE.L    -dmItemColors(A6),dialogCItem(A0) ; the Dialog Manager finds the item colors here
         MOVEA.L   (SP)+,A6                      ; the frame of this routine
-        BRA.S     DlgNewCommon.haveWindow
-DlgNewCommon.plainWindow:
+        BRA.S     newDialogCommon.newWindowCommon
+newDialogCommon.useOldWindow:
         _NewWindow
-DlgNewCommon.haveWindow:
+newDialogCommon.newWindowCommon:
         MOVEA.L   (SP)+,A4
         MOVE.L    A4,nwdResult(A6)
         ; Set the fields of the dialog part of the record.
@@ -715,7 +715,7 @@ DlgNewCommon.haveWindow:
         MOVE.L    (SP),-(SP)
         _TENew
         MOVE.L    (SP),teHandle(A4)             ; the result of TENew
-        ; Release the text of the new record. DlgSetNewEdit puts the text handle of the active item
+        ; Release the text of the new record. SetNewEdit puts the text handle of the active item
         ; there.
         MOVEA.L   (SP)+,A1
         MOVEA.L   (A1),A2
@@ -727,11 +727,11 @@ DlgNewCommon.haveWindow:
         ; active.
         BSR.W     BeginInWind
         MOVEQ     #InitSw,D4
-        BSR.W     DlgScanItems
-        BSR.W     DlgEndInWind
+        BSR.W     ScanAD
+        BSR.W     EndInWind
         MOVEQ     #$1E,D0                       ; size of the arguments
 DlgExitHop2:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; ClaimEvent                                                                                $013B98
@@ -747,14 +747,14 @@ DlgExitHop2:
 ClaimEvent:
         MOVE.W    (A2),D3                       ; evtNum
         SUBQ.W    #updatEvt,D3
-        BEQ.S     ClaimEvent.inMessage
+        BEQ.S     ClaimEvent.CheckMsg
         SUBQ.W    #2,D3                         ; activateEvt, which is updatEvt + 2
-        BEQ.S     ClaimEvent.inMessage
+        BEQ.S     ClaimEvent.CheckMsg
         SUBQ.W    #4,SP
         _FrontWindow
         MOVEA.L   (SP)+,A4
         RTS
-ClaimEvent.inMessage:
+ClaimEvent.CheckMsg:
         MOVEA.L   evtMessage(A2),A4
         RTS
 
@@ -771,7 +771,7 @@ ClaimEvent.inMessage:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:963-1053
 ;---------------------------------------------------------------------------------------------------
 IsDialogEvent:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         CLR.W     IDResult(A6)                  ; the result is 0
         MOVEA.L   IDEvent(A6),A2
         BSR.S     ClaimEvent                    ; A4 = the window of the event
@@ -779,25 +779,26 @@ IsDialogEvent:
         ; address $6C, the high word of the vector of interrupt level 3. The vector of this ROM has
         ; $4080 there, and the result is 0. If a program puts a routine at $0002xxxx in the vector,
         ; the result is 1, but not for a click. The 1994 source has the test (DialogMgr.a:988-989).
+IsDialogEvent.ValidDE:
         CMPI.W    #dialogKind,windowKind(A4)
-        BNE.S     IsDialogEvent.exit            ; not a dialog
+        BNE.S     IsDialogEvent.NotDlg          ; not a dialog
         MOVE.W    (A2),D3
         SUBQ.W    #mButDwnEvt,D3
-        BNE.S     IsDialogEvent.yes             ; not a click: good
+        BNE.S     IsDialogEvent.OKDlg           ; not a click: good
         SUBQ.W    #2,SP
         MOVE.L    evtMouse(A2),-(SP)
         PEA       -dmWhichWindow(A6)
         _FindWindow
         SUBQ.W    #inContent,(SP)+
-        BNE.S     IsDialogEvent.exit            ; in the title bar, the menu bar or a different part
+        BNE.S     IsDialogEvent.NotDlg          ; in the title bar, the menu bar or a different part
         CMPA.L    -dmWhichWindow(A6),A4
-        BNE.S     IsDialogEvent.exit            ; in a different window
-IsDialogEvent.yes:
+        BNE.S     IsDialogEvent.NotDlg          ; in a different window
+IsDialogEvent.OKDlg:
         ADDQ.B    #1,IDResult(A6)               ; the result is 1
-IsDialogEvent.exit:
+IsDialogEvent.NotDlg:
         MOVEQ     #4,D0                         ; size of the argument
 DlgExitHop3:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; DialogSelect                                                                              $013BEC
@@ -815,7 +816,7 @@ DlgExitHop3:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1074-1157
 ;---------------------------------------------------------------------------------------------------
 DialogSelect:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         CLR.W     DSResult(A6)                  ; the result is 0
         MOVEA.L   DSWindow(A6),A3
         CLR.L     (A3)                          ; no dialog at the start
@@ -825,22 +826,22 @@ DialogSelect:
         ; The 1994 source has the test: the result is 0 and the item is -1 (DialogMgr.a:1091-1092).
         MOVE.L    A4,(A3)                       ; tell the caller which dialog
         BSR.W     BeginInWind
-        ; Copy the event record, because DlgHandleEvent changes the copy.
+        ; Copy the event record, because EventAD changes the copy.
         MOVEA.L   DSEvent(A6),A0
         LEA       -dmTheEvent(A6),A1
         MOVEQ     #evtBlkSize,D0
         _BlockMove
-        BSR.W     DlgHandleEvent                ; D3 = the item number, or a negative number
+        BSR.W     EventAD                       ; D3 = the item number, or a negative number
         TST.W     D3
-        BMI.S     DialogSelect.exit             ; no enabled item
+        BMI.S     DialogSelect.NotDS            ; no enabled item
         ADDQ.B    #1,DSResult(A6)               ; the result is 1
-DialogSelect.exit:
-        MOVEA.L   DSItemHit(A6),A0
+DialogSelect.NotDS:
+        MOVEA.L   DSItemHit(A6),A0              ; the exit for all cases
         MOVE.W    D3,(A0)                       ; also when the number is negative
-        BSR.W     DlgEndInWind
+        BSR.W     EndInWind
         MOVEQ     #$C,D0                        ; size of the arguments
 DlgExitHop4:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; ModalDialog                                                                               $013C2E
@@ -859,8 +860,8 @@ DlgExitHop4:
 ; Doc:   Inside Macintosh I, The Dialog Manager, ModalDialog
 ;---------------------------------------------------------------------------------------------------
 ModalDialog:
-        BSR.W     DlgStdEntry
-ModalDialog.nextEvent:
+        BSR.W     StdEntry_DMGR
+ModalDialog.ELoop:
         _SystemTask                             ; give time to the DAs
         ; Flash the caret in the active text.
         SUBQ.W    #4,SP
@@ -874,10 +875,10 @@ ModalDialog.nextEvent:
         TST.W     editField(A0)
         BMI.S     ModalDialog.getEvent          ; no active editText item: no caret
         MOVE.W    editField(A0),D0
-        BSR.W     DlgSetUpTE                    ; the font and the colors of this item from the 'ictb'
+        BSR.W     SetUpTE                       ; the font and the colors of this item from the 'ictb'
         MOVE.L    teHandle(A0),-(SP)
         _TEIdle                                 ; flash the caret
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
 ModalDialog.getEvent:
         _SetPort
         ; Get an event. The code ignores the result: the filter also gets null events.
@@ -899,51 +900,51 @@ ModalDialog.callFilter:
         MOVEA.L   D3,A0
         JSR       (A0)
         TST.B     (SP)+                         ; the result of the filter
-        BNE.S     ModalDialog.exit              ; it has an item
+        BNE.S     ModalDialog.MDExit            ; it has an item
         ; The filter did not use the event. Send it to the dialog.
         SUBQ.W    #2,SP
         PEA       -dmTheEvent(A6)
         _IsDialogEvent
         TST.W     (SP)+
-        BEQ.S     ModalDialog.notDialog         ; not for the dialog
+        BEQ.S     ModalDialog.NotDialogs        ; not for the dialog
         SUBQ.W    #2,SP
         PEA       -dmTheEvent(A6)
         PEA       -dmLocalPoint(A6)             ; DialogSelect writes the dialog here: not used
         MOVE.L    MDitemAdd(A6),-(SP)           ; address for the item number
         _DialogSelect
         TST.W     (SP)+
-        BLE.S     ModalDialog.nextEvent         ; no item: continue
-ModalDialog.exit:
+        BLE.S     ModalDialog.ELoop             ; no item: continue
+ModalDialog.MDExit:
         MOVEQ     #8,D0                         ; size of the arguments
 DlgExitHop5:
-        BRA.S     DlgStdExit
-ModalDialog.notDialog:
+        BRA.S     StdExit_DMGR
+ModalDialog.NotDialogs:
         MOVE.W    -dmTheEvent(A6),D0            ; evtNum
         SUBQ.W    #mButDwnEvt,D0
-        BNE.W     ModalDialog.nextEvent         ; not a click: ignore it
+        BNE.W     ModalDialog.ELoop             ; not a click: ignore it
         MOVEQ     #1,D0                         ; sound 1: one beep
         BSR.W     CallSound
-        BRA.W     ModalDialog.nextEvent
+        BRA.W     ModalDialog.ELoop
 
 ;---------------------------------------------------------------------------------------------------
-; DlgStdEntry                                                                               $013CC0
+; StdEntry_DMGR                                                                             $013CC0
 ;
 ; Starts almost all trap routines here. It makes the stack frame and saves the registers
 ; that a Toolbox routine must keep. After it, 8(A6) is the last argument. The names dmOldPort,
 ; dmCurRect and so on are fields in the frame.
 ;
-; Name:  ours, StdEntry in DialogMgr.a:1295
+; Name:  Apple, DialogMgr.a:1295 (StdEntry)
 ; In:    none
 ; Out:   A6  the stack frame
 ; Uses:  A0, A6
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1295-1299
 ;---------------------------------------------------------------------------------------------------
-DlgStdEntry:
+StdEntry_DMGR:
         MOVEA.L   (SP)+,A0                      ; the return address of this routine
         LINK.W    A6,#-dmPortState              ; the size of the frame
         MOVEM.L   D3-D7/A2-A4,-(SP)
         JMP       (A0)
-DlgStdExit:
+StdExit_DMGR:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0                      ; return address of the program
@@ -963,14 +964,14 @@ DlgStdExit:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1319-1329
 ;---------------------------------------------------------------------------------------------------
 DrawDialog:
-        BSR.S     DlgStdEntry
+        BSR.S     StdEntry_DMGR
         MOVEA.L   drdDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.L    A4,-(SP)
-        _DrawControls                           ; the controls first: DlgScanItems does not draw them
+        _DrawControls                           ; the controls first: ScanAD does not draw them
         MOVEQ     #DrawSw,D4
-        BSR.W     DlgScanItems
-        BSR.W     DlgEndInWind
+        BSR.W     ScanAD
+        BSR.W     EndInWind
         BRA.S     DCExit                        ; its exit has the same argument size
 
 ;---------------------------------------------------------------------------------------------------
@@ -986,15 +987,15 @@ DrawDialog:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1338-1350
 ;---------------------------------------------------------------------------------------------------
 UpdtDialog:
-        BSR.S     DlgStdEntry
+        BSR.S     StdEntry_DMGR
         MOVEA.L   updDialog(A6),A4
         BSR.S     BeginInWind
         MOVE.L    A4,-(SP)
         MOVE.L    updRgn(A6),-(SP)              ; the region
         _UpdtControl
         MOVEQ     #UpdateSw,D4
-        BSR.W     DlgScanItems
-        BSR.W     DlgEndInWind
+        BSR.W     ScanAD
+        BSR.W     EndInWind
         BRA.W     TwoLongExit                   ; remove 8 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
@@ -1011,14 +1012,14 @@ UpdtDialog:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1373-1402
 ;---------------------------------------------------------------------------------------------------
 CloseDialog:
-        BSR.S     DlgStdEntry
+        BSR.S     StdEntry_DMGR
         MOVEA.L   cldDialog(A6),A4
         BSR.S     BeginInWind
         MOVE.L    clipRgn(A4),-(SP)
         _SetEmptyRgn                            ; an empty clipRgn: the next steps do not draw
         MOVEQ     #DispSw,D4
-        BSR.W     DlgScanItems
-        BSR.S     DlgEndInWind                  ; set the old port and unlock the list
+        BSR.W     ScanAD
+        BSR.S     EndInWind                     ; set the old port and unlock the list
         ; Release the table in dialogCItem: the copy of the 'ictb', or a table of the program.
         ; Fault: an 'ictb' resource of the program then has a free handle in the resource map.
         SUBQ.W    #6,SP                         ; 2 bytes for the result of GetAuxWin, 4 for the handle
@@ -1040,7 +1041,7 @@ CloseDialog.textEdit:
 DCExit:
         MOVEQ     #4,D0                         ; size of the argument
 DlgExitHop6:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; Begin2InWind                                                                              $013D50
@@ -1068,11 +1069,11 @@ Begin2InWind.inMemory:
 ; BeginInWind                                                                               $013D62
 ;
 ; Prepares the work on a dialog: it saves the port, sets the port of the dialog, and locks the item
-; list. If no editText item is active, it makes the first one in view active. DlgEndInWind sets the
+; list. If no editText item is active, it makes the first one in view active. EndInWind sets the
 ; port of the caller again and unlocks the list.
 ;
 ; In:    A4  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A3  the item list, locked
 ;        D3.W  the active editText item, from 0. If no editText item is in view, the number of items
 ;        -dmOldPort(A6).L  the port of the caller
@@ -1088,7 +1089,7 @@ BeginInWind:
         BSR.S     Begin2InWind
         BSR.S     GetEditField
         BEQ.S     BeginInWind.exit              ; no editText item is active or in view
-        BSR.W     DlgSetNewEdit                 ; give its text to the TextEdit record
+        BSR.W     SetNewEdit                    ; give its text to the TextEdit record
         ; D1 contains $1A when _NewDialog and _GetNewDialog return to the program. If there is a
         ; 'dctb', _GetNewDialog shows the window after this, and D1 can change. No code in this
         ; ROM uses it: only this module calls the Dialog Manager. Apple's source says that it repairs
@@ -1106,47 +1107,47 @@ BeginInWind.exit:
 ;
 ; In:    A3  the item list
 ;        A4  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   D3.W  the item, from 0. If no editText item is in view, the number of items
 ;        A2  the item in the list
-;        D2.L  -2, which tells DlgSetNewEdit to keep the selection
+;        D2.L  -2, which tells SetNewEdit to keep the selection
 ;        condition EQ  no editText item is active or in view
 ; Uses:  D0-D3, D7, A0-A2
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1445-1465
 ;---------------------------------------------------------------------------------------------------
 GetEditField:
         MOVE.W    editField(A4),D3
-        BMI.S     GetEditField.find             ; no item is active
+        BMI.S     GetEditField.FindOne          ; no item is active
         BSR.W     GetDLItem
-        BRA.S     GetEditField.found
-GetEditField.find:
+        BRA.S     GetEditField.GotField
+GetEditField.FindOne:
         MOVEQ     #-1,D3                        ; start before item 0
-GetEditField.next:
+GetEditField.FFLoop:
         BSR.W     NxtItem                       ; A2 = the next item
-        BEQ.S     GetEditField.exit             ; end of the list
+        BEQ.S     GetEditField.NoEdF            ; end of the list
         BTST      #bEditText,itmType(A2)
-        BEQ.S     GetEditField.next             ; not editText
+        BEQ.S     GetEditField.FFLoop           ; not editText
         BSR.W     IsVisItem
-        BEQ.S     GetEditField.next             ; the program moved it out of view with HideDItem
-GetEditField.found:
+        BEQ.S     GetEditField.FFLoop           ; the program moved it out of view with HideDItem
+GetEditField.GotField:
         MOVEQ     #-2,D2                        ; the selection does not change
-GetEditField.exit:
+GetEditField.NoEdF:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgEndInWind                                                                              $013DA0
+; EndInWind                                                                                 $013DA0
 ;
 ; Ends the work on a dialog. It sets the port of the caller again and unlocks the item list.
 ; BeginInWind does the opposite.
 ;
-; Name:  ours, EndInWind in DialogMgr.a:1357
+; Name:  Apple, DialogMgr.a:1357
 ; In:    A3  the item list
 ;        -dmOldPort(A6).L  the port of the caller
 ; Out:   none
 ; Uses:  D0, A0
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1357-1364
 ;---------------------------------------------------------------------------------------------------
-DlgEndInWind:
+EndInWind:
         MOVE.L    -dmOldPort(A6),-(SP)
         _SetPort
         MOVEA.L   A3,A0
@@ -1184,7 +1185,7 @@ DisposDialog:
 ;
 ; Name:  Apple, DialogMgr.a:1502
 ; In:    A2  handle of the template
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A2  handle of the 'DITL', or 0
 ;        -dmItemColors(A6).L  handle of the copy of the 'ictb', or 0
 ; Uses:  D0-D2, A0-A2, and what ResErrProc changes
@@ -1202,7 +1203,7 @@ GetLstD2:
 ;
 ; Name:  Apple, DialogMgr.a:1510
 ; In:    A2  handle of the template
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A2  handle of the 'DITL', or 0
 ;        D0.L  the same, with the condition codes
 ;        -dmItemColors(A6).L  handle of the copy of the 'ictb', or 0
@@ -1216,8 +1217,8 @@ GetLstCmn:
         SUBQ.W    #4,SP
         MOVE.L    #'DITL',-(SP)
         MOVE.W    D0,-(SP)
-        BSR.S     DlgGetIctb                    ; the 'ictb' with the same ID. It does not change the arguments on the stack
-DlgGetRsrcA2:
+        BSR.S     getIctb                       ; the 'ictb' with the same ID. It does not change the arguments on the stack
+GetCmn:
         MOVE.W    #-1,RomMapInsert              ; and TmpResLoad: look also in the ROM and load
         _GetResource                            ; the arguments are on the stack
         MOVEA.L   (SP)+,A2
@@ -1225,22 +1226,22 @@ DlgGetRsrcA2:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgGetIctb                                                                                $013DEC
+; getIctb                                                                                   $013DEC
 ;
-; Reads the item color table 'ictb' of a 'DITL' and makes a copy of it. DlgSetUpText changes the
+; Reads the item color table 'ictb' of a 'DITL' and makes a copy of it. SetUpText changes the
 ; table, thus it cannot use the resource. Only Alert and GetNewDialog give the copy to a dialog.
 ; CouldAlert, CouldDialog, FreeAlert and FreeDialog also come here, and no code releases the copy
 ; after that.
 ;
-; Name:  ours, getIctb in DialogMgr.a:1527
+; Name:  Apple, DialogMgr.a:1527
 ; In:    D0.W  ID of the 'DITL'
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   -dmItemColors(A6).L  handle of the copy, or 0
 ;        A0  the same
 ; Uses:  D0-D2, A0, A1, and what ResErrProc changes
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1527-1534
 ;---------------------------------------------------------------------------------------------------
-DlgGetIctb:
+getIctb:
         SUBQ.W    #4,SP
         MOVE.L    #'ictb',-(SP)
         MOVE.W    D0,-(SP)
@@ -1248,9 +1249,9 @@ DlgGetIctb:
         _GetResource
         MOVE.L    (SP)+,D0
         MOVEA.L   D0,A0                         ; MOVEA does not change the condition codes
-        BEQ.S     DlgGetIctb.store              ; no 'ictb': A0 is 0
+        BEQ.S     getIctb.store                 ; no 'ictb': A0 is 0
         _HandToHand                             ; there is no test for an error
-DlgGetIctb.store:
+getIctb.store:
         MOVE.L    A0,-dmItemColors(A6)
         RTS
 
@@ -1269,8 +1270,8 @@ DlgGetIctb.store:
 ; Doc:   Inside Macintosh I, The Dialog Manager, CouldDialog
 ;---------------------------------------------------------------------------------------------------
 CouldDialog:
-        BSR.W     DlgStdEntry
-        LEA       DlgGetDHndl(PC),A2            ; reads the template
+        BSR.W     StdEntry_DMGR
+        LEA       GetDHndl(PC),A2               ; reads the template
         LEA       GetLstD2(PC),A4               ; finds its item list
         BRA.S     CouldCmn
 
@@ -1280,7 +1281,7 @@ CouldDialog:
 ; Reads into memory all the parts of an alert, and prevents a purge of them. These are the template,
 ; the item list, the icons, pictures and controls of the items, and the window definition procedure
 ; 'WDEF' 0. A color icon does not stay in memory: DlgLoadCDEF has the reason. Each call also leaves
-; copies of the 'actb' and of the 'ictb' in the heap (DlgGetColors, DlgGetIctb).
+; copies of the 'actb' and of the 'ictb' in the heap (doColorStuff, getIctb).
 ;
 ; In:    4(SP).W  ID of the 'ALRT'
 ; Out:   none
@@ -1288,7 +1289,7 @@ CouldDialog:
 ; Doc:   Inside Macintosh I, The Dialog Manager, CouldAlert
 ;---------------------------------------------------------------------------------------------------
 CouldAlert:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         LEA       GetAHndl(PC),A2               ; reads the template
         LEA       GetLstA2(PC),A4               ; finds its item list
 CouldCmn:
@@ -1312,7 +1313,7 @@ CouldCmn:
         BRA.W     DlgExitTwo
 
 ;---------------------------------------------------------------------------------------------------
-; DlgGetColors                                                                              $013E50
+; doColorStuff                                                                              $013E50
 ;
 ; Reads the color table of an alert or a dialog, and takes it out of the resource map. The table
 ; then belongs to the dialog. CouldAlert, CouldDialog, FreeAlert and FreeDialog also come here. They
@@ -1325,16 +1326,16 @@ CouldCmn:
 ; Manager can then remove the table, also while the dialog uses it, and no code can read it again.
 ; System 7 calls _HNoPurge here (DialogMgr.a:1579-1584).
 ;
-; Name:  ours, doColorStuff in DialogMgr.a:1571
+; Name:  Apple, DialogMgr.a:1571
 ; In:    A0  'actb' or 'dctb'
 ;        D0.W  ID of the template
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   -dmWinColors(A6).L  handle of the table, or 0
 ;        -dmNoColors(A6).B  $FF = there is no table, 0 = there is one
 ; Uses:  the high word of D0, A0, and what ResErrProc changes
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1571-1589
 ;---------------------------------------------------------------------------------------------------
-DlgGetColors:
+doColorStuff:
         MOVE.W    D0,-(SP)                      ; keep the ID for the template
         SUBQ.W    #4,SP
         MOVE.L    A0,-(SP)
@@ -1343,10 +1344,10 @@ DlgGetColors:
         _GetResource
         MOVE.L    (SP),-dmWinColors(A6)
         SEQ       -dmNoColors(A6)               ; the condition codes are still those of the handle
-        BEQ.S     DlgGetColors.exit             ; no table
+        BEQ.S     doColorStuff.exit             ; no table
         MOVE.L    (SP),-(SP)
         _DetachResource
-DlgGetColors.exit:
+doColorStuff.exit:
         ADDQ.W    #4,SP
         MOVE.W    (SP)+,D0
         RTS
@@ -1358,25 +1359,25 @@ DlgGetColors.exit:
 ;
 ; Name:  Apple, DialogMgr.a:1591
 ; In:    D0.W  ID of the 'ALRT'
-;        A6  the frame of DlgStdEntry
-; Out:   as DlgGetDHndl
+;        A6  the frame of StdEntry_DMGR
+; Out:   as GetDHndl
 ; Uses:  D0, A0-A2, and what ResErrProc changes
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1591-1595
 ;---------------------------------------------------------------------------------------------------
 GetAHndl:
         MOVEA.L   #'actb',A0
-        BSR.S     DlgGetColors
+        BSR.S     doColorStuff
         MOVEA.L   #'ALRT',A0
         BRA.S     GetADHndl
 
 ;---------------------------------------------------------------------------------------------------
-; DlgGetDHndl                                                                               $013E84
+; GetDHndl                                                                                  $013E84
 ;
 ; Reads the template of a dialog, and its color table. GetAHndl uses the second part of it.
 ;
-; Name:  ours, GetDHndl in DialogMgr.a:1597
+; Name:  Apple, DialogMgr.a:1597
 ; In:    D0.W  ID of the 'DLOG'
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A2  handle of the template, locked, or 0
 ;        A1  its address, if there is one
 ;        condition EQ  the template does not load
@@ -1385,9 +1386,9 @@ GetAHndl:
 ; Uses:  D0, A0-A2, and what ResErrProc changes
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1597-1605, 1684-1692
 ;---------------------------------------------------------------------------------------------------
-DlgGetDHndl:
+GetDHndl:
         MOVEA.L   #'dctb',A0
-        BSR.S     DlgGetColors
+        BSR.S     doColorStuff
 DlgGetDLOG:
         MOVEA.L   #'DLOG',A0
 GetADHndl:
@@ -1398,11 +1399,11 @@ GetADHndl:
         _GetResource
         MOVE.L    (SP),D0                       ; one copy stays on the stack for the test at the end
         MOVEA.L   D0,A2
-        BEQ.S     DlgGetDHndl.test              ; no template, or an error of its load
+        BEQ.S     GetDHndl.skipDereference      ; no template, or an error of its load
         MOVEA.L   D0,A0
         _HLock
         MOVEA.L   (A2),A1                       ; the address after the lock
-DlgGetDHndl.test:
+GetDHndl.skipDereference:
         TST.L     (SP)+                         ; EQ = no template
         RTS
 
@@ -1418,8 +1419,8 @@ DlgGetDHndl.test:
 ; Doc:   Inside Macintosh I, The Dialog Manager, FreeDialog
 ;---------------------------------------------------------------------------------------------------
 FreeDialog:
-        BSR.W     DlgStdEntry
-        LEA       DlgGetDHndl(PC),A2            ; reads the template
+        BSR.W     StdEntry_DMGR
+        LEA       GetDHndl(PC),A2               ; reads the template
         LEA       GetLstD2(PC),A4               ; finds its item list
         BRA.S     FreeCmn
 
@@ -1434,7 +1435,7 @@ FreeDialog:
 ; Doc:   Inside Macintosh I, The Dialog Manager, FreeAlert
 ;---------------------------------------------------------------------------------------------------
 FreeAlert:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         LEA       GetAHndl(PC),A2               ; reads the template
         LEA       GetLstA2(PC),A4               ; finds its item list
 FreeCmn:
@@ -1455,7 +1456,7 @@ FreeCmn:
 DlgExitTwo:
         MOVEQ     #2,D0                         ; size of the argument
 DlgExitHop7:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; DlgScanAndWDEF                                                                            $013EF2
@@ -1465,7 +1466,7 @@ DlgExitHop7:
 ;
 ; Name:  ours
 ; In:    A3  the item list
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ;        D4.W  the operation, LoadLockSw or FreeSw
 ; Out:   A2  handle of 'WDEF' 0
 ; Uses:  D0, A0, A2, and what ResErrProc changes
@@ -1473,14 +1474,14 @@ DlgExitHop7:
 DlgScanAndWDEF:
         MOVEA.L   A3,A0
         _HLock
-        BSR.W     DlgScanItems
+        BSR.W     ScanAD
         MOVEA.L   A3,A0
         _HUnlock
         SUBQ.W    #4,SP
         MOVE.L    #'WDEF',-(SP)
         CLR.W     -(SP)                         ; ID 0: the procedure that draws dialog boxes
         MOVE.W    #-1,RomMapInsert              ; and TmpResLoad: look also in the ROM and load
-        BRA.W     DlgGetRsrcA2                  ; GetResource, and the handle goes to A2
+        BRA.W     GetCmn                        ; GetResource, and the handle goes to A2
 
 ;---------------------------------------------------------------------------------------------------
 ; ParamText                                                                                 $013F12
@@ -1500,22 +1501,22 @@ DlgScanAndWDEF:
 ParamText:
         LEA       TEScrpLength,A1               ; DAStrings+16: after the last handle
         MOVEQ     #3,D2                         ; 4 texts, ^3 first
-ParamText.nextText:
+ParamText.ParamLoop:
         MOVE.L    4(SP),D1                      ; its address
         MOVEA.L   -(A1),A0                      ; MOVEA does not change the condition codes
-        BEQ.S     ParamText.keep                ; the address in D1 is 0: keep the text
+        BEQ.S     ParamText.nilParam            ; the address in D1 is 0: keep the text
         MOVE.L    A0,D0
-        BEQ.S     ParamText.copyText            ; there was no text
+        BEQ.S     ParamText.OkPop               ; there was no text
         _DisposHandle
-ParamText.copyText:
+ParamText.OkPop:
         MOVEA.L   D1,A0
         BSR.W     StrToHandle
         MOVE.L    A0,(A1)
         ; Move the return address to the location of the argument. The next argument is then at
         ; 4(SP) again, and at the end only the return address stays.
-ParamText.keep:
+ParamText.nilParam:
         MOVE.L    (SP)+,(SP)
-        DBF       D2,ParamText.nextText
+        DBF       D2,ParamText.ParamLoop
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1549,13 +1550,13 @@ ErrorSound:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1777-1811
 ;---------------------------------------------------------------------------------------------------
 GetDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   gdiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    gdiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     GetDItem.exit                 ; no such item
+        BEQ.S     GetDItem.NoItm1               ; no such item
         MOVE.L    gdiRect(A6),D0
         BEQ.S     GetDItem.type                 ; the caller does not want the rectangle
         LEA       itmRect(A2),A0
@@ -1570,11 +1571,11 @@ GetDItem.type:
         MOVE.L    (A2),D5                       ; itmHndl
         MOVEA.L   gdiHandle(A6),A0
         MOVE.L    D5,(A0)
-GetDItem.exit:
-        BSR.W     DlgEndInWind
+GetDItem.NoItm1:
+        BSR.W     EndInWind                     ; the exit for all cases
         MOVEQ     #$12,D0                       ; size of the arguments
 DlgExitHop8:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SetDItem                                                                                  $013F84
@@ -1591,24 +1592,24 @@ DlgExitHop8:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1823-1843
 ;---------------------------------------------------------------------------------------------------
 SetDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   sdiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    sdiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     SetDItem.exit                 ; no such item
+        BEQ.S     SetDItem.NoItm2               ; no such item
         MOVEA.L   sdiRect(A6),A0
         LEA       itmRect(A2),A1
         MOVE.L    (A0)+,(A1)+
         MOVE.L    (A0)+,(A1)+
         MOVE.L    sdiHandle(A6),(A2)            ; itmHndl
         MOVE.B    sdiType+1(A6),itmType(A2)     ; the low byte of the type word
-SetDItem.exit:
-        BSR.W     DlgEndInWind
+SetDItem.NoItm2:
+        BSR.W     EndInWind                     ; the exit for all cases
         MOVEQ     #$10,D0                       ; size of the arguments
 DlgExitHop9:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetIText                                                                                  $013FBC
@@ -1624,14 +1625,14 @@ DlgExitHop9:
 GetIText:
         MOVEQ     #0,D1
         SUBQ.B    #1,D1                         ; D1 = 255: MOVEQ cannot do this, because it extends the sign
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   gitString(A6),A1
         MOVEA.L   gitHandle(A6),A0
         _GetHandleSize
         CMP.L     D1,D0
-        BLE.S     GetIText.length               ; the text is not too long
+        BLE.S     GetIText.okStrLength          ; the text is not too long
         MOVE.L    D1,D0
-GetIText.length:
+GetIText.okStrLength:
         MOVE.B    D0,(A1)+                      ; length byte of the string
         MOVEA.L   (A0),A0
         _BlockMove
@@ -1651,7 +1652,7 @@ GetIText.length:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1878-1927
 ;---------------------------------------------------------------------------------------------------
 SetIText:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   sitString(A6),A0
         MOVEQ     #0,D0
         MOVE.B    (A0)+,D0                      ; its length
@@ -1659,45 +1660,45 @@ SetIText:
         MOVE.L    A1,D6                         ; the handle to find
         _PtrToXHand                             ; change the text in the handle
         MOVEA.L   WindowList,A4
-SetIText.nextWindow:
-        CMPI.W    #dialogKind,windowKind(A4)
-        BNE.S     SetIText.skipWindow           ; not a dialog
+SetIText.WLScan:
+        CMPI.W    #dialogKind,windowKind(A4)    ; the next window
+        BNE.S     SetIText.NextWnd              ; not a dialog
         BSR.W     BeginInWind                   ; A3 = the item list
         MOVEQ     #-1,D3                        ; start before item 0
-SetIText.nextItem:
+SetIText.WILoop:
         BSR.W     NxtItem                       ; A2 = the next item
-        BEQ.S     SetIText.doneWindow           ; no such item in this dialog
+        BEQ.S     SetIText.ExitWnd              ; no such item in this dialog
         CMP.L     (A2),D6                       ; itmHndl
-        BNE.S     SetIText.nextItem
+        BNE.S     SetIText.WILoop
         ; Find the item in this dialog, and draw it if the window is on the screen. If 2 items of
         ; one dialog have the same handle, only the first changes on the screen.
         CMP.W     editField(A4),D3              ; the active item?
-        BNE.S     SetIText.draw                 ; no: TextEdit does not use this text
-        BSR.W     DlgSetUpText                  ; the font and the colors of this item from the 'ictb'
+        BNE.S     SetIText.notEditing           ; no: TextEdit does not use this text
+        BSR.W     SetUpText                     ; the font and the colors of this item from the 'ictb'
         MOVE.L    teHandle(A4),-(SP)
         _TECalText                              ; TextEdit must divide the new text into lines
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
-SetIText.draw:
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
+SetIText.notEditing:
         TST.B     wVisible(A4)
-        BEQ.S     SetIText.doneWindow
+        BEQ.S     SetIText.ExitWnd
         PEA       -dmCurRect(A6)
         MOVE.L    (SP),-(SP)                    ; 2 times: for EraseRect and for ValidRect
         _EraseRect
-        ; Error in this ROM: DlgDrawItem changes the low byte of D6, the handle to find. Thus the
+        ; Error in this ROM: DrawItem changes the low byte of D6, the handle to find. Thus the
         ; routine can miss the item in the other dialogs. Apple's source of 1994 sets D6 again for
         ; each window.
-        BSR.W     DlgDrawItem
+        BSR.W     DrawItem
         _ValidRect                              ; no update is necessary for the item
-SetIText.doneWindow:
-        BSR.W     DlgEndInWind
-SetIText.skipWindow:
+SetIText.ExitWnd:
+        BSR.W     EndInWind
+SetIText.NextWnd:
         MOVEA.L   nextWindow(A4),A4
         MOVE.L    A4,D0
-        BNE.S     SetIText.nextWindow           ; more windows
+        BNE.S     SetIText.WLScan               ; more windows
 TwoLongExit:
         MOVEQ     #8,D0                         ; size of the arguments
 DlgExitHop10:
-        BRA.W     DlgStdExit                    ; to DlgStdExit
+        BRA.W     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SelIText                                                                                  $014046
@@ -1713,7 +1714,7 @@ DlgExitHop10:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1942-1957
 ;---------------------------------------------------------------------------------------------------
 SelIText:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   SITDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    SITitem(A6),D3
@@ -1724,10 +1725,10 @@ SelIText:
         ; stays active.
         MOVE.L    SITEnd(A6),D2                 ; D2 = end and start
         SWAP      D2                            ; start in the high word, end in the low word
-        BSR.W     DlgChangeField
-        BSR.W     DlgEndInWind
+        BSR.W     ChangeField
+        BSR.W     EndInWind
         MOVEQ     #$A,D0                        ; size of the arguments
-        BRA.W     DlgStdExit
+        BRA.W     StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetRect                                                                                   $014070
@@ -1778,28 +1779,28 @@ GetRect.makeRect:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1995-2046
 ;---------------------------------------------------------------------------------------------------
 HideDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   hsiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    hsiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     HideDItem.exit                ; no such item
+        BEQ.S     HideDItem.HIExit              ; no such item
         MOVE.W    itmRect+left(A2),D0
         CMPI.W    #dmHideLimit,D0
-        BLT.S     HideDItem.hide                ; the item is in view: hide it
-HideDItem.exit:
-        BSR.W     DlgEndInWind
+        BLT.S     HideDItem.HideIt              ; the item is in view: hide it
+HideDItem.HIExit:
+        BSR.W     EndInWind
         MOVEQ     #6,D0                         ; size of the arguments
-        BRA.W     DlgStdExit
-HideDItem.hide:
+        BRA.W     StdExit_DMGR
+HideDItem.HideIt:
         BSR.S     GetRect                       ; puts 8 bytes on the stack
         ; If the item is the active one, remove it from TextEdit.
         CMP.W     editField(A4),D3
-        BNE.S     HideDItem.erase               ; not the active item
+        BNE.S     HideDItem.NotEText            ; not the active item
         MOVEQ     #-1,D3                        ; no item
-        BSR.W     DlgChangeField
-HideDItem.erase:
+        BSR.W     ChangeField
+HideDItem.NotEText:
         MOVE.L    SP,-(SP)                      ; the rectangle on the stack
         _EraseRect
         ; Move the item. A control has its own rectangle, thus the Control Manager must move it
@@ -1815,8 +1816,8 @@ InvalExit:
         MOVE.L    SP,-(SP)                      ; the rectangle on the stack
         _InvalRect                              ; the update event draws all that is there
         ADDQ.W    #8,SP                         ; remove the rectangle
-DlgHideExit:
-        BRA.S     HideDItem.exit
+GoHIExit:
+        BRA.S     HideDItem.HIExit
 
 ;---------------------------------------------------------------------------------------------------
 ; ShowDItem                                                                                 $014100
@@ -1832,16 +1833,17 @@ DlgHideExit:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2055-2098
 ;---------------------------------------------------------------------------------------------------
 ShowDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   hsiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    hsiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     DlgHideExit                   ; no such item
+        BEQ.S     GoHIExit                      ; no such item
         MOVE.W    itmRect+left(A2),D0
         CMPI.W    #dmHideLimit,D0
-        BLT.S     DlgHideExit                   ; the item is in view
+        BLT.S     GoHIExit                      ; the item is in view
+ShowDItem.ShowIt:
         SUBI.W    #dmHideOffset,itmRect+left(A2)
         SUBI.W    #dmHideOffset,itmRect+right(A2)
         BSR.W     GetRect                       ; puts 8 bytes on the stack
@@ -1872,7 +1874,7 @@ ShowDItem.invalidate:
 ; In:    A2  the item that changed
 ;        A3  the item list
 ;        A4  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   condition NE  the item in A2 is a control
 ; Uses:  D0-D3, D7, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2101-2119
@@ -1884,7 +1886,7 @@ ShowHideCmn:
         BSR.W     GetEditField                  ; D3 = the item, A2 = its address
         BEQ.S     ShowHideCmn.restore           ; no editText item in view
         MOVEQ     #0,D2                         ; caret at the start
-        BSR.W     DlgChangeField
+        BSR.W     ChangeField
 ShowHideCmn.restore:
         MOVEA.L   (SP)+,A2
 ShowHideCmn.type:
@@ -1905,47 +1907,47 @@ ShowHideCmn.type:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2129-2151
 ;---------------------------------------------------------------------------------------------------
 FindDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   fdiDialog(A6),A4
         BSR.W     Begin2InWind                  ; A3 = the item list, locked. The port does not change
         MOVEQ     #-1,D3                        ; start before item 0
         MOVE.W    D3,fdiResult(A6)              ; the result if there is no item
-FindDItem.next:
+FindDItem.FindNxt:
         BSR.W     NxtItem                       ; A2 = the item, dmCurRect = its rectangle
-        BEQ.S     FindDItem.exit                ; end of the list
+        BEQ.S     FindDItem.FindExit            ; end of the list
         SUBQ.W    #2,SP
         MOVE.L    fdiPoint(A6),-(SP)
         PEA       -dmCurRect(A6)
         _PtInRect
         TST.B     (SP)+
-        BEQ.S     FindDItem.next                ; the point is out of this item
+        BEQ.S     FindDItem.FindNxt             ; the point is out of this item
         MOVE.W    D3,fdiResult(A6)
-FindDItem.exit:
+FindDItem.FindExit:
         MOVEA.L   A3,A0
         _HUnlock
         BRA.W     TwoLongExit
 
 ;---------------------------------------------------------------------------------------------------
-; DlgScanItems                                                                              $0141A8
+; ScanAD                                                                                    $0141A8
 ;
 ; Does one operation on each item of a dialog. It calls the routine for the operation as a
 ; subroutine, and that routine returns to the loop.
 ;
-; Name:  ours, ScanAD in DialogMgr.a:2187
+; Name:  Apple, DialogMgr.a:2187
 ; In:    A3  the item list, locked
 ;        A4  the dialog
 ;        D4.W  the operation: InitSw, DrawSw, DispSw, UpdateSw, LoadLockSw or FreeSw
-;        A6  the frame of DlgStdEntry. For UpdateSw, 8(A6) is the region
+;        A6  the frame of StdEntry_DMGR. For UpdateSw, 8(A6) is the region
 ; Out:   none
 ; Uses:  none, and what ResErrProc changes, but not D0-D7 and A0-A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2187-2198
 ;---------------------------------------------------------------------------------------------------
-DlgScanItems:
+ScanAD:
         MOVEM.L   D0-A4,-(SP)
         MOVEQ     #-1,D3                        ; start before item 0
-DlgScanLoop:
+ItemLoop_DMGR:
         BSR.W     NxtItem                       ; A2 = the next item
-        BNE.S     DlgItemAction                 ; there is one: go to DlgItemAction
+        BNE.S     GotItem_DMGR                  ; there is one: go to GotItem_DMGR
         MOVEM.L   (SP)+,D0-A4
         RTS
 
@@ -1965,17 +1967,17 @@ GetHT:
         MOVEA.L   (A2),A0                       ; itmHndl
         MOVE.B    itmType(A2),D0
         RTS
-DlgItemAction:
+GotItem_DMGR:
         ; The loop comes here for each item. A0 has the handle of the item, D0 its type, D4 the
         ; operation.
         BSR.S     GetHT
-        PEA       DlgScanLoop(PC)               ; the routine for the operation returns to the loop
+        PEA       ItemLoop_DMGR(PC)             ; the routine for the operation returns to the loop
         CMPI.W    #DispSw,D4
-        BGT.W     DlgUpdateItem                 ; UpdateSw
-        BEQ.W     DlgDisposeItem
+        BGT.W     UpdateItem                    ; UpdateSw
+        BEQ.W     DispItem
         TST.W     D4
-        BEQ.W     DlgInitItem                   ; InitSw
-        BGT.W     DlgDrawItem                   ; DrawSw
+        BEQ.W     InitItem_DMGR                 ; InitSw
+        BGT.W     DrawItem                      ; DrawSw
         ; The operation is LoadLockSw or FreeSw. Find the icon, the picture or the control
         ; procedure of the item.
         BTST      #bCtrlItem,D0
@@ -2064,7 +2066,7 @@ DlgLoadCDEF.gotHandle:
 ;
 ; Name:  ours
 ; In:    A2  the handle
-;        A6  the frame of DlgStdEntry, for DlgInitItem and DlgUpdateItem
+;        A6  the frame of StdEntry_DMGR, for InitItem_DMGR and UpdateItem
 ; Out:   none
 ; Uses:  D0, A0, and what ResErrProc changes
 ;---------------------------------------------------------------------------------------------------
@@ -2079,50 +2081,50 @@ DlgAllowPurge:
         _HPurge
 DlgAllowPurge.exit:
         RTS
-DlgInitItem:
+InitItem_DMGR:
         ; Operation InitSw: D0 = the type of the item, A0 = its handle. Make or read the object of
         ; the item and put its handle in the list.
         MOVE.L    A0,D1                         ; itmHndl
-        BEQ.S     DlgAllowPurge.new             ; 0: the item is new
+        BEQ.S     DlgAllowPurge.OKInit          ; 0: the item is new
         RTS                                     ; the program gave a handle: keep it
-DlgAllowPurge.new:
+DlgAllowPurge.OKInit:
         BTST      #bCtrlItem,D0
-        BNE.S     DlgAllowPurge.control
+        BNE.S     DlgAllowPurge.ICtrlItem
         ; One rotate tests 2 types: bit 4, editText, goes to the carry and bit 3, statText, goes to
         ; the sign.
         ROXR.W    #5,D0
-        BCS.S     DlgAllowPurge.text            ; editText
-        BMI.S     DlgAllowPurge.text            ; statText
+        BCS.S     DlgAllowPurge.ITextItem       ; editText
+        BMI.S     DlgAllowPurge.ITextItem       ; statText
         ; The same for picItem in the carry and iconItem in the sign.
         ROXR.W    #2,D0
-        BMI.S     DlgAllowPurge.icon            ; iconItem
-        BCS.S     DlgAllowPurge.getResource     ; picItem
+        BMI.S     DlgAllowPurge.IIconItem       ; iconItem
+        BCS.S     DlgAllowPurge.IPicItem        ; picItem
         RTS                                     ; userItem: it has no data
-DlgAllowPurge.text:
+DlgAllowPurge.ITextItem:
         LEA       itmData(A2),A0                ; a string in the item list
         MOVEQ     #0,D0
         MOVE.B    (A0)+,D0                      ; its length
         _PtrToHand
         MOVE.L    A0,-(SP)
-        BRA.W     DlgAllowPurge.store
-DlgAllowPurge.icon:
+        BRA.W     DlgAllowPurge.SaveItmHndl
+DlgAllowPurge.IIconItem:
         SUBQ.W    #4,SP
         MOVE.W    itmData+1(A2),-(SP)
         _GetCIcon
         TST.L     (SP)
-        BNE.W     DlgAllowPurge.store           ; there is a 'cicn'
+        BNE.W     DlgAllowPurge.SaveItmHndl     ; there is a 'cicn'
         MOVE.W    itmData+1(A2),-(SP)           ; if not, use the 'ICON' with this ID
         _GetIcon
-        BRA.W     DlgAllowPurge.store
-DlgAllowPurge.getResource:
+        BRA.W     DlgAllowPurge.SaveItmHndl
+DlgAllowPurge.IPicItem:
         SUBQ.W    #4,SP
         MOVE.W    itmData+1(A2),-(SP)
         _GetPicture
-        BRA.S     DlgAllowPurge.store
-DlgAllowPurge.control:
+        BRA.S     DlgAllowPurge.SaveItmHndl
+DlgAllowPurge.ICtrlItem:
         ANDI.W    #3,D0
         CMPI.W    #resCtrl,D0
-        BNE.S     DlgAllowPurge.standard        ; button, check box or radio button
+        BNE.S     DlgAllowPurge.DefCtrl         ; button, check box or radio button
         SUBQ.W    #4,SP
         MOVE.W    itmData+1(A2),-(SP)           ; ID of the 'CNTL'
         MOVE.L    A4,-(SP)                      ; the window
@@ -2130,8 +2132,8 @@ DlgAllowPurge.control:
         MOVE.L    (SP),-(SP)                    ; one for MoveControl, one for the item
         MOVE.L    itmRect(A2),-(SP)             ; the item gives the position, the 'CNTL' gives the size
         _MoveControl
-        BRA.S     DlgAllowPurge.colors
-DlgAllowPurge.standard:
+        BRA.S     DlgAllowPurge.ValidCtrl
+DlgAllowPurge.DefCtrl:
         SUBQ.W    #4,SP                         ; for the result
         MOVE.L    A4,-(SP)                      ; the window
         PEA       -dmCurRect(A6)
@@ -2144,38 +2146,38 @@ DlgAllowPurge.standard:
         _NewControl
         ; Give the control its colors. The 'ictb' starts with 4 bytes for each item. For a control,
         ; these are the length of its color table and the offset of this table in the 'ictb'.
-DlgAllowPurge.colors:
+DlgAllowPurge.ValidCtrl:
         SUBQ.W    #6,SP                         ; for GetAuxWin: 2 bytes for the result, 4 for the handle
         MOVE.L    A4,-(SP)
         PEA       6(SP)                         ; the 4 bytes for the handle
         _GetAuxWin
         ADDQ.W    #2,SP                         ; ignore the result
         MOVE.L    (SP)+,D0
-        BEQ.S     DlgAllowPurge.valid
+        BEQ.S     DlgAllowPurge.noColorDitl
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0
         MOVE.L    dialogCItem(A0),D1
-        BEQ.S     DlgAllowPurge.valid           ; the dialog has no 'ictb'
+        BEQ.S     DlgAllowPurge.noColorDitl     ; the dialog has no 'ictb'
         MOVEA.L   D1,A0
         MOVEA.L   (A0),A0
         MOVEQ     #0,D0
         LEA       0(A0,D3.W*4),A1               ; the entry of this item
         MOVE.W    (A1)+,D0
-        BLE.S     DlgAllowPurge.valid           ; no colors for this item
+        BLE.S     DlgAllowPurge.noColorDitl     ; no colors for this item
         ADDA.W    (A1),A0                       ; the color table
         _PtrToHand                              ; the control gets a copy
         TST.W     D0
-        BNE.S     DlgAllowPurge.valid           ; no memory: use the standard colors
+        BNE.S     DlgAllowPurge.noColorDitl     ; no memory: use the standard colors
         MOVE.L    (SP),-(SP)                    ; the control
         MOVE.L    A0,-(SP)                      ; its color table
         _SetCtlColor
-DlgAllowPurge.valid:
+DlgAllowPurge.noColorDitl:
         PEA       -dmCurRect(A6)
         _ValidRect                              ; the control is on the screen: no update is necessary
-DlgAllowPurge.store:
+DlgAllowPurge.SaveItmHndl:
         MOVE.L    (SP)+,(A2)                    ; itmHndl
         RTS
-DlgUpdateItem:
+UpdateItem:
         ; Operation UpdateSw: draw the item only if it touches the region. The test uses a copy of
         ; the rectangle, 4 pixels larger on each side.
         MOVE.L    itmRect+4(A2),-(SP)
@@ -2189,17 +2191,17 @@ DlgUpdateItem:
         _RectInRgn
         TST.B     (SP)+
         ADDQ.W    #8,SP                         ; ADDQ to SP does not change the condition codes
-        BNE.S     DlgDrawVisible                ; it touches the region: draw it
+        BNE.S     DItem                         ; it touches the region: draw it
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgDrawItem                                                                               $01434A
+; DrawItem                                                                                  $01434A
 ;
 ; Draws one item of a dialog if it is in view. For a userItem, it calls the draw procedure also when
 ; the item is out of view. Controls are an exception: DrawControls or UpdtControls has drawn
 ; them before. It is also the operation DrawSw.
 ;
-; Name:  ours, DrawItem in DialogMgr.a:2356
+; Name:  Apple, DialogMgr.a:2356
 ; In:    A2  the item
 ;        D3.W  its number, from 0
 ;        A4  the dialog
@@ -2209,33 +2211,33 @@ DlgUpdateItem:
 ;        the port change
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2356-2529
 ;---------------------------------------------------------------------------------------------------
-DlgDrawItem:
+DrawItem:
         BSR.W     GetHT
         ANDI.B    #$7F,D0                       ; remove itemDisable
-        BEQ.S     DlgDrawItem.userItem          ; userItem: call it also when it is out of view
+        BEQ.S     DrawItem.DUserField           ; userItem: call it also when it is out of view
         BSR.W     IsVisThing
-        BEQ.S     DlgDrawItem.none              ; out of view
-DlgDrawVisible:
+        BEQ.S     DrawItem.NoUFDraw             ; out of view
+DItem:
         ; A0 = the handle of the item, D0 = its type. The rotates test 2 types each, as in
-        ; DlgInitItem.
+        ; InitItem_DMGR.
         BSR.W     GetHT
         BTST      #bCtrlItem,D0
-        BNE.S     DlgDrawItem.control           ; control: no work
+        BNE.S     DrawItem.DCtrlItem            ; control: no work
         ROXR.W    #5,D0
-        BCS.S     DlgDrawItem.text              ; editText
-        BMI.S     DlgDrawItem.text              ; statText
+        BCS.S     DrawItem.DTextItem            ; editText
+        BMI.S     DrawItem.DTextItem            ; statText
         ROXR.W    #2,D0
-        BMI.S     DlgDrawItem.icon              ; iconItem
-        BCS.S     DlgDrawItem.picture           ; picItem
+        BMI.S     DrawItem.DIconItem            ; iconItem
+        BCS.S     DrawItem.DPicItem             ; picItem
         ; Call the draw procedure of the program. The code after it gives the port the font and the
         ; colors of before. Thus a change that this procedure makes to them does not stay.
         ; The 1994 source gives them back only if the dialog has an 'ictb' (DialogMgr.a:2390-2407).
-DlgDrawItem.userItem:
+DrawItem.DUserField:
         MOVE.L    A4,-(SP)
         _SetPort
-        BSR.W     DlgSavePort                   ; keep the font and the colors
+        BSR.W     SavePort_DMGR                 ; keep the font and the colors
         MOVE.L    (A2),D0                       ; the draw procedure from SetDItem
-        BEQ.S     DlgDrawItem.none              ; none
+        BEQ.S     DrawItem.NoUFDraw             ; none
         MOVE.L    A4,-(SP)                      ; the dialog
         MOVE.W    D3,-(SP)
         ADDQ.W    #1,(SP)                       ; the item number, from 1
@@ -2243,10 +2245,10 @@ DlgDrawItem.userItem:
         JSR       (A0)
         MOVE.L    A4,-(SP)                      ; the procedure can change the port
         _SetPort
-        BSR.W     DlgRestorePort                ; the font and the colors of before
-DlgDrawItem.none:
+        BSR.W     RestorePort_DMGR              ; the font and the colors of before
+DrawItem.NoUFDraw:
         RTS
-DlgDrawItem.icon:
+DrawItem.DIconItem:
         PEA       -dmCurRect(A6)
         MOVE.L    (A2),-(SP)
         MOVE.L    (SP),-(SP)                    ; one for LoadResource, one for PlotIcon
@@ -2256,51 +2258,51 @@ DlgDrawItem.icon:
         MOVEA.L   (SP),A0
         _GetHandleSize
         TST.L     D0                            ; no data, or an error
-        BLE.S     DlgDrawItem.nothing
+        BLE.S     DrawItem.noIcon
         ; Fault: the test looks at the low word only, thus all sizes from 128 to 255 are an 'ICON'
         ;        for it. A color icon of 16 by 16 pixels has 146 bytes, and PlotIcon then draws a
         ;        bad image.
         ROR.L     #7,D0                         ; 128 becomes 1
         SUBQ.W    #1,D0
-        BEQ.S     DlgDrawItem.plainIcon         ; black and white
+        BEQ.S     DrawItem.oldIcon              ; black and white
         _PlotCIcon                              ; it removes the handle and the rectangle
         RTS
-DlgDrawItem.nothing:
+DrawItem.noIcon:
         ADDQ.W    #8,SP                         ; the handle and the rectangle
         RTS
-DlgDrawItem.plainIcon:
+DrawItem.oldIcon:
         _PlotIcon
         RTS
-DlgDrawItem.picture:
+DrawItem.DPicItem:
         MOVE.L    (A2),-(SP)
         MOVE.L    (SP),-(SP)                    ; one for LoadResource, one for DrawPicture
         _LoadResource
         PEA       -dmCurRect(A6)                ; the picture gets the size of the item
         _DrawPicture
-DlgDrawItem.control:
+DrawItem.DCtrlItem:
         RTS
-DlgDrawItem.text:
+DrawItem.DTextItem:
         SMI       D6                            ; $FF for statText, 0 for editText
         CMP.W     editField(A4),D3
-        BNE.S     DlgDrawItem.drawCopy          ; not the active item
+        BNE.S     DrawItem.DoStatic             ; not the active item
         ; This is the active editText item: TextEdit draws it.
-        BSR.W     DlgSetUpText                  ; the font and the colors of this item from the 'ictb'
+        BSR.W     SetUpText                     ; the font and the colors of this item from the 'ictb'
         PEA       -dmCurRect(A6)
         MOVE.L    (SP),-(SP)                    ; one for EraseRect, one for TEUpdate
         _EraseRect
         MOVE.L    teHandle(A4),-(SP)
         _TEUpdate
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
-DlgDrawItem.frame:
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
+DrawItem.tryFrame:
         TST.B     D6
-        BNE.S     DlgDrawItem.exit              ; statText has no frame
+        BNE.S     DrawItem.DTextAdios           ; statText has no frame
         ; Draw the frame of an editText item.
         LEA       -dmCurRect(A6),A0
         MOVEQ     #1,D0                         ; pen size
         MOVEQ     #1,D1                         ; corners that are almost square
         MOVEQ     #3,D2                         ; the frame is 3 pixels out of the rectangle
         BSR.W     FrameOut
-DlgDrawItem.exit:
+DrawItem.DTextAdios:
         RTS
         ; Text that is not active: draw a copy of it. In statText, replace ^0 to ^3 in the copy. The
         ; code also uses a ^ that is byte 2 of a character with 2 bytes
@@ -2309,33 +2311,33 @@ DlgDrawItem.exit:
         ;        goes from right to left. The active editText is then at the right side, but other
         ;        text of only one line is at the left side. The 1994 source gives TextBox the
         ;        teJust of the dialog (DialogMgr.a:2512-2518).
-DlgDrawItem.drawCopy:
-        BSR.W     DlgSetUpStat                  ; the font and the colors of this item, only in the port
+DrawItem.DoStatic:
+        BSR.W     SetUpStatText                 ; the font and the colors of this item, only in the port
         MOVEM.L   D2-D6/A2-A4,-(SP)
         MOVEA.L   (A2),A0
         _HandToHand                             ; a copy: the text of the item must not change
         MOVEA.L   A0,A2                         ; A2 = the copy
         TST.B     D6
-        BEQ.S     DlgDrawItem.drawIt            ; editText: do not replace the ^
+        BEQ.S     DrawItem.skipParam            ; editText: do not replace the ^
         MOVEQ     #0,D3                         ; D3 = offset in the copy
-DlgDrawItem.rescan:
+DrawItem.rescan:
         MOVEA.L   A2,A0
         _GetHandleSize
         MOVEA.L   (A0),A4
         ADDA.L    D3,A4                         ; A4 = the position in the text
         MOVE.L    D0,D5
         SUB.L     D3,D5                         ; D5 = the number of bytes after it
-        BRA.S     DlgDrawItem.count
-DlgDrawItem.character:
+        BRA.S     DrawItem.count
+DrawItem.character:
         CMPI.B    #'^',(A4)+
-        BEQ.S     DlgDrawItem.caret
-DlgDrawItem.next:
+        BEQ.S     DrawItem.caret
+DrawItem.next:
         ADDQ.W    #1,D3
-DlgDrawItem.count:
-        DBF       D5,DlgDrawItem.character
+DrawItem.count:
+        DBF       D5,DrawItem.character
         ; The text is complete. Draw it and release the copy.
-DlgDrawItem.drawIt:
-        MOVEA.L   A2,A0
+DrawItem.skipParam:
+        MOVEA.L   A2,A0                         ; the text of the item
         _HLock                                  ; TextBox can move the memory
         MOVE.L    (A2),-(SP)                    ; the text
         MOVEA.L   A2,A0
@@ -2344,34 +2346,34 @@ DlgDrawItem.drawIt:
         PEA       -dmCurRect(A6)
         CLR.W     -(SP)                         ; left alignment
         _TextBox
-        BSR.W     DlgRestorePort                ; back to the font and the colors of before
+        BSR.W     RestorePort_DMGR              ; back to the font and the colors of before
         MOVEA.L   A2,A0
         _DisposHandle
         MOVEM.L   (SP)+,D2-D6/A2-A4
-        BRA.S     DlgDrawItem.frame             ; draw the frame of an editText item
+        BRA.S     DrawItem.tryFrame             ; draw the frame of an editText item
         ; There is a ^. Compare the next byte with '0', '1', '2' and '3'.
         ; Fault: after a ^ at the end of the text, the next byte is not a part of the text. If the
         ; text is only ^ and this byte is '0' to '3', _Munger does not change it and the loop has no
         ; end.
-DlgDrawItem.caret:
+DrawItem.caret:
         LEA       DABeeper,A3                   ; 4 bytes before DAStrings
         MOVE.B    #'0'-1,D6
-DlgDrawItem.digit:
+DrawItem.digit:
         ADDQ.L    #4,A3                         ; the next text of ParamText
         ADDQ.W    #1,D6                         ; '0' to '3'
         CMPI.B    #'4',D6
-        BEQ.S     DlgDrawItem.next              ; not ^0 to ^3: keep the ^
+        BEQ.S     DrawItem.next                 ; not ^0 to ^3: keep the ^
         CMP.B     (A4),D6
-        BNE.S     DlgDrawItem.digit
+        BNE.S     DrawItem.digit
         ; D4 = the handle of the text for this digit. Replace the 2 bytes with the text.
         MOVEQ     #0,D0                         ; length 0 if there is no text
         MOVE.L    (A3),D4
-        BEQ.S     DlgDrawItem.replace
+        BEQ.S     DrawItem.replace
         MOVEA.L   D4,A0
         _HLock                                  ; Munger can move the memory
         MOVEA.L   (A0),A0
         MOVE.B    (A0)+,D0                      ; length byte
-DlgDrawItem.replace:
+DrawItem.replace:
         SUBQ.W    #4,SP
         MOVE.L    A2,-(SP)                      ; the copy
         MOVE.L    D3,-(SP)                      ; offset of the ^
@@ -2384,74 +2386,73 @@ DlgDrawItem.replace:
         ; for ^0 contains ^0, this loop has no end.
         MOVE.L    (SP)+,D0                      ; the code ignores the offset after the new text
         TST.L     D4
-        BEQ.S     DlgDrawItem.rescan            ; there is no handle to unlock
+        BEQ.S     DrawItem.rescan               ; there is no handle to unlock
         MOVEA.L   D4,A0
         _HUnlock
-        BRA.S     DlgDrawItem.rescan
-DlgDisposeItem:
-        ; In Apple's source this is DispItem (DialogMgr.a:2536).
+        BRA.S     DrawItem.rescan
+DispItem:
         ; Operation DispSw: release the text handle or the color icon of an item. Pictures and black
         ; and white icons stay for the Resource Manager. The handle becomes 0, if it is no control.
         ROR.W     #3,D0                         ; bit 2, ctrlItem, goes to the carry
-        BCS.W     DlgDrawItem.control           ; a control: CloseWindow releases it
+        BCS.W     DrawItem.DCtrlItem            ; a control: CloseWindow releases it
         ROXR.W    #2,D0
-        BCS.S     DlgDrawItem.disposeText       ; editText
-        BMI.S     DlgDrawItem.disposeText       ; statText
+        BCS.S     DrawItem.RTextItem            ; editText
+        BMI.S     DrawItem.RTextItem            ; statText
         ROXR.W    #2,D0
-        BPL.S     DlgDrawItem.clear             ; a picture or a userItem
-        ; The test of the size is that of DlgDrawItem, with the same fault: a color icon with less
+        BPL.S     DrawItem.ClrItmHndl           ; a picture or a userItem
+        ; The test of the size is that of DrawItem, with the same fault: a color icon with less
         ; than 256 bytes stays in the heap.
         _GetHandleSize
         TST.L     D0
-        BLE.S     DlgDrawItem.clear             ; no data, or an error
+        BLE.S     DrawItem.ClrItmHndl           ; no data, or an error
         ROR.L     #7,D0
         SUBQ.W    #1,D0
-        BEQ.S     DlgDrawItem.clear             ; an 'ICON': it is a resource
+        BEQ.S     DrawItem.ClrItmHndl           ; an 'ICON': it is a resource
         MOVE.L    A0,-(SP)                      ; a color icon
         _DisposCIcon
-DlgDrawItem.clear:
+DrawItem.ClrItmHndl:
         CLR.L     (A2)                          ; itmHndl
         RTS
-DlgDrawItem.disposeText:
+DrawItem.RTextItem:
         _DisposHandle
-        BRA.S     DlgDrawItem.clear
+        BRA.S     DrawItem.ClrItmHndl
         ; No code comes here. These instructions release a control, but the branch at $01448A goes
         ; to an RTS and not to them. Apple's source of 1994 gives the reason: some programs release
         ; their controls before they call DisposDialog, and a second release is an error.
         MOVE.L    A0,-(SP)
         _DisposControl
-        BRA.S     DlgDrawItem.clear
+        BRA.S     DrawItem.ClrItmHndl
 DBActivate:
-        ; DlgHandleEvent comes here for an activate event. The 2 SetPort calls have no effect:
+        ; EventAD comes here for an activate event. The 2 SetPort calls have no effect:
         ; ClaimEvent read A4 from the same field, and BeginInWind made this window the port.
         MOVEA.L   -dmEvtMessage(A6),A0          ; the window
         TST.W     editField(A0)
-        BMI.S     DlgNoItemHit                  ; no active editText item
+        BMI.S     NoItemHit                     ; no active editText item
         MOVE.L    teHandle(A0),-(SP)
         MOVE.W    editField(A0),-(SP)
         MOVE.L    A0,-(SP)
         _SetPort
         MOVE.W    (SP)+,D0
-        BSR.W     DlgSetUpTE                    ; the font and the colors of this item
+        BSR.W     SetUpTE                       ; the font and the colors of this item
         BTST      #activeFlag,-dmEvtMods+1(A6)
-        BEQ.S     DlgDrawItem.deactivate
+        BEQ.S     DrawItem.deAct
         _TEActivate                             ; show the selection or the caret
-        BRA.S     DlgDrawItem.activated
-DlgDrawItem.deactivate:
+        BRA.S     DrawItem.portIt
+DrawItem.deAct:
         _TEDeactivate
-DlgDrawItem.activated:
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
+DrawItem.portIt:
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
         MOVE.L    A4,-(SP)                      ; the same window as before
         _SetPort
-        BRA.S     DlgNoItemHit                  ; the result: no item
+        BRA.S     NoItemHit                     ; the result: no item
 
 ;---------------------------------------------------------------------------------------------------
-; DlgHandleEvent                                                                            $0144EA
+; EventAD                                                                                   $0144EA
 ;
 ; Processes one event for a dialog. It finds the item that the event is for, and lets TextEdit or
 ; the Control Manager do the work.
 ;
-; Name:  ours, EventAD in DialogMgr.a:2627
+; Name:  Apple, DialogMgr.a:2627
 ; In:    -dmTheEvent(A6)  a copy of the event record
 ;        A2  the active editText item, if there is one
 ;        A3  the item list, locked
@@ -2462,93 +2463,93 @@ DlgDrawItem.activated:
 ;        change
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2627-2806
 ;---------------------------------------------------------------------------------------------------
-DlgHandleEvent:
+EventAD:
         MOVE.W    -dmTheEvent(A6),D0
         SUBQ.W    #mButDwnEvt,D0
-        BEQ.W     DlgHandleEvent.mouse
+        BEQ.W     EventAD.DBMouse
         SUBQ.W    #2,D0                         ; keyDwnEvt
-        BEQ.S     DlgHandleEvent.key
+        BEQ.S     EventAD.DBKeyDown
         SUBQ.W    #2,D0                         ; autoKeyEvt
-        BEQ.S     DlgHandleEvent.key
+        BEQ.S     EventAD.DBKeyDown
         SUBQ.W    #1,D0                         ; updatEvt
-        BEQ.S     DlgHandleEvent.update
+        BEQ.S     EventAD.DBUpdate
         SUBQ.W    #2,D0                         ; activateEvt
         BEQ.S     DBActivate
         TST.W     editField(A4)
-        BMI.S     DlgNoItemHit                  ; no active editText item
+        BMI.S     NoItemHit                     ; no active editText item
         MOVE.W    editField(A4),D0
-        BSR.W     DlgSetUpTE                    ; the font and the colors of this item from the 'ictb'
+        BSR.W     SetUpTE                       ; the font and the colors of this item from the 'ictb'
         MOVE.L    teHandle(A4),-(SP)
         _TEIdle                                 ; a different event: flash the caret
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
-DlgNoItemHit:
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
+NoItemHit:
         MOVEQ     #-1,D3
         RTS
         ; Update event: draw all the items.
-DlgHandleEvent.update:
+EventAD.DBUpdate:
         MOVE.L    A4,-(SP)                      ; 3 times: each trap removes one
         MOVE.L    (SP),-(SP)
         MOVE.L    (SP),-(SP)
         _BeginUpDate                            ; the update region becomes the visRgn, thus only new parts change
         _DrawDialog
         _EndUpDate
-        BRA.S     DlgNoItemHit
+        BRA.S     NoItemHit
         ; Key event: give the key to TextEdit. The Tab key goes to the next editText item.
-DlgHandleEvent.key:
+EventAD.DBKeyDown:
         MOVE.B    -dmEvtChar(A6),D1
         CMPI.B    #9,D1                         ; the Tab key
-        BEQ.S     DlgHandleEvent.tab
+        BEQ.S     EventAD.SkipToField
         MOVE.W    editField(A4),D3
-        BMI.S     DlgNoItemHit                  ; no text to type in
-        BSR.W     DlgSetUpText                  ; the font and the colors of this item
+        BMI.S     NoItemHit                     ; no text to type in
+        BSR.W     SetUpText                     ; the font and the colors of this item
         MOVE.W    D1,-(SP)
         MOVE.L    teHandle(A4),-(SP)
         _TEKey
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
-        BRA.W     DlgHandleEvent.hit
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
+        BRA.W     EventAD.ItemHit
         ; Tab key: examine the items from the active item to the end of the list, and then from the
         ;          start.
-DlgHandleEvent.tab:
+EventAD.SkipToField:
         CLR.W     D5                            ; cycle 1
         MOVE.W    editField(A4),D3
         BSR.W     GetDLItem                     ; D7 = the position of the active item in the list
-DlgHandleEvent.nextField:
+EventAD.SkipLp:
         BSR.W     NxtItem                       ; A2 = the item after it
-        BEQ.S     DlgHandleEvent.endOfList      ; end of the list
+        BEQ.S     EventAD.StartField            ; end of the list
         CMP.W     editField(A4),D3
-        BEQ.S     DlgNoItemHit                  ; back at the active item: no other one is in view
+        BEQ.S     NoItemHit                     ; back at the active item: no other one is in view
         BTST      #bEditText,itmType(A2)
-        BEQ.S     DlgHandleEvent.nextField
+        BEQ.S     EventAD.SkipLp
         BSR.W     IsVisItem
-        BEQ.S     DlgHandleEvent.nextField      ; out of view
+        BEQ.S     EventAD.SkipLp                ; out of view
         MOVE.L    #$7FFF,D2                     ; from 0 to 32767: select all
-        BSR.W     DlgChangeField
-        BRA.W     DlgHandleEvent.hit
-DlgHandleEvent.endOfList:
+        BSR.W     ChangeField
+        BRA.W     EventAD.ItemHit
+EventAD.StartField:
         TST.W     D5
-        BMI.S     DlgNoItemHit                  ; the end of cycle 2
+        BMI.S     NoItemHit                     ; the end of cycle 2
         MOVEQ     #-1,D5                        ; cycle 2: start again at item 0
         MOVEQ     #-1,D3
         TST.W     editField(A4)                 ; without an active item, cycle 1 examined the full list
-        BPL.S     DlgHandleEvent.nextField
-        BRA.S     DlgNoItemHit
+        BPL.S     EventAD.SkipLp
+        BRA.S     NoItemHit
         ; Click: find the item at this point.
-DlgHandleEvent.mouse:
+EventAD.DBMouse:
         MOVE.L    -dmEvtMouse(A6),-dmLocalPoint(A6)
         PEA       -dmLocalPoint(A6)
         _GlobalToLocal
         MOVEQ     #-1,D3                        ; start before item 0
-DlgHandleEvent.nextItem:
+EventAD.DBCLoop:
         BSR.W     NxtItem                       ; A2 = the item, dmCurRect = its rectangle
-        BEQ.W     DlgNoItemHit                  ; the point is not in an item
+        BEQ.W     NoItemHit                     ; the point is not in an item
         SUBQ.W    #2,SP
         MOVE.L    -dmLocalPoint(A6),-(SP)
         PEA       -dmCurRect(A6)
         _PtInRect
         TST.B     (SP)+
-        BEQ.S     DlgHandleEvent.nextItem       ; not in this item
+        BEQ.S     EventAD.DBCLoop               ; not in this item
         BTST      #bCtrlItem,itmType(A2)
-        BEQ.S     DlgHandleEvent.notControl     ; not a control
+        BEQ.S     EventAD.notControl            ; not a control
         ; A click in a control: follow the mouse until the user releases the button.
         SUBQ.W    #2,SP
         MOVE.L    -dmLocalPoint(A6),-(SP)
@@ -2556,48 +2557,48 @@ DlgHandleEvent.nextItem:
         PEA       -dmWhichCtrl(A6)
         _FindControl
         MOVE.W    (SP)+,D0
-        BEQ.W     DlgNoItemHit                  ; in the rectangle, but not in an active control
+        BEQ.W     NoItemHit                     ; in the rectangle, but not in an active control
         SUBQ.W    #2,SP
         MOVE.L    -dmWhichCtrl(A6),-(SP)
         MOVE.L    -dmLocalPoint(A6),-(SP)
         MOVE.L    MinusOne,-(SP)                ; -1: use the action procedure of the control
         _TrackControl
         TST.W     (SP)+
-        BEQ.W     DlgNoItemHit                  ; the user released the button out of the part
-        BRA.S     DlgHandleEvent.hit
+        BEQ.W     NoItemHit                     ; the user released the button out of the part
+        BRA.S     EventAD.ItemHit
         ; A click in text: make the item active and give the click to TextEdit.
-DlgHandleEvent.notControl:
+EventAD.notControl:
         BTST      #bEditText,itmType(A2)
-        BEQ.S     DlgHandleEvent.hit            ; icon, picture, statText or userItem: a click is sufficient
+        BEQ.S     EventAD.ItemHit               ; icon, picture, statText or userItem: a click is sufficient
         CMP.W     editField(A4),D3
-        BEQ.S     DlgHandleEvent.clickText      ; it is the active item
+        BEQ.S     EventAD.TstContinue           ; it is the active item
         MOVEQ     #0,D2                         ; caret at the start: TEClick then moves it
-        BSR.S     DlgChangeField
-DlgHandleEvent.clickText:
+        BSR.S     ChangeField
+EventAD.TstContinue:
         TST.W     editField(A4)
-        BMI.S     DlgHandleEvent.hit
+        BMI.S     EventAD.ItemHit
         MOVE.W    editField(A4),D0
-        BSR.W     DlgSetUpTE                    ; the font and the colors of this item
+        BSR.W     SetUpTE                       ; the font and the colors of this item
         MOVE.L    -dmLocalPoint(A6),-(SP)
         BTST      #1,-dmEvtMods(A6)             ; the high byte: the Shift key
         SNE       -(SP)                         ; with Shift, the click extends the selection
         MOVE.L    teHandle(A4),-(SP)
         _TEClick
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
         ; The item did its work. Its number goes to the program if itemDisable is clear.
-DlgHandleEvent.hit:
+EventAD.ItemHit:
         BTST      #bItemDisable,itmType(A2)
-        BNE.W     DlgNoItemHit                  ; itemDisable: do not tell the program
+        BNE.W     NoItemHit                     ; itemDisable: do not tell the program
         ADDQ.W    #1,D3                         ; the program counts from 1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgChangeField                                                                            $014632
+; ChangeField                                                                               $014632
 ;
 ; Makes a different editText item the active one. All editText items of a dialog use one TextEdit
 ; record. Thus the routine first puts the record back to its initial state.
 ;
-; Name:  ours, ChangeField in DialogMgr.a:2818
+; Name:  Apple, DialogMgr.a:2818
 ; In:    A2  the new item, or the item that was active if D3 is -1. Its handle must not be 0
 ;        D3.W  its number, from 0, or -1 for no active item
 ;        D2.L  the selection: start in the high word, end in the low word
@@ -2607,11 +2608,11 @@ DlgHandleEvent.hit:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2818-2849
 ;---------------------------------------------------------------------------------------------------
-DlgChangeField:
+ChangeField:
         TST.W     editField(A4)
-        BMI.S     DlgChangeField.setNew         ; no active item
+        BMI.S     ChangeField.noneOpen          ; no active item
         MOVE.W    editField(A4),D0
-        BSR.W     DlgSetUpTE                    ; the font and the colors of the item from the 'ictb'
+        BSR.W     SetUpTE                       ; the font and the colors of the item from the 'ictb'
         MOVEA.L   teHandle(A4),A0
         MOVEA.L   (A0),A0
         MOVE.L    teViewRect(A0),-(SP)
@@ -2622,41 +2623,41 @@ DlgChangeField:
         _TEScroll                               ; the text is at its start again
         MOVE.L    teHandle(A4),-(SP)
         _TEDeactivate                           ; remove the caret or the highlight
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
-DlgChangeField.setNew:
-        BSR.S     DlgSetItNew
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
+ChangeField.noneOpen:
+        BSR.S     SetItNew                      ; no item has the caret now
         TST.W     editField(A4)
-        BMI.S     DlgFieldDone                  ; no new item
+        BMI.S     noneThere                     ; no new item
         MOVE.W    editField(A4),D0
-        BSR.S     DlgSetUpTE                    ; the font and the colors of the new item
+        BSR.S     SetUpTE                       ; the font and the colors of the new item
         MOVE.L    teHandle(A4),-(SP)
         _TEActivate                             ; show the caret or the highlight
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
-DlgFieldDone:
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
+noneThere:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetNewEdit                                                                             $01467C
+; SetNewEdit                                                                                $01467C
 ;
 ; Gives an editText item to TextEdit, if it is not the active item.
 ;
-; Name:  ours, SetNewEdit in DialogMgr.a:2861
-; In:    the same as DlgSetItNew, which follows
+; Name:  Apple, DialogMgr.a:2861
+; In:    the same as SetItNew, which follows
 ; Out:   none
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2861-2864
 ;---------------------------------------------------------------------------------------------------
-DlgSetNewEdit:
+SetNewEdit:
         CMP.W     editField(A4),D3
-        BEQ.S     DlgFieldDone                  ; it is active
+        BEQ.S     noneThere                     ; it is active
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetItNew                                                                               $014682
+; SetItNew                                                                                  $014682
 ;
 ; Puts the text, the rectangle and the selection of an editText item in the TextEdit record of the
 ; dialog.
 ;
-; Name:  ours, SetItNew in DialogMgr.a:2866
+; Name:  Apple, DialogMgr.a:2866
 ; In:    A2  the item
 ;        D3.W  its number, from 0, or -1 for no active item
 ;        D2.L  the selection: start in the high word, end in the low word, or -2 to keep the
@@ -2667,19 +2668,19 @@ DlgSetNewEdit:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2866-2912
 ;---------------------------------------------------------------------------------------------------
-DlgSetItNew:
+SetItNew:
         MOVE.L    (A2),D0                       ; itmHndl: the text
-        BLE.S     DlgFieldDone                  ; there is no text
+        BLE.S     noneThere                     ; there is no text
         MOVE.W    D3,editField(A4)
-        BMI.S     DlgFieldDone                  ; -1: no item is active
+        BMI.S     noneThere                     ; -1: no item is active
         MOVEA.L   teHandle(A4),A0
         MOVEA.L   (A0),A1
         MOVE.L    D0,teTextH(A1)                ; TextEdit works directly on the text of the item
         MOVEQ     #-2,D0
         CMP.L     D0,D2
-        BEQ.S     DlgSetItNew.rects             ; keep the selection
+        BEQ.S     SetItNew.rects                ; keep the selection
         MOVE.L    D2,teSelStart(A1)             ; and teSelEnd
-DlgSetItNew.rects:
+SetItNew.rects:
         LEA       (A1),A0                       ; teDestRect
         MOVE.L    -dmCurRect(A6),(A0)+
         MOVE.L    -dmCurRect+4(A6),(A0)+
@@ -2697,66 +2698,66 @@ DlgSetItNew.rects:
         ADD.W     teLineHite(A1),D0             ; the bottom of the first text row
         MOVE.W    (A0)+,D1                      ; left
         CMP.W     (A0)+,D0                      ; bottom
-        BLT.S     DlgSetItNew.wrap              ; the item is higher: keep the width
+        BLT.S     SetItNew.wrap                 ; the item is higher: keep the width
         TST.W     TESysJust
-        BMI.S     DlgSetItNew.wrap              ; text from right to left
+        BMI.S     SetItNew.wrap                 ; text from right to left
         SUB.W     (A0),D1                       ; left - right, which is minus the width
         SUB.W     D1,(A0)                       ; right side + width
-DlgSetItNew.wrap:
-        BSR.S     DlgSetUpText                  ; the font and the colors of this item from the 'ictb'
+SetItNew.wrap:
+        BSR.S     SetUpText                     ; the font and the colors of this item from the 'ictb'
         ST        -(SP)                         ; on
         MOVE.L    teHandle(A4),-(SP)
         _TEAutoView
         MOVE.L    teHandle(A4),-(SP)
         _TECalText                              ; divide the text into lines
-        BSR.W     DlgRestoreTE                  ; back to the font and the colors of before
+        BSR.W     RestoreTE                     ; back to the font and the colors of before
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetUpTE                                                                                $0146E6
+; SetUpTE                                                                                   $0146E6
 ;
-; Gives the port and the TextEdit record the font and the colors of an item. It is DlgSetUpText for
+; Gives the port and the TextEdit record the font and the colors of an item. It is SetUpText for
 ; a caller that has the item number in D0.
 ;
-; Name:  ours, SetUpTE in DialogMgr.a:2930
+; Name:  Apple, DialogMgr.a:2930
 ; In:    D0.W  the item, from 0
-;        A6  the frame of DlgStdEntry
-; Out:   as DlgSetUpText
+;        A6  the frame of StdEntry_DMGR
+; Out:   as SetUpText
 ; Uses:  none, and what ResErrProc changes, but not D0-D5, A0-A2 and A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2930-2935
 ;---------------------------------------------------------------------------------------------------
-DlgSetUpTE:
+SetUpTE:
         MOVE.L    D3,-(SP)
-        MOVE.W    D0,D3                         ; the item for DlgSetUpText
-        BSR.S     DlgSetUpText
+        MOVE.W    D0,D3                         ; the item for SetUpText
+        BSR.S     SetUpText
         MOVE.L    (SP)+,D3
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetUpStat                                                                              $0146F0
+; SetUpStatText                                                                             $0146F0
 ;
 ; Gives the port the font and the colors of an item, for text that TextEdit does not have. It is
-; DlgSetUpText without the change of the TextEdit record.
+; SetUpText without the change of the TextEdit record.
 ;
-; Name:  ours, SetUpStatText in DialogMgr.a:2937
+; Name:  Apple, DialogMgr.a:2937
 ; In:    D3.W  the item, from 0
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ;        thePort  the dialog
-; Out:   as DlgSetUpText, but the TextEdit record does not change
+; Out:   as SetUpText, but the TextEdit record does not change
 ; Uses:  none, and what ResErrProc changes, but not D0-D5, A0-A2 and A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2937-2940
 ;---------------------------------------------------------------------------------------------------
-DlgSetUpStat:
+SetUpStatText:
         MOVEM.L   D0-D5/A0-A2/A4,-(SP)
         SF        D5                            ; do not change the TextEdit record
-        BRA.S     DlgSetUpCmn
+        BRA.S     setupcommon
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetUpText                                                                              $0146F8
+; SetUpText                                                                                 $0146F8
 ;
 ; Gives the port and the TextEdit record the font, the size, the style and the colors that the
 ; 'ictb' has for an item. Each TextEdit operation after _TENew has this call before it, and
-; DlgRestoreTE after it. The 'ictb' starts with 4 bytes for each item. For text these are flags and
+; RestoreTE after it. The 'ictb' starts with 4 bytes for each item. For text these are flags and
 ; the offset of a text style in the 'ictb'. Only the fields with a flag change, and a txSize of 0:
 ;
 ;        bit 0  the font        bit 4   add the size to that of the port
@@ -2764,9 +2765,9 @@ DlgSetUpStat:
 ;        bit 2  the size        bit 14  the transfer mode
 ;        bit 3  the text color  bit 15  the font number is the offset of a name
 ;
-; Name:  ours, SetUpText in DialogMgr.a:2942
+; Name:  Apple, DialogMgr.a:2942
 ; In:    D3.W  the item, from 0
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ;        (A5).L  address of the QuickDraw globals
 ;        thePort  the dialog
 ; Out:   -dmForeRGB(A6), -dmBackRGB(A6), -dmPortState(A6), -dmTEState(A6)  the initial state, also
@@ -2774,12 +2775,11 @@ DlgSetUpStat:
 ; Uses:  none, and what ResErrProc changes, but not D0-D5, A0-A2 and A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2942-3042
 ;---------------------------------------------------------------------------------------------------
-DlgSetUpText:
+SetUpText:
         MOVEM.L   D0-D5/A0-A2/A4,-(SP)
         ST        D5                            ; change the TextEdit record too
-DlgSetUpCmn:
-        ; In Apple's source this is setupcommon (DialogMgr.a:2945).
-        BSR.W     DlgSavePort
+setupcommon:
+        BSR.W     SavePort_DMGR
         MOVEA.L   (A5),A0                       ; the globals of QuickDraw
         MOVEA.L   (A0),A4                       ; thePort: the dialog
         ; Find the style of the item in the 'ictb'.
@@ -2789,11 +2789,11 @@ DlgSetUpCmn:
         _GetAuxWin
         ADDQ.W    #2,SP                         ; ignore the result
         MOVE.L    (SP)+,D0
-        BEQ.W     DlgSetUpText.exit
+        BEQ.W     SetUpText.noLuck
         MOVEA.L   D0,A0
         MOVEA.L   (A0),A0
         MOVE.L    dialogCItem(A0),D0
-        BEQ.W     DlgSetUpText.exit             ; the dialog has no 'ictb'
+        BEQ.W     SetUpText.noLuck              ; the dialog has no 'ictb'
         MOVEA.L   D0,A2
         MOVEA.L   (A2),A0
         MOVEQ     #0,D0
@@ -2805,7 +2805,7 @@ DlgSetUpCmn:
         ; the flag is then clear in the 'ictb'. This is the reason that the dialog has a copy of the
         ; resource.
         BCLR      #ictNameBit,(A1)
-        BEQ.S     DlgSetUpText.fontNumber       ; it is a number
+        BEQ.S     SetUpText.leaveNameAlone      ; it is a number
         MOVEA.W   (A0),A1
         ADDA.L    (A2),A1                       ; the font name
         MOVE.L    A1,-(SP)
@@ -2816,81 +2816,81 @@ DlgSetUpCmn:
         MOVEA.L   A2,A0
         _HUnlock
         MOVEA.L   (SP),A0                       ; the text style
-DlgSetUpText.fontNumber:
-        MOVEA.L   teHandle(A4),A2
+SetUpText.leaveNameAlone:
+        MOVEA.L   teHandle(A4),A2               ; the font number of the style
         MOVEA.L   (A2),A2
         MOVE.W    D4,D3                         ; the shifts read flags 0, 1, 2 and 3 from D3
         ASR.W     #1,D3
-        BCC.S     DlgSetUpText.face
+        BCC.S     SetUpText.skipFam
         MOVE.W    (A0),txFont(A4)
         TST.B     D5
-        BEQ.S     DlgSetUpText.face
+        BEQ.S     SetUpText.skipFam
         MOVE.W    (A0),teFont(A2)
-DlgSetUpText.face:
-        ASR.W     #1,D3
-        BCC.S     DlgSetUpText.size
+SetUpText.skipFam:
+        ASR.W     #1,D3                         ; flag 1: the face
+        BCC.S     SetUpText.skipFace
         MOVE.W    ictFace(A0),txFace(A4)
         TST.B     D5
-        BEQ.S     DlgSetUpText.size
+        BEQ.S     SetUpText.skipFace
         MOVE.W    ictFace(A0),teFace(A2)
-DlgSetUpText.size:
-        TST.W     txSize(A4)
-        BNE.S     DlgSetUpText.haveSize
+SetUpText.skipFace:
+        TST.W     txSize(A4)                    ; 0 = the default size
+        BNE.S     SetUpText.notDefault
         MOVE.B    FMDefaultSize,txSize+1(A4)    ; size 0 is the default size of the font
         ; Fault: with flag 4, the code does not do the shift for flag 2. The shift at $0147BE then
         ;        gives flag 2, not flag 3. Thus the item gets its text color only if flag 2 is also
         ;        set.
-DlgSetUpText.haveSize:
+SetUpText.notDefault:
         BTST      #addSizeBit,D4
-        BNE.S     DlgSetUpText.addSize
+        BNE.S     SetUpText.addSize
         ASR.W     #1,D3
-        BCC.S     DlgSetUpText.mode
+        BCC.S     SetUpText.skipSize
         CLR.W     txSize(A4)                    ; the size replaces that of the port: add it to 0
-DlgSetUpText.addSize:
+SetUpText.addSize:
         MOVE.W    ictSize(A0),D0
         ADD.W     D0,txSize(A4)
         TST.B     D5
-        BEQ.S     DlgSetUpText.mode
+        BEQ.S     SetUpText.skipSize
         MOVE.W    txSize(A4),teSize(A2)
-DlgSetUpText.mode:
-        BTST      #ictModeBit,D4
-        BEQ.S     DlgSetUpText.textColor
+SetUpText.skipSize:
+        BTST      #ictModeBit,D4                ; the text mode
+        BEQ.S     SetUpText.noMoreModes
         MOVE.W    ictMode(A0),txMode(A4)
         TST.B     D5
-        BEQ.S     DlgSetUpText.textColor
+        BEQ.S     SetUpText.noMoreModes
         MOVE.W    ictMode(A0),teMode(A2)
-DlgSetUpText.textColor:
+SetUpText.noMoreModes:
         ASR.W     #1,D3                         ; flag 3, but see the fault above
-        BCC.S     DlgSetUpText.background
+        BCC.S     SetUpText.skipColor
         PEA       ictForeRGB(A0)
         _RGBForeColor
-DlgSetUpText.background:
-        BTST      #ictBackBit,D4
-        BEQ.S     DlgSetUpText.done
+SetUpText.skipColor:
+        BTST      #ictBackBit,D4                ; the background color
+        BEQ.S     SetUpText.skipBackColor
         MOVEA.L   (SP),A0                       ; the text style: RGBForeColor changed A0
         PEA       ictBackRGB(A0)
         _RGBBackColor
-DlgSetUpText.done:
+SetUpText.skipBackColor:
         ADDQ.W    #4,SP                         ; the address of the text style
-DlgSetUpText.exit:
+SetUpText.noLuck:
         MOVEM.L   (SP)+,D0-D5/A0-A2/A4
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSavePort                                                                               $0147DE
+; SavePort_DMGR                                                                             $0147DE
 ;
 ; Keeps the colors and the text fields of the dialog port, and the text fields of its TextEdit
 ; record.
 ;
-; Name:  ours, SavePort in DialogMgr.a:3044
+; Name:  Apple, DialogMgr.a:3044 (SavePort)
 ; In:    thePort  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ;        (A5).L  address of the QuickDraw globals
 ; Out:   -dmForeRGB(A6), -dmBackRGB(A6), -dmPortState(A6), -dmTEState(A6)  the state
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:3044-3062
 ;---------------------------------------------------------------------------------------------------
-DlgSavePort:
+SavePort_DMGR:
         PEA       -dmForeRGB(A6)
         _GetForeColor
         PEA       -dmBackRGB(A6)
@@ -2911,24 +2911,24 @@ DlgSavePort:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgRestoreTE                                                                              $014810
+; RestoreTE                                                                                 $014810
 ;
-; Gives the TextEdit record and the port the state from before DlgSetUpText. The code continues in
-; DlgRestorePort.
+; Gives the TextEdit record and the port the state from before SetUpText. The code continues in
+; RestorePort_DMGR.
 ; Fault: the port gets the text fields of the TextEdit record, not its initial ones. A1 must go back
 ;        16 bytes to dmPortState, but it goes back 8 bytes to dmTEState. The source of 1994 has 16
 ;        (DialogMgr.a:3074). Thus a font, size, style or mode that the program sets in the port does
 ;        not stay after the next event. This occurs if an editText item is active.
 ;
-; Name:  ours, RestoreTE in DialogMgr.a:3064
+; Name:  Apple, DialogMgr.a:3064
 ; In:    thePort  the dialog
-;        A6  the frame of DlgStdEntry, with the state from DlgSavePort
+;        A6  the frame of StdEntry_DMGR, with the state from SavePort_DMGR
 ;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  none
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:3064-3075
 ;---------------------------------------------------------------------------------------------------
-DlgRestoreTE:
+RestoreTE:
         MOVEM.L   D0-D2/A0-A1,-(SP)
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A0                       ; thePort
@@ -2939,25 +2939,25 @@ DlgRestoreTE:
         MOVE.L    (A1)+,(A0)+                   ; teFont and teFace
         MOVE.L    (A1)+,(A0)+                   ; teMode and teSize
         SUBQ.W    #8,A1                         ; the fault: at dmTEState again
-        BRA.S     DlgRestoreCmn
+        BRA.S     restoreCommon
 
 ;---------------------------------------------------------------------------------------------------
-; DlgRestorePort                                                                            $01482E
+; RestorePort_DMGR                                                                          $01482E
 ;
-; Gives the port of the dialog the colors and the text fields that DlgSavePort kept.
+; Gives the port of the dialog the colors and the text fields that SavePort_DMGR kept.
 ;
-; Name:  ours, RestorePort in DialogMgr.a:3077
+; Name:  Apple, DialogMgr.a:3077 (RestorePort)
 ; In:    thePort  the dialog
-;        A6  the frame of DlgStdEntry, with the state from DlgSavePort
+;        A6  the frame of StdEntry_DMGR, with the state from SavePort_DMGR
 ;        (A5).L  address of the QuickDraw globals
 ; Out:   none
 ; Uses:  none
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:3077-3091
 ;---------------------------------------------------------------------------------------------------
-DlgRestorePort:
+RestorePort_DMGR:
         MOVEM.L   D0-D2/A0-A1,-(SP)
         LEA       -dmPortState(A6),A1
-DlgRestoreCmn:
+restoreCommon:
         MOVEA.L   (A5),A0
         MOVEA.L   (A0),A0                       ; thePort
         LEA       txFont(A0),A0
@@ -2968,7 +2968,6 @@ DlgRestoreCmn:
         PEA       -dmForeRGB(A6)
         _RGBForeColor
         MOVEM.L   (SP)+,D0-D2/A0-A1
-DlgEditDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -2986,7 +2985,7 @@ DlgEditDone:
 ;---------------------------------------------------------------------------------------------------
 IsVisItem:
         MOVEQ     #0,D0                         ; use the rectangle as it is
-        BRA.S     DlgIsVis
+        BRA.S     IsVis
 
 ;---------------------------------------------------------------------------------------------------
 ; IsVisThing                                                                                $014858
@@ -3002,7 +3001,7 @@ IsVisItem:
 ;---------------------------------------------------------------------------------------------------
 IsVisThing:
         MOVE.L    #-$30004,D0                   ; -4, -4
-DlgIsVis:
+IsVis:
         MOVE.L    itmRect+4(A2),-(SP)
         MOVE.L    itmRect(A2),-(SP)
         MOVE.L    SP,-(SP)                      ; the copy on the stack
@@ -3095,7 +3094,7 @@ NxtItem:
         BEQ.S     GetDLItem                     ; the first item: start at offset 0
         MOVE.L    D2,-(SP)
         MOVEQ     #1,D0                         ; go one item forward
-        BRA.S     DlgItemCommon
+        BRA.S     DLCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetDLItem                                                                                 $0148BE
@@ -3106,8 +3105,8 @@ NxtItem:
 ;
 ; In:    D3.W  the item, from 0
 ;        A3  the item list, locked
-;        A6  the frame of DlgStdEntry
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A2  the item, or 0
 ;        D7.W  its offset in the list, for NxtItem
 ;        -dmCurRect(A6)  its rectangle
@@ -3119,29 +3118,29 @@ GetDLItem:
         MOVE.L    D2,-(SP)
         MOVEQ     #0,D7
         MOVE.W    D3,D0                         ; number of items before it
-        BLT.S     GetDLItem.noItem              ; a negative number: no item
-DlgItemCommon:
+        BLT.S     GetDLItem.GDLError            ; a negative number: no item
+DLCommon:
         MOVEQ     #0,D2                         ; the length byte becomes a word
         MOVE.L    A3,D1
-        BEQ.S     GetDLItem.noItem              ; the dialog has no item list
+        BEQ.S     GetDLItem.GDLError            ; the dialog has no item list
         MOVEA.L   (A3),A2
         MOVE.W    (A2)+,D1                      ; the last item number, from 0
         CMP.W     D3,D1
-        BGE.S     GetDLItem.count               ; the item is in the list
-GetDLItem.noItem:
+        BGE.S     GetDLItem.ChkLoop             ; the item is in the list
+GetDLItem.GDLError:
         SUBA.L    A2,A2                         ; 0
-        BRA.S     GetDLItem.exit
-GetDLItem.skip:
+        BRA.S     GetDLItem.XDLE
+GetDLItem.GDLLoop:
         MOVE.B    itmData(A2,D7.W),D2           ; the length byte
         ADD.W     D2,D7
         ADDI.W    #$F,D7                        ; 14 bytes before the data, and 1 for an odd length
         ANDI.W    #$FFFE,D7                     ; even
-GetDLItem.count:
-        DBF       D0,GetDLItem.skip
+GetDLItem.ChkLoop:
+        DBF       D0,GetDLItem.GDLLoop
         ADDA.W    D7,A2                         ; A2 = the item
         BSR.S     GetCurRect
-GetDLItem.exit:
-        MOVE.L    (SP)+,D2
+GetDLItem.XDLE:
+        MOVE.L    (SP)+,D2                      ; the exit for all cases
         MOVE.L    A2,D0                         ; EQ if there is no item
         RTS
 
@@ -3152,7 +3151,7 @@ GetDLItem.exit:
 ;
 ; Name:  Apple, DialogMgr.a:3242
 ; In:    A2  the item
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   -dmCurRect(A6)  the rectangle
 ; Uses:  A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:3242-3247

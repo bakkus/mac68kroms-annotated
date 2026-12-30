@@ -27,7 +27,7 @@ READBLOCK:
         MOVE.L    (SP)+,-(A6)                   ; VBASICIO gets the return address and D1-A5 from the stack at A6
         MOVEM.L   D1-A5,-(A6)
         MOVEQ     #0,D1                         ; 0 = read
-        BRA.S     SetUpIO
+        BRA.S     RWSetUp
 
 ;---------------------------------------------------------------------------------------------------
 ; WriteOwnBuf
@@ -46,7 +46,7 @@ READBLOCK:
 WriteOwnBuf:
         MOVE.L    (SP)+,-(A6)
         MOVEM.L   D1-A5,-(A6)
-        BRA.S     WriteFBlk
+        BRA.S     WrBlkCom
 
 ;---------------------------------------------------------------------------------------------------
 ; WriteBlock
@@ -64,16 +64,14 @@ WriteBlock:
         MOVEA.L   cbhVCBPtr(A4),A2
         MOVE.L    cbhDBlk(A4),D0                ; for a volume block: the tag has the disk block
         MOVE.W    cbhFRefNum(A4),D1
-        BEQ.S     WriteBlock.tags               ; no file
-WriteFBlk:
-        ; In Apple's source this is WrBlkCom (CacheIO.a:148).
+        BEQ.S     WriteBlock.TagCont            ; no file
+WrBlkCom:
         MOVEA.L   FCBSPtr,A1
         MOVE.L    cbhFlBlk(A4),D0               ; for a file: the tag has the file block
-WriteBlock.tags:
+WriteBlock.TagCont:
         BSR.W     SetUpTags
         MOVEQ     #1,D1                         ; 1 = write
-SetUpIO:
-        ; In Apple's source this is RWSetUp (CacheIO.a:157).
+RWSetUp:
         ; Fill the parameter block of the File Manager. There is only one, because the File Manager
         ; does one call at a time.
         LEA       Params,A0
@@ -87,7 +85,7 @@ SetUpIO:
         LSL.L     #8,D0
         ADD.L     D0,D0                         ; block * 512
         MOVE.L    D0,ioPosOffset(A0)
-CallBasicIO:
+BasicIO:
         ; All disk access of the File Manager goes through this vector. A0 = the parameter block,
         ; D1.B = 0 for a read.
         MOVE.L    JBasicIO,-(SP)
@@ -121,15 +119,15 @@ CallBasicIO:
 VBASICIO:
         MOVE.L    A6,HFSStkPtr                  ; for the completion routine
         TST.B     FSCallAsync
-        BNE.S     VBASICIO.async
+        BNE.S     VBASICIO.rwAsync
         TST.B     D1
         BNE.S     VBASICIO.syncWrite
         _Read
-        BRA.S     RWGetStack
+        BRA.S     RWCont1
 VBASICIO.syncWrite:
         _Write
-        BRA.S     RWGetStack
-VBASICIO.async:
+        BRA.S     RWCont1
+VBASICIO.rwAsync:
         LEA       RWIOComp(PC),A1
         MOVE.L    A1,ioCompletion(A0)
         ; The driver can be done before the trap returns, or after. The code after the trap and the
@@ -148,9 +146,8 @@ VBASICIO.started:
         BLE.S     RWCont                        ; an error: do not wait, continue the file call here
 VBASICIO.wait:
         BSET      #hfsContd,HFSFlags
-        BNE.S     RWGetStack                    ; the driver is ready: continue here. D0 comes from the trap, not from the driver, thus an error of the driver is lost
-RWReturn:
-        ; In Apple's source this is RWRTS (CacheIO.a:287).
+        BNE.S     RWCont1                       ; the driver is ready: continue here. D0 comes from the trap, not from the driver, thus an error of the driver is lost
+RWRTS:
         ; This RTS goes back to the program. If RWIOComp continued the File Manager, the RTS goes to
         ; .RWCont2. After the BEQ in RWIOComp, it ends the completion routine.
         RTS
@@ -169,12 +166,11 @@ RWReturn:
 ;---------------------------------------------------------------------------------------------------
 RWIOComp:
         BSET      #hfsContd,HFSFlags
-        BEQ.S     RWReturn                      ; the trap did not return: VBASICIO continues
+        BEQ.S     RWRTS                         ; the trap did not return: VBASICIO continues
 RWCont:
         MOVEM.L   D4-D7/A4-A6,-(SP)             ; an interrupt routine must not change these registers
         PEA       RWIOComp.RWCont2(PC)          ; the RTS of the File Manager comes to .RWCont2
-RWGetStack:
-        ; In Apple's source this is RWCont1 (CacheIO.a:299).
+RWCont1:
         MOVEA.L   HFSStkPtr,A6
         MOVEM.L   (A6)+,D1-A5                   ; the registers of the File Manager routine
         MOVE.L    (A6)+,-(SP)                   ; its return address
@@ -222,8 +218,7 @@ RdBlocks:
 ;---------------------------------------------------------------------------------------------------
 VRDBLOCKS:
         MOVEQ     #0,D0                         ; 0 = read
-RdWrBlocks:
-        ; In Apple's source this is RWBlksSub (CacheIO.a:351).
+RWBlksSub:
         MOVE.L    (SP)+,-(A6)
         MOVEM.L   D1-A5,-(A6)
         MOVEA.L   ioBuffer(A0),A5
@@ -242,7 +237,7 @@ RdWrBlocks:
         LSL.L     #8,D0
         ADD.L     D0,D0                         ; block * 512
         MOVE.L    D0,ioPosOffset(A0)
-        BRA.W     CallBasicIO
+        BRA.W     BasicIO
 
 ;---------------------------------------------------------------------------------------------------
 ; WrBlocks
@@ -280,7 +275,7 @@ VWRBLOCKS:
         LSR.L     #1,D0                         ; D0 = the first file block
         BSR.S     SetUpTags
         MOVEQ     #1,D0                         ; 1 = write
-        BRA.S     RdWrBlocks
+        BRA.S     RWBlksSub
 
 ;---------------------------------------------------------------------------------------------------
 ; SetUpTags

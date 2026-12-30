@@ -50,9 +50,10 @@ PutPicVerb:
         BLT.S     PutPicVerb.FRAME1             ; frame
         BEQ.S     PutPicVerb.PAINT1
         CMPI.B    #invert,D7
-        BEQ.W     PutPicVerb.exit               ; invert: no field
+        BEQ.W     PutPicVerb.DONE               ; invert: no field
         BLT.S     PutPicVerb.ERASE1             ; erase
         ; The fill pattern. UPDATEPAT gets both forms of the pattern and both opcodes, and selects.
+PutPicVerb.FILL1:
         PEA       fillPat(A3)
         MOVE.L    fillPixPat(A3),-(SP)
         PEA       picFillPat(A4)
@@ -60,7 +61,7 @@ PutPicVerb:
         MOVE.W    #opFillPat,-(SP)
         MOVE.W    #opFillPixPat,-(SP)
         JSR       UPDATEPAT(PC)
-        BRA.W     PutPicVerb.exit
+        BRA.W     PutPicVerb.DONE
 PutPicVerb.ERASE1:
         PEA       bkPat(A3)
         MOVE.L    bkPixPat(A3),-(SP)
@@ -69,7 +70,7 @@ PutPicVerb.ERASE1:
         MOVE.W    #opBkPat,-(SP)
         MOVE.W    #opBkPixPat,-(SP)
         JSR       UPDATEPAT(PC)
-        BRA.S     PutPicVerb.exit
+        BRA.S     PutPicVerb.DONE
 PutPicVerb.FRAME1:
         MOVE.L    pnSize(A3),D7
         CMP.L     picPnSize(A4),D7
@@ -84,37 +85,37 @@ PutPicVerb.FRAME1:
 PutPicVerb.PAINT1:
         MOVE.W    pnMode(A3),D7
         CMP.W     picPnMode(A4),D7
-        BEQ.S     PutPicVerb.penPat             ; no change
+        BEQ.S     PutPicVerb.MODEOK             ; no change
         CMPI.W    #pictVersion,picVersion(A4)
-        BNE.S     PutPicVerb.newMode            ; version 2 has all modes
+        BNE.S     PutPicVerb.DOMODE             ; version 2 has all modes
         BTST      #5,D7                         ; bit 5: an arithmetic mode, from $20
-        BEQ.S     PutPicVerb.newMode
+        BEQ.S     PutPicVerb.DOMODE
         ANDI.W    #7,D7
-        MOVE.B    PutPicVerb.oldMode(PC,D7.W),D7
+        MOVE.B    PutPicVerb.ARITHMODE(PC,D7.W),D7
         CMP.W     picTxMode(A4),D7              ; the fault: this is the text mode
-        BEQ.S     PutPicVerb.penPat             ; no change
-PutPicVerb.newMode:
-        MOVEQ     #opPnMode,D0
+        BEQ.S     PutPicVerb.MODEOK             ; no change
+PutPicVerb.DOMODE:
+        MOVEQ     #opPnMode,D0                  ; the pen mode is new
         JSR       DPUTPICOP(PC)
         MOVE.W    D7,-(SP)
         JSR       PutPicWord(PC)
         MOVEA.L   picSave(A3),A4                ; the calls can move the record
         MOVEA.L   (A4),A4
         MOVE.W    D7,picPnMode(A4)
-PutPicVerb.penPat:
-        PEA       pnPat(A3)
+PutPicVerb.MODEOK:
+        PEA       pnPat(A3)                     ; the pen pattern
         MOVE.L    pnPixPat(A3),-(SP)
         PEA       picPnPat(A4)
         MOVE.L    picPnPP(A4),-(SP)
         MOVE.W    #opPnPat,-(SP)
         MOVE.W    #opPnPixPat,-(SP)
         JSR       UPDATEPAT(PC)
-PutPicVerb.exit:
+PutPicVerb.DONE:
         MOVEM.L   (SP)+,D7/A3-A4
         UNLK      A6
         RTD       #2
         ; The mode for a picture of version 1, in place of each arithmetic mode.
-PutPicVerb.oldMode:
+PutPicVerb.ARITHMODE:
         DC.B    srcCopy                         ; $20 blend
         DC.B      srcBic                        ; $21 addPin
         DC.B      srcXor                        ; $22 addOver

@@ -27,14 +27,14 @@ FrRgn:
         MOVEA.L   (A5),A4                       ; QuickDraw globals
         MOVEA.L   (A4),A3                       ; thePort
         TST.W     pnVis(A3)
-        BMI.S     FrRgn.exit                    ; the pen is hidden
+        BMI.S     FrRgn.DONE                    ; the pen is hidden
         MOVEA.L   frgRgn(A6),A0
         MOVEA.L   (A0),A0
         CMPI.W    #rgnData,(A0)                 ; rgnSize 10 = a rectangle
         BNE.S     FrRgn.notRect
         PEA       rgnBBox(A0)
         JSR       FRMRECT(PC)                   ; gets no mode and no pattern
-        BRA.S     FrRgn.exit
+        BRA.S     FrRgn.DONE
 FrRgn.notRect:
         CLR.L     -(SP)                         ; space for the result
         JSR       ([$1160.W,ZA0,ZA0.W])         ; _NewRgn
@@ -55,7 +55,7 @@ FrRgn.notRect:
         JSR       DrawRgn(PC)
         MOVEA.L   D7,A0
         _DisposHandle
-FrRgn.exit:
+FrRgn.DONE:
         MOVEM.L   (SP)+,D7/A3-A4
         UNLK      A6
         RTD       #$A

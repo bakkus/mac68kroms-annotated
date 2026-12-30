@@ -39,9 +39,9 @@ SEXYDATE:
         MOVE.W    D2,(A0)+                      ; year
         MOVEQ     #31+28,D3                     ; days in January and February
         ANDI.W    #3,D2                         ; remainder of year / 4
-        BNE.S     Secs2Date.janFeb              ; not a leap year
+        BNE.S     Secs2Date.SDNOTLEAP           ; not a leap year
         ADDQ.W    #1,D3
-Secs2Date.janFeb:
+Secs2Date.SDNOTLEAP:
         CLR.W     D2
         SWAP      D2
         LSR.W     #2,D2                         ; D2 = day of the year, from 0
@@ -50,12 +50,12 @@ Secs2Date.janFeb:
         ; starts again at March 1.
         MOVEQ     #1,D4                         ; add 1 to the month for January and February
         CMP.W     D3,D2
-        BLT.S     Secs2Date.line                ; before March
+        BLT.S     Secs2Date.SDJANORFEB          ; before March
         ADDQ.W    #2,D4                         ; add 3 for all other months
         SUB.W     D3,D2                         ; days since March 1
         ; Months = (days * 128 + 71) / 3919. This is 30.6 days for each month. The remainder / 128
         ; is the day of the month.
-Secs2Date.line:
+Secs2Date.SDJANORFEB:
         LSL.L     #7,D2                         ; * 128
         MOVEQ     #71,D3
         ADD.L     D3,D2
@@ -124,15 +124,15 @@ Date2Secs:
         ; and February, only the line is necessary.
         SUBQ.W    #1,D2                         ; month, from 0
         CMPI.W    #1,D2
-        BLE.S     Date2Secs.line                ; January or February
+        BLE.S     Date2Secs.DSJANORFEB          ; January or February
         SUBQ.W    #2,D2                         ; months since March
         MOVEQ     #31+28,D3
         ANDI.W    #3,D4                         ; a leap year?
-        BNE.S     Date2Secs.notLeap
+        BNE.S     Date2Secs.DSNOTLEAP
         ADDQ.W    #1,D3
-Date2Secs.notLeap:
+Date2Secs.DSNOTLEAP:
         ADD.W     D3,D1                         ; add January and February
-Date2Secs.line:
+Date2Secs.DSJANORFEB:
         MULU.W    #3917,D2                      ; days = (months * 3917 + 52) / 128
         ADDI.W    #52,D2
         LSR.W     #7,D2

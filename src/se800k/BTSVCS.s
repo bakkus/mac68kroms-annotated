@@ -135,18 +135,18 @@ VBTCLOSE:
         JSR       BTFlush(PC)
         ; If the volume is off-line, BTFlush gives the refnum as an error (look at VBTFLUSH). Then
         ; the BTCB stays in memory.
-        BNE.S     VBTCLOSE.exit                 ; error: the file stays open
+        BNE.S     VBTCLOSE.BCExit               ; error: the file stays open
         MOVE.W    D3,D0
         MOVEQ     #kFCtrash,D1                  ; flush again. VFLUSHCACHE can go to its exit before it makes the blocks empty
         MOVEA.L   btcCQPtr(A4),A1
         JSR       FlushCache(PC)
-        BNE.S     VBTCLOSE.exit
+        BNE.S     VBTCLOSE.BCExit
         MOVEA.L   A4,A0
         _DisposPtr
         MOVEA.L   FCBSPtr,A4
         CLR.L     fcbBTCBPtr(A4,D3.W)           ; the FCB has no BTCB
         CLR.W     D0
-VBTCLOSE.exit:
+VBTCLOSE.BCExit:
         MOVEM.L   (A6)+,D1-D4/A0-A4
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -196,11 +196,11 @@ VBTDELETE:
         ;         variables.
         JSR       TreeSearch(PC)                ; A1 = leaf, D1 = index of the record
         MOVEA.L   A1,A3                         ; MOVEA does not change the condition codes
-        BNE.W     VBTDELETE.exit                ; no such key, or an error of GetNode
+        BNE.W     VBTDELETE.BDExit1             ; no such key, or an error of GetNode
         MOVE.W    D1,D5
         ; Step 2: erase record D5 of node A3. From here the code is the same for a leaf and for an
         ;         index node.
-VBTDELETE.level:
+VBTDELETE.BDDelete:
         MOVEA.L   A3,A1
         MOVE.W    D5,D1
         JSR       DeleteRec(PC)
@@ -211,15 +211,15 @@ VBTDELETE.level:
         BSET      #btcKeyUpd,(A4)               ; yes: the key in the node above is not correct
 VBTDELETE.count:
         CMPI.B    #ndLeafNode,ndType(A3)
-        BNE.S     VBTDELETE.isEmpty
+        BNE.S     VBTDELETE.BDRemove
         SUBQ.L    #1,btcNRecs(A4)               ; the count is for records in leaf nodes only
         ; Step 3: if the node is empty, remove it from the chain of nodes on this level and free it.
-VBTDELETE.isEmpty:
+VBTDELETE.BDRemove:
         TST.W     ndNRecs(A3)
-        BGT.S     VBTDELETE.up                  ; it has more records
+        BGT.S     VBTDELETE.BDNxtLev            ; it has more records
         MOVEA.L   A3,A0
         JSR       GetLtSib(PC)                  ; A1 = the node to the left
-        BNE.W     VBTDELETE.exit
+        BNE.W     VBTDELETE.BDExit1
         TST.L     D1                            ; its number, 0 = none
         BEQ.S     VBTDELETE.right
         MOVE.L    (A3),(A1)                     ; its ndFLink does not point to node A3 after this
@@ -229,24 +229,24 @@ VBTDELETE.isEmpty:
 VBTDELETE.right:
         MOVEA.L   A3,A0
         JSR       GetRtSib(PC)                  ; A1 = the node to the right
-        BNE.W     VBTDELETE.exit
+        BNE.W     VBTDELETE.BDExit1
         TST.L     D1
-        BEQ.S     VBTDELETE.ends
+        BEQ.S     VBTDELETE.BDUpdPtrs
         MOVE.L    ndBlink(A3),ndBlink(A1)       ; the same for its ndBlink
         MOVEQ     #kRBdirty,D1
         MOVEA.L   A1,A0
         JSR       RelNode(PC)
-VBTDELETE.ends:
+VBTDELETE.BDUpdPtrs:
         CMPI.B    #ndLeafNode,ndType(A3)
-        BNE.S     VBTDELETE.free
+        BNE.S     VBTDELETE.BDFree
         TST.L     ndBlink(A3)
         BNE.S     VBTDELETE.lastLf
         MOVE.L    (A3),btcFNode(A4)             ; it was the first leaf: the next one is first
 VBTDELETE.lastLf:
         TST.L     (A3)                          ; ndFLink
-        BNE.S     VBTDELETE.free
+        BNE.S     VBTDELETE.BDFree
         MOVE.L    ndBlink(A3),btcLNode(A4)      ; it was the last leaf
-VBTDELETE.free:
+VBTDELETE.BDFree:
         MOVEA.L   A3,A0
         JSR       ClrNode(PC)                   ; all bytes 0
         MOVEQ     #kRBdirty,D1
@@ -260,13 +260,13 @@ VBTDELETE.free:
         BSET      #btcDelIRec,(A4)              ; its index record must go also
         BCLR      #btcKeyUpd,(A4)               ; thus a new key is not necessary
         ; Step 4: go up one level, if there is work there.
-VBTDELETE.up:
+VBTDELETE.BDNxtLev:
         SUBQ.W    #1,btcLevel(A4)
-        BEQ.S     VBTDELETE.root                ; this was the root
+        BEQ.S     VBTDELETE.BDRoot              ; this was the root
         BTST      #btcKeyUpd,(A4)
         BNE.S     VBTDELETE.parent
         BTST      #btcDelIRec,(A4)
-        BEQ.W     VBTDELETE.ok                  ; no work
+        BEQ.W     VBTDELETE.BDExit              ; no work
 VBTDELETE.parent:
         MOVE.W    btcLevel(A4),D0
         JSR       LocTPR(PC)
@@ -274,7 +274,7 @@ VBTDELETE.parent:
         MOVE.L    (A0),D2                       ; D2 = the number of the node above
         MOVEQ     #0,D1
         JSR       GetNode(PC)
-        BNE.W     VBTDELETE.exit
+        BNE.W     VBTDELETE.BDExit1
         MOVEA.L   A0,A2                         ; A2 = the node above
         BTST      #btcKeyUpd,(A4)
         BEQ.S     VBTDELETE.child
@@ -307,23 +307,23 @@ VBTDELETE.child:
         MOVE.W    D2,D3
         BCLR      #btcDelIRec,(A4)              ; must the index record go?
         BEQ.S     VBTDELETE.keyOnly
-        BRA.W     VBTDELETE.level               ; yes: erase it with the same code
+        BRA.W     VBTDELETE.BDDelete            ; yes: erase it with the same code
 VBTDELETE.keyOnly:
         BTST      #btcKeyUpd,(A4)
-        BNE.S     VBTDELETE.up                  ; the key change continues one level up
-        BRA.S     VBTDELETE.ok
+        BNE.S     VBTDELETE.BDNxtLev            ; the key change continues one level up
+        BRA.S     VBTDELETE.BDExit
         ; Step 5: at the root. The tree can be empty, or it can have a level that is not necessary.
-VBTDELETE.root:
+VBTDELETE.BDRoot:
         MOVE.L    A3,D0                         ; did step 3 free the root?
-        BNE.S     VBTDELETE.shrink
+        BNE.S     VBTDELETE.BDUpdDepth
         CLR.W     btcDepth(A4)                  ; yes: the tree is empty
         CLR.L     btcRoot(A4)
-        BRA.S     VBTDELETE.ok
-VBTDELETE.shrink:
+        BRA.S     VBTDELETE.BDExit
+VBTDELETE.BDUpdDepth:
         CMPI.W    #1,ndNRecs(A3)
-        BGT.S     VBTDELETE.ok                  ; the root has more than one record
+        BGT.S     VBTDELETE.BDExit              ; the root has more than one record
         TST.B     ndType(A3)                    ; ndIndxNode = 0
-        BNE.S     VBTDELETE.ok                  ; the root is a leaf: one record is good
+        BNE.S     VBTDELETE.BDExit              ; the root is a leaf: one record is good
         ; The root is an index node with one record. The node that this record points to becomes the
         ; root.
         SUBQ.W    #1,btcDepth(A4)
@@ -343,13 +343,13 @@ VBTDELETE.shrink:
         MOVE.L    D3,D2
         MOVEQ     #0,D1
         JSR       GetNode(PC)
-        BNE.S     VBTDELETE.exit
+        BNE.S     VBTDELETE.BDExit1
         MOVEA.L   A0,A3
-        BRA.S     VBTDELETE.shrink              ; do this step again with the new root
-VBTDELETE.ok:
+        BRA.S     VBTDELETE.BDUpdDepth          ; do this step again with the new root
+VBTDELETE.BDExit:
         BSET      #btcDirty,(A4)                ; BTFlush must write the header
         CLR.W     D0
-VBTDELETE.exit:
+VBTDELETE.BDExit1:
         MOVE.W    D0,-(A6)                      ; keep the result code
         ; A bug: after an error of GetNode at the root, A3 is the A1 of the caller, not a
         ;        node. RelBlock then clears bit 6 of the byte at A3-2. For the call in CMCreateCN,
@@ -402,14 +402,14 @@ VBTFLUSH:
         TST.W     vcbDrvNum(A2)
         ; A bug: D0 contains the refnum here, which is not 0. Thus the caller gets an error, but
         ;        there is no data to write. The version of 1994 gives 0 (BTSVCS.a:459).
-        BEQ.S     VBTFLUSH.exit                 ; off-line
+        BEQ.S     VBTFLUSH.BFExit               ; off-line
         JSR       LocBTCB(PC)                   ; A4 = BTCB
         BCLR      #btcDirty,(A4)                ; test the flag and clear it
-        BEQ.S     VBTFLUSH.blocks               ; the header did not change
+        BEQ.S     VBTFLUSH.BFFlush              ; the header did not change
         MOVEQ     #0,D1
         MOVEQ     #0,D2                         ; node 0 = the header node
         JSR       GetNode(PC)
-        BNE.S     VBTFLUSH.exit                 ; error: the flag is clear, but the disk has the previous header
+        BNE.S     VBTFLUSH.BFExit               ; error: the flag is clear, but the disk has the previous header
         MOVEA.L   A0,A3
         MOVE.W    #$1D,D0                       ; lenMemBTH bytes
         LEA       btcDepth(A4),A0               ; from btcDepth to the end of the BTCB
@@ -420,13 +420,13 @@ VBTFLUSH.copy:
         MOVEQ     #kRBdirty,D1
         MOVEA.L   A3,A0
         JSR       RelNode(PC)
-        BNE.S     VBTFLUSH.exit
-VBTFLUSH.blocks:
+        BNE.S     VBTFLUSH.BFExit
+VBTFLUSH.BFFlush:
         MOVE.W    D3,D0
         MOVEQ     #0,D1                         ; keep the blocks in the cache
         MOVEA.L   btcCQPtr(A4),A1
         JSR       FlushCache(PC)
-VBTFLUSH.exit:
+VBTFLUSH.BFExit:
         MOVEM.L   (A6)+,D1-D4/A0-A4
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -477,23 +477,23 @@ VBTGETRECORD:
         MOVE.L    btcNodeM(A4),D3               ; D3 = node
         BNE.S     VBTGETRECORD.move
         MOVEQ     #btnotfound,D0                ; no marker: BTInsert and BTDelete clear it
-        BRA.S     VBTGETRECORD.exit
+        BRA.S     VBTGETRECORD.GRExit1
 VBTGETRECORD.move:
         ADD.W     D5,D4                         ; this index can be in a different node
-VBTGETRECORD.node:
+VBTGETRECORD.GRLocate:
         BSR.S     GRGetNode                     ; release node A3 and get node D3
-        BNE.S     VBTGETRECORD.exit
+        BNE.S     VBTGETRECORD.GRExit1
 VBTGETRECORD.test:
         TST.W     D4
         BLT.S     VBTGETRECORD.left             ; before the first record of this node
         MOVE.W    ndNRecs(A3),D1
         CMP.W     D1,D4
-        BLT.S     VBTGETRECORD.found
+        BLT.S     VBTGETRECORD.GRGotIt
         MOVE.L    (A3),D0                       ; after the last record: ndFLink, the next node
         BEQ.S     VBTGETRECORD.atEnd
         MOVE.L    D0,D3
         SUB.W     D1,D4                         ; the index in the next node
-        BRA.S     VBTGETRECORD.node
+        BRA.S     VBTGETRECORD.GRLocate
 VBTGETRECORD.atEnd:
         MOVE.W    D1,D4                         ; put the marker on the last record
         SUBQ.W    #1,D4
@@ -503,7 +503,7 @@ VBTGETRECORD.left:
         BEQ.S     VBTGETRECORD.atStart
         MOVE.L    D0,D3
         BSR.S     GRGetNode
-        BNE.S     VBTGETRECORD.exit
+        BNE.S     VBTGETRECORD.GRExit1
         ADD.W     ndNRecs(A3),D4                ; the index in the previous node
         BRA.S     VBTGETRECORD.test
 VBTGETRECORD.atStart:
@@ -512,8 +512,8 @@ VBTGETRECORD.none:
         MOVE.L    D3,btcNodeM(A4)
         MOVE.W    D4,btcIndexM(A4)
         MOVEQ     #btnotfound,D0
-        BRA.S     VBTGETRECORD.exit
-VBTGETRECORD.found:
+        BRA.S     VBTGETRECORD.GRExit1
+VBTGETRECORD.GRGotIt:
         MOVE.W    D4,D1
         MOVEA.L   A3,A1
         JSR       LocRec(PC)                    ; A0, A1, D1 = key, data, length
@@ -522,7 +522,7 @@ VBTGETRECORD.found:
         CLR.W     D0
         ; The routine releases the node, but the pointers stay good until the cache uses the buffer
         ; again.
-VBTGETRECORD.exit:
+VBTGETRECORD.GRExit1:
         MOVEM.L   D0-D1/A0-A1,-(A6)             ; keep the results
         BSR.S     GRRelNode                     ; release node A3
         MOVEM.L   (A6)+,D0-D1/A0-A1
@@ -632,13 +632,13 @@ VBTINSERT:
         MOVEQ     #1,D3
         ADD.W     btcDepth(A4),D3
         CMP.L     btcFree(A4),D3
-        BLE.S     VBTINSERT.start
+        BLE.S     VBTINSERT.BIInit
 VBTINSERT.extend:
         JSR       EXTBTFILE(PC)                 ; make the file longer
-        BNE.W     VBTINSERT.exit                ; error, for example a full disk
+        BNE.W     VBTINSERT.BIExit2             ; error, for example a full disk
         CMP.L     btcFree(A4),D3
         BGT.S     VBTINSERT.extend              ; not sufficient
-VBTINSERT.start:
+VBTINSERT.BIInit:
         MOVE.W    btcRefNum(A4),D0
         BSR.W     BTSetUp                       ; space for the path and for one index record
         MOVEM.L   D6-D7,-(A6)                   ; keep the length and the address of the data for step 4
@@ -664,25 +664,26 @@ VBTINSERT.start:
         LSL.W     #1,D6
         MOVE.L    A1,D7                         ; D7 = the record
         ; Step 3: find the position of the key.
+VBTINSERT.BISearch:
         JSR       TreeSearch(PC)                ; A1 = leaf, D2 = its number, D1 = index
         MOVEA.L   A1,A3
         BNE.S     VBTINSERT.notIn
         MOVEQ     #btexists,D0                  ; found: the key is in the tree
-        BRA.W     VBTINSERT.clean
+        BRA.W     VBTINSERT.BIExit1
 VBTINSERT.notIn:
         CMPI.W    #btnotfound,D0
-        BNE.W     VBTINSERT.clean               ; an error of GetNode
+        BNE.W     VBTINSERT.BIExit1             ; an error of GetNode
         MOVE.L    D2,D3                         ; D3 = number of the leaf
         MOVE.W    D1,D5                         ; D5 = index for the new record
         TST.W     btcLevel(A4)
-        BGT.S     VBTINSERT.insert
+        BGT.S     VBTINSERT.BIInsert
         ; The tree is empty. The first leaf is also the root.
         MOVE.W    btcRefNum(A4),D0
         JSR       AllocNode(PC)                 ; D1 = number of the new node
-        BNE.W     VBTINSERT.clean
+        BNE.W     VBTINSERT.BIExit1
         MOVE.L    D1,D3
         JSR       InitNode(PC)
-        BNE.W     VBTINSERT.clean
+        BNE.W     VBTINSERT.BIExit1
         MOVEA.L   A0,A3
         MOVE.B    #ndLeafNode,ndType(A3)
         MOVEQ     #1,D0
@@ -694,53 +695,53 @@ VBTINSERT.notIn:
         MOVE.W    #1,btcLevel(A4)
         ; Step 4: put record D7 into node A3. From here the code is the same for a leaf and for an
         ;         index node.
-VBTINSERT.insert:
+VBTINSERT.BIInsert:
         MOVEA.L   D7,A0
         MOVE.W    D6,D0
         MOVEA.L   A3,A1
         MOVE.W    D5,D1
         JSR       InsertRec(PC)                 ; possible only if the node has sufficient space
-        BNE.S     VBTINSERT.full
+        BNE.S     VBTINSERT.BIRotate
         TST.W     D5                            ; is it the first record of the node?
-        BNE.S     VBTINSERT.in
+        BNE.S     VBTINSERT.BIInsDone
         BSET      #btcKeyUpd,(A4)               ; yes: the key in the level above is not correct
-        BRA.S     VBTINSERT.in
+        BRA.S     VBTINSERT.BIInsDone
         ; Node A3 is full. Try to move records to the node on the left.
-VBTINSERT.full:
+VBTINSERT.BIRotate:
         MOVEA.L   A3,A0
         JSR       GetLtSib(PC)                  ; A1 = that node, D1 = its number
-        BNE.W     VBTINSERT.clean
+        BNE.W     VBTINSERT.BIExit1
         TST.L     D1
-        BEQ.S     VBTINSERT.split               ; there is none
+        BEQ.S     VBTINSERT.BISplit             ; there is none
         MOVE.L    D1,D2
         MOVEA.L   A1,A2
         MOVEA.L   D7,A0
         MOVE.W    D6,D0
         MOVE.W    D5,D1
         JSR       RotateLt(PC)                  ; the result: A1 = the node with the new record, D1 = its index
-        BNE.S     VBTINSERT.split               ; not sufficient space there
-        BRA.S     VBTINSERT.both
-VBTINSERT.split:
+        BNE.S     VBTINSERT.BISplit             ; not sufficient space there
+        BRA.S     VBTINSERT.BISplit1
+VBTINSERT.BISplit:
         MOVEA.L   D7,A0
         MOVE.W    D6,D0
         MOVE.W    D5,D1
         JSR       SplitLt(PC)                   ; A2, D2 = the new node on the left. A1, D1 as above
         BEQ.S     VBTINSERT.newNode
         MOVEQ     #btnoFit,D0                   ; each error gives this code, also a disk error
-        BRA.W     VBTINSERT.clean
+        BRA.W     VBTINSERT.BIExit1
 VBTINSERT.newNode:
         BSET      #btcNewIRec,(A4)              ; the level above needs a record for the new node
-VBTINSERT.both:
+VBTINSERT.BISplit1:
         BSET      #btcKeyUpd,(A4)               ; the first record of node A3 can be different
         MOVE.W    D1,D5
         MOVEA.L   A2,A0
         JSR       MarkBlock(PC)                 ; node A2 changed
-VBTINSERT.in:
-        MOVEA.L   A3,A0
+VBTINSERT.BIInsDone:
+        MOVEA.L   A3,A0                         ; the record is in
         JSR       MarkBlock(PC)                 ; node A3 changed
         ; In a leaf, replace the random data of step 2 with the data from the caller.
         CMPI.B    #ndLeafNode,ndType(A1)
-        BNE.S     VBTINSERT.upYet
+        BNE.S     VBTINSERT.BICkDone
         MOVEM.L   (A6),D0/A0                    ; length and address from the start of the routine
         JSR       UpdDRec(PC)
         ADDQ.L    #1,btcNRecs(A4)               ; the count is for records in leaf nodes only
@@ -752,14 +753,14 @@ VBTINSERT.in:
 VBTINSERT.mark:
         MOVE.L    D0,btcNodeM(A4)               ; for the result in D2
         ; Step 5: go up one level, if there is work there.
-VBTINSERT.upYet:
+VBTINSERT.BICkDone:
         BTST      #btcKeyUpd,(A4)
-        BNE.S     VBTINSERT.parent
+        BNE.S     VBTINSERT.BINxtLev
         BTST      #btcNewIRec,(A4)
-        BEQ.W     VBTINSERT.ok                  ; no work
-VBTINSERT.parent:
+        BEQ.W     VBTINSERT.BIExit              ; no work
+VBTINSERT.BINxtLev:
         SUBQ.W    #1,btcLevel(A4)
-        BEQ.W     VBTINSERT.root                ; that was the root
+        BEQ.W     VBTINSERT.BIRoot              ; that was the root
         MOVE.W    btcLevel(A4),D0
         JSR       LocTPR(PC)                    ; A0 = the entry for this level in the path
         MOVE.W    tprRIndx(A0),D5               ; D5 = the index record for node A3
@@ -771,7 +772,7 @@ VBTINSERT.parent:
         MOVEQ     #0,D1
         MOVE.L    D3,D2
         JSR       GetNode(PC)
-        BNE.W     VBTINSERT.clean
+        BNE.W     VBTINSERT.BIExit1
         MOVE.L    A0,D4                         ; D4 = the node above
         MOVE.L    (A6)+,D2
         BTST      #btcKeyUpd,(A4)
@@ -797,6 +798,7 @@ VBTINSERT.child:
         JSR       RelNode(PC)
         MOVEA.L   D4,A3                         ; the node above is the node of the next turn
         MOVEQ     #0,D4
+VBTINSERT.BINewRec:
         BTST      #btcNewIRec,(A4)
         BEQ.S     VBTINSERT.relLeft
         MOVEA.L   A2,A1                         ; make an index record for the new left node in the variables:
@@ -808,7 +810,7 @@ VBTINSERT.relLeft:
         JSR       RelNode(PC)
         SUBA.L    A2,A2
         BTST      #btcNewIRec,(A4)
-        BEQ.W     VBTINSERT.upYet               ; no new record on this level
+        BEQ.W     VBTINSERT.BICkDone            ; no new record on this level
         MOVEA.L   btcVarPtr(A4),A0              ; D7, D6 = the index record
         LEA       btVRecord(A0),A0
         MOVE.L    A0,D7
@@ -818,20 +820,20 @@ VBTINSERT.relLeft:
         BCLR      #btcNewIRec,(A4)
         ; D5 is the index record of the node that was full. The new node is on its left. Thus its
         ; record goes to position D5.
-        BRA.W     VBTINSERT.insert
+        BRA.W     VBTINSERT.BIInsert
         ; Step 6: the root. If the routine divided it, make a new root with two index records.
         ; A bug: there is no test of the depth. The path has space for 8 levels only. If the tree has
         ;        9 levels, the last entry replaces the start of the new key.
-VBTINSERT.root:
+VBTINSERT.BIRoot:
         BTST      #btcNewIRec,(A4)
-        BEQ.S     VBTINSERT.ok                  ; the root is the same node
+        BEQ.S     VBTINSERT.BIExit              ; the root is the same node
         MOVE.W    btcRefNum(A4),D0
         JSR       AllocNode(PC)
-        BNE.S     VBTINSERT.clean
+        BNE.S     VBTINSERT.BIExit1
         MOVE.L    D1,D3                         ; D3 = number of the new root
         MOVE.L    D3,D1                         ; not necessary: D1 has this value
         JSR       InitNode(PC)
-        BNE.S     VBTINSERT.clean
+        BNE.S     VBTINSERT.BIExit1
         MOVE.L    A0,D4                         ; D4 = the new root
         CLR.B     ndType(A0)                    ; ndIndxNode = 0
         MOVEQ     #1,D0
@@ -863,10 +865,10 @@ VBTINSERT.root:
         JSR       MarkBlock(PC)
         ADDQ.W    #1,btcDepth(A4)               ; the tree has one more level
         MOVE.L    D3,btcRoot(A4)
-VBTINSERT.ok:
+VBTINSERT.BIExit:
         BSET      #btcDirty,(A4)                ; BTFlush must write the header
         CLR.W     D0
-VBTINSERT.clean:
+VBTINSERT.BIExit1:
         MOVE.W    D0,-(A6)                      ; keep the result code
         MOVEA.L   A2,A0                         ; release the 3 nodes, or 0
         MOVEQ     #0,D1
@@ -880,7 +882,7 @@ VBTINSERT.clean:
         CLR.L     btcNodeM(A4)                  ; the marker is not for BTGetRecord
         BSR.W     BTCleanUp                     ; remove the variables from the A6 stack
         ADDQ.L    #8,A6                         ; and D6-D7 from step 1
-VBTINSERT.exit:
+VBTINSERT.BIExit2:
         MOVEM.L   (A6)+,D1/D3-A4
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -925,7 +927,7 @@ VBTOPEN:
         MOVE.L    A1,D5                         ; D5 = the cache
         MOVEQ     #LenBTCB,D0
         _NewPtrSysClear                         ; all bytes are 0
-        BNE.W     VBTOPEN.exit                  ; no memory
+        BNE.W     VBTOPEN.BOExit1               ; no memory
         MOVEA.L   A0,A4                         ; A4 = BTCB
         MOVEA.L   FCBSPtr,A3
         MOVE.L    A4,fcbBTCBPtr(A3,D3.W)        ; LocBTCB finds the BTCB here
@@ -938,15 +940,16 @@ VBTOPEN:
         MOVEQ     #0,D1                         ; a usual read
         MOVEQ     #0,D2
         JSR       GetBlock(PC)
-        BNE.S     VBTOPEN.exit                  ; an error of GetBlock
+        BNE.S     VBTOPEN.BOExit1               ; an error of GetBlock
         MOVEA.L   A0,A2
+VBTOPEN.BOChkHdr:
         LEA       lenND(A2),A0                  ; A0 = the header record, after the node descriptor
         ; Test the header. The file size and all node numbers must agree with it.
         MOVE.W    bthNodeSize(A0),D0
-        BEQ.S     VBTOPEN.badHdr
+        BEQ.S     VBTOPEN.BOBadHdr
         MOVE.W    D0,D1
         ANDI.W    #$1FF,D1                      ; it must be a multiple of 512
-        BNE.S     VBTOPEN.badHdr
+        BNE.S     VBTOPEN.BOBadHdr
         MOVE.L    fcbPLen(A3,D3.W),D2           ; the size of the file
         ; A bug: DIVU overflows if the file has 65536 nodes (32 MB) or more. D2 then keeps the size
         ;        of the file, and the number of nodes is the low word of that size. VEXTBTFILE makes
@@ -957,24 +960,24 @@ VBTOPEN:
         CLR.W     D2
         SWAP      D2
         CMP.L     bthNNodes(A0),D2
-        BNE.S     VBTOPEN.badHdr
+        BNE.S     VBTOPEN.BOBadHdr
         CMP.L     bthFree(A0),D2                ; not more free nodes than nodes
-        BCS.S     VBTOPEN.badHdr
+        BCS.S     VBTOPEN.BOBadHdr
         SUBQ.L    #1,D2                         ; D2 = the last node number
         ; A bug: the depth is a word, and this compares only its high byte. The path in the variables
         ; has 8 entries, but a depth of 9 to 2303 also passes the test.
         CMPI.B    #btMaxDepth,(A0)
-        BHI.S     VBTOPEN.badHdr
+        BHI.S     VBTOPEN.BOBadHdr
         CMP.L     bthRoot(A0),D2
-        BCS.S     VBTOPEN.badHdr
+        BCS.S     VBTOPEN.BOBadHdr
         CMP.L     bthFNode(A0),D2
-        BCS.S     VBTOPEN.badHdr
+        BCS.S     VBTOPEN.BOBadHdr
         CMP.L     bthLNode(A0),D2
-        BCC.S     VBTOPEN.good
-VBTOPEN.badHdr:
+        BCC.S     VBTOPEN.BOCpyBTH
+VBTOPEN.BOBadHdr:
         MOVEQ     #btbadHdr,D0
-        BRA.S     VBTOPEN.release
-VBTOPEN.good:
+        BRA.S     VBTOPEN.BOExit
+VBTOPEN.BOCpyBTH:
         MOVE.W    #$1D,D0                       ; lenMemBTH bytes
         LEA       lenND(A2),A0
         LEA       btcDepth(A4),A1               ; the copy goes from btcDepth to the end of the BTCB
@@ -982,7 +985,7 @@ VBTOPEN.copy:
         MOVE.B    (A0)+,(A1)+
         DBF       D0,VBTOPEN.copy
         CLR.W     D0
-VBTOPEN.release:
+VBTOPEN.BOExit:
         MOVE.W    D0,-(A6)                      ; keep the result code
         MOVEA.L   D5,A1
         MOVEQ     #0,D1                         ; no options
@@ -992,7 +995,7 @@ VBTOPEN.release:
         MOVE.W    D0,(A6)                       ; an error of RelBlock replaces the result
 VBTOPEN.result:
         MOVE.W    (A6)+,D0
-VBTOPEN.exit:
+VBTOPEN.BOExit1:
         MOVEM.L   (A6)+,D1-D5/A0-A4
         MOVE.L    (A6)+,-(SP)
         TST.W     D0
@@ -1039,16 +1042,16 @@ VBTSEARCH:
         MOVEA.L   A0,A3                         ; A3 = key
         SUBA.L    A2,A2                         ; A2 = 0: there is no node to release
         TST.L     D2
-        BEQ.S     VBTSEARCH.tree                ; no node number from the caller
+        BEQ.S     VBTSEARCH.BSTSrch             ; no node number from the caller
         MOVEQ     #0,D1                         ; no options
-        ; A bug: after an error, the branches after GetNode and RelNode go to .release without a
+        ; A bug: after an error, the branches after GetNode and RelNode go to .BSExit without a
         ; result
         ;        code on the A6 stack. The code there pulls a word that is not a result. Thus A6 is
         ;        2 bytes too high, and the routine gets incorrect registers and an incorrect return
         ;        address. Apple's source of 1994 has the same code. The RelNode of this ROM does
         ;        not give an error here. Thus only a patch can cause the second branch.
         JSR       GetNode(PC)
-        BNE.S     VBTSEARCH.release             ; an error of GetNode, for example btbadNode
+        BNE.S     VBTSEARCH.BSExit              ; an error of GetNode, for example btbadNode
         MOVEA.L   A0,A2
         ; The node can have a different use after the last time. Thus the routine uses it only if it
         ; is a leaf with records.
@@ -1059,40 +1062,40 @@ VBTSEARCH:
         MOVEA.L   A3,A0
         MOVEA.L   A2,A1
         JSR       SearchNode(PC)
-        BEQ.S     VBTSEARCH.found               ; D1 = index
+        BEQ.S     VBTSEARCH.BSTSrch1            ; D1 = index
 VBTSEARCH.notHere:
         MOVEA.L   A2,A0
         MOVEQ     #0,D1
         JSR       RelNode(PC)
-        BNE.S     VBTSEARCH.release
-VBTSEARCH.tree:
+        BNE.S     VBTSEARCH.BSExit
+VBTSEARCH.BSTSrch:
         MOVEA.L   A3,A0
         JSR       TreeSearch(PC)                ; A1 = leaf, D2 = its number, D1 = index
         MOVEA.L   A1,A2
-        BEQ.S     VBTSEARCH.found
+        BEQ.S     VBTSEARCH.BSTSrch1
         CMPI.W    #btnotfound,D0
-        BNE.S     VBTSEARCH.exit                ; an error of GetNode: there is no node to release
+        BNE.S     VBTSEARCH.BSExit1             ; an error of GetNode: there is no node to release
         ; Set the marker for BTGetRecord, also if the key is not in the tree. Then D1 is the index
         ; for a new record with this key, and the record before it has the next smaller key.
         ; VXFSEARCH uses this.
-VBTSEARCH.found:
+VBTSEARCH.BSTSrch1:
         MOVE.W    D1,D5
         MOVE.W    D0,-(A6)                      ; keep the result code
         MOVE.L    D2,btcNodeM(A4)
         MOVE.W    D5,btcIndexM(A4)
         TST.W     (A6)                          ; did we find the key?
-        BNE.S     VBTSEARCH.release             ; no
+        BNE.S     VBTSEARCH.BSExit              ; no
         MOVE.W    D5,D0                         ; not necessary: LocRec uses D1
         MOVEA.L   A2,A1
         JSR       LocRec(PC)                    ; A0, A1, D1 = key, data, length
-VBTSEARCH.release:
+VBTSEARCH.BSExit:
         MOVEM.L   D1-D2/A0-A1,-(A6)             ; keep the results
         MOVEA.L   A2,A0
         MOVEQ     #0,D1
         JSR       RelNode(PC)                   ; release node A2
         MOVEM.L   (A6)+,D1-D2/A0-A1
         MOVE.W    (A6)+,D0                      ; the result code
-VBTSEARCH.exit:
+VBTSEARCH.BSExit1:
         BSR.S     BTCleanUp                     ; remove the variables from the A6 stack
         MOVEM.L   (A6)+,D3-D7/A2-A4
         MOVE.L    (A6)+,-(SP)
@@ -1133,12 +1136,12 @@ VBTUPDATE:
         JSR       LocBTCB(PC)                   ; A4 = BTCB
         MOVEQ     #kGBexist,D1                  ; only a node in the cache: a copy from the disk does not have the change
         JSR       GetNode(PC)
-        BNE.S     VBTUPDATE.exit
+        BNE.S     VBTUPDATE.BUExit
         MOVEQ     #kRBdirty,D1
         JSR       RelNode(PC)
-        BNE.S     VBTUPDATE.exit
+        BNE.S     VBTUPDATE.BUExit
         CLR.W     D0
-VBTUPDATE.exit:
+VBTUPDATE.BUExit:
         MOVEM.L   (A6)+,D1/A0-A1/A4
         MOVE.L    (A6)+,-(SP)
         TST.W     D0

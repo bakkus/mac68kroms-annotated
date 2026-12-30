@@ -75,33 +75,33 @@ DrawArc.NOCOLOR:
         ; rectangle clips, and the pattern is black or white.
         CLR.B     -daFastFlag(A6)
         CMPI.W    #rgnData,(A2)                 ; a region of 10 bytes is a rectangle
-        BNE.S     DrawArc.angles                ; clipRgn is not
+        BNE.S     DrawArc.FLAGOK                ; clipRgn is not
         CMPI.W    #rgnData,(A3)
         BEQ.S     DrawArc.CKPAT                 ; the 2 regions are rectangles
         MOVE.L    visRgn(A5),-(SP)
         PEA       -daMinRect(A6)
         JSR       TrimRect(PC)                  ; is the part of visRgn in daMinRect a rectangle?
         BLT.W     GOHOME_DrawArc                ; that part is empty
-        BGT.S     DrawArc.angles                ; no rectangle
+        BGT.S     DrawArc.FLAGOK                ; no rectangle
 DrawArc.CKPAT:
         MOVEA.L   daPat(A6),A0                  ; is the pattern black or white?
         MOVE.L    (A0)+,D0
         CMP.L     (A0)+,D0                      ; are the 2 long words the same?
-        BNE.S     DrawArc.angles
+        BNE.S     DrawArc.FLAGOK
         NOT.L     D0
         BEQ.S     DrawArc.YESFLAG               ; all ones: black
         NOT.L     D0
-        BNE.S     DrawArc.angles                ; not all zeros: not white
+        BNE.S     DrawArc.FLAGOK                ; not all zeros: not white
         EORI.W    #4,daMode(A6)                 ; to draw white is to draw black in the inverse mode
 DrawArc.YESFLAG:
         ST        -daFastFlag(A6)               ; one color
         MOVEQ     #7,D0
         AND.W     daMode(A6),D0
-        MOVE.B    DrawArc.map(PC,D0.W),D0
+        MOVE.B    DrawArc.MODEMAP(PC,D0.W),D0
         BMI.W     GOHOME_DrawArc                ; this mode does not change a pixel
         MOVE.W    D0,daMode(A6)                 ; this gives 0, 1 or 2
-        BRA.S     DrawArc.angles
-DrawArc.map:
+        BRA.S     DrawArc.FLAGOK
+DrawArc.MODEMAP:
         DC.B      0                             ; patCopy with black: black
         DC.B      0                             ; patOr with black: black
         DC.B      1                             ; patXor with black: invert
@@ -109,7 +109,7 @@ DrawArc.map:
         DC.B      2                             ; notPatCopy with black: white
         DC.B      $FF,$FF,$FF                   ; notPatOr, notPatXor, notPatBic with black: no change
         ; Make the angles correct: arcAngle positive, startAngle from 0 to 359.
-DrawArc.angles:
+DrawArc.FLAGOK:
         CLR.B     -daSkipFlag(A6)
         MOVE.W    daArcAngle(A6),D0
         BEQ.W     GOHOME_DrawArc                ; an arc of 0 degrees
@@ -120,7 +120,7 @@ DrawArc.angles:
 DrawArc.POSANG:
         CMPI.W    #360,D0                       ; the angle is positive
         SLT       -daArcFlag(A6)
-        BGE.W     DrawArc.ovals                 ; a full oval: line1 and line2 are not necessary
+        BGE.W     DrawArc.NOTARC                ; a full oval: line1 and line2 are not necessary
         MOVE.W    daStart(A6),D0
         EXT.L     D0
         DIVS.W    #360,D0
@@ -232,17 +232,17 @@ DrawArc.flag2:
         ; smaller and line1 and line2 do not go up.
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
-        BGT.S     DrawArc.ovals                 ; more than 180: it is in the two parts
+        BGT.S     DrawArc.NOTARC                ; more than 180: it is in the two parts
         BLT.S     DrawArc.ACUTE
         CMPI.W    #90,daStart(A6)
         SEQ       -daSkipFlag(A6)
-        BRA.S     DrawArc.ovals
+        BRA.S     DrawArc.NOTARC
 DrawArc.ACUTE:
         MOVE.W    -daFlag1(A6),D0               ; less than 180 degrees
         OR.W      -daFlag2(A6),D0
         SPL       -daSkipFlag(A6)               ; the sign is positive only if no flag is negative
         ; Prepare the outer oval.
-DrawArc.ovals:
+DrawArc.NOTARC:
         MOVEA.L   daDstRect(A6),A0
         LEA       -daOuter(A6),A1
         MOVE.W    daOvHt(A6),D1
@@ -263,19 +263,19 @@ DrawArc.ovals:
         ; stays, the shape is solid.
         MOVE.W    #32767,-daInner+OVALTOP(A6)   ; solid: no row is as low as this
         TST.B     daHollow(A6)
-        BEQ.S     DrawArc.cursor                ; solid
+        BEQ.S     DrawArc.SOLID                 ; solid
         MOVEA.L   daDstRect(A6),A0
         MOVEM.W   (A0),D0-D3                    ; D0 = top, D1 = left, D2 = bottom, D3 = right
         MOVE.L    pnSize(A5),D4                 ; height in the high word, width in the low word
         ADD.W     D4,D1
         SUB.W     D4,D3
         CMP.W     D3,D1
-        BGE.S     DrawArc.cursor                ; the pen fills the full width
+        BGE.S     DrawArc.SOLID                 ; the pen fills the full width
         SWAP      D4                            ; the pen height
         ADD.W     D4,D0
         SUB.W     D4,D2
         CMP.W     D2,D0
-        BGE.S     DrawArc.cursor                ; the pen fills the full height
+        BGE.S     DrawArc.SOLID                 ; the pen fills the full height
         MOVEM.W   D0-D3,-daTempRect(A6)
         LEA       -daTempRect(A6),A0
         LEA       -daInner(A6),A1
@@ -288,7 +288,7 @@ DrawArc.ovals:
         SUB.W     D4,D2
         JSR       InitOval(PC)
         ; Hide the cursor if it is in the rectangle.
-DrawArc.cursor:
+DrawArc.SOLID:
         PEA       -daMinRect(A6)
         MOVE.L    portBounds(A5),-(SP)          ; from local to global coordinates
         MOVEA.L   -daSaveA5(A6),A5              ; the A5 of the application. ShieldCursor of this ROM does not use it
@@ -316,12 +316,12 @@ DrawArc.CLRMASK:
         MOVE.W    #-32767,-daStateA+thisV(A6)
         MOVE.W    #32767,-daStateA+nextV(A6)
         CMPI.W    #rgnData,(A2)
-        BEQ.S     DrawArc.vis                   ; clipRgn is a rectangle
+        BEQ.S     DrawArc.ARECT                 ; clipRgn is a rectangle
         ADDQ.W    #2,D5
         MOVEA.L   A2,A0
         LEA       -daStateA(A6),A1
         BSR.S     INITONE_DrawArc
-DrawArc.vis:
+DrawArc.ARECT:
         MOVE.W    #-32767,-daStateB+thisV(A6)
         MOVE.W    #32767,-daStateB+nextV(A6)
         CMPI.W    #rgnData,(A3)
@@ -403,9 +403,9 @@ INITONE_DrawArc.slow:
         MOVEQ     #0,D7
         MOVE.W    daMode(A6),D2
         BCLR      #2,D2
-        BEQ.S     INITONE_DrawArc.expand
+        BEQ.S     INITONE_DrawArc.NOTINV
         NOT.L     D7
-INITONE_DrawArc.expand:
+INITONE_DrawArc.NOTINV:
         MOVE.W    portBounds+left(A5),D2
         MOVEA.L   daPat(A6),A0
         LEA       -daExPat(A6),A1
@@ -439,18 +439,18 @@ INITONE_DrawArc.YESBUMP:
         ; true for line2. A flag of 0 does not change: that line is horizontal and is not a limit.
 INITONE_DrawArc.nobump:
         CMP.W     -daMidV(A6),D7
-        BNE.S     INITONE_DrawArc.check         ; not the center
+        BNE.S     INITONE_DrawArc.NOTMID        ; not the center
         TST.B     -daArcFlag(A6)
-        BEQ.S     INITONE_DrawArc.check         ; no arc
+        BEQ.S     INITONE_DrawArc.NOTMID        ; no arc
         NEG.W     -daFlag1(A6)
         NEG.W     -daFlag2(A6)
         CLR.B     -daSkipFlag(A6)               ; do not ignore the bottom part
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
-        BGT.S     INITONE_DrawArc.swap          ; more than 180: the arc is in the two parts
+        BGT.S     INITONE_DrawArc.OBTUSE1       ; more than 180: the arc is in the two parts
         BLT.S     INITONE_DrawArc.ACUTE1
         CMPI.W    #270,daStart(A6)
-        BNE.S     INITONE_DrawArc.swap
+        BNE.S     INITONE_DrawArc.OBTUSE1
         BRA.W     DONE_DrawArc                  ; 180 degrees from 270: only the top part
 INITONE_DrawArc.ACUTE1:
         MOVE.W    -daFlag1(A6),D0               ; less than 180 degrees
@@ -459,7 +459,7 @@ INITONE_DrawArc.ACUTE1:
         ; A clockwise arc goes to the right in the top part and to the left in the bottom part. Thus
         ; line1 is the left limit above the center and the right limit below it. Interchange line1
         ; and line2, and then line1 is always the left limit.
-INITONE_DrawArc.swap:
+INITONE_DrawArc.OBTUSE1:
         MOVE.W    -daFlag1(A6),D0
         MOVE.W    -daFlag2(A6),-daFlag1(A6)
         MOVE.W    D0,-daFlag2(A6)
@@ -469,7 +469,7 @@ INITONE_DrawArc.swap:
         MOVE.L    -daSlope1(A6),D0
         MOVE.L    -daSlope2(A6),-daSlope1(A6)
         MOVE.L    D0,-daSlope2(A6)
-INITONE_DrawArc.check:
+INITONE_DrawArc.NOTMID:
         CMP.W     -daMinRect+top(A6),D7
         BLT.W     NODRAW_DrawArc                ; above the rectangle: calculate, but do not draw
         TST.B     -daSkipFlag(A6)
@@ -479,7 +479,7 @@ INITONE_DrawArc.check:
         BSR.W     SEEKMASK_DrawArc              ; get the mask for this row
 INITONE_DrawArc.nomask:
         TST.B     -daArcFlag(A6)
-        BNE.S     INITONE_DrawArc.arc           ; an arc
+        BNE.S     INITONE_DrawArc.DOARC         ; an arc
         CMP.W     -daInner+OVALTOP(A6),D7
         BLT.W     SOVAL_DrawArc                 ; above the hole: solid
         CMP.W     -daInner+OVALBOT(A6),D7
@@ -487,7 +487,7 @@ INITONE_DrawArc.nomask:
         BRA.W     HOVAL_DrawArc
         ; An arc. The left limit on this row is the left edge of the oval, or line1 if it is more to
         ; the right. The right limit is the right edge, or line2 if it is more to the left.
-INITONE_DrawArc.arc:
+INITONE_DrawArc.DOARC:
         MOVE.W    -daOuter+LEFTMOSTEDGE(A6),D1
         TST.W     -daFlag1(A6)
         BPL.S     INITONE_DrawArc.left          ; line1 is not in this part
@@ -551,13 +551,13 @@ INITONE_DrawArc.gap:
 INITONE_DrawArc.notleft:
         MOVE.W    -daOuterLeft(A6),D0
         CMP.W     -daInnerRight(A6),D0
-        BNE.S     INITONE_DrawArc.sides         ; line1 is not in the right part: 2 pieces
+        BNE.S     INITONE_DrawArc.NOT3          ; line1 is not in the right part: 2 pieces
         MOVE.W    -daInner+RIGHTMOSTEDGE(A6),D1 ; from the hole to line2
         MOVE.W    -daOuterRight(A6),D2
 INITONE_DrawArc.third:
         BSR.S     ONESLAB
-INITONE_DrawArc.sides:
-        MOVE.W    -daOuter+LEFTMOSTEDGE(A6),D1
+INITONE_DrawArc.NOT3:
+        MOVE.W    -daOuter+LEFTMOSTEDGE(A6),D1  ; the left and right sides
         MOVE.W    -daInnerLeft(A6),D2
         BSR.S     ONESLAB
         MOVE.W    -daInnerRight(A6),D1
@@ -680,25 +680,25 @@ GOHOME_DrawArc:
 SEEKMASK_DrawArc:
         MOVE.W    D7,D0                         ; D0 = row for SeekRgn
         MOVE.W    -daRectFlag(A6),D1            ; an even number, thus directly the index
-        MOVE.W    SEEKMASK_DrawArc.cases(PC,D1.W),D1
+        MOVE.W    SEEKMASK_DrawArc.RECTJMP(PC,D1.W),D1
 SeekMaskJump_DrawArc:
-        JMP       SEEKMASK_DrawArc.cases(PC,D1.W)
-SEEKMASK_DrawArc.cases:
-        DC.W      SeekOK_DrawArc-SEEKMASK_DrawArc.cases ; 0  2 rectangles: the mask is the same for all rows
-        DC.W      SeekA_DrawArc-SEEKMASK_DrawArc.cases ; 2  only clipRgn
-        DC.W      SeekB_DrawArc-SEEKMASK_DrawArc.cases ; 4  only visRgn
-        DC.W      SeekAB_DrawArc-SEEKMASK_DrawArc.cases ; 6  the 2 regions
-SeekA_DrawArc:
+        JMP       SEEKMASK_DrawArc.RECTJMP(PC,D1.W)
+SEEKMASK_DrawArc.RECTJMP:
+        DC.W      IGNORE_DrawArc-SEEKMASK_DrawArc.RECTJMP ; 0  2 rectangles: the mask is the same for all rows
+        DC.W      A_DrawArc-SEEKMASK_DrawArc.RECTJMP ; 2  only clipRgn
+        DC.W      B_DrawArc-SEEKMASK_DrawArc.RECTJMP ; 4  only visRgn
+        DC.W      AB_DrawArc-SEEKMASK_DrawArc.RECTJMP ; 6  the 2 regions
+A_DrawArc:
         LEA       -daStateA(A6),A1
 SEEKMASK_DrawArc.JSRSEEK:
         JSR       SeekRgn(PC)                   ; one region: its buffer is the mask
         MOVE.L    scanBuf(A1),-daMaskBuf(A6)
-SeekOK_DrawArc:
-        RTS
-SeekB_DrawArc:
+IGNORE_DrawArc:
+        RTS                                     ; the mask is complete
+B_DrawArc:
         LEA       -daStateB(A6),A1
         BRA.S     SEEKMASK_DrawArc.JSRSEEK
-SeekAB_DrawArc:
+AB_DrawArc:
         LEA       -daStateA(A6),A1
         JSR       SeekRgn(PC)
         LEA       -daStateB(A6),A1

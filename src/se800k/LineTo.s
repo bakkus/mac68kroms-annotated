@@ -25,8 +25,8 @@ LineTo:
         ; JStdLine is the entry of _StdLine in the trap table. Thus a patch of that trap also works
         ; here. MOVEA does not change Z.
         MOVEA.L   JStdLine,A0
-        BEQ.S     LineTo.go                     ; use the standard routine
+        BEQ.S     LineTo.USESTD                 ; use the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   lineProc(A0),A0
-LineTo.go:
+LineTo.USESTD:
         JMP       (A0)                          ; the argument stays on the stack: the routine goes back to the caller of LineTo

@@ -43,8 +43,8 @@ ColorMap:
         ; An OR mode uses only the foreground color.
 ColorMap.ORMODE:
         MOVE.L    fgColor(A0),D1
-ColorMap.testBit:
-        BTST      D2,D1
+ColorMap.SHARE:
+        BTST      D2,D1                         ; test the bit of the plane
         BNE.S     ColorMap.COLOROK              ; the mode is correct for this plane
         EORI.W    #2,D3                         ; OR becomes BIC, BIC becomes OR
         BRA.S     ColorMap.newMode
@@ -52,7 +52,7 @@ ColorMap.testBit:
 ColorMap.BICMODE:
         MOVE.L    bkColor(A0),D1
         NOT.L     D1                            ; the test for BIC is the opposite
-        BRA.S     ColorMap.testBit
+        BRA.S     ColorMap.SHARE
         ; A copy mode uses the foreground and the background color.
 ColorMap.copy:
         MOVE.L    fgColor(A0),D0

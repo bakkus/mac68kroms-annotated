@@ -26,7 +26,7 @@ SREADFHEADER:
         MOVE.L    A4,-(SP)
         MOVEQ     #sFindSInfoRecPtr,D0
         _SlotManager
-        BNE.W     SREADFHEADER.done
+        BNE.W     SREADFHEADER.Done
         MOVEA.L   (A0),A3                       ; A3 = the sInfo record
         ; The address is $FsFFFFxx: s = the slot, xx = siTopOfROM. It is the address
         ; of the last byte of the declaration ROM.
@@ -46,12 +46,12 @@ SREADFHEADER:
         MOVE.B    siCPUByteLanes(A3),spByteLanes(A0)
         MOVEQ     #sCalcSPointer,D0
         _SlotManager
-        BNE.S     SREADFHEADER.done
+        BNE.S     SREADFHEADER.Done
         MOVE.L    #$14,spSize(A0)               ; the size of the format block
         MOVE.L    A4,(A0)
         MOVEQ     #sReadStruct,D0
         _SlotManager
-SREADFHEADER.done:
+SREADFHEADER.Done:
         MOVE.L    (SP)+,(A0)                    ; the buffer again
         MOVEM.L   (SP)+,D3/A2-A4
         RTS

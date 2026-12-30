@@ -30,12 +30,12 @@ INDEX2COLOR:
         MOVE.L    8(SP),D0
         MOVE.W    ctSize(A1),D1                 ; last index
         CMP.W     D1,D0
-        BGT.S     INDEX2COLOR.rangeErr          ; too large
+        BGT.S     INDEX2COLOR.I2CErr            ; too large
         MOVEA.L   4(SP),A0
         MOVE.W    ctTable+rgb+red(A1,D0.L*8),red(A0)
         MOVE.L    ctTable+rgb+green(A1,D0.L*8),green(A0) ; green and blue
-INDEX2COLOR.exit:
+INDEX2COLOR.I2CDone:
         RTD       #8
-INDEX2COLOR.rangeErr:
+INDEX2COLOR.I2CErr:
         MOVE.W    #cRangeErr,QDErr
-        BRA.S     INDEX2COLOR.exit
+        BRA.S     INDEX2COLOR.I2CDone

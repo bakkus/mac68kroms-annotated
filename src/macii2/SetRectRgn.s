@@ -44,11 +44,11 @@ SetRectRgn.sizeOk:
         BGE.S     SetRectRgn.empty              ; no width: empty
         MOVE.W    rgnBBox+top(A1),D0
         CMP.W     rgnBBox+bottom(A1),D0
-        BLT.S     SetRectRgn.exit               ; top is above bottom: the rectangle is good
+        BLT.S     SetRectRgn.DONE               ; top is above bottom: the rectangle is good
 SetRectRgn.empty:
         CLR.L     rgnBBox(A1)
         CLR.L     rgnBBox+botRight(A1)
-SetRectRgn.exit:
+SetRectRgn.DONE:
         MOVEM.L   (SP)+,D3/A2
         UNLK      A6
         RTD       #$C

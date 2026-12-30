@@ -37,14 +37,14 @@
 ; gives a number from 0 to the program.
 ;
 ; ONE TEXTEDIT RECORD is sufficient for all editText items. The active item puts its text handle and
-; its rectangle there, and TextEdit works directly on the text of the item (DlgSetItNew).
-; DlgDrawItem draws all other text with TextBox. It puts the 4 texts of ParamText in a copy of it.
+; its rectangle there, and TextEdit works directly on the text of the item (SetItNew).
+; DrawItem draws all other text with TextBox. It puts the 4 texts of ParamText in a copy of it.
 ;
-; HOW A CALL WORKS. DlgStdEntry makes the same stack frame for almost all traps, and DlgStdExit
+; HOW A CALL WORKS. StdEntry_DMGR makes the same stack frame for almost all traps, and StdExit_DMGR
 ; removes it. BeginInWind sets the port of the dialog and locks the item list. If no editText item
-; is active, it makes the first one in view active. DlgEndInWind sets the port of the caller again
+; is active, it makes the first one in view active. EndInWind sets the port of the caller again
 ; and unlocks the list. NxtItem and GetDLItem find an item and copy its rectangle into the frame.
-; For an operation on all items, DlgScanItems goes through the list. D4 selects the operation:
+; For an operation on all items, ScanAD goes through the list. D4 selects the operation:
 ;
 ;     InitSw      NewDialog: make the objects of the items
 ;     DrawSw      DrawDialog: draw the items
@@ -58,7 +58,7 @@
 ; IsDialogEvent examines the event. An event for a dialog goes to DialogSelect. The loop ends when
 ; the filter or DialogSelect gives an item. An event that is not for a dialog has no effect, but a
 ; click makes a beep. A program can also call IsDialogEvent and DialogSelect in its event loop.
-; DlgHandleEvent does the work of DialogSelect:
+; EventAD does the work of DialogSelect:
 ;
 ;     update         _BeginUpDate, _DrawDialog, _EndUpDate
 ;     activate       show or remove the selection in the active text
@@ -78,11 +78,11 @@
 ; CmnAlert draws the thick frame of the default button only one time, and an update does not draw it
 ; again. A dialog that is not an alert does not get this frame.
 ;
-; WHERE TO START. Read NewDialog, BeginInWind, DlgScanItems with DlgItemAction, and GetDLItem. Then
-; read ModalDialog, DialogSelect and DlgHandleEvent.
+; WHERE TO START. Read NewDialog, BeginInWind, ScanAD with GotItem_DMGR, and GetDLItem. Then
+; read ModalDialog, DialogSelect and EventAD.
 ;
 ; FAULTS. IsDialogEvent, DialogSelect, CouldDialog, CouldAlert, DlgScanAndWDEF, ParamText, SetIText,
-; DlgDrawItem and DlgSetItNew have faults. GetHT, DlgDefaultFilter, CmnAlert, GetILCopy,
+; DrawItem and SetItNew have faults. GetHT, DlgDefaultFilter, CmnAlert, GetILCopy,
 ; SelIText and GetNewDialog have faults too.
 
 AlertIconBox:
@@ -91,7 +91,7 @@ DMGR:
         ; only its alert routine uses this rectangle and the string after it. Apple's map of the ROM
         ; names this address DMGR and IAPPEND.
         DC.W      10,20,42,52                   ; top, left, bottom, right
-AlertNoTitle:
+ABTitleStr:
         ; The title of an alert box: an empty string. The byte after the length has no function.
         DC.B      0,0
 
@@ -111,7 +111,7 @@ AlertNoTitle:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:417-438
 ;---------------------------------------------------------------------------------------------------
 InitDialogs:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVE.L    indResume(A6),RestProc        ; "Resume" in the system error box jumps there
         CLR.W     ACount
         ST        ANumber                       ; $FF in the high byte: an alert ID that is not in use
@@ -126,7 +126,7 @@ InitDialogs:
         CLR.L     (A0)+
         CLR.W     DlgFont
         MOVEQ     #4,D0                         ; size of the argument
-        BRA.W     DlgStdExit
+        BRA.W     StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; Zounds                                                                                    $00EF02
@@ -165,7 +165,7 @@ Zounds.done:
 ; the flash, the button is active. There is also no test for a default item that is not in the list.
 ; The filter then returns its number too, for example 0.
 ;
-; Name:  ours
+; Name:  ours. A comment of Apple names it AlertFilter (DialogMgr.a:2203)
 ; In:    4(SP).L  address of a word for the item number
 ;        8(SP).L  the event record
 ;        $C(SP).L  the dialog
@@ -175,7 +175,7 @@ Zounds.done:
 ; Doc:   Inside Macintosh I, The Dialog Manager, ModalDialog
 ;---------------------------------------------------------------------------------------------------
 DlgDefaultFilter:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   dfDialog(A6),A4
         BSR.W     BeginInWind                   ; set its port and lock its item list
         CLR.W     dfResult(A6)                  ; the result is 0: continue
@@ -215,9 +215,9 @@ DlgDefaultFilter.defaultKey:
 DlgDefaultFilter.hit:
         ADDQ.B    #1,dfResult(A6)               ; the result is 1: stop
 DlgDefaultFilter.done:
-        BSR.W     DlgEndInWind                  ; set the old port and unlock the list
+        BSR.W     EndInWind                     ; set the old port and unlock the list
         MOVEQ     #$C,D0                        ; size of the arguments
-        BRA.W     DlgStdExit
+        BRA.W     StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; StopAlert                                                                                 $00EF8A
@@ -306,7 +306,7 @@ Alert:
 ; Doc:   Inside Macintosh I, The Dialog Manager, Alerts
 ;---------------------------------------------------------------------------------------------------
 CmnAlert:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVE.W    D0,D3                         ; the icon
         ; Read the template and find the stage. If there is no such 'ALRT', A1 comes from address 0:
         ; there is no test for this error.
@@ -315,30 +315,30 @@ CmnAlert:
         MOVE.W    ACount,D0
         MOVE.W    IDNumber(A6),D1
         CMP.W     ANumber,D1                    ; the same alert as the last time?
-        BEQ.S     CmnAlert.stage                ; yes: ACount is the stage
+        BEQ.S     CmnAlert.NextStage            ; yes: ACount is the stage
         MOVE.W    D1,ANumber
         MOVEQ     #0,D0                         ; a new alert starts at 0
-CmnAlert.stage:
+CmnAlert.NextStage:
         MOVE.W    D0,ACount
         MOVE.W    aStages(A1),D4                ; 4 bits for each stage, the first in the low bits
-CmnAlert.shift:
-        SUBQ.W    #1,D0
-        BLT.S     CmnAlert.stageReady           ; the low bits of D4 are the correct ones
+CmnAlert.STLoop:
+        SUBQ.W    #1,D0                         ; shift to the bits of this stage
+        BLT.S     CmnAlert.STSet                ; the low bits of D4 are the correct ones
         LSR.W     #4,D4
-        BRA.S     CmnAlert.shift
-CmnAlert.stageReady:
-        ANDI.W    #$F,D4
+        BRA.S     CmnAlert.STLoop
+CmnAlert.STSet:
+        ANDI.W    #$F,D4                        ; the 4 bits of this stage
         ; Make the sound. Sound without a box is possible.
         MOVE.L    D4,D0
         ANDI.W    #3,D0                         ; bits 0 and 1: the sound number
         BSR.W     CallSound
         BTST      #dmAlertBoxBit,D4
-        BNE.S     CmnAlert.box
+        BNE.S     CmnAlert.DoAlert
         MOVE.W    MinusOne,ABResult(A6)         ; no box: the result is -1
-        BRA.W     CmnAlert.unlock
+        BRA.W     CmnAlert.AlertExit
         ; Remove the clicks and keys that the user made before the alert. The mask has events 0 to
         ; 8, but FlEvtMask in _FlushEvents does not let it remove disk events.
-CmnAlert.box:
+CmnAlert.DoAlert:
         MOVE.L    #FEMask,D0
         _FlushEvents
         ; Open the box.
@@ -348,7 +348,7 @@ CmnAlert.box:
         SUBQ.W    #4,SP
         CLR.L     -(SP)                         ; NewDialog allocates the window record
         PEA       (A1)                          ; bounds
-        PEA       AlertNoTitle(PC)              ; an empty title
+        PEA       ABTitleStr(PC)                ; an empty title
         ST        -(SP)                         ; show it
         MOVE.W    #dBoxProc,-(SP)
         MOVE.L    MinusOne,-(SP)                ; in front of all windows
@@ -362,18 +362,18 @@ CmnAlert.box:
         _SetPort
         ; Draw the icon.
         TST.W     D3
-        BMI.S     CmnAlert.makeDefault          ; no icon
+        BMI.S     CmnAlert.NoDefIcon            ; no icon
         SUBQ.W    #4,SP
         MOVE.W    D3,-(SP)                      ; icon ID
         _GetIcon
         MOVE.L    (SP)+,D0
-        BEQ.S     CmnAlert.makeDefault          ; no such icon: continue without it
+        BEQ.S     CmnAlert.NoDefIcon            ; no such icon: continue without it
         PEA       DMGR(PC)                      ; the icon rectangle: top 10, left 20, bottom 42, right 52
         MOVE.L    D0,-(SP)
         _PlotIcon
         ; Find the default button and draw a thick frame around it. DialogSelect does not draw this
         ; frame again after an update.
-CmnAlert.makeDefault:
+CmnAlert.NoDefIcon:
         ASR.W     #dmAlertDefBit,D4             ; 0 or 1
         ADDQ.W    #1,D4                         ; 1 = OK, 2 = Cancel
         MOVE.W    D4,aDefItem(A4)
@@ -397,15 +397,15 @@ CmnAlert.makeDefault:
         MOVE.L    A4,-(SP)
         _DisposDialog
         ; If the next alert has the same ID, it uses the increased count.
-CmnAlert.unlock:
+CmnAlert.AlertExit:
         MOVEA.L   A2,A0
         _HUnlock
         MOVE.W    ACount,D1
         ADDQ.W    #1,D1
         CMPI.W    #4,D1
-        BLT.S     CmnAlert.setStage             ; the stage was 0, 1 or 2
+        BLT.S     CmnAlert.SetIt                ; the stage was 0, 1 or 2
         MOVEQ     #3,D1                         ; stay at the maximum
-CmnAlert.setStage:
+CmnAlert.SetIt:
         MOVE.W    D1,ACount
         MOVEQ     #6,D0                         ; size of the arguments
         BRA.S     DlgExitHop1
@@ -445,11 +445,11 @@ GetILCopy:
 CallSound:
         MOVEM.L   D0-D2/A0-A2,-(SP)
         MOVE.L    DABeeper,D1
-        BEQ.S     CallSound.done                ; no procedure: silent
+        BEQ.S     CallSound.noBeeper            ; no procedure: silent
         MOVE.W    D0,-(SP)                      ; its argument. The procedure removes it
         MOVEA.L   D1,A0
         JSR       (A0)
-CallSound.done:
+CallSound.noBeeper:
         MOVEM.L   (SP)+,D0-D2/A0-A2
         RTS
 
@@ -468,7 +468,7 @@ CallSound.done:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:746-788
 ;---------------------------------------------------------------------------------------------------
 GetNewDialog:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         ; If there is no such 'DLOG', A1 comes from address 0: there is no test for this error.
         MOVE.W    gndID(A6),D0
         BSR.W     GetDHndl                      ; A2 = the handle of the template, locked, A1 = its address
@@ -491,9 +491,9 @@ GetNewDialog:
         MOVE.L    (SP)+,gndResult(A6)
         MOVEQ     #$A,D0                        ; size of the arguments
 DlgExitHop1:
-        ; DlgStdExit is too far for a short branch. The code goes there through a chain of short
+        ; StdExit_DMGR is too far for a short branch. The code goes there through a chain of short
         ; branches at the ends of the routines. Each one is 2 bytes shorter than a long branch.
-        BRA.S     DlgExitHop2                   ; to DlgStdExit
+        BRA.S     DlgExitHop2                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; NewDialog                                                                                 $00F0EA
@@ -517,15 +517,15 @@ DlgExitHop1:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:841-920
 ;---------------------------------------------------------------------------------------------------
 NewDialog:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         TST.L     nwdStorage(A6)
-        BNE.S     NewDialog.haveMemory          ; the caller gives the memory
+        BNE.S     NewDialog.GotStorage          ; the caller gives the memory
         MOVE.L    #dWindLen,D0
         _NewPtr
         MOVE.L    A0,nwdStorage(A6)             ; as if the caller had given it
         ; NewWindow has the same arguments without the item list, thus one BlockMove copies them all
         ; to the stack.
-NewDialog.haveMemory:
+NewDialog.GotStorage:
         LEA       nwdRefCon(A6),A0              ; from refCon to wStorage
         MOVEQ     #$1E,D0                       ; the arguments without the item list, and the result space
         SUBA.L    D0,SP
@@ -553,7 +553,7 @@ NewDialog.haveMemory:
         MOVE.L    (SP),-(SP)
         _TENew
         MOVE.L    (SP),teHandle(A4)             ; the result of TENew
-        ; Release the text of the new record. DlgSetNewEdit puts the text handle of the active item
+        ; Release the text of the new record. SetNewEdit puts the text handle of the active item
         ; there.
         MOVEA.L   (SP)+,A1
         MOVEA.L   (A1),A2
@@ -565,11 +565,11 @@ NewDialog.haveMemory:
         ; active.
         BSR.W     BeginInWind
         MOVEQ     #InitSw,D4
-        BSR.W     DlgScanItems
-        BSR.W     DlgEndInWind
+        BSR.W     ScanAD
+        BSR.W     EndInWind
         MOVEQ     #$1E,D0                       ; size of the arguments
 DlgExitHop2:
-        BRA.S     DlgExitHop3                   ; to DlgStdExit
+        BRA.S     DlgExitHop3                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; ClaimEvent                                                                                $00F16A
@@ -585,14 +585,14 @@ DlgExitHop2:
 ClaimEvent:
         MOVE.W    (A2),D3                       ; evtNum
         SUBQ.W    #updatEvt,D3
-        BEQ.S     ClaimEvent.inMessage
+        BEQ.S     ClaimEvent.CheckMsg
         SUBQ.W    #2,D3                         ; activateEvt, which is updatEvt + 2
-        BEQ.S     ClaimEvent.inMessage
+        BEQ.S     ClaimEvent.CheckMsg
         SUBQ.W    #4,SP
         _FrontWindow
         MOVEA.L   (SP)+,A4
         RTS
-ClaimEvent.inMessage:
+ClaimEvent.CheckMsg:
         MOVEA.L   evtMessage(A2),A4
         RTS
 
@@ -609,7 +609,7 @@ ClaimEvent.inMessage:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:963-1053
 ;---------------------------------------------------------------------------------------------------
 IsDialogEvent:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         CLR.W     IDResult(A6)                  ; the result is 0
         MOVEA.L   IDEvent(A6),A2
         BSR.S     ClaimEvent                    ; A4 = the window of the event
@@ -617,25 +617,26 @@ IsDialogEvent:
         ; address $6C, the high word of the vector of interrupt level 3. The vector of this ROM has
         ; $0040 there, and the result is 0. If a program puts a routine at $0002xxxx in the vector,
         ; the result is 1, but not for a click. The 1994 source has the test (DialogMgr.a:988-989).
+IsDialogEvent.ValidDE:
         CMPI.W    #dialogKind,windowKind(A4)
-        BNE.S     IsDialogEvent.exit            ; not a dialog
+        BNE.S     IsDialogEvent.NotDlg          ; not a dialog
         MOVE.W    (A2),D3
         SUBQ.W    #mButDwnEvt,D3
-        BNE.S     IsDialogEvent.yes             ; not a click: good
+        BNE.S     IsDialogEvent.OKDlg           ; not a click: good
         SUBQ.W    #2,SP
         MOVE.L    evtMouse(A2),-(SP)
         PEA       -dmWhichWindow(A6)
         _FindWindow
         SUBQ.W    #inContent,(SP)+
-        BNE.S     IsDialogEvent.exit            ; in the title bar, the menu bar or a different part
+        BNE.S     IsDialogEvent.NotDlg          ; in the title bar, the menu bar or a different part
         CMPA.L    -dmWhichWindow(A6),A4
-        BNE.S     IsDialogEvent.exit            ; in a different window
-IsDialogEvent.yes:
+        BNE.S     IsDialogEvent.NotDlg          ; in a different window
+IsDialogEvent.OKDlg:
         ADDQ.B    #1,IDResult(A6)               ; the result is 1
-IsDialogEvent.exit:
+IsDialogEvent.NotDlg:
         MOVEQ     #4,D0                         ; size of the argument
 DlgExitHop3:
-        BRA.S     DlgExitHop4                   ; to DlgStdExit
+        BRA.S     DlgExitHop4                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; DialogSelect                                                                              $00F1BC
@@ -653,7 +654,7 @@ DlgExitHop3:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1074-1157
 ;---------------------------------------------------------------------------------------------------
 DialogSelect:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         CLR.W     DSResult(A6)                  ; the result is 0
         MOVEA.L   DSWindow(A6),A3
         CLR.L     (A3)                          ; no dialog at the start
@@ -663,22 +664,22 @@ DialogSelect:
         ; The 1994 source has the test: the result is 0 and the item is -1 (DialogMgr.a:1091-1092).
         MOVE.L    A4,(A3)                       ; tell the caller which dialog
         BSR.W     BeginInWind
-        ; Copy the event record, because DlgHandleEvent changes the copy.
+        ; Copy the event record, because EventAD changes the copy.
         MOVEA.L   DSEvent(A6),A0
         LEA       -dmTheEvent(A6),A1
         MOVEQ     #evtBlkSize,D0
         _BlockMove
-        BSR.W     DlgHandleEvent                ; D3 = the item number, or a negative number
+        BSR.W     EventAD                       ; D3 = the item number, or a negative number
         TST.W     D3
-        BMI.S     DialogSelect.exit             ; no enabled item
+        BMI.S     DialogSelect.NotDS            ; no enabled item
         ADDQ.B    #1,DSResult(A6)               ; the result is 1
-DialogSelect.exit:
-        MOVEA.L   DSItemHit(A6),A0
+DialogSelect.NotDS:
+        MOVEA.L   DSItemHit(A6),A0              ; the exit for all cases
         MOVE.W    D3,(A0)                       ; also when the number is negative
-        BSR.W     DlgEndInWind
+        BSR.W     EndInWind
         MOVEQ     #$C,D0                        ; size of the arguments
 DlgExitHop4:
-        BRA.S     DlgExitHop5                   ; to DlgStdExit
+        BRA.S     DlgExitHop5                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; ModalDialog                                                                               $00F1FC
@@ -697,8 +698,8 @@ DlgExitHop4:
 ; Doc:   Inside Macintosh I, The Dialog Manager, ModalDialog
 ;---------------------------------------------------------------------------------------------------
 ModalDialog:
-        BSR.W     DlgStdEntry
-ModalDialog.nextEvent:
+        BSR.W     StdEntry_DMGR
+ModalDialog.ELoop:
         _SystemTask                             ; give time to the DAs
         ; Flash the caret in the active text.
         SUBQ.W    #4,SP
@@ -728,65 +729,65 @@ ModalDialog.callFilter:
         MOVEA.L   D3,A0
         JSR       (A0)
         TST.B     (SP)+                         ; the result of the filter
-        BNE.S     ModalDialog.exit              ; it has an item
+        BNE.S     ModalDialog.MDExit            ; it has an item
         ; The filter did not use the event. Send it to the dialog.
         SUBQ.W    #2,SP
         PEA       -dmTheEvent(A6)
         _IsDialogEvent
         TST.W     (SP)+
-        BEQ.S     ModalDialog.notDialog         ; not for the dialog
+        BEQ.S     ModalDialog.NotDialogs        ; not for the dialog
         SUBQ.W    #2,SP
         PEA       -dmTheEvent(A6)
         PEA       -dmLocalPoint(A6)             ; DialogSelect writes the dialog here: not used
         MOVE.L    MDitemAdd(A6),-(SP)           ; address for the item number
         _DialogSelect
         TST.W     (SP)+
-        BLE.S     ModalDialog.nextEvent         ; no item: continue
-ModalDialog.exit:
+        BLE.S     ModalDialog.ELoop             ; no item: continue
+ModalDialog.MDExit:
         MOVEQ     #8,D0                         ; size of the arguments
 DlgExitHop5:
-        BRA.S     DlgStdExit
-ModalDialog.notDialog:
+        BRA.S     StdExit_DMGR
+ModalDialog.NotDialogs:
         MOVE.W    -dmTheEvent(A6),D0            ; evtNum
         SUBQ.W    #mButDwnEvt,D0
-        BNE.S     ModalDialog.nextEvent         ; not a click: ignore it
+        BNE.S     ModalDialog.ELoop             ; not a click: ignore it
         MOVEQ     #1,D0                         ; sound 1: one beep
         BSR.W     CallSound
-        BRA.S     ModalDialog.nextEvent
+        BRA.S     ModalDialog.ELoop
 
 ;---------------------------------------------------------------------------------------------------
-; DlgStdEntry                                                                               $00F272
+; StdEntry_DMGR                                                                             $00F272
 ;
 ; Starts almost all trap routines here. It makes the stack frame and saves the registers
 ; that a Toolbox routine must keep. After it, 8(A6) is the last argument. The names dmOldPort,
 ; dmCurRect and so on are fields in the frame.
 ;
-; Name:  ours, StdEntry in DialogMgr.a:1295
+; Name:  Apple, DialogMgr.a:1295 (StdEntry)
 ; In:    none
 ; Out:   A6  the stack frame
 ; Uses:  A0, A6
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1295-1299
 ;---------------------------------------------------------------------------------------------------
-DlgStdEntry:
+StdEntry_DMGR:
         MOVEA.L   (SP)+,A0                      ; the return address of this routine
         LINK.W    A6,#-dmFrameSize
         MOVEM.L   D3-D7/A2-A4,-(SP)
         JMP       (A0)
 
 ;---------------------------------------------------------------------------------------------------
-; DlgStdExit                                                                                $00F27E
+; StdExit_DMGR                                                                              $00F27E
 ;
-; Ends each routine that calls DlgStdEntry. It restores the registers, removes the frame and the
+; Ends each routine that calls StdEntry_DMGR. It restores the registers, removes the frame and the
 ; arguments, and returns to the program.
 ;
-; Name:  ours, StdExit in DialogMgr.a:1305
+; Name:  Apple, DialogMgr.a:1305 (StdExit)
 ; In:    D0.L  size of the arguments
-;        A6  the frame that DlgStdEntry made
+;        A6  the frame that StdEntry_DMGR made
 ; Out:   the function result, if there is one, is at (SP) for the program
-; Uses:  D3-D7, A0, A2-A4, A6. All but A0 get the values that DlgStdEntry saved
+; Uses:  D3-D7, A0, A2-A4, A6. All but A0 get the values that StdEntry_DMGR saved
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1305-1310
 ;---------------------------------------------------------------------------------------------------
-DlgStdExit:
+StdExit_DMGR:
         MOVEM.L   (SP)+,D3-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0                      ; return address of the program
@@ -806,14 +807,14 @@ DlgStdExit:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1319-1329
 ;---------------------------------------------------------------------------------------------------
 DrawDialog:
-        BSR.S     DlgStdEntry
+        BSR.S     StdEntry_DMGR
         MOVEA.L   drdDialog(A6),A4
         BSR.S     BeginInWind
         MOVE.L    A4,-(SP)
-        _DrawControls                           ; the controls first: DlgScanItems does not draw them
+        _DrawControls                           ; the controls first: ScanAD does not draw them
         MOVEQ     #DrawSw,D4
-        BSR.W     DlgScanItems
-        BSR.W     DlgEndInWind
+        BSR.W     ScanAD
+        BSR.W     EndInWind
         BRA.S     DCExit                        ; its exit has the same argument size
 
 ;---------------------------------------------------------------------------------------------------
@@ -829,15 +830,15 @@ DrawDialog:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1338-1350
 ;---------------------------------------------------------------------------------------------------
 UpdtDialog:
-        BSR.S     DlgStdEntry
+        BSR.S     StdEntry_DMGR
         MOVEA.L   updDialog(A6),A4
         BSR.S     BeginInWind
         MOVE.L    A4,-(SP)
         MOVE.L    updRgn(A6),-(SP)              ; the region
         _UpdtControl
         MOVEQ     #UpdateSw,D4
-        BSR.W     DlgScanItems
-        BSR.W     DlgEndInWind
+        BSR.W     ScanAD
+        BSR.W     EndInWind
         BRA.W     TwoLongExit                   ; remove 8 bytes of arguments
 
 ;---------------------------------------------------------------------------------------------------
@@ -854,16 +855,16 @@ UpdtDialog:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1373-1402
 ;---------------------------------------------------------------------------------------------------
 CloseDialog:
-        BSR.S     DlgStdEntry
+        BSR.S     StdEntry_DMGR
         MOVEA.L   cldDialog(A6),A4
         BSR.S     BeginInWind
         MOVE.L    clipRgn(A4),-(SP)
         _SetEmptyRgn                            ; an empty clipRgn: the next steps do not draw
         MOVEQ     #DispSw,D4
-        BSR.W     DlgScanItems
-        BSR.S     DlgEndInWind                  ; set the old port and unlock the list
+        BSR.W     ScanAD
+        BSR.S     EndInWind                     ; set the old port and unlock the list
         ; The first 2 instructions have no effect: instruction 3 puts the handle in A0 again. The
-        ; text is already free: DlgDisposeItem or NewDialog released it. This is correct for the
+        ; text is already free: DispItem or NewDialog released it. This is correct for the
         ; TextEdit of this ROM. The TextEdit of System 6.0.8 has more blocks for each record. Thus
         ; the patch of that System calls _TEDispose (DialogMgrPatches.a:326-350).
         MOVEA.L   teHandle(A4),A0
@@ -875,7 +876,7 @@ CloseDialog:
 DCExit:
         MOVEQ     #4,D0                         ; size of the argument
 DlgExitHop6:
-        BRA.S     DlgStdExit                    ; to DlgStdExit
+        BRA.S     StdExit_DMGR                  ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; Begin2InWind                                                                              $00F2EA
@@ -903,11 +904,11 @@ Begin2InWind.inMemory:
 ; BeginInWind                                                                               $00F2FC
 ;
 ; Prepares the work on a dialog: it saves the port, sets the port of the dialog, and locks the item
-; list. If no editText item is active, it makes the first one in view active. DlgEndInWind sets the
+; list. If no editText item is active, it makes the first one in view active. EndInWind sets the
 ; port of the caller again and unlocks the list.
 ;
 ; In:    A4  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A3  the item list, locked
 ;        D3.W  the active editText item, from 0. If no editText item is in view, the number of items
 ;        -dmOldPort(A6).L  the port of the caller
@@ -923,7 +924,7 @@ BeginInWind:
         BSR.S     Begin2InWind
         BSR.S     GetEditField
         BEQ.S     BeginInWind.exit              ; no editText item is active or in view
-        BSR.W     DlgSetNewEdit                 ; give its text to the TextEdit record
+        BSR.W     SetNewEdit                    ; give its text to the TextEdit record
         ; D1 contains $1A when _NewDialog and _GetNewDialog return to the program. No code in this
         ; ROM uses it: only this module calls the Dialog Manager. Apple's source says that it
         ; repairs an error of MDS, the old development system, with GetNewDialog. All ROMs from the
@@ -940,47 +941,47 @@ BeginInWind.exit:
 ;
 ; In:    A3  the item list
 ;        A4  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   D3.W  the item, from 0. If no editText item is in view, the number of items
 ;        A2  the item in the list
-;        D2.L  -2, which tells DlgSetNewEdit to keep the selection
+;        D2.L  -2, which tells SetNewEdit to keep the selection
 ;        condition EQ  no editText item is active or in view
 ; Uses:  D0-D3, D7, A0-A2
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1445-1465
 ;---------------------------------------------------------------------------------------------------
 GetEditField:
         MOVE.W    editField(A4),D3
-        BMI.S     GetEditField.find             ; no item is active
+        BMI.S     GetEditField.FindOne          ; no item is active
         BSR.W     GetDLItem
-        BRA.S     GetEditField.found
-GetEditField.find:
+        BRA.S     GetEditField.GotField
+GetEditField.FindOne:
         MOVEQ     #-1,D3                        ; start before item 0
-GetEditField.next:
+GetEditField.FFLoop:
         BSR.W     NxtItem                       ; A2 = the next item
-        BEQ.S     GetEditField.exit             ; end of the list
+        BEQ.S     GetEditField.NoEdF            ; end of the list
         BTST      #bEditText,itmType(A2)
-        BEQ.S     GetEditField.next             ; not editText
+        BEQ.S     GetEditField.FFLoop           ; not editText
         BSR.W     IsVisItem
-        BEQ.S     GetEditField.next             ; the program moved it out of view with HideDItem
-GetEditField.found:
+        BEQ.S     GetEditField.FFLoop           ; the program moved it out of view with HideDItem
+GetEditField.GotField:
         MOVEQ     #-2,D2                        ; the selection does not change
-GetEditField.exit:
+GetEditField.NoEdF:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgEndInWind                                                                              $00F33A
+; EndInWind                                                                                 $00F33A
 ;
 ; Ends the work on a dialog. It sets the port of the caller again and unlocks the item list.
 ; BeginInWind does the opposite.
 ;
-; Name:  ours, EndInWind in DialogMgr.a:1357
+; Name:  Apple, DialogMgr.a:1357
 ; In:    A3  the item list
 ;        -dmOldPort(A6).L  the port of the caller
 ; Out:   none
 ; Uses:  D0, A0
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1357-1364
 ;---------------------------------------------------------------------------------------------------
-DlgEndInWind:
+EndInWind:
         MOVE.L    -dmOldPort(A6),-(SP)
         _SetPort
         MOVEA.L   A3,A0
@@ -1065,7 +1066,7 @@ GetCmn:
 ; Doc:   Inside Macintosh I, The Dialog Manager, CouldDialog
 ;---------------------------------------------------------------------------------------------------
 CouldDialog:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         LEA       GetDHndl(PC),A2               ; reads the template
         LEA       GetLstD2(PC),A4               ; finds its item list
         BRA.S     CouldCmn
@@ -1083,7 +1084,7 @@ CouldDialog:
 ; Doc:   Inside Macintosh I, The Dialog Manager, CouldAlert
 ;---------------------------------------------------------------------------------------------------
 CouldAlert:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         LEA       GetAHndl(PC),A2               ; reads the template
         LEA       GetLstA2(PC),A4               ; finds its item list
 CouldCmn:
@@ -1163,7 +1164,7 @@ GetADHndl:
 ; Doc:   Inside Macintosh I, The Dialog Manager, FreeDialog
 ;---------------------------------------------------------------------------------------------------
 FreeDialog:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         LEA       GetDHndl(PC),A2               ; reads the template
         LEA       GetLstD2(PC),A4               ; finds its item list
         BRA.S     FreeCmn
@@ -1179,7 +1180,7 @@ FreeDialog:
 ; Doc:   Inside Macintosh I, The Dialog Manager, FreeAlert
 ;---------------------------------------------------------------------------------------------------
 FreeAlert:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         LEA       GetAHndl(PC),A2               ; reads the template
         LEA       GetLstA2(PC),A4               ; finds its item list
 FreeCmn:
@@ -1199,7 +1200,7 @@ FreeCmn:
 DlgExitTwo:
         MOVEQ     #2,D0                         ; size of the argument
 DlgExitHop7:
-        BRA.W     DlgExitHop6                   ; to DlgStdExit
+        BRA.W     DlgExitHop6                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; DlgScanAndWDEF                                                                            $00F41E
@@ -1209,7 +1210,7 @@ DlgExitHop7:
 ;
 ; Name:  ours
 ; In:    A3  the item list
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ;        D4.W  the operation, LoadLockSw or FreeSw
 ; Out:   A2  handle of 'WDEF' 0
 ; Uses:  D0, A0, A2, and what ResErrProc changes
@@ -1217,7 +1218,7 @@ DlgExitHop7:
 DlgScanAndWDEF:
         MOVEA.L   A3,A0
         _HLock
-        BSR.W     DlgScanItems
+        BSR.W     ScanAD
         MOVEA.L   A3,A0
         _HUnlock
         SUBQ.W    #4,SP
@@ -1244,22 +1245,22 @@ DlgScanAndWDEF:
 ParamText:
         LEA       $0AB0,A1                      ; DAStrings+16: after the last handle
         MOVEQ     #3,D2                         ; 4 texts, ^3 first
-ParamText.nextText:
+ParamText.ParamLoop:
         MOVE.L    4(SP),D1                      ; its address
         MOVEA.L   -(A1),A0                      ; MOVEA does not change the condition codes
-        BEQ.S     ParamText.keep                ; the address in D1 is 0: keep the text
+        BEQ.S     ParamText.nilParam            ; the address in D1 is 0: keep the text
         MOVE.L    A0,D0
-        BEQ.S     ParamText.copyText            ; there was no text
+        BEQ.S     ParamText.OkPop               ; there was no text
         _DisposHandle
-ParamText.copyText:
+ParamText.OkPop:
         MOVEA.L   D1,A0
         BSR.W     StrToHandle
         MOVE.L    A0,(A1)
         ; Move the return address to the location of the argument. The next argument is then at
         ; 4(SP) again, and at the end only the return address stays.
-ParamText.keep:
+ParamText.nilParam:
         MOVE.L    (SP)+,(SP)
-        DBF       D2,ParamText.nextText
+        DBF       D2,ParamText.ParamLoop
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -1293,13 +1294,13 @@ ErrorSound:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1777-1811
 ;---------------------------------------------------------------------------------------------------
 GetDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   gdiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    gdiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     GetDItem.exit                 ; no such item
+        BEQ.S     GetDItem.NoItm1               ; no such item
         MOVE.L    gdiRect(A6),D0
         BEQ.S     GetDItem.type                 ; the caller does not want the rectangle
         LEA       itmRect(A2),A0
@@ -1314,11 +1315,11 @@ GetDItem.type:
         MOVE.L    (A2),D5                       ; itmHndl
         MOVEA.L   gdiHandle(A6),A0
         MOVE.L    D5,(A0)
-GetDItem.exit:
-        BSR.W     DlgEndInWind
+GetDItem.NoItm1:
+        BSR.W     EndInWind                     ; the exit for all cases
         MOVEQ     #$12,D0                       ; size of the arguments
 DlgExitHop8:
-        BRA.W     DlgExitHop7                   ; to DlgStdExit
+        BRA.W     DlgExitHop7                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SetDItem                                                                                  $00F4B0
@@ -1335,24 +1336,24 @@ DlgExitHop8:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1823-1843
 ;---------------------------------------------------------------------------------------------------
 SetDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   sdiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    sdiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     SetDItem.exit                 ; no such item
+        BEQ.S     SetDItem.NoItm2               ; no such item
         MOVEA.L   sdiRect(A6),A0
         LEA       itmRect(A2),A1
         MOVE.L    (A0)+,(A1)+
         MOVE.L    (A0)+,(A1)+
         MOVE.L    sdiHandle(A6),(A2)            ; itmHndl
         MOVE.B    sdiType+1(A6),itmType(A2)     ; the low byte of the type word
-SetDItem.exit:
-        BSR.W     DlgEndInWind
+SetDItem.NoItm2:
+        BSR.W     EndInWind                     ; the exit for all cases
         MOVEQ     #$10,D0                       ; size of the arguments
 DlgExitHop9:
-        BRA.S     DlgExitHop8                   ; to DlgStdExit
+        BRA.S     DlgExitHop8                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; GetIText                                                                                  $00F4E6
@@ -1368,14 +1369,14 @@ DlgExitHop9:
 GetIText:
         MOVEQ     #0,D1
         SUBQ.B    #1,D1                         ; D1 = 255: MOVEQ cannot do this, because it extends the sign
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   gitString(A6),A1
         MOVEA.L   gitHandle(A6),A0
         _GetHandleSize
         CMP.L     D1,D0
-        BLE.S     GetIText.length               ; the text is not too long
+        BLE.S     GetIText.okStrLength          ; the text is not too long
         MOVE.L    D1,D0
-GetIText.length:
+GetIText.okStrLength:
         MOVE.B    D0,(A1)+                      ; length byte of the string
         MOVEA.L   (A0),A0
         _BlockMove
@@ -1395,7 +1396,7 @@ GetIText.length:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1878-1927
 ;---------------------------------------------------------------------------------------------------
 SetIText:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   sitString(A6),A0
         MOVEQ     #0,D0
         MOVE.B    (A0)+,D0                      ; its length
@@ -1403,43 +1404,43 @@ SetIText:
         MOVE.L    A1,D6                         ; the handle to find
         _PtrToXHand                             ; change the text in the handle
         MOVEA.L   WindowList,A4
-SetIText.nextWindow:
-        CMPI.W    #dialogKind,windowKind(A4)
-        BNE.S     SetIText.skipWindow           ; not a dialog
+SetIText.WLScan:
+        CMPI.W    #dialogKind,windowKind(A4)    ; the next window
+        BNE.S     SetIText.NextWnd              ; not a dialog
         BSR.W     BeginInWind                   ; A3 = the item list
         MOVEQ     #-1,D3                        ; start before item 0
-SetIText.nextItem:
+SetIText.WILoop:
         BSR.W     NxtItem                       ; A2 = the next item
-        BEQ.S     SetIText.doneWindow           ; no such item in this dialog
+        BEQ.S     SetIText.ExitWnd              ; no such item in this dialog
         CMP.L     (A2),D6                       ; itmHndl
-        BNE.S     SetIText.nextItem
+        BNE.S     SetIText.WILoop
         ; Find the item in this dialog, and draw it if the window is on the screen. If 2 items of
         ; one dialog have the same handle, only the first changes on the screen.
         CMP.W     editField(A4),D3              ; the active item?
-        BNE.S     SetIText.draw                 ; no: TextEdit does not use this text
+        BNE.S     SetIText.notEditing           ; no: TextEdit does not use this text
         MOVE.L    teHandle(A4),-(SP)
         _TECalText                              ; TextEdit must divide the new text into lines
-SetIText.draw:
+SetIText.notEditing:
         TST.B     wVisible(A4)
-        BEQ.S     SetIText.doneWindow
+        BEQ.S     SetIText.ExitWnd
         PEA       -dmCurRect(A6)
         MOVE.L    (SP),-(SP)                    ; 2 times: for EraseRect and for ValidRect
         _EraseRect
-        ; Error in this ROM: DlgDrawItem changes the low byte of D6, the handle to find. Thus the
+        ; Error in this ROM: DrawItem changes the low byte of D6, the handle to find. Thus the
         ; routine can miss the item in the other dialogs. Apple's source of 1994 sets D6 again for
         ; each window.
-        BSR.W     DlgDrawItem
+        BSR.W     DrawItem
         _ValidRect                              ; no update is necessary for the item
-SetIText.doneWindow:
-        BSR.W     DlgEndInWind
-SetIText.skipWindow:
+SetIText.ExitWnd:
+        BSR.W     EndInWind
+SetIText.NextWnd:
         MOVEA.L   nextWindow(A4),A4
         MOVE.L    A4,D0
-        BNE.S     SetIText.nextWindow           ; more windows
+        BNE.S     SetIText.WLScan               ; more windows
 TwoLongExit:
         MOVEQ     #8,D0                         ; size of the arguments
 DlgExitHop10:
-        BRA.W     DlgExitHop9                   ; to DlgStdExit
+        BRA.W     DlgExitHop9                   ; to StdExit_DMGR
 
 ;---------------------------------------------------------------------------------------------------
 ; SelIText                                                                                  $00F568
@@ -1455,7 +1456,7 @@ DlgExitHop10:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1942-1957
 ;---------------------------------------------------------------------------------------------------
 SelIText:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   SITDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    SITitem(A6),D3
@@ -1466,8 +1467,8 @@ SelIText:
         ; stays active.
         MOVE.L    SITEnd(A6),D2                 ; D2 = end and start
         SWAP      D2                            ; start in the high word, end in the low word
-        BSR.W     DlgChangeField
-        BSR.W     DlgEndInWind
+        BSR.W     ChangeField
+        BSR.W     EndInWind
         MOVEQ     #$A,D0                        ; size of the arguments
         BRA.S     DlgExitHop10
 
@@ -1520,28 +1521,28 @@ GetRect.makeRect:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:1995-2046
 ;---------------------------------------------------------------------------------------------------
 HideDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   hsiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    hsiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     HideDItem.exit                ; no such item
+        BEQ.S     HideDItem.HIExit              ; no such item
         MOVE.W    itmRect+left(A2),D0
         CMPI.W    #dmHideLimit,D0
-        BLT.S     HideDItem.hide                ; the item is in view: hide it
-HideDItem.exit:
-        BSR.W     DlgEndInWind
+        BLT.S     HideDItem.HideIt              ; the item is in view: hide it
+HideDItem.HIExit:
+        BSR.W     EndInWind
         MOVEQ     #6,D0                         ; size of the arguments
         BRA.W     DlgExitHop10
-HideDItem.hide:
+HideDItem.HideIt:
         BSR.S     GetRect                       ; puts 8 bytes on the stack
         ; If the item is the active one, remove it from TextEdit.
         CMP.W     editField(A4),D3
-        BNE.S     HideDItem.erase               ; not the active item
+        BNE.S     HideDItem.NotEText            ; not the active item
         MOVEQ     #-1,D3                        ; no item
-        BSR.W     DlgChangeField
-HideDItem.erase:
+        BSR.W     ChangeField
+HideDItem.NotEText:
         MOVE.L    SP,-(SP)                      ; the rectangle on the stack
         _EraseRect
         ; Move the item. A control has its own rectangle, thus the Control Manager must move it
@@ -1557,8 +1558,8 @@ InvalExit:
         MOVE.L    SP,-(SP)                      ; the rectangle on the stack
         _InvalRect                              ; the update event draws all that is there
         ADDQ.W    #8,SP                         ; remove the rectangle
-DlgHideExit:
-        BRA.S     HideDItem.exit
+GoHIExit:
+        BRA.S     HideDItem.HIExit
 
 ;---------------------------------------------------------------------------------------------------
 ; ShowDItem                                                                                 $00F620
@@ -1574,16 +1575,17 @@ DlgHideExit:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2055-2098
 ;---------------------------------------------------------------------------------------------------
 ShowDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   hsiDialog(A6),A4
         BSR.W     BeginInWind
         MOVE.W    hsiItem(A6),D3
         SUBQ.W    #1,D3                         ; the list counts from 0
         BSR.W     GetDLItem                     ; A2 = the item
-        BEQ.S     DlgHideExit                   ; no such item
+        BEQ.S     GoHIExit                      ; no such item
         MOVE.W    itmRect+left(A2),D0
         CMPI.W    #dmHideLimit,D0
-        BLT.S     DlgHideExit                   ; the item is in view
+        BLT.S     GoHIExit                      ; the item is in view
+ShowDItem.ShowIt:
         SUBI.W    #dmHideOffset,itmRect+left(A2)
         SUBI.W    #dmHideOffset,itmRect+right(A2)
         BSR.W     GetRect                       ; puts 8 bytes on the stack
@@ -1614,7 +1616,7 @@ ShowDItem.invalidate:
 ; In:    A2  the item that changed
 ;        A3  the item list
 ;        A4  the dialog
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   condition NE  the item in A2 is a control
 ; Uses:  D0-D3, D7, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2101-2119
@@ -1626,7 +1628,7 @@ ShowHideCmn:
         BSR.W     GetEditField                  ; D3 = the item, A2 = its address
         BEQ.S     ShowHideCmn.restore           ; no editText item in view
         MOVEQ     #0,D2                         ; caret at the start
-        BSR.W     DlgChangeField
+        BSR.W     ChangeField
 ShowHideCmn.restore:
         MOVEA.L   (SP)+,A2
 ShowHideCmn.type:
@@ -1647,47 +1649,47 @@ ShowHideCmn.type:
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2129-2151
 ;---------------------------------------------------------------------------------------------------
 FindDItem:
-        BSR.W     DlgStdEntry
+        BSR.W     StdEntry_DMGR
         MOVEA.L   fdiDialog(A6),A4
         BSR.W     Begin2InWind                  ; A3 = the item list, locked. The port does not change
         MOVEQ     #-1,D3                        ; start before item 0
         MOVE.W    D3,fdiResult(A6)              ; the result if there is no item
-FindDItem.next:
+FindDItem.FindNxt:
         BSR.W     NxtItem                       ; A2 = the item, dmCurRect = its rectangle
-        BEQ.S     FindDItem.exit                ; end of the list
+        BEQ.S     FindDItem.FindExit            ; end of the list
         SUBQ.W    #2,SP
         MOVE.L    fdiPoint(A6),-(SP)
         PEA       -dmCurRect(A6)
         _PtInRect
         TST.B     (SP)+
-        BEQ.S     FindDItem.next                ; the point is out of this item
+        BEQ.S     FindDItem.FindNxt             ; the point is out of this item
         MOVE.W    D3,fdiResult(A6)
-FindDItem.exit:
+FindDItem.FindExit:
         MOVEA.L   A3,A0
         _HUnlock
         BRA.W     TwoLongExit
 
 ;---------------------------------------------------------------------------------------------------
-; DlgScanItems                                                                              $00F6C8
+; ScanAD                                                                                    $00F6C8
 ;
 ; Does one operation on each item of a dialog. It calls the routine for the operation as a
 ; subroutine, and that routine returns to the loop.
 ;
-; Name:  ours, ScanAD in DialogMgr.a:2187
+; Name:  Apple, DialogMgr.a:2187
 ; In:    A3  the item list, locked
 ;        A4  the dialog
 ;        D4.W  the operation: InitSw, DrawSw, DispSw, UpdateSw, LoadLockSw or FreeSw
-;        A6  the frame of DlgStdEntry. For UpdateSw, 8(A6) is the region
+;        A6  the frame of StdEntry_DMGR. For UpdateSw, 8(A6) is the region
 ; Out:   none
 ; Uses:  none, and what ResErrProc changes, but not D0-D7 and A0-A4
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2187-2198
 ;---------------------------------------------------------------------------------------------------
-DlgScanItems:
+ScanAD:
         MOVEM.L   D0-A4,-(SP)
         MOVEQ     #-1,D3                        ; start before item 0
-DlgScanLoop:
+ItemLoop_DMGR:
         BSR.W     NxtItem                       ; A2 = the next item
-        BNE.S     DlgItemAction                 ; there is one: go to DlgItemAction
+        BNE.S     GotItem_DMGR                  ; there is one: go to GotItem_DMGR
         MOVEM.L   (SP)+,D0-A4
         RTS
 
@@ -1707,17 +1709,17 @@ GetHT:
         MOVEA.L   (A2),A0                       ; itmHndl
         MOVE.B    itmType(A2),D0
         RTS
-DlgItemAction:
+GotItem_DMGR:
         ; The loop comes here for each item. A0 has the handle of the item, D0 its type, D4 the
         ; operation.
         BSR.S     GetHT
-        PEA       DlgScanLoop(PC)               ; the routine for the operation returns to the loop
+        PEA       ItemLoop_DMGR(PC)             ; the routine for the operation returns to the loop
         CMPI.W    #DispSw,D4
-        BGT.W     DlgUpdateItem                 ; UpdateSw
-        BEQ.W     DlgDisposeItem
+        BGT.W     UpdateItem                    ; UpdateSw
+        BEQ.W     DispItem
         TST.W     D4
-        BEQ.S     DlgInitItem                   ; InitSw
-        BGT.W     DlgDrawItem                   ; DrawSw
+        BEQ.S     InitItem_DMGR                 ; InitSw
+        BGT.W     DrawItem                      ; DrawSw
         ; The operation is LoadLockSw or FreeSw. Find the icon, the picture or the control
         ; procedure of the item.
         BTST      #bCtrlItem,D0
@@ -1784,7 +1786,7 @@ DlgLoadRes:
 ;
 ; Name:  ours
 ; In:    A2  the handle
-;        A6  the frame of DlgStdEntry, for DlgInitItem and DlgUpdateItem
+;        A6  the frame of StdEntry_DMGR, for InitItem_DMGR and UpdateItem
 ; Out:   none
 ; Uses:  D0, A0, and what ResErrProc changes
 ;---------------------------------------------------------------------------------------------------
@@ -1799,32 +1801,32 @@ DlgAllowPurge:
         _HPurge
 DlgAllowPurge.exit:
         RTS
-DlgInitItem:
+InitItem_DMGR:
         ; Operation InitSw: D0 = the type of the item, A0 = its handle. Make or read the object of
         ; the item and put its handle in the list.
         MOVE.L    A0,D1                         ; itmHndl
-        BEQ.S     DlgAllowPurge.new             ; 0: the item is new
+        BEQ.S     DlgAllowPurge.OKInit          ; 0: the item is new
         RTS                                     ; the program gave a handle: keep it
-DlgAllowPurge.new:
+DlgAllowPurge.OKInit:
         BTST      #bCtrlItem,D0
-        BNE.S     DlgAllowPurge.control
+        BNE.S     DlgAllowPurge.ICtrlItem
         ; One rotate tests 2 types: bit 4, editText, goes to the carry and bit 3, statText, goes to
         ; the sign.
         ROXR.W    #5,D0
-        BCS.S     DlgAllowPurge.text            ; editText
-        BMI.S     DlgAllowPurge.text            ; statText
+        BCS.S     DlgAllowPurge.ITextItem       ; editText
+        BMI.S     DlgAllowPurge.ITextItem       ; statText
         ; The same for picItem in the carry and iconItem in the sign.
         ROXR.W    #2,D0
         BMI.S     DlgAllowPurge.icon            ; iconItem
         BCS.S     DlgAllowPurge.picture         ; picItem
         RTS                                     ; userItem: it has no data
-DlgAllowPurge.text:
+DlgAllowPurge.ITextItem:
         LEA       itmData(A2),A0                ; a string in the item list
         MOVEQ     #0,D0
         MOVE.B    (A0)+,D0                      ; its length
         _PtrToHand
         MOVE.L    A0,-(SP)
-        BRA.S     DlgAllowPurge.store
+        BRA.S     DlgAllowPurge.SaveItmHndl
 DlgAllowPurge.icon:
         MOVE.L    #'ICON',D0
         BRA.S     DlgAllowPurge.getResource
@@ -1835,11 +1837,11 @@ DlgAllowPurge.getResource:
         MOVE.L    D0,-(SP)
         MOVE.W    itmData+1(A2),-(SP)
         _GetResource
-        BRA.S     DlgAllowPurge.store
-DlgAllowPurge.control:
+        BRA.S     DlgAllowPurge.SaveItmHndl
+DlgAllowPurge.ICtrlItem:
         ANDI.W    #3,D0
         CMPI.W    #resCtrl,D0
-        BNE.S     DlgAllowPurge.standard        ; button, check box or radio button
+        BNE.S     DlgAllowPurge.DefCtrl         ; button, check box or radio button
         SUBQ.W    #4,SP
         MOVE.W    itmData+1(A2),-(SP)           ; ID of the 'CNTL'
         MOVE.L    A4,-(SP)                      ; the window
@@ -1848,7 +1850,7 @@ DlgAllowPurge.control:
         MOVE.L    itmRect(A2),-(SP)             ; the item gives the position, the 'CNTL' gives the size
         _MoveControl
         BRA.S     DlgAllowPurge.valid
-DlgAllowPurge.standard:
+DlgAllowPurge.DefCtrl:
         SUBQ.W    #4,SP                         ; for the result
         MOVE.L    A4,-(SP)                      ; the window
         PEA       -dmCurRect(A6)
@@ -1862,10 +1864,10 @@ DlgAllowPurge.standard:
 DlgAllowPurge.valid:
         PEA       -dmCurRect(A6)
         _ValidRect                              ; the control is on the screen: no update is necessary
-DlgAllowPurge.store:
+DlgAllowPurge.SaveItmHndl:
         MOVE.L    (SP)+,(A2)                    ; itmHndl
         RTS
-DlgUpdateItem:
+UpdateItem:
         ; Operation UpdateSw: draw the item only if it touches the region. The test uses a copy of
         ; the rectangle, 4 pixels larger on each side.
         MOVE.L    itmRect+4(A2),-(SP)
@@ -1879,17 +1881,17 @@ DlgUpdateItem:
         _RectInRgn
         TST.B     (SP)+
         ADDQ.W    #8,SP                         ; ADDQ to SP does not change the condition codes
-        BNE.S     DlgDrawVisible                ; it touches the region: draw it
+        BNE.S     DItem                         ; it touches the region: draw it
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgDrawItem                                                                               $00F814
+; DrawItem                                                                                  $00F814
 ;
 ; Draws one item of a dialog if it is in view. For a userItem, it calls the draw procedure also when
 ; it is out of view. Controls are an exception: DrawControls or UpdtControls has drawn them before.
 ; It is also the operation DrawSw.
 ;
-; Name:  ours, DrawItem in DialogMgr.a:2356
+; Name:  Apple, DialogMgr.a:2356
 ; In:    A2  the item
 ;        D3.W  its number, from 0
 ;        A4  the dialog
@@ -1899,69 +1901,69 @@ DlgUpdateItem:
 ;        the port change
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2356-2529
 ;---------------------------------------------------------------------------------------------------
-DlgDrawItem:
+DrawItem:
         BSR.W     GetHT
         ANDI.B    #$7F,D0                       ; remove itemDisable
-        BEQ.S     DlgDrawItem.user              ; userItem: call it also when it is out of view
+        BEQ.S     DrawItem.DUserField           ; userItem: call it also when it is out of view
         BSR.W     IsVisThing
-        BEQ.S     DlgDrawItem.none              ; out of view
-DlgDrawVisible:
+        BEQ.S     DrawItem.NoUFDraw             ; out of view
+DItem:
         ; A0 = the handle of the item, D0 = its type. The rotates test 2 types each, as in
-        ; DlgInitItem.
+        ; InitItem_DMGR.
         BSR.W     GetHT
         BTST      #bCtrlItem,D0
-        BNE.S     DlgDrawItem.control           ; control: no work
+        BNE.S     DrawItem.DCtrlItem            ; control: no work
         ROXR.W    #5,D0
-        BCS.S     DlgDrawItem.text              ; editText
-        BMI.S     DlgDrawItem.text              ; statText
+        BCS.S     DrawItem.DTextItem            ; editText
+        BMI.S     DrawItem.DTextItem            ; statText
         ROXR.W    #2,D0
-        BMI.S     DlgDrawItem.icon              ; iconItem
-        BCS.S     DlgDrawItem.picture           ; picItem
-DlgDrawItem.user:
+        BMI.S     DrawItem.DIconItem            ; iconItem
+        BCS.S     DrawItem.DPicItem             ; picItem
+DrawItem.DUserField:
         MOVE.L    (A2),D0                       ; the draw procedure from SetDItem
-        BEQ.S     DlgDrawItem.none              ; none
+        BEQ.S     DrawItem.NoUFDraw             ; none
         MOVE.L    A4,-(SP)                      ; the dialog
         MOVE.W    D3,-(SP)
         ADDQ.W    #1,(SP)                       ; the item number, from 1
         MOVEA.L   D0,A0
         JSR       (A0)
-DlgDrawItem.none:
+DrawItem.NoUFDraw:
         RTS
-DlgDrawItem.icon:
+DrawItem.DIconItem:
         PEA       -dmCurRect(A6)
         MOVE.L    (A2),-(SP)
         MOVE.L    (SP),-(SP)                    ; one for LoadResource, one for PlotIcon
         _LoadResource                           ; the Memory Manager can have purged it
         _PlotIcon
         RTS
-DlgDrawItem.picture:
+DrawItem.DPicItem:
         MOVE.L    (A2),-(SP)
         MOVE.L    (SP),-(SP)                    ; one for LoadResource, one for DrawPicture
         _LoadResource
         PEA       -dmCurRect(A6)                ; the picture gets the size of the item
         _DrawPicture
-DlgDrawItem.control:
+DrawItem.DCtrlItem:
         RTS
         ; statText and editText come here. TextEdit draws the active editText item.
-DlgDrawItem.text:
+DrawItem.DTextItem:
         SMI       D6                            ; $FF for statText, 0 for editText
         CMP.W     editField(A4),D3
-        BNE.S     DlgDrawItem.copyText          ; not the active item
+        BNE.S     DrawItem.DoStatic             ; not the active item
         PEA       -dmCurRect(A6)
         MOVE.L    (SP),-(SP)                    ; one for EraseRect, one for TEUpdate
         _EraseRect
         MOVE.L    teHandle(A4),-(SP)
         _TEUpdate
-DlgDrawItem.frame:
+DrawItem.tryFrame:
         TST.B     D6
-        BNE.S     DlgDrawItem.exit              ; statText has no frame
+        BNE.S     DrawItem.DTextAdios           ; statText has no frame
         ; Draw the frame of an editText item.
         LEA       -dmCurRect(A6),A0
         MOVEQ     #1,D0                         ; pen size
         MOVEQ     #1,D1                         ; corners that are almost square
         MOVEQ     #3,D2                         ; the frame is 3 pixels out of the rectangle
         BSR.W     FrameOut
-DlgDrawItem.exit:
+DrawItem.DTextAdios:
         RTS
         ; Text that is not active: replace ^0 to ^3 in a copy of it, and draw the copy. The code
         ; does this for editText also. If the user types ^0, it changes into the ParamText text when
@@ -1972,27 +1974,27 @@ DlgDrawItem.exit:
         ; goes from right to left. The active editText is then at the right side, but text of only
         ; one line is at the left side. The 1994 source gives TextBox the
         ; teJust of the dialog (DialogMgr.a:2512-2518).
-DlgDrawItem.copyText:
+DrawItem.DoStatic:
         MOVEM.L   D2-D6/A2-A4,-(SP)
         MOVEA.L   (A2),A0
         _HandToHand                             ; a copy: the text of the item must not change
         MOVEA.L   A0,A2                         ; A2 = the copy
         MOVEQ     #0,D3                         ; D3 = offset in the copy
-DlgDrawItem.rescan:
+DrawItem.rescan:
         MOVEA.L   A2,A0
         _GetHandleSize
         MOVEA.L   (A0),A4
         ADDA.L    D3,A4                         ; A4 = the position in the text
         MOVE.L    D0,D5
         SUB.L     D3,D5                         ; D5 = the number of bytes after it
-        BRA.S     DlgDrawItem.count
-DlgDrawItem.character:
+        BRA.S     DrawItem.count
+DrawItem.character:
         CMPI.B    #'^',(A4)+
-        BEQ.S     DlgDrawItem.caret
-DlgDrawItem.next:
+        BEQ.S     DrawItem.caret
+DrawItem.next:
         ADDQ.W    #1,D3
-DlgDrawItem.count:
-        DBF       D5,DlgDrawItem.character
+DrawItem.count:
+        DBF       D5,DrawItem.character
         ; The text is complete. Draw it and release the copy.
         MOVEA.L   A2,A0
         _HLock                                  ; TextBox can move the memory
@@ -2006,30 +2008,30 @@ DlgDrawItem.count:
         MOVEA.L   A2,A0
         _DisposHandle
         MOVEM.L   (SP)+,D2-D6/A2-A4
-        BRA.S     DlgDrawItem.frame             ; draw the frame of an editText item
+        BRA.S     DrawItem.tryFrame             ; draw the frame of an editText item
         ; There is a ^. Compare the next byte with '0', '1', '2' and '3'.
         ; Fault: after a ^ at the end of the text, the next byte is not a part of the text. If the
         ; text is only ^ and this byte is '0' to '3', _Munger does not change it and the loop has no
         ; end.
-DlgDrawItem.caret:
+DrawItem.caret:
         LEA       DABeeper,A3                   ; 4 bytes before DAStrings
         MOVE.B    #'0'-1,D6
-DlgDrawItem.digit:
+DrawItem.digit:
         ADDQ.L    #4,A3                         ; the next text of ParamText
         ADDQ.W    #1,D6                         ; '0' to '3'
         CMPI.B    #'4',D6
-        BEQ.S     DlgDrawItem.next              ; not ^0 to ^3: keep the ^
+        BEQ.S     DrawItem.next                 ; not ^0 to ^3: keep the ^
         CMP.B     (A4),D6
-        BNE.S     DlgDrawItem.digit
+        BNE.S     DrawItem.digit
         ; D4 = the handle of the text for this digit. Replace the 2 bytes with the text.
         MOVEQ     #0,D0                         ; length 0 if there is no text
         MOVE.L    (A3),D4
-        BEQ.S     DlgDrawItem.replace
+        BEQ.S     DrawItem.replace
         MOVEA.L   D4,A0
         _HLock                                  ; Munger can move the memory
         MOVEA.L   (A0),A0
         MOVE.B    (A0)+,D0                      ; length byte
-DlgDrawItem.replace:
+DrawItem.replace:
         SUBQ.W    #4,SP
         MOVE.L    A2,-(SP)                      ; the copy
         MOVE.L    D3,-(SP)                      ; offset of the ^
@@ -2042,58 +2044,57 @@ DlgDrawItem.replace:
         ; for ^0 contains ^0, this loop has no end.
         MOVE.L    (SP)+,D0                      ; the code ignores the offset after the new text
         TST.L     D4
-        BEQ.S     DlgDrawItem.rescan            ; there is no handle to unlock
+        BEQ.S     DrawItem.rescan               ; there is no handle to unlock
         MOVEA.L   D4,A0
         _HUnlock
-        BRA.S     DlgDrawItem.rescan
-DlgDisposeItem:
-        ; In Apple's source this is DispItem (DialogMgr.a:2536).
+        BRA.S     DrawItem.rescan
+DispItem:
         ; Operation DispSw: release the text handle of an item. Icons and pictures stay in memory
         ; for the Resource Manager. The handle in the list becomes 0, if it is no control.
         ROR.W     #3,D0                         ; bit 2, ctrlItem, goes to the carry
-        BCS.W     DlgDrawItem.control           ; a control: CloseWindow releases it
+        BCS.W     DrawItem.DCtrlItem            ; a control: CloseWindow releases it
         ROXR.W    #2,D0
-        BCS.S     DlgDrawItem.disposeText       ; editText
-        BMI.S     DlgDrawItem.disposeText       ; statText
-DlgDrawItem.clear:
+        BCS.S     DrawItem.RTextItem            ; editText
+        BMI.S     DrawItem.RTextItem            ; statText
+DrawItem.ClrItmHndl:
         CLR.L     (A2)                          ; itmHndl
         RTS
-DlgDrawItem.disposeText:
+DrawItem.RTextItem:
         _DisposHandle
-        BRA.S     DlgDrawItem.clear
+        BRA.S     DrawItem.ClrItmHndl
         ; No code comes here. These instructions release a control, but the branch at $00F91A goes
         ; to an RTS and not to them. Apple's source of 1994 gives the reason: some programs release
         ; their controls before they call DisposDialog, and a second release is an error.
         MOVE.L    A0,-(SP)
         _DisposControl
-        BRA.S     DlgDrawItem.clear
+        BRA.S     DrawItem.ClrItmHndl
 DBActivate:
-        ; DlgHandleEvent comes here for an activate event. The 2 SetPort calls have no effect:
+        ; EventAD comes here for an activate event. The 2 SetPort calls have no effect:
         ; ClaimEvent read A4 from the same field, and BeginInWind made this window the port.
         MOVEA.L   -dmEvtMessage(A6),A0          ; the window
         TST.W     editField(A0)
-        BMI.S     DlgNoItemHit                  ; no active editText item
+        BMI.S     NoItemHit                     ; no active editText item
         MOVE.L    teHandle(A0),-(SP)
         MOVE.L    A0,-(SP)
         _SetPort
         BTST      #activeFlag,-dmEvtMods+1(A6)
-        BEQ.S     DlgDrawItem.deactivate
+        BEQ.S     DrawItem.deAct
         _TEActivate                             ; show the selection or the caret
-        BRA.S     DlgDrawItem.setPort
-DlgDrawItem.deactivate:
+        BRA.S     DrawItem.portIt
+DrawItem.deAct:
         _TEDeactivate
-DlgDrawItem.setPort:
+DrawItem.portIt:
         MOVE.L    A4,-(SP)                      ; the same window as before
         _SetPort
-        BRA.S     DlgNoItemHit                  ; the result: no item
+        BRA.S     NoItemHit                     ; the result: no item
 
 ;---------------------------------------------------------------------------------------------------
-; DlgHandleEvent                                                                            $00F958
+; EventAD                                                                                   $00F958
 ;
 ; Processes one event for a dialog. It finds the item that the event is for, and lets TextEdit or
 ; the Control Manager do the work.
 ;
-; Name:  ours, EventAD in DialogMgr.a:2627
+; Name:  Apple, DialogMgr.a:2627
 ; In:    -dmTheEvent(A6)  a copy of the event record
 ;        A2  the active editText item, if there is one
 ;        A3  the item list, locked
@@ -2104,90 +2105,90 @@ DlgDrawItem.setPort:
 ;        change
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2627-2806
 ;---------------------------------------------------------------------------------------------------
-DlgHandleEvent:
+EventAD:
         MOVE.W    -dmTheEvent(A6),D0
         SUBQ.W    #mButDwnEvt,D0
-        BEQ.W     DlgHandleEvent.mouse
+        BEQ.W     EventAD.DBMouse
         SUBQ.W    #2,D0                         ; keyDwnEvt
-        BEQ.S     DlgHandleEvent.key
+        BEQ.S     EventAD.DBKeyDown
         SUBQ.W    #2,D0                         ; autoKeyEvt
-        BEQ.S     DlgHandleEvent.key
+        BEQ.S     EventAD.DBKeyDown
         SUBQ.W    #1,D0                         ; updatEvt
-        BEQ.S     DlgHandleEvent.update
+        BEQ.S     EventAD.DBUpdate
         SUBQ.W    #2,D0                         ; activateEvt
         BEQ.S     DBActivate
         TST.W     editField(A4)
-        BMI.S     DlgNoItemHit                  ; no active editText item
+        BMI.S     NoItemHit                     ; no active editText item
         MOVE.L    teHandle(A4),-(SP)
         _TEIdle                                 ; a different event: flash the caret
-DlgNoItemHit:
+NoItemHit:
         MOVEQ     #-1,D3
         RTS
         ; Update event: draw all the items.
-DlgHandleEvent.update:
+EventAD.DBUpdate:
         MOVE.L    A4,-(SP)                      ; 3 times: each trap removes one
         MOVE.L    (SP),-(SP)
         MOVE.L    (SP),-(SP)
         _BeginUpDate                            ; the update region becomes the visRgn, thus only new parts change
         _DrawDialog
         _EndUpDate
-        BRA.S     DlgNoItemHit
+        BRA.S     NoItemHit
         ; Key event: give the key to TextEdit. The Tab key goes to the next editText item.
-DlgHandleEvent.key:
+EventAD.DBKeyDown:
         MOVE.B    -dmEvtChar(A6),D1
         CMPI.B    #9,D1                         ; the Tab key
-        BEQ.S     DlgHandleEvent.tab
+        BEQ.S     EventAD.SkipToField
         MOVE.W    editField(A4),D3
-        BMI.S     DlgNoItemHit                  ; no text to type in
+        BMI.S     NoItemHit                     ; no text to type in
         MOVE.W    D1,-(SP)
         MOVE.L    teHandle(A4),-(SP)
         _TEKey
-        BRA.S     DlgHandleEvent.hitHop
+        BRA.S     EventAD.hitHop
         ; Tab key: examine the items from the active item to the end of the list, and then from the
         ;          start.
-DlgHandleEvent.tab:
+EventAD.SkipToField:
         CLR.W     D5                            ; cycle 1
         MOVE.W    editField(A4),D3
         BSR.W     GetDLItem                     ; D7 = the position of the active item in the list
-DlgHandleEvent.nextField:
+EventAD.SkipLp:
         BSR.W     NxtItem                       ; A2 = the item after it
-        BEQ.S     DlgHandleEvent.endOfList      ; end of the list
+        BEQ.S     EventAD.StartField            ; end of the list
         CMP.W     editField(A4),D3
-        BEQ.S     DlgNoItemHit                  ; back at the active item: no other one is in view
+        BEQ.S     NoItemHit                     ; back at the active item: no other one is in view
         BTST      #bEditText,itmType(A2)
-        BEQ.S     DlgHandleEvent.nextField
+        BEQ.S     EventAD.SkipLp
         BSR.W     IsVisItem
-        BEQ.S     DlgHandleEvent.nextField      ; out of view
+        BEQ.S     EventAD.SkipLp                ; out of view
         MOVE.L    #$7FFF,D2                     ; from 0 to 32767: select all
-        BSR.W     DlgChangeField
-DlgHandleEvent.hitHop:
-        BRA.S     DlgHandleEvent.hitHop2
-DlgHandleEvent.endOfList:
+        BSR.W     ChangeField
+EventAD.hitHop:
+        BRA.S     EventAD.hitHop2
+EventAD.StartField:
         TST.W     D5
-        BMI.S     DlgNoItemHit                  ; the end of cycle 2
+        BMI.S     NoItemHit                     ; the end of cycle 2
         MOVEQ     #-1,D5                        ; cycle 2: start again at item 0
         MOVEQ     #-1,D3
         TST.W     editField(A4)                 ; without an active item, cycle 1 examined the full list
-        BPL.S     DlgHandleEvent.nextField
-DlgHandleEvent.noItem:
-        BRA.S     DlgNoItemHit
+        BPL.S     EventAD.SkipLp
+EventAD.noItem:
+        BRA.S     NoItemHit
         ; Click: find the item at this point.
-DlgHandleEvent.mouse:
+EventAD.DBMouse:
         MOVE.L    -dmEvtMouse(A6),-dmLocalPoint(A6)
         PEA       -dmLocalPoint(A6)
         _GlobalToLocal
         MOVEQ     #-1,D3                        ; start before item 0
-DlgHandleEvent.nextItem:
+EventAD.DBCLoop:
         BSR.W     NxtItem                       ; A2 = the item, dmCurRect = its rectangle
-        BEQ.S     DlgHandleEvent.noItem         ; the point is not in an item
+        BEQ.S     EventAD.noItem                ; the point is not in an item
         SUBQ.W    #2,SP
         MOVE.L    -dmLocalPoint(A6),-(SP)
         PEA       -dmCurRect(A6)
         _PtInRect
         TST.B     (SP)+
-        BEQ.S     DlgHandleEvent.nextItem       ; not in this item
+        BEQ.S     EventAD.DBCLoop               ; not in this item
         BTST      #bCtrlItem,itmType(A2)
-        BEQ.S     DlgHandleEvent.notControl     ; not a control
+        BEQ.S     EventAD.notControl            ; not a control
         ; A click in a control: follow the mouse until the user releases the button.
         SUBQ.W    #2,SP
         MOVE.L    -dmLocalPoint(A6),-(SP)
@@ -2195,46 +2196,46 @@ DlgHandleEvent.nextItem:
         PEA       -dmWhichCtrl(A6)
         _FindControl
         MOVE.W    (SP)+,D0
-        BEQ.S     DlgHandleEvent.noItem         ; in the rectangle, but not in an active control
+        BEQ.S     EventAD.noItem                ; in the rectangle, but not in an active control
         SUBQ.W    #2,SP
         MOVE.L    -dmWhichCtrl(A6),-(SP)
         MOVE.L    -dmLocalPoint(A6),-(SP)
         MOVE.L    MinusOne,-(SP)                ; -1: use the action procedure of the control
         _TrackControl
         TST.W     (SP)+
-        BEQ.S     DlgHandleEvent.noItem         ; the user released the button out of the part
-DlgHandleEvent.hitHop2:
-        BRA.S     DlgHandleEvent.hit
+        BEQ.S     EventAD.noItem                ; the user released the button out of the part
+EventAD.hitHop2:
+        BRA.S     EventAD.ItemHit
         ; A click in text: make the item active and give the click to TextEdit.
-DlgHandleEvent.notControl:
+EventAD.notControl:
         BTST      #bEditText,itmType(A2)
-        BEQ.S     DlgHandleEvent.hit            ; icon, picture, statText or userItem: a click is sufficient
+        BEQ.S     EventAD.ItemHit               ; icon, picture, statText or userItem: a click is sufficient
         CMP.W     editField(A4),D3
-        BEQ.S     DlgHandleEvent.clickText      ; it is the active item
+        BEQ.S     EventAD.TstContinue           ; it is the active item
         MOVEQ     #0,D2                         ; caret at the start: TEClick then moves it
-        BSR.S     DlgChangeField
-DlgHandleEvent.clickText:
+        BSR.S     ChangeField
+EventAD.TstContinue:
         TST.W     editField(A4)
-        BMI.S     DlgHandleEvent.hit
+        BMI.S     EventAD.ItemHit
         MOVE.L    -dmLocalPoint(A6),-(SP)
         BTST      #1,-dmEvtMods(A6)             ; the high byte: the Shift key
         SNE       -(SP)                         ; with Shift, the click extends the selection
         MOVE.L    teHandle(A4),-(SP)
         _TEClick
         ; The item did its work. Its number goes to the program if itemDisable is clear.
-DlgHandleEvent.hit:
+EventAD.ItemHit:
         BTST      #bItemDisable,itmType(A2)
-        BNE.W     DlgHandleEvent.noItem         ; itemDisable: do not tell the program
+        BNE.W     EventAD.noItem                ; itemDisable: do not tell the program
         ADDQ.W    #1,D3                         ; the program counts from 1
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgChangeField                                                                            $00FA76
+; ChangeField                                                                               $00FA76
 ;
 ; Makes a different editText item the active one. All editText items of a dialog use one TextEdit
 ; record. Thus the routine first puts the record back to its initial state.
 ;
-; Name:  ours, ChangeField in DialogMgr.a:2818
+; Name:  Apple, DialogMgr.a:2818
 ; In:    A2  the new item, or the item that was active if D3 is -1. Its handle must not be 0
 ;        D3.W  its number, from 0, or -1 for no active item
 ;        D2.L  the selection: start in the high word, end in the low word
@@ -2244,9 +2245,9 @@ DlgHandleEvent.hit:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2818-2849
 ;---------------------------------------------------------------------------------------------------
-DlgChangeField:
+ChangeField:
         TST.W     editField(A4)
-        BMI.S     DlgChangeField.setNew         ; no active item
+        BMI.S     ChangeField.noneOpen          ; no active item
         MOVEA.L   teHandle(A4),A0
         MOVEA.L   (A0),A0
         MOVE.L    teViewRect(A0),-(SP)
@@ -2257,37 +2258,37 @@ DlgChangeField:
         _TEScroll                               ; the text is at its start again
         MOVE.L    teHandle(A4),-(SP)
         _TEDeactivate                           ; remove the caret or the highlight
-DlgChangeField.setNew:
-        BSR.S     DlgSetItNew
+ChangeField.noneOpen:
+        BSR.S     SetItNew                      ; here directly if no text item was open
         TST.W     editField(A4)
-        BMI.S     DlgChangeField.exit           ; no new item
+        BMI.S     ChangeField.noneThere         ; no new item
         MOVE.L    teHandle(A4),-(SP)
         _TEActivate                             ; show the caret or the highlight
-DlgChangeField.exit:
+ChangeField.noneThere:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetNewEdit                                                                             $00FAAA
+; SetNewEdit                                                                                $00FAAA
 ;
 ; Gives an editText item to TextEdit, if it is not the active item.
 ;
-; Name:  ours, SetNewEdit in DialogMgr.a:2861
-; In:    the same as DlgSetItNew, which follows
+; Name:  Apple, DialogMgr.a:2861
+; In:    the same as SetItNew, which follows
 ; Out:   none
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2861-2864
 ;---------------------------------------------------------------------------------------------------
-DlgSetNewEdit:
+SetNewEdit:
         CMP.W     editField(A4),D3
         BEQ.S     DlgEditDone                   ; it is active
 
 ;---------------------------------------------------------------------------------------------------
-; DlgSetItNew                                                                               $00FAB0
+; SetItNew                                                                                  $00FAB0
 ;
 ; Puts the text, the rectangle and the selection of an editText item in the TextEdit record of the
 ; dialog.
 ;
-; Name:  ours, SetItNew in DialogMgr.a:2866
+; Name:  Apple, DialogMgr.a:2866
 ; In:    A2  the item
 ;        D3.W  its number, from 0, or -1 for no active item
 ;        D2.L  the selection: start in the high word, end in the low word, or -2 to keep the
@@ -2298,7 +2299,7 @@ DlgSetNewEdit:
 ; Uses:  D0, D1, A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:2866-2912
 ;---------------------------------------------------------------------------------------------------
-DlgSetItNew:
+SetItNew:
         MOVE.L    (A2),D0                       ; itmHndl: the text
         BLE.S     DlgEditDone                   ; there is no text
         MOVE.W    D3,editField(A4)
@@ -2308,9 +2309,9 @@ DlgSetItNew:
         MOVE.L    D0,teTextH(A1)                ; TextEdit works directly on the text of the item
         MOVEQ     #-2,D0
         CMP.L     D0,D2
-        BEQ.S     DlgSetItNew.rects             ; keep the selection
+        BEQ.S     SetItNew.rects                ; keep the selection
         MOVE.L    D2,teSelStart(A1)             ; and teSelEnd
-DlgSetItNew.rects:
+SetItNew.rects:
         LEA       (A1),A0                       ; teDestRect
         MOVE.L    -dmCurRect(A6),(A0)+
         MOVE.L    -dmCurRect+4(A6),(A0)+
@@ -2328,10 +2329,10 @@ DlgSetItNew.rects:
         ADD.W     teLineHite(A1),D0             ; the bottom of the first text row
         MOVE.W    (A0)+,D1                      ; left
         CMP.W     (A0)+,D0                      ; bottom
-        BLT.S     DlgSetItNew.autoScroll        ; the item is higher: keep the width
+        BLT.S     SetItNew.autoScroll           ; the item is higher: keep the width
         SUB.W     (A0),D1                       ; left - right, which is minus the width
         SUB.W     D1,(A0)                       ; right side + width
-DlgSetItNew.autoScroll:
+SetItNew.autoScroll:
         ST        -(SP)                         ; on
         MOVE.L    teHandle(A4),-(SP)
         _TEAutoView
@@ -2355,7 +2356,7 @@ DlgEditDone:
 ;---------------------------------------------------------------------------------------------------
 IsVisItem:
         MOVEQ     #0,D0                         ; use the rectangle as it is
-        BRA.S     DlgIsVis
+        BRA.S     IsVis
 
 ;---------------------------------------------------------------------------------------------------
 ; IsVisThing                                                                                $00FB0C
@@ -2371,7 +2372,7 @@ IsVisItem:
 ;---------------------------------------------------------------------------------------------------
 IsVisThing:
         MOVE.L    #-$30004,D0                   ; -4, -4
-DlgIsVis:
+IsVis:
         MOVE.L    itmRect+4(A2),-(SP)
         MOVE.L    itmRect(A2),-(SP)
         MOVE.L    SP,-(SP)                      ; the copy on the stack
@@ -2451,7 +2452,7 @@ StrToHandle:
 ; In:    D3.W  the last item, from 0, or -1 to start
 ;        D7.W  its offset in the list. If D3 is -1, the routine sets D7
 ;        A3  the item list, locked
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   D3.W  the item
 ;        D7.W  its offset
 ;        A2  the item, or 0 at the end of the list
@@ -2465,7 +2466,7 @@ NxtItem:
         BEQ.S     GetDLItem                     ; the first item: start at offset 0
         MOVE.L    D2,-(SP)
         MOVEQ     #1,D0                         ; go one item forward
-        BRA.S     DlgItemCommon
+        BRA.S     DLCommon
 
 ;---------------------------------------------------------------------------------------------------
 ; GetDLItem                                                                                 $00FB72
@@ -2476,7 +2477,7 @@ NxtItem:
 ;
 ; In:    D3.W  the item, from 0
 ;        A3  the item list, locked
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   A2  the item, or 0
 ;        D7.W  its offset in the list, for NxtItem
 ;        -dmCurRect(A6)  its rectangle
@@ -2488,29 +2489,29 @@ GetDLItem:
         MOVE.L    D2,-(SP)
         MOVEQ     #0,D7
         MOVE.W    D3,D0                         ; number of items before it
-        BLT.S     GetDLItem.noItem              ; a negative number: no item
-DlgItemCommon:
+        BLT.S     GetDLItem.GDLError            ; a negative number: no item
+DLCommon:
         MOVEQ     #0,D2                         ; the length byte becomes a word
         MOVE.L    A3,D1
-        BEQ.S     GetDLItem.noItem              ; the dialog has no item list
+        BEQ.S     GetDLItem.GDLError            ; the dialog has no item list
         MOVEA.L   (A3),A2
         MOVE.W    (A2)+,D1                      ; the last item number, from 0
         CMP.W     D3,D1
-        BGE.S     GetDLItem.count               ; the item is in the list
-GetDLItem.noItem:
+        BGE.S     GetDLItem.ChkLoop             ; the item is in the list
+GetDLItem.GDLError:
         SUBA.L    A2,A2                         ; 0
-        BRA.S     GetDLItem.exit
-GetDLItem.skip:
+        BRA.S     GetDLItem.XDLE
+GetDLItem.GDLLoop:
         MOVE.B    itmData(A2,D7.W),D2           ; the length byte
         ADD.W     D2,D7
         ADDI.W    #$F,D7                        ; 14 bytes before the data, and 1 for an odd length
         ANDI.W    #$FFFE,D7                     ; even
-GetDLItem.count:
-        DBF       D0,GetDLItem.skip
+GetDLItem.ChkLoop:
+        DBF       D0,GetDLItem.GDLLoop
         ADDA.W    D7,A2                         ; A2 = the item
         BSR.S     GetCurRect
-GetDLItem.exit:
-        MOVE.L    (SP)+,D2
+GetDLItem.XDLE:
+        MOVE.L    (SP)+,D2                      ; the exit for all cases
         MOVE.L    A2,D0                         ; EQ if there is no item
         RTS
 
@@ -2521,7 +2522,7 @@ GetDLItem.exit:
 ;
 ; Name:  Apple, DialogMgr.a:3242
 ; In:    A2  the item
-;        A6  the frame of DlgStdEntry
+;        A6  the frame of StdEntry_DMGR
 ; Out:   -dmCurRect(A6)  the rectangle
 ; Uses:  A0, A1
 ; Apple: Toolbox/DialogMgr/DialogMgr.a:3242-3247

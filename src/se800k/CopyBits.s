@@ -28,7 +28,7 @@
 ; SetupStretch selects the loop that changes the width. The ratio is the smaller width divided by
 ; the larger one, as a fraction of 65536. There are special loops for 1.5, 2, 3, 4, 6, 8 and 16
 ; times wider, and for 24, 32 and so on. There are 3 more for 3/4, 1/2 and 1/4. For all other
-; ratios, StretchAny (wider) and SHRINK (less wide) do one dot at a time. If a clip region is not a
+; ratios, STRCH (wider) and SHRINK (less wide) do one dot at a time. If a clip region is not a
 ; rectangle, SeekRgn makes the mask row, as in RgnBlt.
 ;
 ; SEEDFILL AND CALCMASK. They use the same code, MakeMask. It starts with a destination that is all
@@ -46,7 +46,7 @@
 ; The caller gets this area as updateRgn.
 ;
 ; WHERE TO START. Read CopyBits, then StretchBits up to the call of RgnBlt, and its loop from
-; .nextSrc to .done. Half and Double are the easiest loops for the width.
+; .NEXTSRC to .DONE. Half and Double are the easiest loops for the width.
 
 ;---------------------------------------------------------------------------------------------------
 ; CopyBits
@@ -88,18 +88,18 @@ CopyBits:
 CopyBits.SRCOK:
         MOVEA.L   cbDstBits(A6),A1
         MOVE.L    A3,D0
-        BEQ.S     CopyBits.notPort              ; no current port
+        BEQ.S     CopyBits.NOTPORT              ; no current port
         BTST      #0,D0
-        BNE.S     CopyBits.notPort              ; an odd address is not a port
+        BNE.S     CopyBits.NOTPORT              ; an odd address is not a port
         MOVE.L    portBits+baseAddr(A3),D0
         CMP.L     (A1),D0
-        BNE.S     CopyBits.notPort              ; a different bitmap
+        BNE.S     CopyBits.NOTPORT              ; a different bitmap
         MOVE.L    portBits+bounds(A3),D0
         CMP.L     bounds(A1),D0
-        BEQ.S     CopyBits.toPort               ; the same bitmap: use the port
+        BEQ.S     CopyBits.TOPORT               ; the same bitmap: use the port
         ; The destination is not the current port. Call StretchBits directly. The clip regions of
         ; the port do not apply, and wideOpen takes their place.
-CopyBits.notPort:
+CopyBits.NOTPORT:
         MOVE.L    A2,-(SP)
         MOVE.L    A1,-(SP)
         MOVE.L    cbSrcRect(A6),-(SP)
@@ -108,14 +108,14 @@ CopyBits.notPort:
         MOVE.L    wideOpen(A4),-(SP)            ; first clip region
         MOVE.L    (SP),-(SP)                    ; second clip region: the same
         MOVE.L    cbMaskRgn(A6),-(SP)           ; third clip region
-        BNE.S     CopyBits.stretch              ; the caller gave a region
+        BNE.S     CopyBits.MASKOK               ; the caller gave a region
         MOVE.L    wideOpen(A4),(SP)             ; NIL: no limit
-CopyBits.stretch:
+CopyBits.MASKOK:
         JSR       StretchBits(PC)
-        BRA.S     CopyBits.cleanUp
+        BRA.S     CopyBits.CLEANUP
         ; The destination is the current port. The bitsProc gets no destination bitmap, because it
         ; draws in the port.
-CopyBits.toPort:
+CopyBits.TOPORT:
         MOVE.L    A2,-(SP)
         MOVE.L    cbSrcRect(A6),-(SP)
         MOVE.L    cbDstRect(A6),-(SP)
@@ -124,18 +124,18 @@ CopyBits.toPort:
         MOVE.L    grafProcs(A3),D0              ; the port's own drawing procedures, or NIL
         ; The MOVEA does not change the condition codes. The branch still sees grafProcs.
         MOVEA.L   ToolTable+4*$EB,A0            ; entry of the trap _StdBits ($A8EB), so a patch of that trap also works here
-        BEQ.S     CopyBits.callProc             ; no own procedures
+        BEQ.S     CopyBits.USESTD               ; no own procedures
         MOVEA.L   D0,A0
         MOVEA.L   bitsProc(A0),A0
-CopyBits.callProc:
+CopyBits.USESTD:
         JSR       (A0)
         ; D6 and D7 are still equal if the source was the screen. Then ShowCursor cancels the
         ; ShieldCursor above.
-CopyBits.cleanUp:
+CopyBits.CLEANUP:
         CMP.L     D6,D7
-        BNE.S     CopyBits.exit
+        BNE.S     CopyBits.DONE
         JSR       ShowCursor(PC)
-CopyBits.exit:
+CopyBits.DONE:
         MOVEM.L   (SP)+,D6-D7/A2-A4
         UNLK      A6
         MOVEA.L   (SP)+,A0

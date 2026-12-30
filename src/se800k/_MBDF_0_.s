@@ -90,16 +90,16 @@ MenuBarDefProc:
         _TextFace
         MOVEA.L   MenuList,A0
         TST.L     (A0)
-        BNE.S     MenuBarDefProc.locked         ; the list is in memory
+        BNE.S     MenuBarDefProc.menuListOK     ; the list is in memory
         MOVEQ     #menuPrgErr,D0                ; the system error "a menu was purged"
         _SysError
-MenuBarDefProc.locked:
+MenuBarDefProc.menuListOK:
         _HLock                                  ; A3 points into the list
         MOVEA.L   (A0),A3                       ; A3 = the menu list
-        LEA       MenuBarDefProc.handlers(PC),A0
+        LEA       MenuBarDefProc.GoBarProc(PC),A0
         MOVE.W    mbMessage(A6),D0
         ADD.W     D0,D0
-        ADDA.W    MenuBarDefProc.handlers(PC,D0.W),A0
+        ADDA.W    MenuBarDefProc.GoBarProc(PC,D0.W),A0
         JSR       (A0)
         _SetPort                                ; the port of the caller, from the stack
         MOVEA.L   MenuList,A0
@@ -109,16 +109,16 @@ MenuBarDefProc.locked:
         MOVEA.L   (SP)+,A0                      ; the return address
         ADDQ.W    #8,SP                         ; remove the 8 bytes of arguments
         JMP       (A0)
-MenuBarDefProc.handlers:
-        DC.W      DrawBar-MenuBarDefProc.handlers ; 0: draw the bar
-        DC.W      HitBar-MenuBarDefProc.handlers ; 1: find the title at a point
-        DC.W      CalcBar-MenuBarDefProc.handlers ; 2: calculate the left edges of the titles
-        DC.W      InitBar-MenuBarDefProc.handlers ; 3: start
-        DC.W      DisposeBar-MenuBarDefProc.handlers ; 4: end
-        DC.W      HiliteBar-MenuBarDefProc.handlers ; 5: highlight a title
-        DC.W      HeightBar-MenuBarDefProc.handlers ; 6: calculate the height of the bar
-        DC.W      SaveBitsBar-MenuBarDefProc.handlers ; 7: open the box of a menu
-        DC.W      RestoreBitsBar-MenuBarDefProc.handlers ; 8: close it
+MenuBarDefProc.GoBarProc:
+        DC.W      DrawBar-MenuBarDefProc.GoBarProc ; 0: draw the bar
+        DC.W      HitBar-MenuBarDefProc.GoBarProc ; 1: find the title at a point
+        DC.W      CalcBar-MenuBarDefProc.GoBarProc ; 2: calculate the left edges of the titles
+        DC.W      InitBar-MenuBarDefProc.GoBarProc ; 3: start
+        DC.W      DisposeBar-MenuBarDefProc.GoBarProc ; 4: end
+        DC.W      HiliteBar-MenuBarDefProc.GoBarProc ; 5: highlight a title
+        DC.W      HeightBar-MenuBarDefProc.GoBarProc ; 6: calculate the height of the bar
+        DC.W      SaveBitsBar-MenuBarDefProc.GoBarProc ; 7: open the box of a menu
+        DC.W      RestoreBitsBar-MenuBarDefProc.GoBarProc ; 8: close it
 
 ;---------------------------------------------------------------------------------------------------
 ; InitBar                                                                                   $0388C6
@@ -254,20 +254,20 @@ DrawBar:
         ; Draw each title. D3 = the offset of the menu.
         CLR.W     mbHilited(A6)
         MOVEQ     #6,D3
-DrawBar.title:
-        MOVE.W    D3,D0
+DrawBar.DrawMLoop:
+        MOVE.W    D3,D0                         ; each menu title
         BSR.W     GetTitleRect
         BSR.W     DrawATitle
         MOVE.W    TheMenu,D0                    ; the number of the highlighted menu
         MOVEA.L   menuoH(A3,D3.W),A4
         MOVEA.L   (A4),A4
         CMP.W     (A4),D0                       ; menuID
-        BNE.S     DrawBar.next
+        BNE.S     DrawBar.NEXTDRAW
         MOVE.W    D3,mbHilited(A6)              ; keep its offset for the end
-DrawBar.next:
+DrawBar.NEXTDRAW:
         ADDQ.W    #6,D3
         CMP.W     (A3),D3                       ; was this the last menu?
-        BLE.S     DrawBar.title
+        BLE.S     DrawBar.DrawMLoop
         ; Now invert the highlighted title. All the titles are complete at this time.
         MOVE.W    mbHilited(A6),D0
         BEQ.S     DrawBar.exit                  ; none
@@ -311,21 +311,21 @@ HitBar:
         ; mbMenu1Loc.
         MOVEQ     #0,D0
         MOVE.W    (A3),D0
-HitBar.previous:
-        CMP.W     menuLeft(A3,D0.W),D1
-        BGE.S     HitBar.found
+HitBar.HitLoop:
+        CMP.W     menuLeft(A3,D0.W),D1          ; from the last title to the first
+        BGE.S     HitBar.HitThisOne
         SUBQ.W    #6,D0
-        BRA.S     HitBar.previous
-HitBar.found:
+        BRA.S     HitBar.HitLoop
+HitBar.HitThisOne:
         MOVE.L    D0,mbResult(A6)
-HitBar.exit:
+HitBar.HitDone:
         RTS
 HitBar.notitle:
         CLR.L     mbResult(A6)
-        BRA.S     HitBar.exit
+        BRA.S     HitBar.HitDone
 HitBar.outside:
         MOVE.L    #-1,mbResult(A6)
-        BRA.S     HitBar.exit
+        BRA.S     HitBar.HitDone
 
 ;---------------------------------------------------------------------------------------------------
 ; CalcBar                                                                                   $0389BE
@@ -346,16 +346,16 @@ HitBar.outside:
 CalcBar:
         MOVE.L    mbParam(A6),D0
         TST.W     D0
-        BEQ.S     CalcBar.all
+        BEQ.S     CalcBar.entireBar
         CMP.W     (A3),D0
         BGT.S     CalcBar.exit                  ; there is no such menu
         MOVE.W    menuLeft(A3,D0.W),D3          ; D4 is not set here
-        BRA.S     CalcBar.title
-CalcBar.all:
+        BRA.S     CalcBar.CalcLoop
+CalcBar.entireBar:
         MOVEQ     #mbMenu1Loc,D3
         MOVEQ     #6,D4                         ; the first menu
         MOVE.W    D3,menuLeft(A3,D4.W)
-CalcBar.title:
+CalcBar.CalcLoop:
         MOVEA.L   menuoH(A3,D4.W),A0            ; the menu
         MOVEA.L   (A0),A0
         CLR.W     -(SP)                         ; space for the width
@@ -365,10 +365,10 @@ CalcBar.title:
         ADDI.W    #mTitleSpace,D3               ; the space between two titles
         ADDQ.W    #6,D4
         CMP.W     (A3),D4                       ; was this the last menu?
-        BGT.S     CalcBar.end
+        BGT.S     CalcBar.CalcLoopDone
         MOVE.W    D3,menuLeft(A3,D4.W)          ; the left edge of the subsequent title
-        BRA.S     CalcBar.title
-CalcBar.end:
+        BRA.S     CalcBar.CalcLoop
+CalcBar.CalcLoopDone:
         MOVE.W    D3,lastRight(A3)
 CalcBar.exit:
         RTS
@@ -515,7 +515,7 @@ FlipBar:
 ;---------------------------------------------------------------------------------------------------
 GetTitleRect:
         TST.W     D0
-        BEQ.S     GetTitleRect.fullbar          ; the full bar
+        BEQ.S     GetTitleRect.WholeBar         ; the full bar
         LEA       TempRect,A0
         MOVE.W    #1,(A0)+                      ; top
         MOVE.W    menuLeft(A3,D0.W),(A0)
@@ -523,22 +523,22 @@ GetTitleRect:
         MOVE.W    MBarHeight,(A0)
         SUBQ.W    #1,(A0)+                      ; bottom
         CMP.W     (A3),D0
-        BEQ.S     GetTitleRect.last             ; the last menu
+        BEQ.S     GetTitleRect.useLastRight     ; the last menu
         ADDQ.W    #6,D0                         ; the subsequent menu
         MOVE.W    menuLeft(A3,D0.W),(A0)
         BRA.S     GetTitleRect.right
-GetTitleRect.last:
-        MOVE.W    lastRight(A3),(A0)
+GetTitleRect.useLastRight:
+        MOVE.W    lastRight(A3),(A0)            ; the last menu: its right side
 GetTitleRect.right:
         ADDQ.W    #4,(A0)                       ; right
-GetTitleRect.exit:
+GetTitleRect.GTDone:
         RTS
-GetTitleRect.fullbar:
-        LEA       TempRect,A0
+GetTitleRect.WholeBar:
+        LEA       TempRect,A0                   ; menu 0: the full bar
         CLR.L     (A0)+                         ; top and left
         MOVE.W    MBarHeight,(A0)+
         MOVE.W    portRect+right(A2),(A0)
-        BRA.S     GetTitleRect.exit
+        BRA.S     GetTitleRect.GTDone
 
 ;---------------------------------------------------------------------------------------------------
 ; SaveBitsBar                                                                               $038AFA

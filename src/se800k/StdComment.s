@@ -48,7 +48,7 @@
 ; memory, the picture becomes empty.
 ;
 ; WHERE TO START. Read OpenPicture and StdRect for the record. Then read DrawPicture, and PicItem
-; with only one opcode, PicOpRect.
+; with only one opcode, RECTOP.
 ;
 ; STRANGE. PicItem has hidden code that no branch goes to. It shows the text STOLEN FROM APPLE
 ; COMPUTER, as evidence against a copied ROM.
@@ -76,7 +76,7 @@ StdComment:
         MOVEA.L   (A5),A0                       ; the QuickDraw globals
         MOVEA.L   (A0),A0                       ; thePort
         TST.L     picSave(A0)
-        BEQ.S     StdComment.exit               ; no open picture
+        BEQ.S     StdComment.DONE               ; no open picture
         MOVE.W    scKind(A6),D6
         MOVE.W    scDataSize(A6),D7
         BGT.S     StdComment.long               ; the comment has data
@@ -85,7 +85,7 @@ StdComment:
         JSR       DPutPicByte(PC)
         MOVE.W    D6,-(SP)
         JSR       PutPicWord(PC)
-        BRA.S     StdComment.exit
+        BRA.S     StdComment.DONE
         ; The long form: the opcode $A1, the kind, the size and the data.
 StdComment.long:
         MOVEQ     #-$5F,D0                      ; $A1
@@ -102,7 +102,7 @@ StdComment.long:
         JSR       PutPicData(PC)
         MOVEA.L   scDataHandle(A6),A0
         _HUnlock
-StdComment.exit:
+StdComment.DONE:
         MOVEM.L   (SP)+,D6-D7
         UNLK      A6
         MOVEA.L   (SP)+,A0

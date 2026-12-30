@@ -24,14 +24,14 @@ SREADINFO:
         MOVE.L    A2,-(SP)
         MOVEQ     #sFindSInfoRecPtr,D0
         _SlotManager
-        BNE.W     SREADINFO.done
+        BNE.W     SREADINFO.End
         MOVEA.L   (A0),A1                       ; A1 = the sInfo record
         MOVEQ     #$F,D2                        ; 16 bytes
-SREADINFO.copy:
+SREADINFO.Repeat:
         MOVE.B    (A1)+,(A2)+
-        DBF       D2,SREADINFO.copy
+        DBF       D2,SREADINFO.Repeat
         MOVEQ     #0,D0
-SREADINFO.done:
+SREADINFO.End:
         MOVE.L    (SP)+,(A0)                    ; the buffer again
         MOVEM.L   (SP)+,A2
         RTS

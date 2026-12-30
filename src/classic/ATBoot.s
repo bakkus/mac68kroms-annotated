@@ -77,27 +77,27 @@ ATBOOT:
 ;---------------------------------------------------------------------------------------------------
 ATOpen:
         MOVE.L    dCtlStorage(A1),D3
-        BGT.S     ATOpen.haveVars               ; the driver has its variables
+        BGT.S     ATOpen.GotMem                 ; the driver has its variables
         MOVE.L    #atVarSize,D0
         _NewPtrSysClear
         MOVE.L    A0,D3
-        BEQ.W     ATOpen.error                  ; no memory
+        BEQ.W     ATOpen.ATErrXit               ; no memory
         MOVE.L    D3,dCtlStorage(A1)
         ; Open .netBOOT. It is open, thus _Open only finds its reference number.
-ATOpen.haveVars:
+ATOpen.GotMem:
         SUBA.W    #ioQElSize,SP
         MOVEA.L   SP,A0
         CLR.B     ioPermssn(A0)
-        LEA       ATOpen.netBootName(PC),A1     ; the case of the letters is not important
+        LEA       ATOpen.BootDiskName(PC),A1    ; the case of the letters is not important
         MOVE.L    A1,ioNamePtr(A0)
         _Open
         TST.W     ioResult(A0)
         ADDA.W    #ioQElSize,SP                 ; does not change the condition codes
-        BGT.W     ATOpen.error                  ; a fault: must be BMI
+        BGT.W     ATOpen.ATErrXit               ; a fault: must be BMI
         MOVEA.L   D3,A3                         ; A3 = the .ATBOOT variables
         MOVE.W    ioRefNum(A0),atRefNum(A3)     ; a fault: this is below SP now
         BTST      #3,KeyMap+7                   ; the Control key
-        BNE.W     ATOpen.error
+        BNE.W     ATOpen.ATErrXit
         ; Start the LAP Manager, if there is one.
         MOVEM.L   D2-A6,-(SP)
         MOVE.W    #MapTrue,RomMapInsert         ; look also in the ROM
@@ -106,7 +106,7 @@ ATOpen.haveVars:
         CLR.W     -(SP)
         _GetResource
         MOVE.L    (SP)+,D5
-        BEQ.S     ATOpen.openMPP                ; always, on the Classic
+        BEQ.S     ATOpen.OldAppleTalk           ; always, on the Classic
         BSR.W     DoOpenLap                     ; installs the LAP Manager. The code does not examine the result
         MOVE.W    #-($10000-atSysEnvTrap),D0
         _GetOSTrapAddress
@@ -115,7 +115,7 @@ ATOpen.haveVars:
         LEA       mySysEnvirons(PC),A0
         _SetOSTrapAddress
         ; Open .MPP.
-ATOpen.openMPP:
+ATOpen.OldAppleTalk:
         SUBA.W    #ioQElSize,SP
         MOVEA.L   SP,A0
         CLR.B     ioPermssn(A0)
@@ -125,22 +125,22 @@ ATOpen.openMPP:
         MOVE.W    ioResult(A0),D1
         ADDA.W    #ioQElSize,SP
         TST.L     D5
-        BEQ.S     ATOpen.restore                ; the trap did not change
+        BEQ.S     ATOpen.NoPatchee              ; the trap did not change
         MOVEA.L   A5,A0
         MOVE.W    #-($10000-atSysEnvTrap),D0
         _SetOSTrapAddress
-ATOpen.restore:
+ATOpen.NoPatchee:
         MOVEM.L   (SP)+,D2-A6                   ; D1 is not in the list: it has the result of the open
         TST.W     D1
-        BNE.S     ATOpen.error
+        BNE.S     ATOpen.ATErrXit
         MOVEQ     #0,D0
         RTS
-ATOpen.error:
+ATOpen.ATErrXit:
         MOVE.W    #openErr,D0
         RTS
 ATOpen.mppName:
         DC.B 4,'.MPP',0
-ATOpen.netBootName:
+ATOpen.BootDiskName:
         DC.B 8,'.netBoot',0
         DC.B      11,'ATBoot Open'              ; for a debugger. No code reads it
         DC.W      0                             ; makes the offset of the next routine a multiple of 4
@@ -164,17 +164,17 @@ ATOpen.netBootName:
 ;---------------------------------------------------------------------------------------------------
 ATClose:
         MOVE.L    dCtlStorage(A1),D3
-        BEQ.S     ATClose.exit                  ; no variables
+        BEQ.S     ATClose.ATCloseExit           ; no variables
         MOVEA.L   D3,A3
         MOVE.L    atImage(A3),D0
-        BEQ.S     ATClose.noImage               ; there is no image
+        BEQ.S     ATClose.noBuffer              ; there is no image
         MOVEA.L   D0,A0
         _DisposPtr
-ATClose.noImage:
+ATClose.noBuffer:
         MOVEA.L   A3,A0
         _DisposPtr
         CLR.L     dCtlStorage(A3)               ; a fault: must be A1
-ATClose.exit:
+ATClose.ATCloseExit:
         MOVEQ     #0,D0
 
 ;---------------------------------------------------------------------------------------------------
@@ -227,11 +227,11 @@ ATControl:
         MOVE.L    A0,-(SP)
         MOVEQ     #-1,D0                        ; the result if there are no variables
         MOVE.L    dCtlStorage(A1),-(SP)
-        BEQ.W     ATControl.remove              ; a fault: only 4 bytes are on the stack
+        BEQ.W     ATControl.NoGo                ; a fault: only 4 bytes are on the stack
         MOVE.L    A0,-(SP)
         JSR       DOATCONTROL(PC)               ; DOATCONTROL
-ATControl.remove:
-        ADDQ.L    #8,SP
+ATControl.NoGo:
+        ADDQ.L    #8,SP                         ; remove the arguments
         MOVEA.L   (SP)+,A0                      ; the parameter block
         MOVE.L    #1024,ioActCount(A0)
         MOVE.W    D0,ioResult(A0)
@@ -1212,7 +1212,7 @@ get_image.haveSocket:
         BCC.S     get_image.getMemory
 get_image.tooBig:
         MOVEQ     #atTooBig,D4
-        BRA.W     get_image.close
+        BRA.W     get_image.err_exit
 get_image.getMemory:
         SUBQ.L    #4,SP
         MOVEQ     #0,D0
@@ -1225,7 +1225,7 @@ get_image.getMemory:
         MOVE.L    (SP)+,giListen+atlBuffer(A6)
         BNE.S     get_image.prepare
         MOVEQ     #atTooBig,D4
-        BRA.W     get_image.close
+        BRA.W     get_image.err_exit
         ; Prepare the image request, and clear the bitmap of the blocks that came in.
 get_image.prepare:
         PEA       giListen(A6)
@@ -1312,14 +1312,14 @@ get_image.send:
 get_image.checkEnd:
         MOVE.W    giListen+atlReceived(A6),D0
         CMP.W     giListen+atlLastBlock(A6),D0
-        BHI.S     get_image.close               ; all blocks are there
+        BHI.S     get_image.err_exit            ; all blocks are there
         CMP.L     giListen+atlRetrans(A6),D5
         BGT.W     get_image.loop
-        BRA.S     get_image.close               ; the server does not answer
+        BRA.S     get_image.err_exit            ; the server does not answer
 get_image.notFound:
         MOVEQ     #atNotFound,D4
         ; The end: put QuickDraw and A5 back, and close the socket.
-get_image.close:
+get_image.err_exit:
         PEA       giGraf(A6)
         JSR       killGrafWorld(PC)
         MOVE.L    giOldA5(A6),-(SP)
@@ -1427,9 +1427,9 @@ BootStorage:
 BootListen:
         MOVEM.L   D4-D7,-(SP)
         CMPI.B    #atDDPType,ddpType-ddphSzLong(A3)
-        BNE.S     BootListen.discard            ; a packet of a different protocol
+        BNE.S     BootListen.trash              ; a packet of a different protocol
         CMPI.W    #6,D1
-        BMI.S     BootListen.discard            ; too short
+        BMI.S     BootListen.trash              ; too short
         MOVEA.L   atBootStore,A5                ; A5 = the listener record
         ; Put the address of the sender into D2: network, node, socket.
         CMPI.B    #shortDDP,toRHA+lapType(A2)
@@ -1458,60 +1458,60 @@ BootListen.haveNode:
         ; A fault: the frame can end, or the receiver can miss a byte, directly after these 6 bytes.
         ; ReadPacket then gives an error, but D3 is 0. The code does not see that error.
         TST.W     D3
-        BNE.W     BootListen.exit               ; an error: .MPP finished the packet
+        BNE.W     BootListen.gohome             ; an error: .MPP finished the packet
         MOVE.B    D0,D3
         CMPI.B    #atPktVersion,D3
-        BGT.S     BootListen.discard            ; a newer version
+        BGT.S     BootListen.trash              ; a newer version
         LSR.W     #8,D0
         CMPI.B    #atPktImage,D0
-        BNE.S     BootListen.notImage
+        BNE.S     BootListen.doUserReply
         CMP.L     atlServer(A5),D2
-        BNE.S     BootListen.discard
+        BNE.S     BootListen.trash
         CMP.W     atlImageID(A5),D5
-        BNE.S     BootListen.discard
+        BNE.S     BootListen.trash
         SWAP      D5
         CMP.W     atlLastBlock(A5),D5
-        BGT.S     BootListen.discard            ; a fault: must be BHI
+        BGT.S     BootListen.trash              ; a fault: must be BHI
         ; A good block. Is it new?
         MOVEA.L   atlBitmap(A5),A3
         MOVE.L    A3,D6
         MOVE.W    D5,D0
         BSR.W     CheckBitmap
-        BEQ.S     BootListen.newBlock           ; yes
+        BEQ.S     BootListen.wantit             ; yes
         MOVEQ     #-1,D0                        ; -1 = the block is there
         MOVE.L    A5,D7
         JSR       GoListener(PC)                ; a fault: this changes D1 and A1, which ReadRest needs
-BootListen.discard:
+BootListen.trash:
         MOVEM.L   (SP)+,D4-D7
         MOVEQ     #0,D3                         ; no space: ReadRest discards the data
         JMP       2(A4)                         ; ReadRest
         ; Read the block directly to its place in the image.
-BootListen.newBlock:
+BootListen.wantit:
         MOVE.L    atlBuffer(A5),D0
-        BEQ.S     BootListen.discard            ; there is no memory for the image now
+        BEQ.S     BootListen.trash              ; there is no memory for the image now
         MOVEA.L   D0,A3
         MOVE.W    D5,D0
         BSR.W     getImageBuffer
         MOVE.W    atlBlockSize(A5),D3
         MOVE.L    A5,D7                         ; ReadRest changes A5
         JSR       2(A4)                         ; ReadRest
-        BNE.S     BootListen.exit               ; an error: the server must send this block again
+        BNE.S     BootListen.gohome             ; an error: the server must send this block again
         TST.W     D3
-        BGT.S     BootListen.exit               ; the packet is too short
+        BGT.S     BootListen.gohome             ; the packet is too short
         MOVEA.L   D6,A0
         MOVE.W    D5,D0
         JSR       SetBitmap(PC)
         MOVEQ     #0,D0                         ; 0 = a new block
         JSR       GoListener(PC)
-        BRA.S     BootListen.exit
+        BRA.S     BootListen.gohome
         ; The other types of packet.
-BootListen.notImage:
+BootListen.doUserReply:
         CMPI.B    #atPktAck,D0
-        BEQ.S     BootListen.exit               ; get_image does not use it. The code does not call ReadRest here
+        BEQ.S     BootListen.gohome             ; get_image does not use it. The code does not call ReadRest here
         CMPI.W    #-1,atlImageID(A5)
-        BNE.S     BootListen.discard            ; there is a server already
+        BNE.S     BootListen.trash              ; there is a server already
         CMPI.B    #atPktReply,D0
-        BNE.S     BootListen.discard
+        BNE.S     BootListen.trash
         LEA       atlPacket(A5),A3              ; the 6 bytes are part of the reply: put them back
         MOVE.B    D0,(A3)+
         MOVE.B    D3,(A3)+
@@ -1520,12 +1520,12 @@ BootListen.notImage:
         MOVE.L    #ddpMaxData,D3
         MOVE.L    A5,D7
         JSR       2(A4)                         ; ReadRest
-        BNE.S     BootListen.exit
+        BNE.S     BootListen.gohome
         MOVE.L    D7,-(SP)
         MOVE.L    D2,-(SP)
         JSR       CLISTENER(PC)
         LEA       8(SP),SP
-BootListen.exit:
+BootListen.gohome:
         MOVEM.L   (SP)+,D4-D7
         RTS
 

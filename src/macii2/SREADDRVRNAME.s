@@ -27,16 +27,16 @@ SREADDRVRNAME:
         MOVE.L    A3,-(SP)
         MOVEQ     #sFindSRsrcPtr,D0             ; spSPointer = the list of this sResource
         _SlotManager
-        BNE.S     SREADDRVRNAME.error
+        BNE.S     SREADDRVRNAME.Err2
         MOVE.B    #sRsrcName,spId(A0)
         MOVEQ     #sGetCString,D0               ; spResult = a new block with the name
         _SlotManager
-        BNE.S     SREADDRVRNAME.error
+        BNE.S     SREADDRVRNAME.Err2
         MOVEA.L   (A0),A2                       ; A2 = the block
         MOVE.L    spSize(A0),D1
         SUBQ.B    #1,D1                         ; without the 0 at the end
         CMPI.L    #$FE,D1                       ; the period and 254 characters are the longest Pascal string
-        BHI.S     SREADDRVRNAME.tooLong
+        BHI.S     SREADDRVRNAME.Err1
         MOVE.B    spSize+3(A0),(A3)+            ; the length byte. The period takes the place of the 0 in this number
         MOVE.B    #'.',(A3)+
         MOVEM.L   A0-A1,-(SP)
@@ -45,19 +45,19 @@ SREADDRVRNAME:
         MOVE.L    D1,D0
         _BlockMove
         MOVEM.L   (SP)+,A0-A1
-        BNE.S     SREADDRVRNAME.tooLong         ; MOVEM does not change the condition codes: an error of _BlockMove
+        BNE.S     SREADDRVRNAME.Err1            ; MOVEM does not change the condition codes: an error of _BlockMove
         MOVE.L    A2,spSPointer(A0)
         MOVEQ     #sDisposePtr,D0
         _SlotManager
         MOVEQ     #0,D0
-        BRA.S     SREADDRVRNAME.done
-SREADDRVRNAME.tooLong:
-        MOVE.L    A2,spSPointer(A0)
+        BRA.S     SREADDRVRNAME.EndGetDrvrName
+SREADDRVRNAME.Err1:
+        MOVE.L    A2,spSPointer(A0)             ; the name is too long, or the copy gave an error
         MOVEQ     #sDisposePtr,D0
         _SlotManager
-SREADDRVRNAME.error:
+SREADDRVRNAME.Err2:
         MOVE.L    #smGetDrvrNamErr,D0
-SREADDRVRNAME.done:
+SREADDRVRNAME.EndGetDrvrName:
         MOVE.L    (SP)+,(A0)                    ; the buffer
         MOVE.B    D2,spId(A0)
         MOVEM.L   (SP)+,A2-A3

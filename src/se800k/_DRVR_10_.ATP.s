@@ -41,44 +41,44 @@
 ;     $2AC   avDCE, the DCE. After it come avNextTID and the VBL task avVBLTask
 ;     $2C0   avSendBlks, 5 send blocks of $68 bytes
 ;
-; HOW THE DRIVER WAITS. Each call to .MPP is asynchronous and uses a send block. CallMPPAsync
+; HOW THE DRIVER WAITS. Each call to .MPP is asynchronous and uses a send block. CallMPP
 ; removes its return address from the stack and keeps it in the send block. It then returns to the
 ; caller of its caller. When .MPP completes the call, MPPCallDone gets the registers back and jumps
-; to this address. Thus the code after a BSR to SendATPPacket or CallMPPAsync is a part of a
+; to this address. Thus the code after a BSR to DoWrite_ATP or CallMPP is a part of a
 ; completion routine, and can operate in an interrupt. In the source, it looks as if the driver
 ; waits.
 ;
 ; QUEUES. The Device Manager gives a driver one call at a time, but a transaction can be long. Thus
-; QueueATPCall and ATPKeepCall remove a call that must wait from the queue of the driver, and start
+; QueueATPCall and Dequeue_ATP remove a call that must wait from the queue of the driver, and start
 ; the next one. Such a call does not end with IODone, but with CompleteReq.
 ;
 ; HOW A PACKET COMES IN. .MPP calls a socket listener while the packet comes in, and the listener
 ; reads the packet with ReadPacket and ReadRest.
 ;
-;     1. ATPReplyListener is for the sockets of SendRequest. The 32 other sockets have short entries
+;     1. ATPRead is for the sockets of SendRequest. The 32 other sockets have short entries
 ;        in ATPSktListeners, which give the index of the socket to ATPListener.
 ;     2. The bits 7 and 6 of the control byte tell if this is a request, a response or a release.
 ;     3. A request goes into the buffer of the first GetRequest of the socket. ATPGotRequest then
 ;        examines the filter and completes the call.
-;     4. ATPReadResp puts a response into its buffer, which the buffer data structure (BDS) of the
+;     4. ReadResp puts a response into its buffer, which the buffer data structure (BDS) of the
 ;        requester gives. ATPGotResponse clears the bit, and completes the call after the last one.
 ;     5. ATPGotRelease completes the SendResponse.
 ;
 ; If no GetRequest waits, the driver discards a new request. The requester can send it again.
 ;
-; THE TIMER. ATPCheckTime is a VBL task that operates each 60 ticks. It sends requests again, and
+; THE TIMER. CheckTime is a VBL task that operates each 60 ticks. It sends requests again, and
 ; ends a request that has no more tries with reqFailed. It also releases a response control block
 ; that was not in use for 30 seconds. The SendResponse then gets noRelErr.
 ;
 ; THE HOOK. The block of AGBHandle has the field atpHook. A patch can put a routine there, and
 ; ATPDoControl calls it before each Control call.
 ;
-; WHERE TO START. Read ATPDoControl, CallMPPAsync and MPPCallDone first. Then follow DoSendRequest
-; to ATPReplyListener and ATPGotResponse. DoGetRequest, ATPListener, ATPGotRequest and
+; WHERE TO START. Read ATPDoControl, CallMPP and MPPCallDone first. Then follow DoSendRequest
+; to ATPRead and ATPGotResponse. DoGetRequest, ATPListener, ATPGotRequest and
 ; DoSendResponse show the other side.
 ;
-; FAULTS. DoAddResponse, DoNSendRequest, ATPReplyListener, ATPGotRequest and ATPCheckDDP have
-; faults. MatchATPAddr has a fault too. DoCloseATPSkt, ATPCheckTime and
+; FAULTS. DoAddResponse, DoNSendRequest, ATPRead, ATPGotRequest and ATPCheckDDP have
+; faults. MatchATPAddr has a fault too. DoCloseATPSkt, CheckTime and
 ; DoSendRequest have faults too.
 
         ; The header of a heap block: $C0 = the tag, $0C80 = the length with this header. The long
@@ -148,7 +148,7 @@ ATPOpen.speed:
         MOVEA.L   A2,A0                         ; A0 = the VBL task, avVBLTask
         ADDQ.W    #4,A2                         ; vblink
         MOVE.W    #vType,(A2)+                  ; vblType
-        LEA       ATPCheckTime(PC),A1
+        LEA       CheckTime(PC),A1
         MOVE.L    A1,(A2)+                      ; vblAddr
         MOVE.W    #VBL60,(A2)+                  ; vblCount
         _VInstall
@@ -258,7 +258,7 @@ ATPClose:
         MOVE.L    A2,D0
         BMI.S     ATPClose.noSkts               ; the flag in the high byte is on: do not close the sockets
 ATPClose.getBlock:
-        BSR.W     GetATPSendBlock
+        BSR.W     GetDataArea
         BNE.S     ATPClose.getBlock             ; all are in use: wait for a free one
         MOVEQ     #TCBE,D2                      ; for SendRequest
         LEA       avReplySkts(A2),A0
@@ -306,7 +306,7 @@ CloseATPSktList.next:
         MOVE.B    (A0)+,D1
         BEQ.S     CloseATPSktList.next
         MOVE.W    #closeSkt,D0
-        BSR.W     CallMPPAsync                  ; the return address goes into the send block: the BRA below comes after the close
+        BSR.W     CallMPP                       ; the return address goes into the send block: the BRA below comes after the close
         BRA.S     CloseATPSktList.next
 DoOpenATPSkt:
         ; Control call 254, OpenATPSkt: opens a socket that can receive requests.
@@ -316,17 +316,17 @@ CloseATPSktList.free:
         TST.B     avSockets(A2,D2.W)
         DBEQ      D2,CloseATPSktList.free
         BNE.S     ATPExit                       ; all 32 are in use
-        BSR.W     GetATPSendBlock               ; A3 = a send block
+        BSR.W     GetDataArea                   ; A3 = a send block
         BNE.S     ATPExit                       ; noDataArea
         LEA       ATPSktListeners(PC),A1        ; A1 = the listener for this entry of the table
         LSL.W     #2,D2                         ; 4 bytes of code for each
         ADDA.W    D2,A1
         MOVE.L    A1,listener(A3)
         MOVE.W    #openSkt,D0                   ; D1 = the socket from the program, or 0: .MPP selects one
-        BSR.W     CallMPPAsync
+        BSR.W     CallMPP
         MOVE.B    socket(A3),D1                 ; the socket that .MPP opened
-        BSR.W     FreeATPSendBlock
-        TST.W     D0                            ; the error from .MPP. The CLR in FreeATPSendBlock changed the flags
+        BSR.W     FreeDataArea
+        TST.W     D0                            ; the error from .MPP. The CLR in FreeDataArea changed the flags
         BNE.S     ATPExit
         ADDA.W    D2,A2
         CLR.L     avGetReqs(A2)                 ; no GetRequest
@@ -343,11 +343,11 @@ DoCloseATPSkt:
         ; Control call 250, CloseATPSkt. The routine does not touch the queues of the socket. Thus
         ; the GetRequests and NSendRequests that wait there do not become complete. They do not get
         ; an error. The same is true for a SendResponse that waits for its release packet.
-        BSR.W     GetATPSendBlock
+        BSR.W     GetDataArea
         BNE.S     ATPExit                       ; noDataArea
         MOVE.W    #closeSkt,D0
-        BSR.W     CallMPPAsync
-        BSR.W     FreeATPSendBlock
+        BSR.W     CallMPP
+        BSR.W     FreeDataArea
         TST.W     D0
         BNE.S     ATPExit                       ; the error from .MPP
         CLR.B     avSockets(A2,D2.W)
@@ -414,7 +414,7 @@ QueueATPCall.toEnd:
         BRA.S     QueueATPCall.toEnd
 QueueATPCall.end:
         MOVE.L    A0,(A1)
-ATPKeepCall:
+Dequeue_ATP:
         MOVEA.L   avDCE(A2),A1                  ; SR is on the stack. Remove A0 from the queue of the driver
         BCLR      #drvrActive,dCtlFlags+1(A1)
         MOVE.L    (A0),dCtlQHead(A1)            ; the next call becomes the first
@@ -479,10 +479,10 @@ DoSendResponse:
         SWAP      D1                            ; the socket goes into the high word
         MOVE.W    #badBuffNum,D0
         MOVE.B    numOfBuffs(A0),D1             ; the number of packets to send
-        BEQ.S     QueueATPCall.sent             ; none: the program sends all of them with AddResponse
+        BEQ.S     QueueATPCall.NoBuffs          ; none: the program sends all of them with AddResponse
         CMPI.B    #atpMaxNum,D1
         BHI.S     ATPExitHop
-        BSR.W     GetATPSendBlock               ; A3 = a send block
+        BSR.W     GetDataArea                   ; A3 = a send block
         BNE.S     ATPExitHop
         ST        sbATPHdr+atpRespNo(A3)        ; -1: the loop adds 1
 QueueATPCall.packet:
@@ -501,14 +501,14 @@ QueueATPCall.control:
         MOVE.L    (A1)+,(A3)+                   ; the 4 user bytes, bdsUserData
         LEA       -avSendBlkSize(A3),A3         ; back to the start of the send block
         SWAP      D1                            ; D1.W = atpSocket
-        BSR.W     SendATPPacket                 ; the code continues here when the packet is out
+        BSR.W     DoWrite_ATP                   ; the code continues here when the packet is out
         CMPI.W    #ddpLenErr,D0
         BEQ.S     QueueATPCall.tooLong
         SWAP      D1                            ; D1.B = the number of packets that are not sent
         TST.B     D1
         BNE.S     QueueATPCall.packet
-        BSR.W     FreeATPSendBlock
-QueueATPCall.sent:
+        BSR.W     FreeDataArea
+QueueATPCall.NoBuffs:
         SWAP      D1                            ; D1.W = atpSocket
         MOVE.B    bdsSize(A0),D2
         SUB.B     numOfBuffs(A0),D2
@@ -522,23 +522,23 @@ QueueATPCall.allSent:
         MOVE.W    transID(A0),D0
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
-        BSR.S     FindRspCB                     ; A1 = the response control block
+        BSR.S     LookRspCB                     ; A1 = the response control block
         BNE.W     ATPCallOK                     ; there is none: the call is complete
         MOVE.L    A0,rcRspPB(A1)                ; the listener can send the packets again from this call
         CLR.B     rcAge(A1)
-        BRA.W     ATPKeepCall                   ; the call is complete when the release packet comes
+        BRA.W     Dequeue_ATP                   ; the call is complete when the release packet comes
 QueueATPCall.tooLong:
-        BSR.W     FreeATPSendBlock
+        BSR.W     FreeDataArea
 ATPExitHop:
         BRA.W     ATPExit
 
 ;---------------------------------------------------------------------------------------------------
-; FindRspCB                                                                                 $032814
+; LookRspCB                                                                                 $032814
 ;
 ; Finds the block of an exactly-once transaction in avRspCBs. It compares rcSocket, rcAddr and
 ; rcTID.
 ;
-; Name:  ours, LookRspCB in PatchIIROM.a:5415 (for the Mac II)
+; Name:  Apple, PatchIIROM.a:5415, with the address of this routine in the Mac II
 ; In:    A2.L  the ATP variables
 ;        D0.W  the transaction ID
 ;        D1.B  the socket here
@@ -546,22 +546,22 @@ ATPExitHop:
 ; Out:   Z     1 = found, and A1.L = the block
 ; Uses:  D2, A1
 ;---------------------------------------------------------------------------------------------------
-FindRspCB:
+LookRspCB:
         LEA       avRspCBs(A2),A1
         MOVEQ     #16-1,D2
-FindRspCB.next:
+LookRspCB.next:
         CMP.B     (A1),D1                       ; rcSocket. A free block has 0
-        BNE.S     FindRspCB.different
+        BNE.S     LookRspCB.different
         ADDQ.W    #rcAddr,A1
         BSR.S     MatchATPAddr
         SUBQ.W    #rcAddr,A1                    ; the flags do not change
-        BNE.S     FindRspCB.different
+        BNE.S     LookRspCB.different
         CMP.W     rcTID(A1),D0
-        BEQ.S     FindRspCB.exit
-FindRspCB.different:
+        BEQ.S     LookRspCB.exit
+LookRspCB.different:
         ADDA.W    #rcSize,A1
-        DBF       D2,FindRspCB.next
-FindRspCB.exit:
+        DBF       D2,LookRspCB.next
+LookRspCB.exit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -596,7 +596,7 @@ DoAddResponse:
         MOVE.B    rspNum(A0),D2
         CMPI.B    #atpMaxNum,D2
         BCC.S     ATPExitHop
-        BSR.W     GetATPSendBlock               ; A3 = a send block
+        BSR.W     GetDataArea                   ; A3 = a send block
         BNE.S     ATPExitHop
         MOVEQ     #ddpLenErr,D0
         CMPI.W    #atpMaxData,reqLength(A0)
@@ -611,12 +611,12 @@ DoAddResponse:
         MOVE.B    D2,(A3)+                      ; atpRespNo
         MOVE.W    transID(A0),(A3)+
         BSR.W     AddATPData
-        BSR.W     SendATPPacket                 ; the code continues here when the packet is out
-        BSR.W     FreeATPSendBlock
+        BSR.W     DoWrite_ATP                   ; the code continues here when the packet is out
+        BSR.W     FreeDataArea
         MOVE.W    transID(A0),D0
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
-        BSR.S     FindRspCB
+        BSR.S     LookRspCB
         BNE.S     ATPCallOK                     ; there is none: the call is complete
         MOVEA.L   rcRspPB(A1),A3                ; A3 = the SendResponse call
         MOVE.W    #noSendResp,D0
@@ -646,32 +646,32 @@ ATPCallOK:
         CLR.W     D0
 MatchATPAddr.restore:
         MOVE.W    (SP)+,SR                      ; D0 = the result
-MatchATPAddr.toExit:
+MatchATPAddr.JATPEx2:
         BRA.W     ATPExit
 DoSendRequest:
         ; Control call 255, SendRequest: opens a socket for this one transaction, and sends the
         ; request from it. A fault: the call stays in the queue of the driver until the packet
         ; is out. If the response comes in this time, the completion routine can use the
-        ; block again. ATPKeepCall then removes the calls that wait in the queue.
+        ; block again. Dequeue_ATP then removes the calls that wait in the queue.
         MOVE.W    #tooManyReqs,D0
         MOVEQ     #TCBE-1,D2
 MatchATPAddr.free:
         TST.B     avReplySkts(A2,D2.W)
         DBEQ      D2,MatchATPAddr.free
-        BNE.S     MatchATPAddr.toExit           ; all 12 are in use
+        BNE.S     MatchATPAddr.JATPEx2          ; all 12 are in use
         BSR.W     SndRqInit                     ; A3 = a send block
-        BNE.S     MatchATPAddr.toExit
+        BNE.S     MatchATPAddr.JATPEx2
         CLR.B     D1                            ; socket 0: .MPP selects a free one
-        LEA       ATPReplyListener(PC),A1
+        LEA       ATPRead(PC),A1
         MOVE.L    A1,listener(A3)
         MOVE.W    #openSkt,D0
-        BSR.W     CallMPPAsync                  ; the code continues here when the socket is open
+        BSR.W     CallMPP                       ; the code continues here when the socket is open
         BEQ.S     MatchATPAddr.opened
-        BSR.W     FreeATPSendBlock              ; error: free the send block
-        BRA.S     MatchATPAddr.toExit
+        BSR.W     FreeDataArea                  ; error: free the send block
+        BRA.S     MatchATPAddr.JATPEx2
 MatchATPAddr.opened:
         MOVE.B    socket(A3),D1
-        BSR.W     SetATPBitmap                  ; D2 becomes 4 times the index
+        BSR.W     SndRqCommon                   ; D2 becomes 4 times the index
         MOVE.L    A0,avReplyPBs(A2,D2.W)
         LEA       avNextTID(A2),A1
         MOVE.W    (A1),reqTID(A0)
@@ -681,20 +681,20 @@ MatchATPAddr.opened:
         MOVE.B    D1,avReplySkts(A2,D2.W)
         LEA       avReplyTimers(A2,D2.W),A1
         CLR.B     (A1)                          ; stop the timer until the packet is out
-        BSR.W     BuildATPRequest
-        BSR.W     SendATPPacket                 ; the code continues here when the packet is out
-        BSR.W     FreeATPSendBlock
+        BSR.W     ReTransSetup
+        BSR.W     DoWrite_ATP                   ; the code continues here when the packet is out
+        BSR.W     FreeDataArea
         MOVE.B    timeoutVal(A0),(A1)           ; start the timer
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
-        BRA.W     ATPKeepCall                   ; the call stays open until the response is here
+        BRA.W     Dequeue_ATP                   ; the call stays open until the response is here
 DoNSendRequest:
         ; Control call 248, NSendRequest: sends a request from a socket that the program opened.
         ; Many of these calls can use the same socket. Thus the timer and the transaction ID are in
         ; the call.
         BSR.S     SndRqInit                     ; A3 = a send block
         BNE.S     MatchATPAddr.refused
-        BSR.S     SetATPBitmap                  ; D2 becomes 4 times the index of the socket
+        BSR.S     SndRqCommon                   ; D2 becomes 4 times the index of the socket
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
 MatchATPAddr.newTID:
@@ -727,10 +727,10 @@ MatchATPAddr.accept:
         LEA       avNSends(A2),A1
         ADDA.W    D2,A1
         BSR.W     QueueATPCall                  ; the call stays open until the response is here
-        BSR.W     BuildATPRequest
-        BSR.S     SendATPPacket                 ; the code continues here when the packet is out
+        BSR.W     ReTransSetup
+        BSR.S     DoWrite_ATP                   ; the code continues here when the packet is out
         MOVEQ     #0,D0
-        BRA.W     FreeATPSendBlock
+        BRA.W     FreeDataArea
 
 ;---------------------------------------------------------------------------------------------------
 ; SndRqInit                                                                                 $0329B8
@@ -747,56 +747,56 @@ SndRqInit:
         MOVEQ     #ddpLenErr,D0
         CMPI.W    #atpMaxData,reqLength(A0)
         BHI.S     SndRqInit.exit
-        BSR.W     GetATPSendBlock
+        BSR.W     GetDataArea
 SndRqInit.exit:
         TST.W     D0
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SetATPBitmap                                                                              $0329CA
+; SndRqCommon                                                                               $0329CA
 ;
 ; Makes currBitmap: one bit for each buffer. The listener clears the bit of each response that
 ; comes. The request is complete when all bits are 0.
 ;
-; Name:  ours
+; Name:  Apple, PatchPortableROM.a:438
 ; In:    A0.L  parameter block of the request
 ;        D2.W  an index
 ; Out:   D2.W  4 times the index
 ; Uses:  D0, D2, A1
 ;---------------------------------------------------------------------------------------------------
-SetATPBitmap:
+SndRqCommon:
         LEA       atpFlags(A0),A1
         BCLR      #atpEOMBit,(A1)               ; the listener sets it when a response has this bit
         CLR.B     -(A1)                         ; currBitmap. It is the same byte as atpSocket, which is not necessary after this
         MOVE.B    numOfBuffs(A0),D0
-        BEQ.S     SetATPBitmap.exit
+        BEQ.S     SndRqCommon.exit
         SUBQ.B    #1,D0
-SetATPBitmap.setBit:
+SndRqCommon.setBit:
         BSET      D0,(A1)
         SUBQ.B    #1,D0
-        BPL.S     SetATPBitmap.setBit
-SetATPBitmap.exit:
+        BPL.S     SndRqCommon.setBit
+SndRqCommon.exit:
         CLR.B     numOfResps(A0)
         LSL.W     #2,D2
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; SendATPPacket                                                                             $0329EA
+; DoWrite_ATP                                                                               $0329EA
 ;
 ; Sends one ATP packet with WriteDDP. It makes the write data structure: the DDP header, the ATP
-; header and the data. It continues into CallMPPAsync.
+; header and the data. It continues into CallMPP.
 ;
-; Name:  ours
+; Name:  Apple, PatchPortableROM.a:457 (DoWrite)
 ; In:    A0.L  the parameter block of the ATP call, for its flags
 ;        A3.L  a send block with the ATP header
 ;        D0.W  length of the data
 ;        D1.B  the socket that sends
 ;        D2.L  address of the data
 ;        D3.L  the destination: network, node, socket
-; Out:   as CallMPPAsync
+; Out:   as CallMPP
 ; Uses:  D0, A0
 ;---------------------------------------------------------------------------------------------------
-SendATPPacket:
+DoWrite_ATP:
         MOVEM.L   A0-A1,-(SP)
         BTST      #sendCHK,atpFlags(A0)
         SNE       checkSumFlag(A3)
@@ -824,7 +824,7 @@ SendATPPacket:
         MOVE.W    #writeDDP,D0
 
 ;---------------------------------------------------------------------------------------------------
-; CallMPPAsync                                                                              $032A34
+; CallMPP                                                                                   $032A34
 ;
 ; Makes an asynchronous control call to .MPP, and lets the code after the BSR continue when .MPP
 ; completed the call. The full driver uses this method. The routine removes its return address from
@@ -832,7 +832,7 @@ SendATPPacket:
 ; completes the call, MPPCallDone jumps to the address from the send block. Thus the code of .ATP
 ; has the usual sequence, although it does not wait.
 ;
-; Name:  ours
+; Name:  Apple, PatchPortableROM.a:418
 ; In:    A3.L  a send block
 ;        D0.W  the control code
 ;        D1.B  the socket
@@ -842,7 +842,7 @@ SendATPPacket:
 ;        to the caller of the caller: D0.L = 0
 ; Uses:  D0, A0
 ;---------------------------------------------------------------------------------------------------
-CallMPPAsync:
+CallMPP:
         MOVEM.L   D1-D3/A0-A1,sbRegs(A3)
         MOVE.L    (SP)+,sbReturn(A3)            ; this also removes it from the stack
         LEA       MPPCallDone(PC),A0
@@ -850,7 +850,7 @@ CallMPPAsync:
         MOVEA.L   A3,A0
         MOVE.B    D1,socket(A0)
         MOVE.W    D0,csCode(A0)
-        DC.W      $A404                         ; _Control ,ASYNC. GetATPSendBlock put the number of .MPP into ioRefNum
+        DC.W      $A404                         ; _Control ,ASYNC. GetDataArea put the number of .MPP into ioRefNum
         MOVEQ     #0,D0
         RTS                                     ; to the caller of the caller
 
@@ -858,13 +858,13 @@ CallMPPAsync:
 ; MPPCallDone                                                                               $032A56
 ;
 ; The completion routine for each call to .MPP. It gets the registers back and continues after the
-; BSR to CallMPPAsync. This can be at interrupt level, or before the _Control call in CallMPPAsync
+; BSR to CallMPP. This can be at interrupt level, or before the _Control call in CallMPP
 ; returns.
 ;
 ; Name:  ours
 ; In:    A0.L  the send block
 ;        D0.W  the result
-; Out:   as CallMPPAsync, to the code after the BSR
+; Out:   as CallMPP, to the code after the BSR
 ; Uses:  D1-D3, A0-A3
 ;---------------------------------------------------------------------------------------------------
 MPPCallDone:
@@ -877,18 +877,18 @@ MPPCallDone:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; BuildATPRequest                                                                           $032A6E
+; ReTransSetup                                                                              $032A6E
 ;
-; Puts the header of a request packet into the send block, and gets the registers for SendATPPacket.
+; Puts the header of a request packet into the send block, and gets the registers for DoWrite_ATP.
 ; It continues into AddATPData.
 ;
-; Name:  ours
+; Name:  Apple, PatchPortableROM.a:454
 ; In:    A0.L  parameter block of SendRequest or NSendRequest
 ;        A3.L  the send block
-; Out:   D0.W, D2.L, D3.L  for SendATPPacket
+; Out:   D0.W, D2.L, D3.L  for DoWrite_ATP
 ; Uses:  D0, D2, D3
 ;---------------------------------------------------------------------------------------------------
-BuildATPRequest:
+ReTransSetup:
         LEA       sbATPHdr(A3),A3
         MOVEQ     #atpReqCode,D0
         OR.B      atpFlags(A0),D0               ; with the exactly-once bit
@@ -1008,139 +1008,139 @@ UnlinkNSend.notThere:
         BRA.S     UnlinkNSend.exit
 
 ;---------------------------------------------------------------------------------------------------
-; ATPCheckTime                                                                              $032AF0
+; CheckTime                                                                                 $032AF0
 ;
 ; The timer task of .ATP, each 60 ticks. It sends requests again that are not complete, and ends a
 ; request with reqFailed after its last try. It also releases a response control block when rcAge is
 ; 30.
 ;
-; Each packet goes out with CallMPPAsync. Thus the task returns to the VBL Manager after the first
+; Each packet goes out with CallMPP. Thus the task returns to the VBL Manager after the first
 ; packet, and the other parts operate in completion routines. Bit 7 of avFlags prevents a second
 ; start in this time.
 ;
-; Name:  ours, CheckTime in PatchPlusROM.a:1469
+; Name:  Apple, PatchPlusROM.a:1469, in a comment on the start of this routine
 ; In:    A0.L  the VBL task, avVBLTask
 ; Out:   none
 ; Uses:  D0-D3, A0-A3, and what the completion routine changes
 ;---------------------------------------------------------------------------------------------------
-ATPCheckTime:
+CheckTime:
         LEA       -avVBLTask(A0),A2             ; A2 = the ATP variables
         MOVE.W    #1,vblCount(A0)
         BSET      #7,avFlags(A2)
         BNE.S     ATPTimerRTS                   ; the last second is not complete: try again at the next tick
         MOVE.W    #VBL60,vblCount(A0)
-        BSR.W     GetATPSendBlock               ; A3 = a send block, for all packets of this second
-        BNE.W     ATPCheckTime.rspCBs           ; none is free: no requests this time
+        BSR.W     GetDataArea                   ; A3 = a send block, for all packets of this second
+        BNE.W     CheckTime.rspCBs              ; none is free: no requests this time
         ; Step 1: the SendRequests. Each has an entry in the table with a timer.
         MOVEQ     #TCBE,D2
-ATPCheckTime.nextTCB:
+CheckTime.nextTCB:
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
-ATPCheckTime.countTCB:
+CheckTime.countTCB:
         SUBQ.W    #1,D2
-        BMI.S     ATPCheckTime.nsends
+        BMI.S     CheckTime.nsends
         MOVE.B    avReplySkts(A2,D2.W),D1
-        BEQ.S     ATPCheckTime.countTCB
+        BEQ.S     CheckTime.countTCB
         LEA       avReplyTimers(A2,D2.W),A1
         TST.B     (A1)
-        BEQ.S     ATPCheckTime.countTCB         ; stopped: the packet is not out, or timeoutVal is 0
+        BEQ.S     CheckTime.countTCB            ; stopped: the packet is not out, or timeoutVal is 0
         SUBQ.B    #1,(A1)
-        BNE.S     ATPCheckTime.countTCB         ; not the time for a new try
+        BNE.S     CheckTime.countTCB            ; not the time for a new try
         MOVE.W    D2,D3
         LSL.W     #2,D3
         MOVEA.L   avReplyPBs(A2,D3.W),A0
         BSR.W     CountATPRetry
-        BCS.S     ATPCheckTime.tcbFailed        ; no more tries
+        BCS.S     CheckTime.tcbFailed           ; no more tries
         MOVE.B    timeoutVal(A0),(A1)           ; start the timer again
-        MOVEA.W   D2,A1                         ; BuildATPRequest changes D2. CallMPPAsync keeps A1
-        BSR.W     BuildATPRequest
+        MOVEA.W   D2,A1                         ; ReTransSetup changes D2. CallMPP keeps A1
+        BSR.W     ReTransSetup
         MOVE.W    (SP)+,SR                      ; SR must be back before the call
-        BSR.W     SendATPPacket                 ; the code continues here when the packet is out
+        BSR.W     DoWrite_ATP                   ; the code continues here when the packet is out
         MOVE.W    A1,D2
-        BRA.S     ATPCheckTime.nextTCB
-ATPCheckTime.tcbFailed:
+        BRA.S     CheckTime.nextTCB
+CheckTime.tcbFailed:
         MOVE.W    (SP)+,SR
         CLR.B     avReplySkts(A2,D2.W)          ; the entry is free
         MOVE.W    #closeSkt,D0
-        BSR.W     CallMPPAsync
+        BSR.W     CallMPP
         BSR.W     ATPReqFailed                  ; end the request with reqFailed
-        BRA.S     ATPCheckTime.nextTCB
+        BRA.S     CheckTime.nextTCB
         ; Step 2: the NSendRequests. First the code subtracts 1 from each timer in the queue of a
         ;         socket.
-ATPCheckTime.nsends:
+CheckTime.nsends:
         MOVEQ     #$20,D2                       ; 32 sockets
-ATPCheckTime.nextSkt:
+CheckTime.nextSkt:
         SUBQ.W    #1,D2
-        BMI.S     ATPCheckTime.sendsDone
+        BMI.S     CheckTime.sendsDone
         MOVE.B    avSockets(A2,D2.W),D1
-        BEQ.S     ATPCheckTime.nextSkt
+        BEQ.S     CheckTime.nextSkt
         BSR.W     FirstNSend
-        BEQ.S     ATPCheckTime.nextSkt          ; no NSendRequest
-ATPCheckTime.countAll:
+        BEQ.S     CheckTime.nextSkt             ; no NSendRequest
+CheckTime.countAll:
         SUBQ.B    #1,nsTimer(A0)
         MOVEA.L   (A0),A0
         MOVE.L    A0,D0
-        BNE.S     ATPCheckTime.countAll
+        BNE.S     CheckTime.countAll
         ; Then it looks for a timer that is 0. It starts again at the first call after each packet,
         ; because the queue can change while the packet goes out.
-ATPCheckTime.scan:
+CheckTime.scan:
         BSR.W     FirstNSend
-        BEQ.S     ATPCheckTime.nextSkt
-ATPCheckTime.findZero:
+        BEQ.S     CheckTime.nextSkt
+CheckTime.findZero:
         TST.B     nsTimer(A0)
-        BEQ.S     ATPCheckTime.retry
+        BEQ.S     CheckTime.retry
         MOVEA.L   (A0),A0
         MOVE.L    A0,D0
-        BNE.S     ATPCheckTime.findZero
-        BRA.S     ATPCheckTime.nextSkt
-ATPCheckTime.retry:
+        BNE.S     CheckTime.findZero
+        BRA.S     CheckTime.nextSkt
+CheckTime.retry:
         BSR.W     CountATPRetry
-        BCS.S     ATPCheckTime.failed
+        BCS.S     CheckTime.failed
         ; If timeoutVal is 0, the timer first goes from 0 to 255, thus the first new try comes after
         ; 256 seconds. After that, the timer stays at 0, and the code uses all tries with no time
         ; between them. If retryCount is 255, this continues until the call is complete.
         MOVE.B    timeoutVal(A0),nsTimer(A0)
-        MOVEA.W   D2,A1                         ; BuildATPRequest changes D2. CallMPPAsync keeps A1
-        BSR.W     BuildATPRequest
+        MOVEA.W   D2,A1                         ; ReTransSetup changes D2. CallMPP keeps A1
+        BSR.W     ReTransSetup
         MOVE.W    (SP)+,SR
-        BSR.W     SendATPPacket                 ; the code continues here when the packet is out
+        BSR.W     DoWrite_ATP                   ; the code continues here when the packet is out
         MOVE.W    A1,D2
-ATPCheckTime.again:
+CheckTime.again:
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
-        BRA.S     ATPCheckTime.scan
-ATPCheckTime.failed:
+        BRA.S     CheckTime.scan
+CheckTime.failed:
         BSR.W     UnlinkNSend
         MOVE.W    (SP)+,SR
         BSR.W     ATPReqFailed
-        BRA.S     ATPCheckTime.again
-ATPCheckTime.sendsDone:
+        BRA.S     CheckTime.again
+CheckTime.sendsDone:
         MOVE.W    (SP)+,SR
-        BSR.W     FreeATPSendBlock
+        BSR.W     FreeDataArea
         ; Step 3: the response control blocks.
-ATPCheckTime.rspCBs:
+CheckTime.rspCBs:
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR
         MOVEQ     #$10,D2                       ; 16 response control blocks
         LEA       avRspCBs(A2),A3
-ATPCheckTime.nextCB:
+CheckTime.nextCB:
         SUBQ.W    #1,D2
-        BMI.S     ATPCheckTime.allDone
+        BMI.S     CheckTime.allDone
         TST.B     (A3)+                         ; rcSocket
-        BEQ.S     ATPCheckTime.skipCB           ; free
+        BEQ.S     CheckTime.skipCB              ; free
         ADDQ.B    #1,(A3)                       ; rcAge: each request or response sets it back to 0
         CMPI.B    #releaseTime,(A3)
-        BNE.S     ATPCheckTime.skipCB
+        BNE.S     CheckTime.skipCB
         MOVEA.L   rcRspPB-rcAge(A3),A0
         CLR.B     rcSocket-rcAge(A3)            ; the block is free
         MOVE.L    A0,D0
-        BEQ.S     ATPCheckTime.skipCB           ; there was no SendResponse
+        BEQ.S     CheckTime.skipCB              ; there was no SendResponse
         MOVE.W    #noRelErr,D0                  ; the requester did not release the transaction
         BSR.S     CompleteReq
-ATPCheckTime.skipCB:
+CheckTime.skipCB:
         ADDA.W    #rcSize-rcAge,A3
-        BRA.S     ATPCheckTime.nextCB
-ATPCheckTime.allDone:
+        BRA.S     CheckTime.nextCB
+CheckTime.allDone:
         MOVE.W    (SP)+,SR
         BCLR      #7,avFlags(A2)
         RTS
@@ -1155,7 +1155,7 @@ ATPCheckTime.allDone:
 ;        D0.W  the result
 ; Out:   none
 ; Uses:  none, and what the completion routine changes, but not D1-D3 and A0-A3
-; Name:  ours
+; Name:  Apple, SonicEnet.a:1388, the same routine in the Ethernet driver
 ;---------------------------------------------------------------------------------------------------
 CompleteReq:
         MOVE.W    D0,ioResult(A0)
@@ -1221,13 +1221,13 @@ CompleteReq.noTID:
         MOVE.W    #cbNotFound,D0
         BRA.W     ATPExit
 CompleteReq.stop:
-        BSR.W     GetATPSendBlock               ; A3 = a send block
+        BSR.W     GetDataArea                   ; A3 = a send block
         BNE.W     ATPExit
         MOVE.B    avReplySkts(A2,D2.W),D1
         CLR.B     avReplySkts(A2,D2.W)          ; the entry is free
         MOVE.W    #closeSkt,D0                  ; D1 = its socket
-        BSR.W     CallMPPAsync
-        BSR.W     FreeATPSendBlock
+        BSR.W     CallMPP
+        BSR.W     FreeDataArea
 CompleteReq.abort:
         MOVE.W    #reqAborted,D0
         BSR.W     CompleteReq
@@ -1236,7 +1236,7 @@ CompleteReq.ok:
 DoRelRspCB:
         ; Control call 249, RelRspCB: stops an exactly-once transaction for the responder.
         MOVE.W    transID(A0),D0
-        BSR.W     FindRspCB
+        BSR.W     LookRspCB
         BNE.S     CompleteReq.noTID
         MOVEA.L   rcRspPB(A1),A0
         CLR.B     (A1)                          ; rcSocket: the block is free
@@ -1270,7 +1270,7 @@ ATPGotRelease:
         MOVE.W    atpTransID-atpHdSz(A3),D0
         MOVE.B    -atpHdSz-atpOurSkt(A3),D1     ; the socket here
         MOVEA.L   atpVars(A2),A2
-        BSR.W     FindRspCB
+        BSR.W     LookRspCB
         BNE.S     ATPReqRTS
         CLR.B     (A1)                          ; rcSocket: the block is free
         MOVE.L    rcRspPB(A1),D0
@@ -1428,7 +1428,7 @@ ATPSktListen31:
 ; or a response to an NSendRequest. .MPP calls it at interrupt level while the packet comes in. Thus
 ; the code must read each part in time, and it reads the header in pieces.
 ;
-; ATPReadResp is the part that reads a response into its buffer. The listener of SendRequest uses it
+; ReadResp is the part that reads a response into its buffer. The listener of SendRequest uses it
 ; also.
 ;
 ; Name:  ours
@@ -1438,7 +1438,7 @@ ATPSktListen31:
 ;        A4.L  ReadPacket. ReadRest is at 2(A4)
 ;        D1.W  the number of bytes that are not read
 ;        D2.W  4 times the index of the socket
-;        ATPReadResp: A5.L = the parameter block of the request, A3.L = the byte after the ATP
+;        ReadResp: A5.L = the parameter block of the request, A3.L = the byte after the ATP
 ;        header
 ; Out:   none
 ; Uses:  D0-D3, A0-A5, and what the completion routines of the serial and ATP drivers change
@@ -1479,7 +1479,7 @@ ATPListener.found:
         MOVEQ     #2,D3                         ; the last 2 bytes of the header
         JSR       (A4)
         BNE.S     ATPListenRTS
-ATPReadResp:
+ReadResp:
         ; A bug: for a SendRequest, the code did not examine the transaction ID before this point.
         ; .MPP always opens the free dynamic socket with the highest number. Thus a response to the
         ; last request can come to the socket of this request. Its data then replaces the correct
@@ -1505,7 +1505,7 @@ ATPListenRTS:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; ATPReplyListener                                                                          $032E32
+; ATPRead                                                                                   $032E32
 ;
 ; The socket listener for the socket that SendRequest opens. It accepts only responses. The
 ; routine finds the request that waits for the packet, and continues in the code that all ATP
@@ -1515,7 +1515,7 @@ ATPListenRTS:
 ; are here, it completes the request, and for an exactly-once transaction it also sends a release
 ; packet.
 ;
-; A bug: the code examines the transaction ID only after the data is in the buffer. See ATPReadResp.
+; A bug: the code examines the transaction ID only after the data is in the buffer. See ReadResp.
 ;
 ; In:    A0, A1  the SCC read and write addresses, for ReadPacket
 ;        A2.L  the .MPP variables
@@ -1528,9 +1528,9 @@ ATPListenRTS:
 ; Out:   none
 ; Uses:  D0-D3, A0-A5, and what the completion routines of the serial and ATP drivers change
 ; Doc:   Inside Macintosh: Networking, "Using Registers and Packet Headers"
-; Name:  ours
+; Name:  Apple, PatchPortableROM.a:413
 ;---------------------------------------------------------------------------------------------------
-ATPReplyListener:
+ATPRead:
         MOVEQ     #atpHdSz,D3
         CMPI.B    #atp,-(A3)                    ; the DDP type. A3 moves back to an even address
         BNE.S     ATPIgnore                     ; not an ATP packet: discard it
@@ -1545,16 +1545,16 @@ ATPReplyListener:
         ; Find the request that owns this socket. The search starts at the last of the 12 entries.
         MOVEQ     #TCBE-1,D2                    ; the last of the 12 requests
         LEA       avReplyPBs(A5),A5             ; the end of the table of sockets
-ATPReplyListener.find:
+ATPRead.find:
         CMP.B     -(A5),D0
-        DBEQ      D2,ATPReplyListener.find
+        DBEQ      D2,ATPRead.find
         BNE.S     ATPIgnore                     ; no request: discard the packet
         ; Change the address of the socket entry to that of its parameter block.
         SUBA.W    D2,A5                         ; back to the start of the socket table
         LSL.W     #2,D2
         ADDA.W    D2,A5
         MOVEA.L   avReplyPBs-avReplySkts(A5),A5 ; A5 = the parameter block
-        BRA.S     ATPReadResp                   ; read the data. This code comes back to ATPGotResponse
+        BRA.S     ReadResp                      ; read the data. This code comes back to ATPGotResponse
 ATPGotResponse:
         ; The packet is in memory and has no error. Make sure that it answers this request.
         MOVEA.L   atpVars(A2),A2
@@ -1588,70 +1588,70 @@ ATPGotResponse:
         SWAP      D2
         SUBQ.W    #1,A3                         ; A3 = the control byte
         BCLR      D3,(A1)                       ; the bit was 0: the packet is a copy
-        BEQ.S     ATPReplyListener.counted      ; do not count it again
+        BEQ.S     ATPRead.counted               ; do not count it again
         ADDQ.B    #1,numOfResps(A0)
         MOVEQ     #atpEOMBit,D1
         BTST      D1,(A3)                       ; the end of the message?
-        BEQ.S     ATPReplyListener.counted      ; no
-ATPReplyListener.lastOne:
+        BEQ.S     ATPRead.counted               ; no
+ATPRead.lastOne:
         BCLR      D3,(A1)                       ; no more responses come: clear this bit and the higher ones
         ADDQ.B    #1,D3
         CMPI.B    #atpMaxNum,D3
-        BNE.S     ATPReplyListener.lastOne
+        BNE.S     ATPRead.lastOne
         BSET      D1,atpFlags(A0)               ; tell the caller that the message has an end
-ATPReplyListener.counted:
+ATPRead.counted:
         MOVE.B    -atpOurSkt(A3),D1             ; D1 = our socket
         ; If the responder asks for our status (STS), send the request again with the new bitmap.
         BTST      #atpSTSBit,(A3)
-        BEQ.S     ATPReplyListener.status
-        BSR.W     GetATPSendBlock               ; A3 = a send block
-        BNE.S     ATPReplyListener.status       ; none is free: do not answer
-        MOVEA.L   D2,A1                         ; BuildATPRequest changes D2
-        BSR.W     BuildATPRequest
+        BEQ.S     ATPRead.status
+        BSR.W     GetDataArea                   ; A3 = a send block
+        BNE.S     ATPRead.status                ; none is free: do not answer
+        MOVEA.L   D2,A1                         ; ReTransSetup changes D2
+        BSR.W     ReTransSetup
         BSR.S     ATPIntsOn                     ; the rest of this code does not need the SCC
-        BSR.W     SendATPPacket                 ; the code continues here when the packet is out
-        BSR.W     FreeATPSendBlock
+        BSR.W     DoWrite_ATP                   ; the code continues here when the packet is out
+        BSR.W     FreeDataArea
         MOVE.L    A1,D2
-ATPReplyListener.status:
+ATPRead.status:
         TST.B     currBitmap(A0)
         BNE.S     ATPReplyRTS                   ; some responses did not come: wait
         ; All responses are here. The release packet and the call that closes the socket need a send
         ; block.
-        BSR.W     GetATPSendBlock
-        BEQ.S     ATPReplyListener.complete     ; a send block is free
+        BSR.W     GetDataArea
+        BEQ.S     ATPRead.complete              ; a send block is free
         ; No send block is free. Set the bit of this response again, as if the packet did not come.
         ; The next try of the request then requests it again, and this code does its work at that
         ; time. A bug: numOfResps counts this response again at each such try.
         SWAP      D2                            ; D2 = the response number
         BSET      D2,currBitmap(A0)
         BRA.S     ATPReplyRTS
-ATPReplyListener.complete:
+ATPRead.complete:
         MOVE.W    reqTID(A0),sbATPHdr+atpTransID(A3)
         LSR.W     #2,D2                         ; D2 = the socket index
         CMPI.W    #nSendRequest,csCode(A0)
-        BNE.S     ATPReplyListener.ownSocket    ; a SendRequest, which has its own socket
+        BNE.S     ATPRead.ownSocket             ; a SendRequest, which has its own socket
         BSR.W     UnlinkNSend                   ; remove the call from the queue of its socket
-        BRA.S     ATPReplyListener.removed
-ATPReplyListener.ownSocket:
+        BRA.S     ATPRead.removed
+ATPRead.ownSocket:
         CLR.B     avReplySkts(A2,D2.W)          ; the entry is free
-ATPReplyListener.removed:
+ATPRead.removed:
         BSR.S     ATPIntsOn
         ; In an exactly-once transaction, tell the responder that it can release its response
         ; control block.
         BTST      #atpXOBit,atpFlags(A0)
-        BEQ.S     ATPReplyListener.noRelease    ; not exactly-once
+        BEQ.S     ATPRead.noRelease             ; not exactly-once
         MOVE.L    addrBlock(A0),D3
         MOVE.B    #atpRelCode,sbATPHdr(A3)
         CLR.L     sbATPHdr+atpUserData(A3)
         CLR.W     D0                            ; no data after the header
-        BSR.W     SendATPPacket
-ATPReplyListener.noRelease:
+        BSR.W     DoWrite_ATP
+ATPRead.noRelease:
         CMPI.W    #nSendRequest,csCode(A0)
-        BEQ.S     ATPReplyListener.free         ; its socket stays open
+        BEQ.S     ATPRead.free                  ; its socket stays open
         MOVE.W    #closeSkt,D0                  ; D1 = the socket
-        BSR.W     CallMPPAsync
-ATPReplyListener.free:
-        BSR.W     FreeATPSendBlock
+        BSR.W     CallMPP
+ATPRead.free:
+        BSR.W     FreeDataArea
         CLR.W     D0                            ; no error
         BRA.W     CompleteReq
 
@@ -1691,9 +1691,9 @@ ATPGotRequest:
         MOVEM.L   D0-D4/A1/A3,-(SP)
         MOVE.L    D1,D3                         ; the source address
         MOVE.B    -atpOurSkt-atpTransID(A3),D1  ; our socket
-        MOVE.W    D2,D4                         ; FindRspCB changes D2
-        BSR.W     FindRspCB                     ; A1 = the response control block
-        BEQ.S     ATPIntsOn.again               ; found: the request came before
+        MOVE.W    D2,D4                         ; LookRspCB changes D2
+        BSR.W     LookRspCB                     ; A1 = the response control block
+        BEQ.S     ATPIntsOn.ReqDupl             ; found: the request came before
         TST.L     avGetReqs(A2,D4.W)
         BEQ.S     ATPIntsOn.noNew               ; no GetRequest waits: the packet has no effect
         LEA       avRspCBs(A2),A1               ; find a free block
@@ -1719,7 +1719,7 @@ ATPIntsOn.noNew:
 ATPIntsOn.toClient:
         BRA.S     ATPIntsOn.deliver
         ; The request came before. Send again each response that its bitmap asks for.
-ATPIntsOn.again:
+ATPIntsOn.ReqDupl:
         MOVEA.L   A1,A0                         ; A0 = the response control block
         MOVEM.L   (SP)+,D0-D4/A1/A3
         MOVE.L    D1,D3                         ; D3 = the address of the requester
@@ -1732,7 +1732,7 @@ ATPIntsOn.again:
         MOVEA.L   D2,A0                         ; A0 = the SendResponse call
         MOVEA.L   bdsPointer(A0),A1
         MOVE.W    D0,D2
-        BSR.W     GetATPSendBlock
+        BSR.W     GetDataArea
         BNE.S     ATPIntsOn.rts                 ; no send block: ignore the request
         MOVE.B    #atpRspCode,sbATPHdr(A3)
         ST        sbATPHdr+atpRespNo(A3)        ; -1: the loop starts with an addition
@@ -1742,7 +1742,7 @@ ATPIntsOn.nextRsp:
         ADDQ.B    #1,sbATPHdr+atpRespNo(A3)
         MOVE.B    sbATPHdr+atpRespNo(A3),D0
         SUB.B     numOfBuffs(A0),D0
-        BGE.W     FreeATPSendBlock              ; no more responses: complete
+        BGE.W     FreeDataArea                  ; no more responses: complete
         ADDQ.B    #1,D0                         ; is this the last response?
         BNE.S     ATPIntsOn.notLast
         MOVE.B    atpFlags(A0),D0               ; only the last packet gets the end-of-message bit of the caller
@@ -1757,7 +1757,7 @@ ATPIntsOn.notLast:
         TST.W     bdsDataSz-bdsEntrySz(A1)      ; does the client have this response?
         BEQ.S     ATPIntsOn.nextRsp             ; no
         SWAP      D1                            ; D1.W = the socket, for the send routine
-        BSR.W     SendATPPacket
+        BSR.W     DoWrite_ATP
         SWAP      D1                            ; D1.W = the bitmap
         BRA.S     ATPIntsOn.nextRsp
 ATPIntsOn.rts:
@@ -1902,7 +1902,7 @@ SumATPBytes:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
-; GetATPSendBlock                                                                           $0330E4
+; GetDataArea                                                                               $0330E4
 ;
 ; Finds a free send block. ATP has 5 of them, and each can send one packet through .MPP at a time.
 ; The field ioRefNum of the block is 0 when the block is free. The routine writes the reference
@@ -1913,9 +1913,9 @@ SumATPBytes:
 ;        Z     1 = no error
 ;        A3.L  the block
 ; Uses:  D0, A3
-; Name:  ours
+; Name:  Apple, PatchPlusROM.a:1371
 ;---------------------------------------------------------------------------------------------------
-GetATPSendBlock:
+GetDataArea:
         MOVEA.L   ABusDCE,A3                    ; the device control entry of .MPP
         MOVE.W    dCtlRefNum(A3),D0
         LEA       avSendBlks(A2),A3
@@ -1923,33 +1923,33 @@ GetATPSendBlock:
         MOVEQ     #5,D1
         MOVE.W    SR,-(SP)
         MOVE.W    #sccLockout,SR                ; an interrupt handler also uses the blocks
-GetATPSendBlock.next:
+GetDataArea.next:
         TST.W     ioRefNum(A3)
-        BEQ.S     GetATPSendBlock.found         ; free
+        BEQ.S     GetDataArea.found             ; free
         ADDA.W    #avSendBlkSize,A3
         SUBQ.W    #1,D1
-        BNE.S     GetATPSendBlock.next
+        BNE.S     GetDataArea.next
         MOVE.W    #noDataArea,D0
-GetATPSendBlock.exit:
+GetDataArea.exit:
         MOVE.W    (SP)+,SR
         MOVE.L    (SP)+,D1
         TST.W     D0
         RTS
-GetATPSendBlock.found:
+GetDataArea.found:
         MOVE.W    D0,ioRefNum(A3)
         CLR.W     D0
-        BRA.S     GetATPSendBlock.exit
+        BRA.S     GetDataArea.exit
 
 ;---------------------------------------------------------------------------------------------------
-; FreeATPSendBlock                                                                          $03311C
+; FreeDataArea                                                                              $03311C
 ;
 ; Releases a send block.
 ;
 ; In:    A3.L  the block
 ; Out:   none
 ; Uses:  none
-; Name:  ours
+; Name:  Apple, PatchPortableROM.a:422
 ;---------------------------------------------------------------------------------------------------
-FreeATPSendBlock:
+FreeDataArea:
         CLR.W     ioRefNum(A3)
         RTS

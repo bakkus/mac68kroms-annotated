@@ -40,10 +40,10 @@ PORTTOMAP:
 ;---------------------------------------------------------------------------------------------------
 BITSTOMAP:
         TST.W     rowBytes(A0)
-        BPL.S     BITSTOMAP.done                ; a BitMap
+        BPL.S     BITSTOMAP.GOTBITMAP           ; a BitMap
         BTST      #isCPort,rowBytes(A0)         ; BTST in memory uses only 3 bits of the number: bit 6 of the high byte
-        BEQ.S     BITSTOMAP.done                ; a PixMap
+        BEQ.S     BITSTOMAP.GOTBITMAP           ; a PixMap
         MOVEA.L   (A0),A0                       ; the handle of the PixMap
         MOVEA.L   (A0),A0                       ; its address
-BITSTOMAP.done:
+BITSTOMAP.GOTBITMAP:
         RTS

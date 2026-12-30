@@ -23,17 +23,17 @@ DELSEARCH:
         LEA       gdSearchProc(A1),A1           ; A1 = where the handle of the element is
         MOVE.L    (A1),D2                       ; D2 = the element
 DELSEARCH.next:
-        BEQ.S     DELSEARCH.exit                ; end of the list
+        BEQ.S     DELSEARCH.DSrchDone           ; end of the list
         MOVEA.L   D2,A0
         MOVEA.L   (A0),A0
         CMP.L     srchproc(A0),D1
-        BEQ.S     DELSEARCH.remove
+        BEQ.S     DELSEARCH.RmvSrch
         LEA       (A0),A1
         MOVE.L    nxtSrch(A0),D2
         BRA.S     DELSEARCH.next
-DELSEARCH.remove:
+DELSEARCH.RmvSrch:
         MOVE.L    nxtSrch(A0),(A1)              ; the element before it points to the next one
         MOVEA.L   D2,A0
         _DisposHandle
-DELSEARCH.exit:
+DELSEARCH.DSrchDone:
         RTD       #4

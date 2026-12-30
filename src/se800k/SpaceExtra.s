@@ -18,7 +18,7 @@ SpaceExtra:
         MOVEA.L   GrafGlobals(A5),A0
         MOVEA.L   thePort(A0),A0
         MOVE.L    4(SP),spExtra(A0)
-        BRA.S     TextPop4
+        BRA.S     SHARE_SpaceExtra
 
 ;---------------------------------------------------------------------------------------------------
 ; DrawString
@@ -37,7 +37,7 @@ DrawString:
         MOVE.W    D0,-(SP)
         MOVE.L    A0,-(SP)
         JSR       CallText(PC)
-        BRA.S     TextPop4
+        BRA.S     SHARE_SpaceExtra
 
 ;---------------------------------------------------------------------------------------------------
 ; DrawText
@@ -58,6 +58,6 @@ DrawText:
         MOVE.L    A0,-(SP)
         JSR       CallText(PC)
         MOVE.L    (SP)+,(SP)                    ; remove 4 of the 8 bytes of arguments
-TextPop4:
+SHARE_SpaceExtra:
         MOVE.L    (SP)+,(SP)
         RTS

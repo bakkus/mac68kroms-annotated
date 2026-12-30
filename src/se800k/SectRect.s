@@ -61,17 +61,17 @@ RSect:
 RSect.nextRect:
         MOVEA.L   (A1)+,A0
         CMP.W     (A0)+,D1                      ; keep the larger top
-        BGE.S     RSect.topDone
+        BGE.S     RSect.TOPOK
         MOVE.W    top-2(A0),D1
-RSect.topDone:
+RSect.TOPOK:
         CMP.W     (A0)+,D2                      ; keep the larger left side
-        BGE.S     RSect.leftDone
+        BGE.S     RSect.LEFTOK
         MOVE.W    left-4(A0),D2
-RSect.leftDone:
+RSect.LEFTOK:
         CMP.W     (A0)+,D3                      ; keep the smaller bottom
-        BLE.S     RSect.bottomDone
+        BLE.S     RSect.BOTOK
         MOVE.W    bottom-6(A0),D3
-RSect.bottomDone:
+RSect.BOTOK:
         CMP.W     (A0)+,D4                      ; keep the smaller right side
         BLE.S     RSect.RTOK
         MOVE.W    right-8(A0),D4
@@ -81,13 +81,13 @@ RSect.RTOK:
         CMP.W     D2,D4
         BLE.S     RSect.empty
         DBF       D0,RSect.nextRect
-        BRA.S     RSect.store
+        BRA.S     RSect.DONE
 RSect.empty:
         CLR.W     D1                            ; each empty result is 0,0,0,0
         CLR.W     D2
         CLR.W     D3
         CLR.W     D4
-RSect.store:
+RSect.DONE:
         MOVEA.L   rstDstRect(A6),A0
         MOVE.W    D1,(A0)+
         MOVE.W    D2,(A0)+

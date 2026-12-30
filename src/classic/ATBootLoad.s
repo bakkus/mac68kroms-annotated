@@ -485,13 +485,13 @@ DOATCONTROL.exit:
 ;---------------------------------------------------------------------------------------------------
 DoOpenLap:
         BSR.W     InstallDRVRs
-        BNE.W     DoOpenLap.exit                ; a driver is not there
+        BNE.W     DoOpenLap.InitRTS             ; a driver is not there
         BSR.W     lapReadPRAM                   ; D1 = the selected network
         MOVEQ     #1,D2                         ; one port
         MOVEQ     #lapPortSize,D0
         ADDI.W    #lapPorts,D0                  ; the variables, and the entry of the port
         _NewPtrSysClear
-        BNE.W     DoOpenLap.exit                ; no memory
+        BNE.W     DoOpenLap.InitRTS             ; no memory
         MOVE.W    D2,lapNumPorts(A0)
         MOVEA.L   ExpandMem,A1
         LEA       emLMgrGlobals(A1),A1
@@ -519,17 +519,17 @@ DoOpenLap:
         MOVE.L    (SP)+,D1
         ; The low byte of the value is the ID of the 'atlk' resource. 0 is the printer port.
         TST.B     D1
-        BNE.S     DoOpenLap.otherNet
+        BNE.S     DoOpenLap.DoAltATlk
         BSR.W     InstallPrintAtlk
-        BRA.S     DoOpenLap.finish
-DoOpenLap.otherNet:
+        BRA.S     DoOpenLap.FinishUp
+DoOpenLap.DoAltATlk:
         BSR.W     ATlkInit
-DoOpenLap.finish:
+DoOpenLap.FinishUp:
         LEA       lapPorts(A3),A3
         TST.L     lapPRAM(A3)
-        BNE.S     DoOpenLap.exit                ; not the printer port
+        BNE.S     DoOpenLap.InitRTS             ; not the printer port
         BSET      #LWSrvrWks,lapFlags(A3)       ; LocalTalk: use different node numbers for servers
-DoOpenLap.exit:
+DoOpenLap.InitRTS:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -551,9 +551,9 @@ ATlkInit:
         BSR.W     InstallADEV
         MOVE.L    D1,lapPorts+lapPRAM(A3)
         TST.W     D0
-        BEQ.S     ATlkInit.installed
+        BEQ.S     ATlkInit.ATlkIDone
         BSR.W     InstallE
-ATlkInit.installed:
+ATlkInit.ATlkIDone:
         MOVE.L    (SP)+,D4
         RTS
 
@@ -595,13 +595,13 @@ InstallPrintAtlk:
         MOVE.W    #1,D0                         ; ID of the printer port
         BSR.S     GetRomAtlk
         MOVE.L    A0,D0
-        BEQ.S     InstallPrintAtlk.exit         ; no resource
+        BEQ.S     InstallPrintAtlk.Xit          ; no resource
         ; The 'atlk' code gets a special value for the printer port: 'SC' and $0101.
         MOVE.L    #$53432020,D1                 ; 'SC  '
         MOVE.W    #$101,D1
         MOVE.W    #-1,D4                        ; not a bridge
         BSR.S     InstallTheAtlk
-InstallPrintAtlk.exit:
+InstallPrintAtlk.Xit:
         RTS
 
 ;---------------------------------------------------------------------------------------------------
@@ -645,9 +645,9 @@ InstallTheAtlk:
         MOVEA.L   A0,A3                         ; the code gets its handle in A3
         MOVEA.L   (A0),A0
         TST.W     D4
-        BPL.S     InstallTheAtlk.install        ; a bridge gives the port
+        BPL.S     InstallTheAtlk.InstallIt      ; a bridge gives the port
         MOVEQ     #0,D4                         ; no bridge: port 0
-InstallTheAtlk.install:
+InstallTheAtlk.InstallIt:
         MOVEQ     #AInstall,D0
         JSR       atlkCall(A0)
         MOVEM.L   (SP)+,D2-D4/A0/A2-A3
@@ -676,23 +676,23 @@ InstallADEV:
         MOVE.B    D1,D0
         BSR.S     GetRomAtlk
         MOVE.L    A0,D0
-        BEQ.S     InstallADEV.exit              ; not there: the result is 0
+        BEQ.S     InstallADEV.done              ; not there: the result is 0
         MOVE.L    D1,D3                         ; D3 = the value before the call
         BSR.S     InstallTheAtlk
-        BEQ.S     InstallADEV.valueOK
-InstallADEV.failed:
+        BEQ.S     InstallADEV.checkRomAtlk
+InstallADEV.installFailed:
         MOVE.W    D0,D2
-        BRA.S     InstallADEV.exit
-InstallADEV.valueOK:
+        BRA.S     InstallADEV.done
+InstallADEV.checkRomAtlk:
         BSR.S     CheckPramVal
-        BNE.S     InstallADEV.failed
+        BNE.S     InstallADEV.installFailed
         CMP.L     D1,D3
-        BEQ.S     InstallADEV.noChange          ; no new value
+        BEQ.S     InstallADEV.okRomAtlk         ; no new value
         BSR.W     lapWritePRAM
-InstallADEV.noChange:
+InstallADEV.okRomAtlk:
         MOVEQ     #0,D0
         NOP                                     ; no function
-InstallADEV.exit:
+InstallADEV.done:
         TST.W     D0
         RTS
 
@@ -717,13 +717,13 @@ CheckPramVal:
         MOVEQ     #0,D0
         MOVE.B    D3,D1                         ; the ID stays the same
         TST.W     D4
-        BMI.S     CheckPramVal.exit             ; not a bridge
+        BMI.S     CheckPramVal.letsRts          ; not a bridge
         CMP.L     D1,D3
-        BEQ.S     CheckPramVal.exit
+        BEQ.S     CheckPramVal.letsRts
         MOVEA.L   (A0),A0
         BSR.W     DoAShutdown
         MOVEQ     #-1,D0                        ; ChangedPRAMErr of Apple
-CheckPramVal.exit:
+CheckPramVal.letsRts:
         TST.W     D0
         RTS
 
@@ -759,13 +759,13 @@ DoAShutdown:
 InstallDRVRs:
         MOVEQ     #-(atpUnitNum+1),D3           ; .ATP
         BSR.S     lapLoadDriver
-        BNE.S     InstallBad
+        BNE.S     BadInstall
         MOVEQ     #-(mppUnitNum+1),D3           ; .MPP
         BSR.S     lapLoadDriver
-        BNE.S     InstallBad
+        BNE.S     BadInstall
         MOVEQ     #0,D0
         RTS
-InstallBad:
+BadInstall:
         MOVEQ     #-1,D0
         RTS
 
@@ -774,7 +774,7 @@ InstallBad:
 ;
 ; Gets a driver from the ROM or from an open resource file, and fills its device control entry. The
 ; entry has the address of the driver, not its handle, as for a driver in the ROM. The branch for no
-; driver has a fault: the handle 0 stays on the stack, and the RTS at InstallBad jumps to address 0.
+; driver has a fault: the handle 0 stays on the stack, and the RTS at BadInstall jumps to address 0.
 ; The ROM has .ATP and .MPP. Thus the branch has no effect here.
 ;
 ; In:    D3.W  reference number of the driver
@@ -793,7 +793,7 @@ lapLoadDriver:
         MOVEA.L   (SP)+,A0
         MOVE.L    A0,-(SP)                      ; keep the handle
         MOVE.L    A0,D0
-        BEQ.S     InstallBad                    ; no driver. The handle stays on the stack
+        BEQ.S     BadInstall                    ; no driver. The handle stays on the stack
         MOVE.W    D3,D0
         _DrvrInstall +$400                      ; make the device control entry
         MOVEA.L   UTableBase,A0

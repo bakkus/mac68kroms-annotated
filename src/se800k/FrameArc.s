@@ -116,8 +116,8 @@ CallArc:
         MOVEA.L   (A0),A0                       ; thePort
         MOVE.L    grafProcs(A0),D0              ; for the BEQ: a MOVEA does not change the condition codes
         MOVEA.L   JStdArc,A0                    ; StdArc in the trap table
-        BEQ.S     CallArc.jump                  ; grafProcs = NIL: the standard routine
+        BEQ.S     CallArc.USESTD                ; grafProcs = NIL: the standard routine
         MOVEA.L   D0,A0
         MOVEA.L   arcProc(A0),A0
-CallArc.jump:
+CallArc.USESTD:
         JMP       (A0)                          ; it returns to the caller of the trap

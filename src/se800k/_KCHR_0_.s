@@ -6,7 +6,7 @@
 ; These 2 tables convert a key to a character. The code that reads them is in KBDMNGR.s.
 ; KbdInstall gives each keyboard a pointer to each table. The work has 2 steps:
 ;
-;     1. KbdKeyIn converts the key code of the hardware to a virtual key code, with the KMAP.
+;     1. KeyIn converts the key code of the hardware to a virtual key code, with the KMAP.
 ;     2. KeyTrans converts the virtual key code and the modifier keys to a character, with the KCHR.
 ;
 ; For example, the left arrow key sends $3B. The KMAP changes this to $7B, and table 0 of the KCHR

@@ -133,7 +133,7 @@ DrawArc:
         TST.W     pnVis(A4)
         BLT.W     GOHOME_DrawArc                ; the pen is hidden
         ; Values for a drawing without a pattern. The fast loops ignore the pattern, but
-        ; OneSlab_DrawArc reads it.
+        ; ONESLAB reads it.
         LEA       -qfExPat(A6),A0               ; the pattern is at some address that is safe to read
         MOVE.L    A0,(A0)
         CLR.W     -qfPatVPos(A6)
@@ -142,9 +142,9 @@ DrawArc:
         ; A stack address that is a multiple of 4 makes the long words of the masks fast.
         MOVE.L    SP,D1
         BTST      #1,D1                         ; SP is always even
-        BEQ.S     DrawArc.aligned
+        BEQ.S     DrawArc.STKOK
         CLR.W     -(SP)
-DrawArc.aligned:
+DrawArc.STKOK:
         LEA       portBits(A4),A1
         LEA       -qfDstPix(A6),A2
         JSR       ([$1A08.W,ZA0,ZA0.W])         ; trap $AB02: BITSTOPIX makes a PixMap from the bitmap or from the PixMap of the port
@@ -161,14 +161,14 @@ DrawArc.aligned:
         BSET      #3,D0
         MOVEQ     #$10,D1
         BTST      #5,D0                         ; an arithmetic mode?
-        BEQ.S     DrawArc.checkMode
+        BEQ.S     DrawArc.noRith
         CMPI.W    #$3A,D0
-        BEQ.S     DrawArc.modeOK                ; the highlight is good
+        BEQ.S     DrawArc.ok                    ; the highlight is good
         MOVEQ     #$30,D1
-DrawArc.checkMode:
-        CMP.W     D1,D0
+DrawArc.noRith:
+        CMP.W     D1,D0                         ; D1 = the last mode that is possible
         BGT.W     GOHOME_DrawArc                ; this mode does not exist
-DrawArc.modeOK:
+DrawArc.ok:
         MOVE.W    D0,-qfLocMode(A6)             ; the mode, for ColorMap
         TST.W     portBits+rowBytes(A4)
         SMI       -qfNewPat(A6)                 ; -1 in a color port: the pattern is a PixPat
@@ -191,46 +191,46 @@ DrawArc.modeOK:
         ; Fast loops are possible if a rectangle clips, and if the pattern is fully black or white.
         CLR.B     -qaFast(A6)
         CMPI.W    #rgnData,(A2)                 ; a region of 10 bytes is a rectangle
-        BNE.S     DrawArc.angles                ; clipRgn is not
+        BNE.S     DrawArc.FLAGOK                ; clipRgn is not
         CMPI.W    #rgnData,(A3)
-        BEQ.S     DrawArc.pattern               ; the 2 regions are rectangles
+        BEQ.S     DrawArc.CKPAT                 ; the 2 regions are rectangles
         ; The visible region is not a rectangle, but its part in qaMinRect can be one.
         MOVE.L    visRgn(A4),-(SP)
         PEA       -qaMinRect(A6)
         JSR       ([$1AA4.W,ZA0,ZA0.W])         ; trap $AB29: TrimRect
         BLT.W     GOHOME_DrawArc                ; that part is empty
-        BGT.S     DrawArc.angles                ; no rectangle
-DrawArc.pattern:
-        BTST      #5,1-qfLocMode(A6)
-        BNE.S     DrawArc.angles                ; an arithmetic mode has no fast loop
+        BGT.S     DrawArc.FLAGOK                ; no rectangle
+DrawArc.CKPAT:
+        BTST      #5,1-qfLocMode(A6)            ; is the pattern black or white?
+        BNE.S     DrawArc.FLAGOK                ; an arithmetic mode has no fast loop
         ; In a color port, qfLocPat has the address of a PixPat handle. The test compares this
         ; handle with the next field of the port, thus it does not find black or white. Apple's
         ; later source reads the pattern (DrawArc.a:244-254).
         MOVEA.L   -qfLocPat(A6),A0
         MOVE.L    (A0)+,D0
         CMP.L     (A0)+,D0                      ; are the 2 long words the same?
-        BNE.S     DrawArc.angles
+        BNE.S     DrawArc.FLAGOK
         NOT.L     D0
         BEQ.S     DrawArc.YESFLAG               ; all ones: black
         NOT.L     D0
-        BNE.S     DrawArc.angles                ; not all zeros: not white
+        BNE.S     DrawArc.FLAGOK                ; not all zeros: not white
         EORI.W    #4,-qfLocMode(A6)             ; white: the opposite mode with black gives the same
 DrawArc.YESFLAG:
         ST        -qaFast(A6)                   ; the loops are fast: no mask and no pattern
         MOVEQ     #7,D0
         AND.W     -qfLocMode(A6),D0
-        MOVE.B    DrawArc.map(PC,D0.W),D0
+        MOVE.B    DrawArc.MODEMAP(PC,D0.W),D0
         BMI.W     GOHOME_DrawArc                ; this mode does not change a pixel
         MOVE.W    D0,-qfLocMode(A6)
-        BRA.S     DrawArc.angles
-DrawArc.map:
+        BRA.S     DrawArc.FLAGOK
+DrawArc.MODEMAP:
         DC.B      0                             ; patCopy with black: black
         DC.B      0                             ; patOr with black: black
         DC.B      1                             ; patXor with black: invert
         DC.B      2                             ; patBic with black: white
         DC.B      2                             ; notPatCopy with black: white
         DC.B      $FF,$FF,$FF                   ; notPatOr, notPatXor, notPatBic with black: no change
-DrawArc.angles:
+DrawArc.FLAGOK:
         CLR.B     -qaSkipFlag(A6)
         MOVE.W    daArcAngle(A6),D0
         BEQ.W     GOHOME_DrawArc                ; an arc of 0 degrees
@@ -241,7 +241,7 @@ DrawArc.angles:
 DrawArc.POSANG:
         CMPI.W    #360,D0                       ; the angle is positive
         SLT       -qaArcFlag(A6)
-        BGE.W     DrawArc.ovals                 ; a full oval: line1 and line2 are not necessary
+        BGE.W     DrawArc.NOTARC                ; a full oval: line1 and line2 are not necessary
         MOVE.W    daStart(A6),D0
         EXT.L     D0
         DIVS.W    #360,D0
@@ -350,17 +350,17 @@ DrawArc.flag2:
         ; smaller and line1 and line2 do not go up.
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
-        BGT.S     DrawArc.ovals                 ; more than 180: it is in the two parts
+        BGT.S     DrawArc.NOTARC                ; more than 180: it is in the two parts
         BLT.S     DrawArc.ACUTE
         CMPI.W    #90,daStart(A6)
         SEQ       -qaSkipFlag(A6)
-        BRA.S     DrawArc.ovals
+        BRA.S     DrawArc.NOTARC
 DrawArc.ACUTE:
         MOVE.W    -qaFlag1(A6),D0               ; less than 180 degrees
         OR.W      -qaFlag2(A6),D0
         SPL       -qaSkipFlag(A6)               ; the sign is positive only if no flag is negative
         ; Prepare the outer oval.
-DrawArc.ovals:
+DrawArc.NOTARC:
         MOVEA.L   daDstRect(A6),A0
         LEA       -qaOuter(A6),A1
         MOVE.W    daOvHt(A6),D1
@@ -381,19 +381,19 @@ DrawArc.ovals:
         ; stays, the shape is solid.
         MOVE.W    #32767,-qaInner(A6)           ; solid: no row is as low as this
         TST.B     daHollow(A6)
-        BEQ.S     DrawArc.cursor                ; solid
+        BEQ.S     DrawArc.SOLID                 ; solid
         MOVEA.L   daDstRect(A6),A0
         MOVEM.W   (A0),D0-D3                    ; D0 = top, D1 = left, D2 = bottom, D3 = right
         MOVE.L    pnSize(A4),D4
         ADD.W     D4,D1
         SUB.W     D4,D3
         CMP.W     D3,D1
-        BGE.S     DrawArc.cursor                ; the pen fills the full width
+        BGE.S     DrawArc.SOLID                 ; the pen fills the full width
         SWAP      D4                            ; the pen height
         ADD.W     D4,D0
         SUB.W     D4,D2
         CMP.W     D2,D0
-        BGE.S     DrawArc.cursor                ; the pen fills the full height
+        BGE.S     DrawArc.SOLID                 ; the pen fills the full height
         MOVEM.W   D0-D3,-qaTempRect(A6)
         LEA       -qaTempRect(A6),A0
         LEA       -qaInner(A6),A1
@@ -407,7 +407,7 @@ DrawArc.ovals:
         JSR       InitOval(PC)
         ; Hide the cursor if it is in the rectangle and the destination is the screen of the current
         ; device.
-DrawArc.cursor:
+DrawArc.SOLID:
         MOVEA.L   TheGDevice,A0
         MOVEA.L   (A0),A0
         MOVEA.L   gdPMap(A0),A0
@@ -435,7 +435,7 @@ NOTSCREEN_DrawArc:
         ADD.W     bounds+left-qfDstPix(A6),D2
         MOVE.W    D2,-qfBufLeft(A6)
         TST.B     -qaFast(A6)
-        BNE.W     DRAWROWS_DrawArc              ; the fast loops have no mask
+        BNE.W     SKIPSETUP_DrawArc             ; the fast loops have no mask
         ; Make the mask for one row on the stack, all zeros. It has the depth of the destination.
         MOVE.W    right-qaMinRect(A6),D0
         SUB.W     D2,D0
@@ -454,12 +454,12 @@ DrawArc.CLRMASK:
         MOVE.W    #-$7FFF,thisV-qfStateA(A6)
         MOVE.W    #$7FFF,nextV-qfStateA(A6)
         CMPI.W    #rgnData,(A2)
-        BEQ.S     DrawArc.vis                   ; clipRgn is a rectangle
+        BEQ.S     DrawArc.ARECT                 ; clipRgn is a rectangle
         ADDQ.W    #2,D5
         MOVEA.L   A2,A0
         LEA       -qfStateA(A6),A1
         BSR.S     INITONE_DrawArc
-DrawArc.vis:
+DrawArc.ARECT:
         MOVE.W    #-$7FFF,thisV-qfStateB(A6)
         MOVE.W    #$7FFF,nextV-qfStateB(A6)
         CMPI.W    #rgnData,(A3)
@@ -493,7 +493,7 @@ BRECT_DrawArc:
         ; If the 2 regions are rectangles, the mask is the same for all rows: ones from the left to
         ; the right of qaMinRect.
         MOVE.W    D5,-qfRectFlag(A6)
-        BNE.S     INITONE_DrawArc.oneRegion     ; a routine makes the mask for each row
+        BNE.S     INITONE_DrawArc.NOTRECT       ; a routine makes the mask for each row
         MOVEA.L   -qfRgnBuf(A6),A0
         MOVE.W    left-qaMinRect(A6),D3
         SUB.W     -qfBufLeft(A6),D3
@@ -503,21 +503,21 @@ BRECT_DrawArc:
         JSR       ([$1AA8.W,ZA0,ZA0.W])         ; trap $AB2A: XorSlab. The mask was 0, thus it sets the bits
         ; If only one region is not a rectangle, and the depth is 1, its buffer is the mask. Thus
         ; SeekRgn writes directly into the mask, and no copy is necessary.
-INITONE_DrawArc.oneRegion:
+INITONE_DrawArc.NOTRECT:
         TST.W     -qfDstShift(A6)
-        BNE.S     INITONE_DrawArc.seek
+        BNE.S     INITONE_DrawArc.BOK
         CMPI.W    #2,D5
-        BNE.S     INITONE_DrawArc.checkVis      ; not only the clip region
+        BNE.S     INITONE_DrawArc.AOK           ; not only the clip region
         MOVE.L    -qfRgnBuf(A6),scanBuf-qfStateA(A6)
-        BRA.S     INITONE_DrawArc.seek
-INITONE_DrawArc.checkVis:
+        BRA.S     INITONE_DrawArc.BOK
+INITONE_DrawArc.AOK:
         CMPI.W    #4,D5
-        BNE.S     INITONE_DrawArc.seek          ; not only the visible region
+        BNE.S     INITONE_DrawArc.BOK           ; not only the visible region
         MOVE.L    -qfRgnBuf(A6),scanBuf-qfStateB(A6)
-INITONE_DrawArc.seek:
+INITONE_DrawArc.BOK:
         MOVE.W    -qfDstShift(A6),-(SP)
         JSR       ([$1A34.W,ZA0,ZA0.W])         ; trap $AB0D: GETSEEK puts the routine for the mask into qfSeekMask
-DRAWROWS_DrawArc:
+SKIPSETUP_DrawArc:
         ; Calculate the address of the first row to draw. D2 = qfBufLeft.
         MOVE.W    -qaMinRect(A6),D1
         SUB.W     bounds-qfDstPix(A6),D1
@@ -549,31 +549,31 @@ DRAWROWS_DrawArc:
         BEQ.S     INITONE_DrawArc.general
         JSR       ([$1A30.W,ZA0,ZA0.W])         ; trap $AB0C: FastSlabMode, A4 = the loop: black, invert or white
         MOVE.L    A4,-qaModeCase(A6)
-        BRA.S     INITONE_DrawArc.begin
+        BRA.S     INITONE_DrawArc.GOFORIT
 INITONE_DrawArc.general:
         MOVEQ     #0,D7
         MOVE.W    -qfLocMode(A6),D2
         BCLR      #2,D2                         ; bit 2: the inverse of the pattern. Fault: no test for an arithmetic mode
-        BEQ.S     INITONE_DrawArc.expand
+        BEQ.S     INITONE_DrawArc.NOTINV
         NOT.L     D7                            ; -1: PatExpand inverts the pattern
-INITONE_DrawArc.expand:
+INITONE_DrawArc.NOTINV:
         JSR       ([$1A54.W,ZA0,ZA0.W])         ; trap $AB15: PatExpand makes a pattern with the depth of the destination. A fault: it can move the regions, but the state records have their addresses
         MOVE.W    -qfPatRow(A6),D1
-        BNE.S     INITONE_DrawArc.large         ; a large pattern
+        BNE.S     INITONE_DrawArc.DONEW         ; a large pattern
         ; A small pattern has 16 rows of 4 bytes.
         MOVEQ     #$F,D0                        ; the mask for the row number
         MOVEQ     #4,D1
         MOVE.W    D1,-qfPatRow(A6)
         MOVE.W    #3,-qfPatHMask(A6)
         MOVE.W    #$3F,-qfPatVMask(A6)
-        BRA.S     INITONE_DrawArc.patRow
-INITONE_DrawArc.large:
+        BRA.S     INITONE_DrawArc.DOOLD
+INITONE_DrawArc.DONEW:
         MOVEQ     #0,D0                         ; the size of the large pattern - 1
         MOVE.W    -qfPatVMask(A6),D0
         ADDQ.W    #1,D0
         DIVU.W    -qfPatRow(A6),D0              ; size / bytes in a row = the rows
         SUBQ.W    #1,D0                         ; the mask for the row number
-INITONE_DrawArc.patRow:
+INITONE_DrawArc.DOOLD:
         AND.W     -qaMinRect(A6),D0             ; the row of the pattern for the top of qaMinRect
         MULU.W    D1,D0
         MOVE.W    D0,-qfPatVPos(A6)             ; its offset in bytes
@@ -582,14 +582,14 @@ INITONE_DrawArc.patRow:
         MOVE.L    A4,-qaModeCase(A6)
         ; The loop for the rows. It starts at the top of the oval, also if the first rows are above
         ; qaMinRect. BumpOval calculates each edge from the edge of the row before it.
-INITONE_DrawArc.begin:
+INITONE_DrawArc.GOFORIT:
         MOVE.W    -qaOuter(A6),D7               ; D7 = row
         MOVE.W    D7,-qfVert(A6)
 NEXTROW_DrawArc:
         CMP.W     -qaSkipTop(A6),D7
         BLT.S     INITONE_DrawArc.YESBUMP       ; in the top corners
         CMP.W     -qaSkipBot(A6),D7
-        BLT.S     INITONE_DrawArc.nobump        ; straight sides: no change
+        BLT.S     INITONE_DrawArc.NOBUMP        ; straight sides: no change
 INITONE_DrawArc.YESBUMP:
         MOVE.W    D7,-(SP)                      ; BumpOval changes D7
         MOVE.W    D7,D0
@@ -602,29 +602,29 @@ INITONE_DrawArc.YESBUMP:
         ; At the center, the arc goes from the top part into the bottom part. Change the sign of the
         ; flags: if line1 was a limit, it is not a limit from here on, and the opposite. The same is
         ; true for line2. A flag of 0 does not change: that line is horizontal and is not a limit.
-INITONE_DrawArc.nobump:
+INITONE_DrawArc.NOBUMP:
         CMP.W     -qaMidV(A6),D7
-        BNE.S     INITONE_DrawArc.check         ; not the center
+        BNE.S     INITONE_DrawArc.NOTMID        ; not the center
         TST.B     -qaArcFlag(A6)
-        BEQ.S     INITONE_DrawArc.check         ; no arc
+        BEQ.S     INITONE_DrawArc.NOTMID        ; no arc
         NEG.W     -qaFlag1(A6)
         NEG.W     -qaFlag2(A6)
         CLR.B     -qaSkipFlag(A6)               ; do not ignore the bottom part
         MOVE.W    daArcAngle(A6),D0
         CMPI.W    #180,D0
-        BGT.S     INITONE_DrawArc.swap          ; more than 180: the arc is in the two parts
-        BLT.S     INITONE_DrawArc.smallArc
+        BGT.S     INITONE_DrawArc.OBTUSE1       ; more than 180: the arc is in the two parts
+        BLT.S     INITONE_DrawArc.ACUTE1
         CMPI.W    #270,daStart(A6)
-        BNE.S     INITONE_DrawArc.swap
+        BNE.S     INITONE_DrawArc.OBTUSE1
         BRA.W     DONE_DrawArc                  ; 180 degrees from 270: only the top part
-INITONE_DrawArc.smallArc:
-        MOVE.W    -qaFlag1(A6),D0
+INITONE_DrawArc.ACUTE1:
+        MOVE.W    -qaFlag1(A6),D0               ; less than 180 degrees
         OR.W      -qaFlag2(A6),D0
         BPL.W     DONE_DrawArc                  ; not in the bottom part: the arc is complete
         ; A clockwise arc goes to the right in the top part and to the left in the bottom part. Thus
         ; line1 is the left limit above the center and the right limit below it. Interchange line1
         ; and line2, and then line1 is always the left limit.
-INITONE_DrawArc.swap:
+INITONE_DrawArc.OBTUSE1:
         MOVE.W    -qaFlag1(A6),D0
         MOVE.W    -qaFlag2(A6),-qaFlag1(A6)
         MOVE.W    D0,-qaFlag2(A6)
@@ -634,17 +634,17 @@ INITONE_DrawArc.swap:
         MOVE.L    -qaSlope1(A6),D0
         MOVE.L    -qaSlope2(A6),-qaSlope1(A6)
         MOVE.L    D0,-qaSlope2(A6)
-INITONE_DrawArc.check:
+INITONE_DrawArc.NOTMID:
         CMP.W     -qaMinRect(A6),D7
         BLT.W     NODRAW_DrawArc                ; above the rectangle: calculate, but do not draw
         TST.B     -qaSkipFlag(A6)
         BNE.W     NEXTPAT_DrawArc               ; the arc is not in this part
         TST.B     -qaFast(A6)
-        BNE.S     INITONE_DrawArc.noMask        ; no mask
+        BNE.S     INITONE_DrawArc.NOMASK        ; no mask
         JSR       ([-qfSeekMask.W,A6,ZA0.W])    ; get the mask for this row
-INITONE_DrawArc.noMask:
+INITONE_DrawArc.NOMASK:
         TST.B     -qaArcFlag(A6)
-        BNE.S     INITONE_DrawArc.arc           ; an arc
+        BNE.S     INITONE_DrawArc.DOARC         ; an arc
         CMP.W     -qaInner(A6),D7
         BLT.W     SOVAL_DrawArc                 ; above the hole: solid
         CMP.W     OVALBOT-qaInner(A6),D7
@@ -652,7 +652,7 @@ INITONE_DrawArc.noMask:
         BRA.W     HOVAL_DrawArc
         ; An arc. The left limit on this row is the left edge of the oval, or line1 if it is more to
         ; the right. The right limit is the right edge, or line2 if it is more to the left.
-INITONE_DrawArc.arc:
+INITONE_DrawArc.DOARC:
         MOVE.W    LEFTMOSTEDGE-qaOuter(A6),D1
         TST.W     -qaFlag1(A6)
         BPL.S     INITONE_DrawArc.left          ; line1 is not in this part
@@ -694,7 +694,7 @@ INITONE_DrawArc.innerRight:
         CMP.W     D2,D1
         BGE.S     INITONE_DrawArc.gap           ; the left limit is not to the left of the right limit
         MOVE.W    -qaInnerLeft(A6),D2
-        BSR.S     OneSlab_DrawArc               ; left part of the ring
+        BSR.S     ONESLAB                       ; left part of the ring
         MOVE.W    -qaInnerRight(A6),D1
         MOVE.W    -qaOuterRight(A6),D2
         BRA.W     DOSLAB_DrawArc                ; right part of the ring
@@ -717,21 +717,21 @@ INITONE_DrawArc.gap:
 INITONE_DrawArc.notleft:
         MOVE.W    -qaOuterLeft(A6),D0
         CMP.W     -qaInnerRight(A6),D0
-        BNE.S     INITONE_DrawArc.sides         ; line1 is not in the right part: 2 pieces
+        BNE.S     INITONE_DrawArc.NOT3          ; line1 is not in the right part: 2 pieces
         MOVE.W    RIGHTMOSTEDGE-qaInner(A6),D1  ; from the hole to line2
         MOVE.W    -qaOuterRight(A6),D2
 INITONE_DrawArc.third:
-        BSR.S     OneSlab_DrawArc
-INITONE_DrawArc.sides:
+        BSR.S     ONESLAB
+INITONE_DrawArc.NOT3:
         MOVE.W    LEFTMOSTEDGE-qaOuter(A6),D1   ; the left part, up to line2 or the hole
         MOVE.W    -qaInnerLeft(A6),D2
-        BSR.S     OneSlab_DrawArc
+        BSR.S     ONESLAB
         MOVE.W    -qaInnerRight(A6),D1          ; the right part, from line1 or the hole
         MOVE.W    RIGHTMOSTEDGE-qaOuter(A6),D2
         BRA.S     DOSLAB_DrawArc
 
 ;---------------------------------------------------------------------------------------------------
-; OneSlab_DrawArc                                                                           $021CAA
+; ONESLAB                                                                                   $021CAA
 ;
 ; Draws one horizontal piece of the shape. A local routine of DrawArc. It loads the registers for
 ; DrawSlab. DrawSlab does not draw if the left end is not less than the right end.
@@ -743,10 +743,10 @@ INITONE_DrawArc.sides:
 ;        A6.L  frame of DrawArc
 ; Out:   none
 ; Uses:  D0-D6, A0-A4
-; Name:  ours (ONESLAB of Apple)
+; Name:  Apple, DrawArc.a:875
 ; Apple: QuickDraw/DrawArc.a:875-886
 ;---------------------------------------------------------------------------------------------------
-OneSlab_DrawArc:
+ONESLAB:
         MOVE.W    -qfPatVPos(A6),D6
         LEA       ([-qfExPat.W,A6],D6.W),A0     ; A0 = this row of the pattern
         MOVE.L    (A0),D6                       ; 32 bits of a small pattern
@@ -772,7 +772,7 @@ SARC_DrawArc:
         CMPI.W    #180,daArcAngle(A6)
         BLE.S     NEXTPAT_DrawArc               ; a small arc: empty
         MOVE.W    LEFTMOSTEDGE-qaOuter(A6),D1   ; from the left edge to line2
-        BSR.S     OneSlab_DrawArc
+        BSR.S     ONESLAB
         MOVE.W    -qaOuterLeft(A6),D1           ; from line1 to the right edge
         MOVE.W    RIGHTMOSTEDGE-qaOuter(A6),D2
         BRA.S     DOSLAB_DrawArc
@@ -780,17 +780,17 @@ HOVAL_DrawArc:
         ; A row of the outline of an oval: the left and the right part of the ring.
         MOVE.W    LEFTMOSTEDGE-qaOuter(A6),D1
         MOVE.W    LEFTMOSTEDGE-qaInner(A6),D2
-        BSR.S     OneSlab_DrawArc
+        BSR.S     ONESLAB
         MOVE.W    RIGHTMOSTEDGE-qaInner(A6),D1
         MOVE.W    RIGHTMOSTEDGE-qaOuter(A6),D2
-        BSR.S     OneSlab_DrawArc
+        BSR.S     ONESLAB
         BRA.S     NEXTPAT_DrawArc
 SOVAL_DrawArc:
         ; A row of an oval without a hole.
         MOVE.W    LEFTMOSTEDGE-qaOuter(A6),D1
         MOVE.W    RIGHTMOSTEDGE-qaOuter(A6),D2
 DOSLAB_DrawArc:
-        BSR.S     OneSlab_DrawArc               ; the last piece of this row
+        BSR.S     ONESLAB                       ; the last piece of this row
 NEXTPAT_DrawArc:
         ; Go to the next row of the pattern and of the bitmap.
         MOVE.W    -qfPatVPos(A6),D0

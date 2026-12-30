@@ -42,6 +42,8 @@
 ; In:    4(SP).W  duration, not used
 ; Out:   none
 ; Uses:  A0
+; Apple: Patches/SysBeepPatch.a:83-156 (a later form for older ROMs, which also tests a flag and the
+;        clock chip)
 ; Doc:   Inside Macintosh V, The Sound Manager ('snd ' resources 1 to 4 are the system beeps)
 ;---------------------------------------------------------------------------------------------------
 SystemBeep:
@@ -52,7 +54,7 @@ SystemBeep:
         TST.B     SoundActive                   ; does the Sound Driver play a sound?
         BNE.S     SystemBeep.flash              ; yes: no beep
         TST.B     SdVolume
-        BNE.S     SystemBeep.beep               ; volume above 0: beep
+        BNE.S     SystemBeep.makeSound          ; volume above 0: beep
 SystemBeep.flash:
         TST.B     WWExist                       ; 0 = the Window Manager is ready
         BNE.S     SystemBeep.done               ; not ready, thus no menu bar: do nothing
@@ -63,13 +65,13 @@ SystemBeep.flash:
         _Delay
         _FlashMenuBar                           ; back to normal, with the second 0
         BRA.S     SystemBeep.done
-SystemBeep.beep:
+SystemBeep.makeSound:
         CLR.W     -(SP)                         ; space for the ID
         MOVEA.L   SP,A0
         MOVE.L    #$2007C,D0                    ; 2 bytes at $7C
         _ReadXPRam
         MOVE.W    (SP),D0
-SystemBeep.play:
+SystemBeep.getsound:
         CLR.L     -(SP)                         ; the result of _RGetResource
         MOVE.L    #soundListRsrc,-(SP)
         MOVE.W    D0,-(SP)                      ; the ID. A second copy of it stays on the stack
@@ -91,7 +93,7 @@ SystemBeep.play:
         BEQ.S     SystemBeep.flash              ; 'snd ' 1 also does not play
         MOVE.W    #1,D0                         ; try 'snd ' 1
         MOVE.W    D0,-(SP)
-        BRA.S     SystemBeep.play
+        BRA.S     SystemBeep.getsound
 SystemBeep.done:
         MOVEM.L   (SP)+,D0-D7/A1-A6
         MOVEA.L   (SP)+,A0                      ; the return address

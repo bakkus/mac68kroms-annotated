@@ -30,21 +30,21 @@ PushVerb:
         MOVEA.L   (SP)+,A0
         MOVE.W    #patCopy,-(SP)                ; the mode for erase and fill
         CMPI.B    #paint,D7
-        BLE.S     PushVerb.pen                  ; frame or paint
+        BLE.S     PushVerb.PAINT1               ; frame or paint
         CMPI.B    #invert,D7
-        BLT.S     PushVerb.erase                ; erase
-        BEQ.S     PushVerb.invert
+        BLT.S     PushVerb.ERASE1               ; erase
+        BEQ.S     PushVerb.INVERT1
         PEA       fillPat(A3)                   ; fill
-        BRA.S     PushVerb.exit
-PushVerb.erase:
+        BRA.S     PushVerb.DONE
+PushVerb.ERASE1:
         PEA       bkPat(A3)
-        BRA.S     PushVerb.exit
-PushVerb.invert:
+        BRA.S     PushVerb.DONE
+PushVerb.INVERT1:
         ADDQ.W    #patXor-patCopy,(SP)
         PEA       black(A4)
-        BRA.S     PushVerb.exit
-PushVerb.pen:
+        BRA.S     PushVerb.DONE
+PushVerb.PAINT1:
         MOVE.W    pnMode(A3),(SP)               ; frame and paint use the mode and pattern of the pen
         PEA       pnPat(A3)
-PushVerb.exit:
+PushVerb.DONE:
         JMP       (A0)

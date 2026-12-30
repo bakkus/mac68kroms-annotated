@@ -19,7 +19,7 @@
 ;---------------------------------------------------------------------------------------------------
 GetPenState:
         MOVEQ     #1,D0                         ; copy from the port
-        BRA.S     CopyPenState
+        BRA.S     SHARE_GetPenState
 
 ;---------------------------------------------------------------------------------------------------
 ; SetPenState
@@ -36,7 +36,7 @@ GetPenState:
 ;---------------------------------------------------------------------------------------------------
 SetPenState:
         CLR.W     D0                            ; copy to the port
-CopyPenState:
+SHARE_GetPenState:
         MOVEA.L   (A5),A0                       ; GetPenState continues here, with 1 in D0
         MOVEA.L   (A0),A0
         ; The fields of the port from pnLoc to pnPat have the same order as a PenState record. Thus

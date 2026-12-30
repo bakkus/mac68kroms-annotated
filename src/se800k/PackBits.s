@@ -37,7 +37,7 @@ PackBits:
         MOVEA.L   (A1),A1                       ; A1 = destination
         MOVE.W    8(SP),D1
         SUBQ.W    #1,D1                         ; D1 = bytes after the current byte
-        BLT.S     PackBits.exit                 ; no bytes
+        BLT.S     PackBits.DONE                 ; no bytes
         MOVE.B    (A0)+,D0                      ; D0 = the current byte
         BRA.S     PackBits.START
         ; A run of equal bytes ended, but not the source. Write its count and start a new group.
@@ -71,7 +71,7 @@ PackBits.ENDCOPY:
         SUB.W     A0,D2
         NEG.W     D2                            ; number of bytes - 1
         MOVE.B    D2,(A2)
-        BRA.S     PackBits.exit
+        BRA.S     PackBits.DONE
         ; A run starts here. The current byte is its first byte.
 PackBits.COPYOP:
         TST.W     D1
@@ -89,16 +89,16 @@ PackBits.DOFILL:
 PackBits.NXTFILL:
         CMP.B     (A0)+,D0
         DBNE      D1,PackBits.NXTFILL
-        BEQ.S     PackBits.lastRun              ; end of the source
+        BEQ.S     PackBits.ENDFILL              ; end of the source
         SUBQ.W    #1,D1                         ; DBNE does not count the byte that is different
         BGE.S     PackBits.FILLOP               ; more source bytes
-PackBits.lastRun:
-        SUB.W     A0,D2
+PackBits.ENDFILL:
+        SUB.W     A0,D2                         ; the last group of equal bytes
         ADDQ.W    #1,D2
         MOVE.B    D2,(A2)
         ; Give the new pointers. For a negative srcBytes, the source pointer also moves, by srcBytes
         ; as a number without a sign.
-PackBits.exit:
+PackBits.DONE:
         MOVEQ     #0,D0
         MOVE.W    8(SP),D0                      ; srcBytes
         MOVEA.L   $E(SP),A0                     ; srcPtr
@@ -106,7 +106,7 @@ PackBits.exit:
         MOVEA.L   $A(SP),A2                     ; dstPtr
         MOVE.L    A1,(A2)
         MOVEA.L   (SP)+,A2
-PackUnpackExit:
+SHARE_PackBits:
         MOVEA.L   (SP)+,A0
         ADDA.W    #$A,SP                        ; remove the arguments
         JMP       (A0)
@@ -163,4 +163,4 @@ UnpackBits.exit:
         MOVE.L    D0,(A0)
         MOVEA.L   6(SP),A0                      ; dstPtr
         MOVE.L    A1,(A0)
-        BRA.S     PackUnpackExit
+        BRA.S     SHARE_PackBits

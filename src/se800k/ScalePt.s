@@ -72,10 +72,10 @@ SCALE1.POS:
         MULU.W    D2,D0                         ; the value is positive
         ADD.L     D1,D0
         DIVU.W    D3,D0
-        BNE.S     SCALE1.store
+        BNE.S     SCALE1.SIZEOK
 SCALE1.MINSIZE:
         MOVEQ     #1,D0                         ; not less than 1
-SCALE1.store:
+SCALE1.SIZEOK:
         MOVE.W    D0,(A0)
 SCALE1.SCDONE:
         RTS

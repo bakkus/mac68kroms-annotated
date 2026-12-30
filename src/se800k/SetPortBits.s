@@ -22,7 +22,7 @@ SetPortBits:
         MOVEA.L   4(SP),A1
         MOVE.L    (A1)+,(A0)+                   ; baseAddr
         MOVE.W    (A1)+,(A0)+                   ; rowBytes
-Copy8Pop4:
+SHARE_SetPortBits:
         MOVE.L    (A1)+,(A0)+                   ; bounds, or the pattern of BackPat
         MOVE.L    (A1)+,(A0)+
         MOVE.L    (SP)+,(SP)
@@ -44,4 +44,4 @@ BackPat:
         MOVEA.L   thePort(A0),A0
         LEA       bkPat(A0),A0
         MOVEA.L   4(SP),A1
-        BRA.S     Copy8Pop4
+        BRA.S     SHARE_SetPortBits
